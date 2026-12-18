@@ -1,17 +1,27 @@
 # Guardians of the Core
 
-City-builder incrémental rogue-lite librement inspiré d'ITER. Chaque run ("génération")
-fait grandir un complexe de fusion nucléaire autour d'un Noyau Toroïdal ; un collapse
-remet le site à zéro mais transmet du savoir à la génération suivante. Le compte à
-rebours méta ("Confinements") transforme la boucle en véritable incrémental sans fin.
+Jeu incrémental de production en vue isométrique, façon tycoon mobile, dans l'univers
+d'ITER (Cadarache). On exploite des gisements (fer, cuivre, sable, eau, niobium,
+tungstène, lithium) avec des collecteurs qu'on améliore par niveaux, on relie mines et
+usines par des véhicules (chariot, camionnette, camion) puis des convoyeurs (3 paliers),
+et on livre acier, béton, bobines, divertors et combustibles pour assembler le tokamak
+jusqu'au premier plasma. Contrats des 7 membres d'ITER, incidents aléatoires, carte
+différente à chaque cycle, et prestige (Savoir de fusion) pour recommencer plus fort.
+
+- Code du jeu : `js/main.js` (interface) et `js/game/` (données, carte, simulation,
+  rendu PixiJS, tutoriel, son). PixiJS 8 est embarqué dans `vendor/`.
+- Sprites : originaux dans `assets/img2/`, versions préparées (WebP, ancrages dans
+  `manifest.json`, véhicules découpés par sens) dans `assets/v2/`.
+- L'ancien prototype (city-builder rogue-lite, abandonné le 18/12/2026) est archivé
+  dans `archive/v1/`.
 
 Le design complet (GDD) vit dans le Claude Doc du projet :
 https://claude.ai/artifact/SBoePKeYomYCXK5obMXZCX
 
 ## Stack
 
-- **Frontend** : HTML/JS vanilla, rendu Canvas isométrique 2.5D, aucun framework/bundler
-  (fidèle au choix du GDD : simple à maintenir en solo). Hébergé sur GitHub Pages.
+- **Frontend** : HTML/JS vanilla (modules ES), rendu WebGL avec PixiJS 8, aucun bundler.
+  Hébergé sur GitHub Pages.
 - **Compte + sauvegarde cloud** : [Neon](https://neon.com) — Postgres serverless, avec
   Neon Auth (Stack Auth) pour les comptes et le Neon Data API (REST, type PostgREST)
   pour lire/écrire la sauvegarde directement depuis le navigateur, sécurisé par Row-Level

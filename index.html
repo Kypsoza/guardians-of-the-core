@@ -4,51 +4,30 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Guardians of the Core</title>
-  <meta name="claude:search" content="Guardians of the Core est un city-builder incrémental rogue-lite en vue isométrique : on construit un complexe de fusion autour d'un réacteur toroïdal, on gère Énergie et Instabilité jusqu'au collapse, puis la génération suivante hérite des ruines et du savoir. Style cartoon bleu électrique et orange doré, jouable sur mobile et ordinateur." />
-  <meta name="description" content="City-builder incrémental rogue-lite librement inspiré d'ITER." />
-  <meta name="theme-color" content="#0a1430" />
-  <link rel="icon" href="assets/sprites/icones-0.png" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <meta name="claude:search" content="Guardians of the Core est un jeu incrémental de production en vue isométrique façon tycoon mobile : on exploite des gisements autour du site d'ITER, on relie mines et usines par des véhicules puis des convoyeurs, et on livre acier, béton, bobines et combustibles pour assembler le tokamak jusqu'au premier plasma." />
+  <meta name="theme-color" content="#5bb6ea" />
+  <link rel="icon" href="assets/v2/i_energie.webp" />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&display=swap" />
-  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/game.css" />
 </head>
 <body>
   <main id="game">
-    <canvas id="scene"></canvas>
+    <div id="stage"></div>
 
-    <!-- Barre de ressources unique : 3 jauges (Énergie, Instabilité, Savoir Résiduel) -->
     <header id="hud">
-      <div class="stat" id="st-energie" title="Énergie">
-        <img src="assets/sprites/icones-0.png" alt="" />
-        <div><b id="v-energie">0</b><small id="v-rate">+0/s</small></div>
-      </div>
-      <div class="stat stat-instab" id="st-instab" title="Instabilité">
-        <img src="assets/sprites/icones-1.png" alt="" />
-        <div class="gauge"><i id="v-instab-bar"></i><b id="v-instab">0 %</b></div>
-      </div>
-      <div class="stat" id="st-savoir" title="Savoir Résiduel">
-        <img src="assets/sprites/icones-2.png" alt="" />
-        <div><b id="v-savoir">0</b><small>Savoir</small></div>
-      </div>
+      <button class="pill" id="pill-credits" type="button" data-open="siege"><img src="assets/v2/i_credits.webp" alt="" /><span><b id="v-credits">0</b><small id="v-budget">+0/s</small></span></button>
+      <button class="pill" id="pill-power" type="button" data-open="power"><img src="assets/v2/i_energie.webp" alt="" /><span><b id="v-power">0 / 0 kW</b><small>Énergie</small></span></button>
+      <button class="pill pill-tok" id="pill-tok" type="button" data-open="tokamak"><span class="ring" id="v-tok-ring"></span><span><b id="v-tok">Fosse</b><small id="v-tok-sub">Étape 1 / 4</small></span></button>
     </header>
-    <div id="chips">
-      <span class="chip" id="chip-gen"><img src="assets/sprites/icones-4.png" alt="" /><span id="v-gen">Génération 1 / 12</span></span>
-      <span class="chip chip-demand" id="chip-demand"><span id="v-demand">Demande mondiale 0 %</span><i id="v-demand-bar"></i></span>
-    </div>
-
+    <div id="incident" hidden></div>
     <div id="toasts" aria-live="polite"></div>
 
-    <div id="mascot">
-      <img id="mascot-img" src="assets/sprites/mascotte-0.png" alt="Mascotte ingénieur" />
-      <p id="mascot-text">Bienvenue, Gardien !</p>
-    </div>
+    <div id="modebar" hidden><span id="mode-text"></span><button type="button" class="ghost small" id="mode-cancel">Annuler</button></div>
 
     <nav id="bottom">
-      <button id="menu-btn" class="round" type="button" aria-label="Menu Confinement">
-        <img src="assets/sprites/icones-3.png" alt="" /><span class="badge" id="menu-badge" hidden></span>
-      </button>
-      <button id="main-action" class="primary" type="button">Construire</button>
-      <button id="center-btn" class="round" type="button" aria-label="Recentrer la vue">◎</button>
+      <button id="btn-menu" class="round" type="button" aria-label="Menu">☰</button>
+      <button id="btn-build" class="primary" type="button">Construire</button>
+      <button id="btn-siege" class="round" type="button" aria-label="Siège et marché"><img src="assets/v2/i_credits.webp" alt="" /></button>
     </nav>
 
     <section id="sheet" hidden>
@@ -70,7 +49,7 @@
       </div>
     </div>
 
-    <div id="loading"><img src="assets/sprites/logo.png" alt="" /><p>Chargement… <span id="load-pct">0 %</span></p></div>
+    <div id="loading"><img src="assets/v2/k_4_complet.webp" alt="" /><h1>Guardians of the Core</h1><p>Chargement… <span id="load-pct">0 %</span></p></div>
   </main>
 
   <dialog id="auth-modal">
@@ -88,6 +67,7 @@
     </form>
   </dialog>
 
+  <script src="vendor/pixi-8.22.0.min.js"></script>
   <script type="module" src="js/main.js"></script>
 </body>
 </html>

@@ -1,458 +1,564 @@
-// Point d'entrée : relie la simulation (loop.js), le rendu (render.js), l'interface DOM
-// (HUD, feuille d'actions, écrans de génération), le son et la sauvegarde.
+// Point d'entrée du jeu de production : boucle de simulation, rendu PixiJS, interface DOM
+// (HUD, feuilles d'actions, modes de placement et de route), son, sauvegarde et tutoriel.
 
 import { onAuthChange, signIn, signUp, signOut } from './auth.js';
 import { loadGame, saveGame } from './save.js';
-import { createNewGameState, hydrateGameState, ringOf, RING2_COST } from './state.js';
-import * as G from './loop.js';
-import { createRenderer, loadImages } from './render.js';
-import * as sfx from './audio.js';
-import { createTutorial, tutorialDone, tipOnce } from './tutorial.js';
+import { RES, BUILDINGS, BUILD_MENU, VEHICLES, BELTS, STAGES, DEPOSITS } from './game/data.js';
+import { createGame, hydrate } from './game/world.js';
+import * as G from './game/sim.js';
+import { loadAssets, createRenderer } from './game/render.js';
+import * as sfx from './game/audio.js';
+import { createTutorial, tutorialDone } from './game/tutorial.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (v) => String(v).replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
-const S = createNewGameState();
-const ui = { selected: null, placing: false, flash: 0, holdModalUntil: 0, sheet: null, confirmRestart: false };
+
+let S = createGame();
+const ui = { mode: null, placeType: null, routeFrom: null, routeRes: null, routeMode: 'vehicle', routeTier: 1, selected: null, tile: null, sheet: null };
 let renderer;
 let tutorial;
 let connected = false;
 
-// --- Formatage ----------------------------------------------------------------------
+// --- Formatage ---------------------------------------------------------------------------
 
 function fmt(n) {
   const a = Math.abs(n);
   const d = (v, k) => v.toLocaleString('fr-FR', { maximumFractionDigits: k });
-  if (a >= 1e9) return `${d(n / 1e9, 2)} Md`;
   if (a >= 1e6) return `${d(n / 1e6, 2)} M`;
-  if (a >= 1e4) return `${d(n / 1e3, 1)} K`;
+  if (a >= 1e4) return `${d(n / 1e3, 1)} k`;
   return Math.floor(n).toLocaleString('fr-FR');
 }
 const fmt1 = (n) => n.toLocaleString('fr-FR', { maximumFractionDigits: 1 });
+const ic = (res) => `<img class="ic" src="assets/v2/i_${RES[res].icon}.webp" alt="" />`;
+const credits = (n) => `<span class="cost"><img src="assets/v2/i_credits.webp" alt="" />${fmt(n)}</span>`;
+const spriteOf = (b) => (b.type === 'tokamak' ? STAGES[Math.min(S.stage, 3)].sprite : BUILDINGS[b.type].sprite);
+const imgOf = (name) => `assets/v2/${name}.webp`;
+const duration = (s) => (s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min` : s >= 60 ? `${Math.floor(s / 60)} min` : `${Math.floor(s)} s`);
 
-// --- Toasts & mascotte ----------------------------------------------------------------
+// --- Toasts et événements de la simulation ------------------------------------------------------
 
-function toast(text) {
+function toast(text, good = false) {
   const el = document.createElement('div');
-  el.className = 'toast';
+  el.className = `toast${good ? ' good' : ''}`;
   el.textContent = text;
   $('toasts').prepend(el);
   while ($('toasts').children.length > 3) $('toasts').lastChild.remove();
   setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 400); }, 3200);
 }
 
-let mascotTimer;
-function mascot(mood, text) {
-  $('mascot-img').src = `assets/sprites/mascotte-${{ calm: 0, worried: 1, panic: 2 }[mood] ?? 0}.png`;
-  $('mascot-text').textContent = text;
-  $('mascot').classList.remove('quiet');
-  clearTimeout(mascotTimer);
-  mascotTimer = setTimeout(() => $('mascot').classList.add('quiet'), 6000);
-}
-
 G.bus.addEventListener('toast', (e) => toast(e.detail));
 G.bus.addEventListener('sfx', (e) => sfx.play(e.detail));
-G.bus.addEventListener('mascot', (e) => mascot(e.detail.mood, e.detail.text));
-G.bus.addEventListener('collapse', () => {
-  ui.flash = 1; ui.holdModalUntil = performance.now() + 1800;
-  closeSheet(); ui.placing = false;
-  sfx.play('collapse', 0.8);
-  mascot('panic', 'Collapse ! Le plasma s’échappe… en douceur.');
+G.bus.addEventListener('stage', (e) => {
+  const { stage, name, unlock, reward } = e.detail;
+  sfx.play('done', 0.8);
+  showModal(`
+    <img src="${imgOf(STAGES[Math.min(stage, 3)].sprite)}" alt="" />
+    <h2>${stage >= STAGES.length ? 'Premier plasma !' : `Étape terminée : ${esc(name)}`}</h2>
+    <p class="big">+${fmt(reward)}</p>
+    <p>${esc(unlock)}</p>
+    ${stage >= STAGES.length
+    ? `<p class="muted">Lance le réacteur suivant, DEMO : nouvelle carte, et tu gagnes ${G.prestigePoints(S)} point(s) de Savoir de fusion (+15 % de production et de prix chacun).</p>
+       <div class="row" style="justify-content:center"><button class="primary" data-act="prestige-go">Lancer DEMO</button></div>`
+    : '<div class="row" style="justify-content:center"><button class="primary" data-act="modal-close">Continuer</button></div>'}`);
   persist();
 });
-G.bus.addEventListener('victory', () => { ui.flash = 0.8; ui.holdModalUntil = performance.now() + 1200; sfx.play('done', 0.8); persist(); });
+G.bus.addEventListener('incident', (e) => toast(`${e.detail.name} : ${e.detail.desc}`));
 
-// --- HUD ---------------------------------------------------------------------------
+// --- HUD ---------------------------------------------------------------------------------
 
 function setText(id, text) { const el = $(id); if (el.textContent !== text) el.textContent = text; }
 
-function mainAction() {
-  if (S.phase !== 'play') return null;
-  if (S.pendingEvent) return { label: 'Événement !', pulse: true, run: () => openSheet({ kind: 'event' }) };
-  const ruin = S.buildings.find((b) => b.ruin);
-  if (ruin && S.resources.energie >= G.ruinCost(S, ruin)) {
-    return { label: 'Récupérer une Ruine', run: () => select(ruin.c, ruin.r) };
+function updateHud() {
+  setText('v-credits', fmt(S.credits));
+  setText('v-budget', `+${fmt1(G.budget(S))}/s`);
+  const pw = G.power(S);
+  setText('v-power', `${fmt(pw.demand)} / ${fmt(pw.supply)} kW`);
+  $('pill-power').classList.toggle('warn', pw.ratio < 1);
+  const st = STAGES[S.stage];
+  if (st) {
+    const total = Object.values(st.need).reduce((a, b) => a + b, 0);
+    const got = Object.entries(st.need).reduce((a, [k, n]) => a + Math.min(n, S.stageGiven[k] || 0), 0);
+    $('v-tok-ring').style.setProperty('--p', Math.round((100 * got) / total));
+    setText('v-tok', st.name);
+    setText('v-tok-sub', `Étape ${S.stage + 1} / ${STAGES.length}`);
+  } else {
+    $('v-tok-ring').style.setProperty('--p', 100);
+    setText('v-tok', 'Premier plasma');
+    setText('v-tok-sub', `Cycle ${S.meta.cycle}`);
   }
-  if (ui.placing) return { label: 'Annuler', run: () => { ui.placing = false; } };
-  return {
-    label: 'Construire',
-    run: () => {
-      ui.placing = true; closeSheet();
-      toast('Touche un emplacement libre autour du Noyau.');
-    },
-  };
+  const inc = S.incident;
+  $('incident').hidden = !inc;
+  if (inc) setText('incident', `${inc.name} : ${inc.desc} (${Math.ceil(inc.left)} s)`);
+  $('modebar').hidden = !ui.mode;
+  if (ui.mode === 'place') setText('mode-text', `Touche une case verte pour poser : ${BUILDINGS[ui.placeType].name}`);
+  if (ui.mode === 'route') {
+    const from = G.byId(S, ui.routeFrom);
+    setText('mode-text', `Touche le bâtiment qui recevra ${RES[ui.routeRes].name.toLowerCase()} (contour bleu)${from ? ` depuis : ${BUILDINGS[from.type].name}` : ''}`);
+  }
+  $('bottom').hidden = !!ui.mode;
 }
 
-function renderHud() {
-  const r = G.rates(S);
-  setText('v-energie', fmt(S.resources.energie));
-  setText('v-rate', `+${fmt1(r.energy)}/s`);
-  const inst = S.resources.instabilite;
-  setText('v-instab', `${Math.floor(inst)} %`);
-  $('v-instab-bar').style.width = `${Math.min(100, inst)}%`;
-  $('st-instab').classList.toggle('danger', inst > 75 && S.phase === 'play');
-  setText('v-savoir', fmt(S.resources.savoirResiduel));
-  setText('v-gen', `Génération ${S.generation} / ${S.generationsTotal}`);
-  const pct = Math.min(100, (S.totalEnergy / G.demandOf(S)) * 100);
-  setText('v-demand', `Demande mondiale ${pct.toFixed(pct < 10 ? 1 : 0)} %`);
-  $('v-demand-bar').style.width = `${pct}%`;
-  const act = mainAction();
-  const btn = $('main-action');
-  btn.hidden = !act;
-  if (act) { setText('main-action', act.label); btn.classList.toggle('pulse', !!act.pulse); }
-  $('menu-badge').hidden = !(S.resources.savoirResiduel >= 5 && !S.gen.lastResortUsed && inst > 80);
-  sfx.setInstabilityTone(inst / 100);
+// --- Feuilles d'actions ------------------------------------------------------------------------
+
+function openSheet(sheet) { ui.sheet = sheet; renderSheet(true); sfx.play('click', 0.3); }
+function closeSheet() { ui.sheet = null; ui.selected = null; ui.tile = null; $('sheet').hidden = true; }
+
+let lastSheetHtml = '';
+let sheetPointer = false;
+function renderSheet(force = false) {
+  if (!ui.sheet) { $('sheet').hidden = true; return; }
+  if (sheetPointer && !force) return;
+  const html = sheetHtml(ui.sheet);
+  if (html == null) { closeSheet(); return; }
+  $('sheet').hidden = false;
+  if (force || html !== lastSheetHtml) { $('sheet-body').innerHTML = html; lastSheetHtml = html; }
+  if (force) $('sheet').scrollTop = 0;
 }
 
-// --- Feuille d'actions contextuelle -----------------------------------------------------
-
-function select(c, r) {
-  ui.selected = { c, r };
-  const b = G.buildingAt(S, c, r);
-  if (b?.type === 'noyau') return openSheet({ kind: 'core' });
-  if (b?.ruin) return openSheet({ kind: 'ruin', c, r });
-  if (b) return openSheet({ kind: 'building', c, r });
-  if (!G.isSlot(c, r)) { closeSheet(); return; }
-  if (!G.slotUnlocked(S, c, r)) return openSheet({ kind: 'locked' });
-  return openSheet({ kind: 'slot', c, r });
+function sheetHtml(sh) {
+  switch (sh.kind) {
+    case 'build': return buildSheet();
+    case 'building': { const b = G.byId(S, sh.id); return b ? buildingSheet(b) : null; }
+    case 'siege': return siegeSheet();
+    case 'tokamak': return tokamakSheet();
+    case 'power': return powerSheet();
+    case 'tile': return tileSheet(sh.c, sh.r);
+    case 'menu': return menuSheet();
+    default: return null;
+  }
 }
 
-function openSheet(sheet) { ui.sheet = sheet; sfx.play('click', 0.3); renderSheet(true); }
-function closeSheet() { ui.sheet = null; ui.selected = null; $('sheet').hidden = true; }
+function buildSheet() {
+  const cards = BUILD_MENU.map((type) => {
+    const d = BUILDINGS[type];
+    const cost = G.buildCost(S, type);
+    const locked = !G.buildable(S, type);
+    return `<button class="card" data-act="place" data-type="${type}" ${locked || S.credits < cost ? 'disabled' : ''}>
+      <img src="${imgOf(d.sprite)}" alt="" />
+      <b>${esc(d.name)}</b>
+      ${locked ? `<span class="lock">Étape ${d.stage + 1} du tokamak</span>` : credits(cost)}
+      <small>${esc(d.desc)}</small></button>`;
+  }).join('');
+  return `<h2>Construire</h2><p class="muted">Les collecteurs se posent sur un gisement, les usines sur l'herbe. Chaque nouveau bâtiment envoie sa production au Siège.</p><div class="grid">${cards}</div>`;
+}
 
-function sheetHtml() {
-  const sh = ui.sheet;
-  const r = G.rates(S);
-  const E = S.resources.energie;
-  if (sh.kind === 'core') {
-    const g = S.gen;
-    const mods = g.modifiers.map((id) => G.MODIFIERS.find((m) => m.id === id));
-    const plan = G.PLANS.find((p) => p.id === g.plan);
-    return `<div class="info"><img src="assets/sprites/noyau.png" alt=""><div><h3>Noyau Toroïdal</h3>
-      <p class="muted">Source de toute l'Énergie. Surcharge-le pour produire plus, au prix d'une Instabilité qui grimpe bien plus vite.</p></div></div>
-      <div class="kv"><span>Production</span><span>${fmt1(r.energy)} Énergie/s</span>
-      <span>Instabilité générée</span><span>+${fmt1(r.drift)} %/s</span>
-      <span>Stabilisation (anneaux, tours…)</span><span>−${fmt1(r.reduction)} %/s</span>
-      <span>Synergies « Confinement Stable »</span><span>${r.stablePairs}</span>
-      <span>Durée de la génération</span><span>${Math.floor(g.t / 60)} min ${String(Math.floor(g.t % 60)).padStart(2, '0')}</span>
-      <span>Plan choisi</span><span>${plan ? esc(plan.name) : '—'}</span></div>
-      ${mods.length ? `<div class="mods">${mods.map((m) => `<div class="mod"><b>${esc(m.name)}</b> : ${esc(m.desc)}</div>`).join('')}</div>` : ''}
+function stockLine(obj) {
+  const keys = Object.keys(obj).filter((k) => obj[k] >= 1);
+  return keys.length ? keys.map((k) => `${ic(k)} ${fmt(obj[k])}`).join(' &nbsp; ') : '<span class="muted">vide</span>';
+}
+
+function transportOptions(res) {
+  const opts = [];
+  for (const v of VEHICLES) if (v.stage <= S.stage) opts.push({ mode: 'vehicle', tier: v.tier, name: v.name, cost: v.cost, unit: '' });
+  for (const b of BELTS) if (b.stage <= S.stage) opts.push({ mode: 'belt', tier: b.tier, name: b.name, cost: b.tileCost, unit: '/case' });
+  return opts.map((o) => `<button class="ghost small" data-act="route-start" data-res="${res}" data-mode="${o.mode}" data-tier="${o.tier}">${esc(o.name)} ${o.cost ? `${credits(o.cost)}${o.unit}` : '(gratuit)'}</button>`).join('');
+}
+
+function routesHtml(b) {
+  const list = S.routes.filter((rt) => rt.from === b.id);
+  const rows = list.map((rt) => {
+    const to = G.byId(S, rt.to);
+    const tierName = (rt.mode === 'belt' ? BELTS : VEHICLES)[rt.tier - 1].name;
+    const up = G.upgradeCost(S, rt);
+    const more = rt.mode === 'vehicle' ? G.extraVehicleCost(rt) : null;
+    return `<div class="item">${ic(rt.res)}<div><b>→ ${esc(BUILDINGS[to.type].name)}</b>
+      <div class="sub">${esc(tierName)}${rt.mode === 'vehicle' ? ` × ${rt.count}` : ` (${rt.path.length} cases)`} · ${fmt1(G.routeRate(S, rt))}/s max</div></div>
       <div class="row">
-        <button class="${g.overclock ? 'secondary' : 'primary'} small" data-act="overclock">${g.overclock ? 'Arrêter la surcharge' : 'Surcharger (×2,5 Énergie)'}</button>
-        <button class="secondary small" data-act="last-resort" ${g.lastResortUsed || S.resources.savoirResiduel < G.LAST_RESORT_COST ? 'disabled' : ''}>
-          Dernier Recours (${G.LAST_RESORT_COST} Savoir)${g.lastResortUsed ? ' : utilisé' : ''}</button>
-      </div>`;
+        ${up != null ? `<button class="secondary small" data-act="route-up" data-id="${rt.id}" ${S.credits < up ? 'disabled' : ''}>Améliorer ${credits(up)}</button>` : ''}
+        ${more != null ? `<button class="ghost small" data-act="route-add" data-id="${rt.id}" ${S.credits < more ? 'disabled' : ''}>+1 véhicule ${credits(more)}</button>` : ''}
+        <button class="danger small" data-act="route-del" data-id="${rt.id}" aria-label="Supprimer la route">✕</button>
+      </div></div>`;
+  }).join('');
+  return `<h3>Transport</h3>${rows ? `<div class="list">${rows}</div>` : '<p class="muted">Aucune route : la production reste sur place.</p>'}`;
+}
+
+function newRouteHtml(b) {
+  const outs = G.outputsOf(S, b);
+  if (!outs.length) return '';
+  return `<h3>Nouvelle route</h3><p class="muted">Choisis le transport, puis touche le bâtiment de destination.</p>
+    ${outs.map((res) => `<div class="recipe">${ic(res)} ${esc(RES[res].name)}</div><div class="row" data-res-row="${res}">${transportOptions(res)}</div>`).join('')}`;
+}
+
+function buildingSheet(b) {
+  const d = BUILDINGS[b.type];
+  if (d.kind === 'hq') return siegeSheet();
+  if (d.kind === 'tokamak') return tokamakSheet();
+  const lvlCost = G.levelCost(b);
+  const canLevel = d.kind !== 'storage';
+  let body = '';
+  if (d.kind === 'collector') {
+    const rate = G.collectorRate(S, b);
+    body = `<div class="kv"><span>Production</span><span>${ic(b.dep)} ${fmt1(rate * 60)} / min</span>
+      <span>Stock sur place</span><span>${fmt(b.outb[b.dep] || 0)} / ${G.outCap(b)}</span>
+      <span>Niveau suivant</span><span>${fmt1(rate * 1.5 * 60)} / min</span></div>`;
+  } else if (d.kind === 'factory') {
+    const rec = d.recipe;
+    const pw = G.power(S);
+    const speed = G.factorySpeed(S, b, pw.ratio);
+    body = `<div class="recipe">${Object.entries(rec.in).map(([k, n]) => `${n} ${ic(k)}`).join(' + ')} → ${Object.entries(rec.out).map(([k, n]) => `${n} ${ic(k)}`).join(' + ')} <span class="muted" style="margin:0">en ${fmt1(rec.time / speed)} s</span></div>
+      <div class="bar"><i style="width:${Math.round(b.prog * 100)}%"></i></div>
+      <div class="kv"><span>Entrées</span><span>${Object.keys(rec.in).map((k) => `${ic(k)} ${fmt(b.inb[k] || 0)}/${G.inCap(b, k)}`).join(' ')}</span>
+      <span>Sorties</span><span>${stockLine(b.outb)}</span>
+      <span>Énergie</span><span>${fmt1(d.power * (1 + 0.25 * (b.lvl - 1)))} kW${pw.ratio < 1 ? ' (manque d’énergie)' : ''}</span></div>
+      ${S.routes.some((rt) => rt.to === b.id) ? '' : '<p class="muted">Aucune route n’apporte de matière ici : ouvre un collecteur ou le Siège et crée une route vers cette usine.</p>'}`;
+  } else if (d.kind === 'power') {
+    body = `<div class="kv"><span>Production</span><span>${fmt1(d.power * b.lvl)} kW</span></div>`;
+  } else if (d.kind === 'storage') {
+    body = `<div class="kv"><span>Capacité du Siège</span><span>${G.stockCap(S)} par ressource</span></div>`;
   }
-  if (sh.kind === 'slot') {
-    const list = G.availableBuildings(S);
-    return `<h3>Construire ici</h3><p class="muted">${ringOf(sh.c, sh.r) === 1 ? 'Anneau 1 : adjacent au Noyau.' : 'Anneau 2.'}${S.gen.freeBuild ? ' Ta prochaine construction est gratuite !' : ''}</p>
-      <div class="build-list">${list.map((a) => {
-        const can = a.unlocked && !a.blockedUnique && (S.gen.freeBuild || E >= a.cost);
-        const cost = !a.unlocked ? esc(a.def.unlockText) : a.blockedUnique ? 'Déjà construit' : S.gen.freeBuild ? 'Gratuit' : `${fmt(a.cost)} Énergie`;
-        return `<button class="card ${a.unlocked ? '' : 'locked'}" data-act="build" data-type="${a.type}" ${can ? '' : 'disabled'}>
-          <img src="assets/sprites/${a.def.sprite}.png" alt=""><b>${esc(a.def.name)}</b><small>${esc(a.def.desc)}</small><span class="cost">${cost}</span></button>`;
-      }).join('')}</div>`;
-  }
-  if (sh.kind === 'building') {
-    const b = G.buildingAt(S, sh.c, sh.r);
-    if (!b) return null;
-    const def = G.BUILDINGS[b.type];
-    const status = b.progress < 1 ? `En construction : ${Math.floor(b.progress * 100)} %` : b.eff < 1 ? `En réparation : efficacité ${Math.floor(b.eff * 100)} %` : 'Opérationnel';
-    return `<div class="info"><img src="assets/sprites/${def.sprite}.png" alt=""><div><h3>${esc(def.name)}</h3>
-      <p class="muted">${esc(def.desc)}</p><p class="muted"><b>${status}</b></p></div></div>
-      ${b.type === 'labo' ? `<p class="muted">Efficacité des Laboratoires : ${Math.round(r.labEff * 100)} % (1 Habitat pour 2 Laboratoires).</p>` : ''}
-      <div class="row"><button class="ghost small" data-act="demolish" ${E >= G.demolishCost(S, b) ? '' : 'disabled'}>Démolir (${fmt(G.demolishCost(S, b))} Énergie)</button></div>`;
-  }
-  if (sh.kind === 'ruin') {
-    const b = G.buildingAt(S, sh.c, sh.r);
-    if (!b) return null;
-    const cost = G.ruinCost(S, b);
-    return `<div class="info"><img src="assets/sprites/ruine.png" alt=""><div><h3>Ruine : ${esc(G.BUILDINGS[b.type].name)}</h3>
-      <p class="muted">Vestige de la génération précédente. Récupère-la pour une fraction du prix : elle repart avec une efficacité partielle et se répare toute seule.</p></div></div>
-      <div class="row"><button class="primary small" data-act="recover" ${E >= cost ? '' : 'disabled'}>Récupérer (${cost ? `${fmt(cost)} Énergie` : 'gratuit'})</button>
-      <button class="ghost small" data-act="demolish" ${E >= G.demolishCost(S, b) ? '' : 'disabled'}>Déblayer (${fmt(G.demolishCost(S, b))})</button></div>`;
-  }
-  if (sh.kind === 'locked') {
-    return `<h3>Anneau 2 fermé</h3><p class="muted">Ouvre 20 emplacements supplémentaires pour cette génération. Les bâtiments de l'anneau 2 ne touchent pas le Noyau.</p>
-      <button class="primary small" data-act="ring2" ${E >= RING2_COST ? '' : 'disabled'}>Ouvrir l'anneau 2 (${fmt(RING2_COST)} Énergie)</button>`;
-  }
-  if (sh.kind === 'event') {
-    const ev = G.EVENTS.find((e) => e.id === S.pendingEvent);
-    if (!ev) return null;
-    return `<h3>${esc(ev.title)}</h3><p class="muted">${esc(ev.text)}</p>
-      <div class="row">${ev.choices.map((c, i) => `<button class="${i ? 'ghost' : 'primary'} small" data-act="choice" data-i="${i}">${esc(c)}</button>`).join('')}</div>`;
-  }
-  if (sh.kind === 'menu') {
-    const diff = G.DIFFICULTIES[S.difficulty];
-    return `<h3>Comment jouer</h3><div class="howto"><ol>
-        <li><b>Construis</b> autour du Noyau avec l'Énergie qu'il produit.</li>
-        <li>Garde l'<b>Instabilité</b> sous 100 % avec des Anneaux et des Tours de Refroidissement.</li>
-        <li><b>Surcharge</b> le Noyau pour produire plus, au risque d'accélérer le collapse.</li>
-        <li>Au <b>collapse</b>, ton Savoir achète des améliorations pour la génération suivante.</li>
-        <li>Gagne en livrant la <b>Demande Mondiale</b> avant la fin des 12 générations.</li></ol></div>
-      <h3>Confinement I</h3><p class="muted">Difficulté : ${diff.label}. Livre ${fmt(G.demandOf(S))} Énergie à la Demande Mondiale avant la fin des ${S.generationsTotal} générations.</p>
-      <div class="kv"><span>Énergie livrée</span><span>${fmt(S.totalEnergy)} / ${fmt(G.demandOf(S))}</span>
-      <span>Générations restantes</span><span>${S.generationsTotal - S.generation + 1}</span>
-      <span>Collapses</span><span>${S.collapses}</span>
-      <span>Éclats de Fusion</span><span>${fmt(S.resources.eclatsDeFusion)}</span>
-      <span>Série de connexion</span><span>${S.streak.currentDays} jour(s)</span></div>
-      <h3>Savoir Résiduel</h3><p class="muted">Les améliorations s'achètent sur l'écran de Testament, entre deux générations.</p>
-      <div class="upgrades">${G.UPGRADES.map((u) => `<div class="upgrade"><div><b>${esc(u.name)}</b><small>${esc(u.desc)}</small>
-        <div class="pips">${Array.from({ length: u.max }, (_, i) => `<i class="${i < S.upgrades[u.id] ? 'on' : ''}"></i>`).join('')}</div></div></div>`).join('')}</div>
+  return `<div class="head"><img src="${imgOf(d.sprite)}" alt="" /><div><h2>${esc(d.name)}${canLevel ? ` · Nv ${b.lvl}` : ''}</h2><p class="muted">${esc(d.desc)}${b.dep ? ` Gisement : ${esc(RES[b.dep].name)}.` : ''}</p></div></div>
+    ${body}
+    <div class="row">
+      ${canLevel ? (b.lvl < G.MAX_LVL ? `<button class="primary small" data-act="level" data-id="${b.id}" ${S.credits < lvlCost ? 'disabled' : ''}>Améliorer ${credits(lvlCost)}</button>` : '<span class="lock">Niveau maximum</span>') : ''}
+      <button class="ghost small" data-act="demolish" data-id="${b.id}">Démolir</button>
+    </div>
+    ${d.kind === 'collector' || d.kind === 'factory' ? routesHtml(b) + newRouteHtml(b) : ''}`;
+}
+
+function siegeSheet() {
+  const siege = S.buildings.find((x) => x.type === 'siege');
+  ui.selected = siege.id;
+  const cap = G.stockCap(S);
+  const rows = Object.keys(RES).filter((k) => S.stock[k] >= 1 || ['fer', 'acier', 'beton'].includes(k)).map((k) => `
+    <div class="item">${ic(k)}<div><b>${esc(RES[k].name)}</b><div class="sub">${fmt(S.stock[k])} / ${cap} · ${fmt1(G.sellPrice(S, k))} crédits l'unité</div></div>
       <div class="row">
-        <button class="ghost small" data-act="tuto">Revoir le didacticiel</button>
-        <button class="ghost small" data-act="mute">${sfx.isMuted() ? 'Activer le son' : 'Couper le son'}</button>
-        <button class="ghost small" data-act="${connected ? 'signout' : 'auth'}">${connected ? 'Se déconnecter' : 'Compte et sauvegarde cloud'}</button>
-        <button class="ghost small" data-act="restart">${ui.confirmRestart ? 'Confirmer : tout recommencer' : 'Recommencer le Confinement'}</button>
-      </div>`;
+        <label class="toggle"><input type="checkbox" data-act="autosell" data-res="${k}" ${S.autoSell[k] ? 'checked' : ''} />auto</label>
+        <button class="secondary small" data-act="sell" data-res="${k}" ${S.stock[k] < 1 ? 'disabled' : ''}>Vendre</button>
+      </div></div>`).join('');
+  const contracts = S.contracts.map((k) => `
+    <div class="item">${ic(k.res)}<div><b>${esc(k.partner)} : ${k.qty} × ${esc(RES[k.res].name.toLowerCase())}</b><div class="sub">Récompense ${fmt(k.reward)} crédits · ${duration(k.time)}</div></div>
+      <button class="primary small" data-act="contract" data-id="${k.id}" ${S.stock[k.res] < k.qty ? 'disabled' : ''}>Livrer</button></div>`).join('');
+  return `<div class="head"><img src="${imgOf('u_bureau')}" alt="" /><div><h2>Siège du projet</h2><p class="muted">Le stock central. Ce qui arrive ici se vend au marché ou part vers les usines et le tokamak. « auto » vend ce qui dépasse la capacité.</p></div></div>
+    <h3>Contrats des membres d'ITER</h3>${contracts ? `<div class="list">${contracts}</div>` : '<p class="muted">Les partenaires préparent de nouvelles commandes…</p>'}
+    <h3>Stock et marché</h3><div class="list">${rows}</div>
+    ${routesHtml(siege)}
+    <h3>Nouvelle route depuis le stock</h3><p class="muted">Pour alimenter une usine ou le tokamak avec ce qui est stocké ici.</p>
+    ${Object.keys(RES).filter((k) => S.stock[k] >= 1).map((res) => `<div class="recipe">${ic(res)} ${esc(RES[res].name)}</div><div class="row">${transportOptions(res)}</div>`).join('') || '<p class="muted">Stock vide.</p>'}`;
+}
+
+function tokamakSheet() {
+  const tok = S.buildings.find((x) => x.type === 'tokamak');
+  ui.selected = tok.id;
+  const st = STAGES[S.stage];
+  if (!st) {
+    return `<div class="head"><img src="${imgOf('k_4_complet')}" alt="" /><div><h2>Premier plasma atteint</h2><p class="muted">ITER fonctionne. Lance DEMO pour recommencer sur une nouvelle carte avec ton Savoir de fusion.</p></div></div>
+      <button class="primary" data-act="prestige-go">Lancer DEMO (+${G.prestigePoints(S)} Savoir)</button>`;
+  }
+  const needs = Object.entries(st.need).map(([k, n]) => {
+    const got = Math.min(n, S.stageGiven[k] || 0);
+    return `<div class="need">${ic(k)}<div><div>${esc(RES[k].name)} : ${fmt(got)} / ${n} <span class="muted">(stock ${fmt(S.stock[k])})</span></div><div class="bar"><i style="width:${(100 * got) / n}%"></i></div></div><span></span></div>`;
+  }).join('');
+  const canFeed = Object.entries(st.need).some(([k, n]) => S.stock[k] >= 1 && (S.stageGiven[k] || 0) < n);
+  return `<div class="head"><img src="${imgOf(st.sprite)}" alt="" /><div><h2>Tokamak · ${esc(st.name)}</h2><p class="muted">Étape ${S.stage + 1} sur ${STAGES.length}. Récompense ${fmt(st.reward * G.mult(S))} crédits. ${esc(st.unlock)}</p></div></div>
+    <div class="list">${needs}</div>
+    <div class="row"><button class="primary small" data-act="feed" ${canFeed ? '' : 'disabled'}>Livrer depuis le stock du Siège</button></div>
+    <p class="muted">Astuce : une route directe d'une usine vers le tokamak livre en continu.</p>`;
+}
+
+function powerSheet() {
+  const pw = G.power(S);
+  return `<h2>Énergie</h2><p class="muted">Le Siège fournit 10 kW. Les usines consomment de l'énergie : s'il en manque, elles ralentissent toutes. Construis des fermes solaires et améliore-les.</p>
+    <div class="kv"><span>Production</span><span>${fmt1(pw.supply)} kW</span><span>Consommation</span><span>${fmt1(pw.demand)} kW</span><span>Vitesse des usines</span><span>${Math.round(pw.ratio * 100)} %</span></div>
+    <button class="primary small" data-act="place" data-type="solaire" ${S.credits < G.buildCost(S, 'solaire') ? 'disabled' : ''}>Construire une ferme solaire ${credits(G.buildCost(S, 'solaire'))}</button>`;
+}
+
+function tileSheet(c, r) {
+  const t = G.tileAt(S, c, r);
+  if (!t) return null;
+  if (!S.zones[t.zone]) {
+    const cost = G.zoneCost(S);
+    const names = ['', 'nord', 'est', 'sud', 'ouest'];
+    const deps = [...new Set(S.tiles.filter((x) => x.zone === t.zone && x.dep && x.dep !== 'eau').map((x) => x.dep))];
+    return `<div class="head"><img src="${imgOf('t_verrou')}" alt="" /><div><h2>Zone ${names[t.zone]}</h2><p class="muted">Terrain du domaine de Cadarache à acquérir.</p></div></div>
+      <div class="recipe">Gisements : ${deps.map((k) => `${ic(k)} ${esc(RES[k].name)}`).join(', ') || 'aucun'}</div>
+      <button class="primary small" data-act="zone" data-zone="${t.zone}" ${S.credits < cost ? 'disabled' : ''}>Acheter ${credits(cost)}</button>`;
+  }
+  if (t.t === 'foret') {
+    return `<div class="head"><img src="${imgOf('t_foret')}" alt="" /><div><h2>Forêt de Cadarache</h2><p class="muted">Défriche pour libérer la case.</p></div></div>
+      <button class="primary small" data-act="clear" data-c="${c}" data-r="${r}" ${S.credits < 50 ? 'disabled' : ''}>Défricher ${credits(50)}</button>`;
+  }
+  if (t.dep) {
+    const type = DEPOSITS[t.dep].collector;
+    const d = BUILDINGS[type];
+    const cost = G.buildCost(S, type);
+    const ok = G.buildable(S, type);
+    return `<div class="head"><img src="${imgOf(t.t === 'eau' ? 't_eau' : DEPOSITS[t.dep].sprite)}" alt="" /><div><h2>Gisement : ${esc(RES[t.dep].name)}</h2><p class="muted">Pose ici : ${esc(d.name)}.</p></div></div>
+      ${ok ? `<button class="primary small" data-act="build-here" data-type="${type}" data-c="${c}" data-r="${r}" ${S.credits < cost ? 'disabled' : ''}>Construire ${esc(d.name)} ${credits(cost)}</button>` : `<span class="lock">Débloqué à l'étape ${d.stage + 1} du tokamak</span>`}`;
   }
   return null;
 }
 
-let lastSheetHtml = '';
-function renderSheet(force) {
-  if (!ui.sheet) return;
-  const html = sheetHtml();
-  if (html === null) { closeSheet(); return; }
-  if (force || html !== lastSheetHtml) { $('sheet-body').innerHTML = html; lastSheetHtml = html; }
-  $('sheet').hidden = false;
+function menuSheet() {
+  const canPrestige = S.stage >= 2 || S.phase === 'won';
+  return `<h2>Menu</h2>
+    <div class="kv"><span>Cycle</span><span>${S.meta.cycle}</span><span>Savoir de fusion</span><span>${S.meta.points} (+${Math.round(S.meta.points * 15)} %)</span><span>Crédits gagnés ce cycle</span><span>${fmt(S.earned)}</span><span>Temps de jeu</span><span>${duration(S.time)}</span></div>
+    <div class="list">
+      <button class="ghost small" data-act="save">Sauvegarder maintenant</button>
+      <button class="ghost small" data-act="${connected ? 'signout' : 'auth'}">${connected ? 'Se déconnecter' : 'Compte et sauvegarde cloud'}</button>
+      <button class="ghost small" data-act="mute">${sfx.isMuted() ? 'Activer le son' : 'Couper le son'}</button>
+      <button class="ghost small" data-act="tuto">Revoir le tutoriel</button>
+      <button class="secondary small" data-act="prestige" ${canPrestige ? '' : 'disabled'}>Recommencer sur une nouvelle carte (+${G.prestigePoints(S)} Savoir)${canPrestige ? '' : ' · après l’étape 2'}</button>
+    </div>`;
 }
 
-$('sheet').addEventListener('click', (e) => {
-  const btn = e.target.closest('[data-act]');
-  if (!btn || btn.disabled) return;
-  const sh = ui.sheet;
-  const act = btn.dataset.act;
-  const b = sh && sh.c !== undefined ? G.buildingAt(S, sh.c, sh.r) : null;
-  if (act === 'close') return closeSheet();
-  if (act === 'build' && G.build(S, btn.dataset.type, sh.c, sh.r)) { ui.placing = false; closeSheet(); }
-  if (act === 'recover' && b && G.recoverRuin(S, b)) closeSheet();
-  if (act === 'demolish' && b && G.demolish(S, b)) closeSheet();
-  if (act === 'ring2' && G.buyRing2(S)) closeSheet();
-  if (act === 'overclock') G.toggleOverclock(S);
-  if (act === 'last-resort') G.lastResort(S);
-  if (act === 'choice') { G.resolveEvent(S, Number(btn.dataset.i)); closeSheet(); }
-  if (act === 'mute') sfx.toggleMute();
-  if (act === 'tuto') { closeSheet(); tutorial.start(); return; }
-  if (act === 'auth') $('auth-modal').showModal();
-  if (act === 'signout') { signOut(); toast('Déconnecté : sauvegarde locale.'); }
-  if (act === 'restart') {
-    if (!ui.confirmRestart) { ui.confirmRestart = true; } else {
-      ui.confirmRestart = false;
-      const shards = S.resources.eclatsDeFusion;
-      Object.assign(S, createNewGameState());
-      S.resources.eclatsDeFusion = shards;
-      closeSheet();
-    }
-  }
-  renderSheet(true);
-  schedulePersist();
-});
+// --- Actions -------------------------------------------------------------------------------
 
-// --- Écrans de génération (modale) ---------------------------------------------------
-
-let lastModalKey = '';
-function renderModal(now) {
-  const show = S.phase !== 'play' && now >= ui.holdModalUntil;
-  $('modal').hidden = !show;
-  if (!show) { lastModalKey = ''; return; }
-  const key = `${S.phase}|${S.generation}|${Math.floor(S.resources.savoirResiduel)}|${JSON.stringify(S.upgrades)}`;
-  if (key === lastModalKey) return;
-  lastModalKey = key;
-  $('modal-body').innerHTML = modalHtml();
+function startPlace(type) {
+  if (S.credits < G.buildCost(S, type)) { toast('Pas assez de crédits.'); sfx.play('error'); return; }
+  ui.mode = 'place'; ui.placeType = type; closeSheet();
 }
 
-function modalHtml() {
-  if (S.phase === 'difficulty') {
-    return `<img class="hero" src="assets/sprites/logo.png" alt=""><h2 style="text-align:center">Guardians of the Core</h2>
-      <p class="muted" style="text-align:center">Le monde n'a plus que 12 générations d'ingénieurs pour faire fonctionner la fusion. Chaque génération construit autour du Noyau, pousse le plasma… jusqu'au collapse. La suivante hérite des ruines et du savoir.</p>
-      ${S.resources.eclatsDeFusion ? `<p class="muted" style="text-align:center">Éclats de Fusion conservés : <b>${fmt(S.resources.eclatsDeFusion)}</b></p>` : ''}
-      <p class="hint" style="text-align:center">Première partie ? Choisis Facile : un tutoriel te guidera.</p>
-      <div class="diffs">${Object.entries(G.DIFFICULTIES).map(([id, d]) => `<button class="card" data-modal="difficulty" data-id="${id}">
-        <b>${d.label}</b><small>Demande mondiale : ${fmt(d.demand)} Énergie · Instabilité ×${String(d.instab).replace('.', ',')} · ${Math.round(d.ruinShare * 100)} % de Ruines conservées</small></button>`).join('')}</div>`;
-  }
-  if (S.phase === 'plan') {
-    const mods = S.gen.modifiers.map((id) => G.MODIFIERS.find((m) => m.id === id));
-    const intro = S.generation === 1
-      ? `<p class="muted"><b>Révision du Conseil Mondial.</b> Pour ce Confinement, il faut livrer ${fmt(G.demandOf(S))} unités d'Énergie en ${S.generationsTotal} générations au plus.</p>`
-      : `<p class="muted"><b>Compte à rebours mondial :</b> il reste ${S.generationsTotal - S.generation + 1} générations. Demande livrée : ${Math.floor((S.totalEnergy / G.demandOf(S)) * 100)} %.</p>`;
-    return `<h2>Génération ${S.generation} / ${S.generationsTotal}</h2>${intro}
-      ${mods.length ? `<h3>Modificateurs de site</h3><div class="mods">${mods.map((m) => `<div class="mod"><b>${esc(m.name)}</b> : ${esc(m.desc)}</div>`).join('')}</div>` : ''}
-      <h3>Choisis un plan pour cette génération</h3>
-      <p class="muted">Un plan est un bonus qui dure toute la génération. Il n'y a pas de mauvais choix.</p>
-      <div class="plans">${S.planChoices.map((id) => { const p = G.PLANS.find((x) => x.id === id); return `<button class="card" data-modal="plan" data-id="${id}"><b>${esc(p.name)}</b><small>${esc(p.desc)}</small></button>`; }).join('')}</div>`;
-  }
-  if (S.phase === 'testament') {
-    const t = S.testament;
-    return `<h2>Testament scientifique</h2><p class="muted">Génération ${t.generation} · il reste ${S.generationsTotal - S.generation} génération(s).</p>
-      <div class="testament">${t.lines.map((l) => `<p>${esc(l)}</p>`).join('')}<p><b>+${t.gain} Savoir Résiduel</b>${t.memorial ? ' (bonus du Mémorial inclus)' : ''}</p></div>
-      ${S.collapses === 1 ? `<div class="howto"><b>Ton premier collapse !</b> C'est normal : chaque génération finit ainsi. Dépense ton Savoir ci-dessous pour rendre la suivante plus forte, puis récupère les Ruines laissées sur le site.</div>` : ''}
-      <h3>Arbre de Savoir Résiduel</h3><p class="muted">Tu as <b>${fmt(S.resources.savoirResiduel)}</b> Savoir. Ces améliorations durent tout le Confinement.</p>
-      <div class="upgrades">${G.UPGRADES.map((u) => {
-        const lvl = S.upgrades[u.id]; const cost = G.upgradeCost(u, lvl); const maxed = lvl >= u.max;
-        return `<div class="upgrade"><div><b>${esc(u.name)}</b><small>${esc(u.desc)}</small>
-          <div class="pips">${Array.from({ length: u.max }, (_, i) => `<i class="${i < lvl ? 'on' : ''}"></i>`).join('')}</div></div>
-          <button class="secondary small" data-modal="upgrade" data-id="${u.id}" ${maxed || S.resources.savoirResiduel < cost ? 'disabled' : ''}>${maxed ? 'Max' : `${cost} Savoir`}</button></div>`;
-      }).join('')}</div>
-      <button class="primary" data-modal="next">Lancer la génération ${S.generation + 1}</button>`;
-  }
-  if (S.phase === 'end') {
-    const e = S.ending || { victory: false, shards: 0 };
-    const max = Math.max(1, ...S.history.map((h) => h.energy));
-    return `<h2>${e.victory ? 'Confinement I réussi !' : 'Bilan de lignée'}</h2>
-      <p class="muted">${e.victory ? `La Demande Mondiale est atteinte en ${S.generation} génération(s). La fusion tient bon.` : `Les ${S.generationsTotal} générations sont épuisées. ${Math.floor((S.totalEnergy / G.demandOf(S)) * 100)} % de la Demande Mondiale a été livrée.`}</p>
-      ${S.testament && !e.victory ? `<div class="testament">${S.testament.lines.map((l) => `<p>${esc(l)}</p>`).join('')}</div>` : ''}
-      <div class="history">${S.history.map((h) => `<div><span>Gén. ${h.generation}</span><span class="bar" style="width:${Math.max(3, (h.energy / max) * 100)}%"></span><span>${fmt(h.energy)}</span></div>`).join('')}</div>
-      <p class="muted">Savoir Résiduel converti :</p><p class="big">+${e.shards} Éclats de Fusion</p>
-      <p class="muted">Le Confinement II et l'arbre d'Éclats arrivent dans une prochaine version. Tes Éclats sont conservés.</p>
-      <button class="primary" data-modal="restart">Nouveau Confinement I</button>`;
-  }
-  return '';
+function startRoute(fromId, res, mode, tier) {
+  ui.mode = 'route'; ui.routeFrom = fromId; ui.routeRes = res; ui.routeMode = mode; ui.routeTier = tier;
+  $('sheet').hidden = true; ui.sheet = null;
 }
 
-$('modal').addEventListener('click', (e) => {
-  const btn = e.target.closest('[data-modal]');
-  if (!btn || btn.disabled) return;
+function cancelMode() {
+  const from = ui.mode === 'route' ? ui.routeFrom : null;
+  ui.mode = null; ui.placeType = null;
+  if (from) selectBuilding(G.byId(S, from));
+}
+
+function selectBuilding(b) {
+  if (!b) return;
+  ui.selected = b.id; ui.tile = null;
+  const kind = BUILDINGS[b.type].kind;
+  openSheet(kind === 'hq' ? { kind: 'siege' } : kind === 'tokamak' ? { kind: 'tokamak' } : { kind: 'building', id: b.id });
+}
+
+function onTap(c, r) {
   sfx.unlock();
-  const { modal, id } = btn.dataset;
-  if (modal === 'difficulty') { const shards = S.resources.eclatsDeFusion; G.chooseDifficulty(S, id); S.resources.eclatsDeFusion = shards; }
-  if (modal === 'plan') {
-    G.choosePlan(S, id);
-    if (S.generation === 1 && !tutorialDone()) tutorial.start();
-  }
-  if (modal === 'upgrade') G.buyUpgrade(S, id);
-  if (modal === 'next') G.nextGeneration(S);
-  if (modal === 'restart') { const shards = S.resources.eclatsDeFusion; Object.assign(S, createNewGameState()); S.resources.eclatsDeFusion = shards; }
-  lastModalKey = '';
-  schedulePersist();
-});
-
-// --- Entrées : tap, glisser, pincer, molette -------------------------------------------
-
-const pointers = new Map();
-let dragMoved = 0; let pinchDist = 0;
-const canvas = $('scene');
-canvas.addEventListener('pointerdown', (e) => {
-  sfx.unlock();
-  canvas.setPointerCapture(e.pointerId);
-  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-  dragMoved = 0;
-  if (pointers.size === 2) { const [a, b] = [...pointers.values()]; pinchDist = Math.hypot(a.x - b.x, a.y - b.y); }
-});
-canvas.addEventListener('pointermove', (e) => {
-  const p = pointers.get(e.pointerId);
-  if (!p) return;
-  if (pointers.size === 2) {
-    p.x = e.clientX; p.y = e.clientY;
-    const [a, b] = [...pointers.values()];
-    const d = Math.hypot(a.x - b.x, a.y - b.y);
-    if (pinchDist) renderer.zoomAt(d / pinchDist, (a.x + b.x) / 2, (a.y + b.y) / 2);
-    pinchDist = d; dragMoved = 99;
+  if (ui.mode === 'place') {
+    const size = BUILDINGS[ui.placeType].size;
+    // Pour un bâtiment 2×2, la case touchée est le centre visuel : on cherche le coin valide le plus proche.
+    const tries = size === 1 ? [[c, r]] : [[c, r], [c - 1, r], [c, r - 1], [c - 1, r - 1]];
+    const spot = tries.find(([x, y]) => !G.placeError(S, ui.placeType, x, y)) || tries[0];
+    const b = G.build(S, ui.placeType, spot[0], spot[1]);
+    if (b) { ui.mode = null; toast(`${BUILDINGS[b.type].name} construite.`, true); selectBuilding(b); }
     return;
   }
-  const dx = e.clientX - p.x; const dy = e.clientY - p.y;
-  dragMoved += Math.abs(dx) + Math.abs(dy);
-  if (dragMoved > 8) renderer.pan(dx, dy);
-  p.x = e.clientX; p.y = e.clientY;
-});
-const endPointer = (e) => {
-  const wasTap = pointers.size === 1 && dragMoved <= 8;
-  pointers.delete(e.pointerId);
-  if (pointers.size < 2) pinchDist = 0;
-  if (wasTap && e.type === 'pointerup' && S.phase === 'play') {
-    const rect = canvas.getBoundingClientRect();
-    const { c, r } = renderer.screenToTile(e.clientX - rect.left, e.clientY - rect.top);
-    select(c, r);
+  if (ui.mode === 'route') {
+    const b = G.buildingAt(S, c, r);
+    if (!b) return;
+    if (b.id === ui.routeFrom) { cancelMode(); return; }
+    const err = G.createRoute(S, ui.routeFrom, b.id, ui.routeRes, ui.routeMode, ui.routeTier);
+    if (err) { toast(err); sfx.play('error'); return; }
+    toast(`Route créée vers : ${BUILDINGS[b.type].name}.`, true);
+    cancelMode();
+    return;
   }
-};
-canvas.addEventListener('pointerup', endPointer);
-canvas.addEventListener('pointercancel', endPointer);
-canvas.addEventListener('wheel', (e) => {
-  e.preventDefault();
-  const rect = canvas.getBoundingClientRect();
-  renderer.zoomAt(e.deltaY < 0 ? 1.1 : 0.9, e.clientX - rect.left, e.clientY - rect.top);
-}, { passive: false });
-
-$('main-action').addEventListener('click', () => { sfx.unlock(); mainAction()?.run(); });
-$('menu-btn').addEventListener('click', () => { sfx.unlock(); ui.confirmRestart = false; ui.sheet?.kind === 'menu' ? closeSheet() : openSheet({ kind: 'menu' }); });
-$('center-btn').addEventListener('click', () => renderer.fit());
-window.addEventListener('resize', () => renderer?.resize());
-window.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeSheet(); ui.placing = false; } });
-
-// --- Compte et sauvegarde ------------------------------------------------------------
-
-let saveTimer;
-async function persist() {
-  S.savedAt = new Date().toISOString();
-  try { await saveGame(JSON.parse(JSON.stringify(S))); } catch (err) { console.warn('Sauvegarde impossible :', err); }
-}
-function schedulePersist() { clearTimeout(saveTimer); saveTimer = setTimeout(persist, 800); }
-setInterval(persist, 10_000);
-document.addEventListener('visibilitychange', () => { if (document.hidden) persist(); });
-
-async function loadSave() {
-  const saved = await loadGame().catch(() => null);
-  Object.assign(S, hydrateGameState(saved?.game_state));
-  const gain = G.applyOfflineCatchUp(S, saved?.game_state?.savedAt || saved?.updated_at);
-  if (gain > 0) toast(`Pendant ton absence, le Noyau a produit ${fmt(gain)} Énergie (rythme réduit).`);
-  G.updateStreak(S);
+  const b = G.buildingAt(S, c, r);
+  if (b) { selectBuilding(b); return; }
+  const t = G.tileAt(S, c, r);
+  if (!t) { closeSheet(); return; }
+  ui.selected = null; ui.tile = { c, r };
+  const sh = { kind: 'tile', c, r };
+  if (sheetHtml(sh) == null) { closeSheet(); return; }
+  openSheet(sh);
 }
 
-onAuthChange((session) => { connected = Boolean(session?.user_id); });
-$('auth-form').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const fn = e.submitter?.value === 'signup' ? signUp : signIn;
+function handleAct(el) {
+  const act = el.dataset.act;
+  const id = Number(el.dataset.id);
+  sfx.unlock();
+  switch (act) {
+    case 'close': closeSheet(); break;
+    case 'place': startPlace(el.dataset.type); break;
+    case 'level': G.levelUp(S, G.byId(S, id)); break;
+    case 'demolish': {
+      const b = G.byId(S, id);
+      if (el.dataset.confirm !== '1') { el.dataset.confirm = '1'; el.textContent = 'Confirmer la démolition'; return; }
+      G.demolish(S, b); closeSheet(); break;
+    }
+    case 'route-start': {
+      const from = ui.sheet?.kind === 'building' ? ui.sheet.id : S.buildings.find((x) => x.type === 'siege').id;
+      startRoute(from, el.dataset.res, el.dataset.mode, Number(el.dataset.tier)); break;
+    }
+    case 'route-up': G.upgradeRoute(S, S.routes.find((x) => x.id === id)); break;
+    case 'route-add': G.addVehicle(S, S.routes.find((x) => x.id === id)); break;
+    case 'route-del': G.deleteRoute(S, S.routes.find((x) => x.id === id)); break;
+    case 'sell': G.sell(S, el.dataset.res, Infinity); break;
+    case 'autosell': S.autoSell[el.dataset.res] = el.checked; break;
+    case 'contract': G.deliverContract(S, id); break;
+    case 'feed': G.feedTokamak(S); break;
+    case 'zone': G.buyZone(S, Number(el.dataset.zone)); renderer.resetGround(); break;
+    case 'clear': G.clearForest(S, Number(el.dataset.c), Number(el.dataset.r)); closeSheet(); break;
+    case 'build-here': {
+      const b = G.build(S, el.dataset.type, Number(el.dataset.c), Number(el.dataset.r));
+      if (b) { toast(`${BUILDINGS[b.type].name} construite.`, true); selectBuilding(b); }
+      break;
+    }
+    case 'save': persist(true); break;
+    case 'auth': closeSheet(); $('auth-modal').showModal(); break;
+    case 'signout': signOut(); closeSheet(); break;
+    case 'mute': sfx.toggleMute(); break;
+    case 'tuto': closeSheet(); tutorial.start(); break;
+    case 'prestige':
+      if (el.dataset.confirm !== '1') { el.dataset.confirm = '1'; el.textContent = 'Confirmer : tout recommencer sur une nouvelle carte'; return; }
+      doPrestige(); break;
+    case 'prestige-go': doPrestige(); break;
+    case 'modal-close': $('modal').hidden = true; break;
+    default: return;
+  }
+  renderSheet(true);
+}
+
+function doPrestige() {
+  const pts = G.prestigePoints(S);
+  S = G.prestige(S);
+  $('modal').hidden = true;
+  closeSheet(); ui.mode = null;
+  renderer.resetGround(); renderer.fit();
+  tutorial.setState(S);
+  toast(`Nouveau cycle : +${pts} Savoir de fusion. Production et prix +${Math.round(S.meta.points * 15)} %.`, true);
+  persist();
+}
+
+function showModal(html) { $('modal-body').innerHTML = html; $('modal').hidden = false; }
+
+// --- Entrées : tap, glisser, pincer, molette -------------------------------------------------------
+
+function bindInput() {
+  const stage = $('stage');
+  const pts = new Map();
+  let moved = 0; let pinch = 0;
+  stage.addEventListener('pointerdown', (e) => {
+    stage.setPointerCapture(e.pointerId);
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size === 1) moved = 0;
+    if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = Math.hypot(a.x - b.x, a.y - b.y); moved = 99; }
+  });
+  stage.addEventListener('pointermove', (e) => {
+    const p = pts.get(e.pointerId);
+    if (!p) return;
+    if (pts.size === 1) {
+      const dx = e.clientX - p.x; const dy = e.clientY - p.y;
+      moved += Math.abs(dx) + Math.abs(dy);
+      if (moved > 8) renderer.pan(dx, dy);
+    }
+    p.x = e.clientX; p.y = e.clientY;
+    if (pts.size === 2) {
+      const [a, b] = [...pts.values()];
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+      if (pinch) renderer.zoomAt(d / pinch, (a.x + b.x) / 2, (a.y + b.y) / 2);
+      pinch = d;
+    }
+  });
+  const up = (e) => {
+    if (!pts.has(e.pointerId)) return;
+    pts.delete(e.pointerId);
+    if (pts.size === 0 && moved <= 8 && e.type === 'pointerup') {
+      const rect = stage.getBoundingClientRect();
+      const { c, r } = renderer.screenToTile(e.clientX - rect.left, e.clientY - rect.top);
+      onTap(c, r);
+    }
+  };
+  stage.addEventListener('pointerup', up);
+  stage.addEventListener('pointercancel', up);
+  stage.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const rect = stage.getBoundingClientRect();
+    renderer.zoomAt(e.deltaY < 0 ? 1.1 : 1 / 1.1, e.clientX - rect.left, e.clientY - rect.top);
+  }, { passive: false });
+
+  $('sheet').addEventListener('pointerdown', () => { sheetPointer = true; });
+  window.addEventListener('pointerup', () => { setTimeout(() => { sheetPointer = false; }, 0); });
+  $('sheet').addEventListener('click', (e) => { const el = e.target.closest('[data-act]'); if (el && el.type !== 'checkbox') handleAct(el); });
+  $('sheet').addEventListener('change', (e) => { const el = e.target.closest('[data-act]'); if (el) handleAct(el); });
+  $('modal').addEventListener('click', (e) => { const el = e.target.closest('[data-act]'); if (el) handleAct(el); });
+  $('btn-build').addEventListener('click', () => { sfx.unlock(); ui.sheet?.kind === 'build' ? closeSheet() : openSheet({ kind: 'build' }); });
+  $('btn-menu').addEventListener('click', () => { sfx.unlock(); openSheet({ kind: 'menu' }); });
+  $('btn-siege').addEventListener('click', () => { sfx.unlock(); openSheet({ kind: 'siege' }); });
+  document.querySelectorAll('[data-open]').forEach((el) => el.addEventListener('click', () => { sfx.unlock(); openSheet({ kind: el.dataset.open }); }));
+  $('mode-cancel').addEventListener('click', cancelMode);
+  window.addEventListener('keydown', (e) => { if (e.key === 'Escape') { if (ui.mode) cancelMode(); else closeSheet(); } });
+
+  $('auth-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fn = e.submitter?.value === 'signup' ? signUp : signIn;
+    $('auth-error').textContent = '';
+    try {
+      await fn($('auth-email').value.trim(), $('auth-password').value);
+      $('auth-modal').close();
+      toast('Connecté : ta partie est sauvegardée dans le cloud.', true);
+      persist();
+    } catch (err) { $('auth-error').textContent = err.message; }
+  });
+  document.querySelector('[data-close-auth]').addEventListener('click', () => $('auth-modal').close());
+}
+
+// --- Sauvegarde ----------------------------------------------------------------------------------
+
+let saving = false;
+async function persist(manual = false) {
+  if (saving) return;
+  saving = true;
   try {
-    await fn($('auth-email').value.trim(), $('auth-password').value);
-    $('auth-modal').close();
-    await loadSave();
-    toast('Connecté : sauvegarde cloud active.');
-  } catch (err) { $('auth-error').textContent = err.message; }
-});
-document.querySelector('[data-close-auth]').addEventListener('click', () => $('auth-modal').close());
+    S.savedAt = Date.now();
+    await saveGame(JSON.parse(JSON.stringify(S)));
+    if (manual) toast('Partie sauvegardée.', true);
+  } catch (err) {
+    if (manual) toast('Sauvegarde impossible pour le moment.');
+    console.warn(err);
+  } finally { saving = false; }
+}
 
-// --- Boucle principale -------------------------------------------------------------
+async function restore() {
+  let saved = null;
+  try { saved = await loadGame(); } catch (err) { console.warn(err); }
+  const st = hydrate(saved?.game_state);
+  if (!st) return false;
+  S = st;
+  const away = (Date.now() - (S.savedAt || Date.now())) / 1000;
+  if (away > 60 && S.phase !== 'won') {
+    const res = G.catchUp(S, away);
+    const gains = Object.entries(res.stock).filter(([, v]) => v >= 1);
+    showModal(`<img src="${imgOf('u_bureau')}" alt="" /><h2>Pendant ton absence</h2>
+      <p class="muted">Le chantier a tourné ${duration(res.seconds)} à mi-régime.</p>
+      <p class="big">+${fmt(res.earned)}</p>
+      ${gains.length ? `<p>${gains.map(([k, v]) => `${ic(k)} +${fmt(v)}`).join(' &nbsp; ')}</p>` : ''}
+      <div class="row" style="justify-content:center"><button class="primary" data-act="modal-close">Super !</button></div>`);
+  }
+  return true;
+}
+
+// --- Boucle ---------------------------------------------------------------------------------------
 
 let last = performance.now();
-let lastSlow = 0; let lastMascot = 0;
+let acc = 0;
+let sheetClock = 0;
 function frame(now) {
-  const dt = Math.min(0.25, (now - last) / 1000);
+  const dt = Math.min(1, (now - last) / 1000);
   last = now;
-  G.tick(S, dt);
-  if (ui.flash > 0) ui.flash = Math.max(0, ui.flash - dt * 0.45);
-  renderer.draw(S, ui, now);
+  acc += dt;
+  while (acc >= 0.1) { G.tick(S, 0.1); acc -= 0.1; }
+  renderer.sync(S, ui, now);
+  updateHud();
+  sheetClock += dt;
+  if (sheetClock > 0.4) { sheetClock = 0; renderSheet(); }
   tutorial.update();
-  if (now - lastSlow > 200) {
-    lastSlow = now;
-    renderHud();
-    renderSheet(false);
-    renderModal(now);
-    if (S.phase === 'play' && S.tutorial == null) {
-      if (S.pendingEvent) tipOnce('event', () => mascot('worried', 'Un événement ! Touche le bouton « Événement ! » en bas pour y répondre.'));
-      if (S.buildings.some((b) => b.ruin)) tipOnce('ruins', () => mascot('calm', 'Des Ruines de la génération précédente ! Touche-les pour les récupérer à prix réduit.'));
-      if (S.resources.instabilite > 70) tipOnce('instab70', () => mascot('panic', 'Plus de 70 % ! Arrête la surcharge, construis des Anneaux… ou utilise le Dernier Recours du Noyau.'));
-    }
-    if (S.phase === 'play' && S.tutorial == null && now - lastMascot > 25_000) {
-      lastMascot = now;
-      const l = G.mascotLine(S);
-      mascot(l.mood, l.text);
-    }
-  }
   requestAnimationFrame(frame);
 }
 
 async function boot() {
-  const [images] = await Promise.all([
-    loadImages((p) => { $('load-pct').textContent = `${Math.round(p * 100)} %`; }),
-    loadSave(),
-  ]);
-  renderer = createRenderer(canvas, images);
-  renderer.resize();
-  tutorial = createTutorial({ S, G, ui, select, closeSheet, renderer, sfx });
-  if (S.phase === 'play' && S.tutorial == null && !tutorialDone()) tutorial.start();
-  if (new URLSearchParams(location.search).has('debug')) window.__gotc = { S, G, renderer, ui };
+  const assets = await loadAssets((p) => { $('load-pct').textContent = `${Math.round(p * 100)} %`; });
+  const hadSave = await restore();
+  renderer = await createRenderer($('stage'), assets);
+  tutorial = createTutorial({ getS: () => S, G, ui, onTap, closeSheet, openSheet, renderer, sfx });
+  bindInput();
+  onAuthChange((session) => { connected = !!session; });
+  window.addEventListener('resize', () => setTimeout(() => renderer.fit(), 50));
+  document.addEventListener('visibilitychange', () => { if (document.hidden) persist(); });
+  setInterval(() => persist(), 15000);
   $('loading').classList.add('done');
-  renderHud();
+  setTimeout(() => $('loading').remove(), 600);
+  if (!hadSave && !tutorialDone()) tutorial.start();
+  else if (S.tutorial != null) tutorial.start(S.tutorial);
+  if (new URLSearchParams(location.search).has('debug')) window.__gotc = { get S() { return S; }, G, ui, renderer, onTap, tutorial };
   requestAnimationFrame(frame);
 }
 
-boot();
+boot().catch((err) => {
+  console.error(err);
+  $('load-pct').textContent = `erreur : ${err.message}`;
+});
