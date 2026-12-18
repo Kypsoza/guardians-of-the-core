@@ -31,18 +31,18 @@ export function createTutorial({ getS, G, ui, onTap, closeSheet, openSheet, rend
   const firstLot = () => { const l = G.lots(S)[0]; return l ? { tile: [l.c, l.r], size: 2 } : null; };
   const STEPS = [
     { mood: 0, text: "Bienvenue à Cadarache ! Je suis ton ingénieure en chef. Ici, on va construire ITER, le plus grand réacteur de fusion du monde, en partant d'un terrain vide.", button: 'Suivant' },
-    { mood: 0, target: () => q('#objective'), text: 'Cette carte te dit toujours quoi faire ensuite. Touche-la si tu ne sais plus où aller.', button: 'Suivant' },
+    { mood: 0, target: () => q('#objective'), text: 'Voici ta quête en cours. Touche-la pour aller directement au bon endroit. Chaque quête terminée rapporte des crédits et débloque de nouveaux bâtiments.', button: 'Suivant' },
     { mood: 0, target: () => tile(firstMine()), enter: () => closeSheet(), text: 'Ta première mine extrait du fer, et un chariot l’emporte au Siège par la route. Touche la mine.', until: () => sheetOf(firstMine()) },
     { mood: 0, target: () => q('#sheet [data-act=level]'), enter: () => ensure(G.levelCost(firstMine())), text: 'Chaque niveau donne +50 % de production. Améliore ta mine.', until: () => firstMine()?.lvl >= 2 || !!firstMine()?.busy },
     { mood: 0, target: () => tile(firstMine()), text: 'L’amélioration prend quelques secondes : le compte à rebours s’affiche au-dessus de la mine. Pendant ce temps, tu peux t’occuper d’autre chose.', button: 'Suivant' },
     { mood: 0, target: firstLot, enter: () => { closeSheet(); const l = firstLot(); if (l) renderer.centerOn(l.tile[0] + 0.5, l.tile[1] + 0.5); }, text: 'Les parcelles grises le long des routes sont prêtes à construire. Touche le bouton vert « + ».', until: () => !!lotOf() },
     { mood: 0, target: () => q('#sheet [data-type=acierie]'), enter: () => ensure(G.buildCost(S, 'acierie')), text: 'Choisis l’Aciérie : 2 minerais de fer donnent 1 acier.', until: () => !!acierie() },
     { mood: 0, target: () => tile(firstMine()), enter: () => { closeSheet(); renderer.centerOn(firstMine().c, firstMine().r); }, text: 'Il faut lui apporter du fer. Touche de nouveau la mine.', until: () => sheetOf(firstMine()) },
-    { mood: 0, target: () => q('#sheet [data-act=route-start][data-res=fer]'), text: 'Crée une liaison avec un chariot élévateur (gratuit).', until: () => ui.mode === 'route' },
-    { mood: 0, free: true, enter: () => { const a = acierie(); if (a) renderer.centerOn(a.c + 0.5, a.r + 0.5); }, text: 'Touche l’aciérie (contour bleu). Le chariot prendra la route.', until: () => S.routes.some((rt) => rt.from === firstMine()?.id && rt.to === acierie()?.id) },
+    { mood: 0, target: () => q('#sheet [data-act=route-start][data-res=fer]'), text: 'Touche « Envoyer minerai de fer ». Un chariot élévateur (gratuit) fera la livraison.', until: () => ui.mode === 'route' },
+    { mood: 0, free: true, text: 'Touche la bulle bleue « Ici » au-dessus de l’aciérie. Le chariot prendra la route.', until: () => S.routes.some((rt) => rt.from === firstMine()?.id && rt.to === acierie()?.id) },
     { mood: 0, target: () => q('#btn-build'), text: 'Les véhicules ne roulent que sur les routes. Pour relier une nouvelle mine ou une pompe, utilise le bouton « Routes » et glisse le doigt sur l’herbe.', button: 'Suivant' },
     { mood: 0, target: () => tile(S.buildings.find((b) => b.type === 'tokamak')), enter: () => { closeSheet(); renderer.centerOn(9, 9); }, text: 'Voici le terrain du tokamak. Touche-le pour voir ce qu’il faut livrer pour les fondations.', until: () => ui.sheet?.kind === 'tokamak' },
-    { mood: 0, enter: () => closeSheet(), text: 'À toi de jouer ! Suis la carte Objectif : elle te guide pas à pas jusqu’au premier plasma.', button: "C'est parti !" },
+    { mood: 0, enter: () => closeSheet(), text: 'À toi de jouer ! Suis les quêtes. En haut, les ressources que demande le tokamak : touche-en une pour voir ce qu’il faut construire pour l’obtenir.', button: "C'est parti !" },
   ];
 
   let entered = -1;

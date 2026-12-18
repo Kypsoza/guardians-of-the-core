@@ -58,7 +58,8 @@ function shadows(o) { o.traverse((k) => { if (k.isMesh) { k.castShadow = true; k
 
 export async function createRenderer(host, assets) {
   const { models } = assets;
-  const gl = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  const gl = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+  gl.setClearColor(0x6cc6f2, 1);
   gl.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
   gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFSoftShadowMap;
   gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 1.05;
@@ -293,6 +294,7 @@ export async function createRenderer(host, assets) {
     if (!off) el.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, -100%)`;
   }
 
+  let pw = { ratio: 1 };
   const DEP_ROCKS = new Set(['fer', 'cuivre', 'niobium', 'tungstene', 'sable', 'lithium']);
   function tileObjects(S) {
     for (let i = 0; i < S.tiles.length; i += 1) {
@@ -342,12 +344,67 @@ export async function createRenderer(host, assets) {
       const txt = `${b.busy.kind === 'build' ? 'Chantier' : `Nv ${b.lvl + 1}`} · ${Math.ceil(b.busy.left)} s`;
       place(label(`${key}:work`, `work ${b.busy.kind}`, `<b>${txt}</b><i><i style="width:${pct}%"></i></i>`), x, h + 0.6, z);
     }
-    const isolated = (d.kind === 'collector' || d.kind === 'factory') && !G.hasAccess(S, b);
-    if (isolated && !b.busy) place(label(`${key}:noroad`, 'noroad', 'Pas de route'), x, h + 0.5, z);
-    else if (d.kind === 'factory' && b.prog === 0 && !b.busy) {
+    // Bulle d'état : ce qui bloque ce bâtiment. Touchable pour ouvrir sa fiche.
+    if (b.busy || !['collector', 'factory'].includes(d.kind)) return;
+    const bub = (cls, html) => { const el = label(`${key}:st`, `st ${cls}`, html); el.dataset.bid = b.id; place(el, x, h + 0.6 + Math.sin(performance.now() / 300) * 0.12, z); };
+    const outRes = Object.keys(b.outb).filter((r) => d.kind === 'collector' ? r === b.dep : true);
+    const hasOut = S.routes.some((rt) => rt.from === b.id);
+    if (!G.hasAccess(S, b)) bub('bad', '🚧 Pas de route');
+    else if (d.kind === 'factory' && b.prog === 0 && Object.keys(d.recipe.in).some((r) => (b.inb[r] || 0) < d.recipe.in[r])) {
       const miss = Object.keys(d.recipe.in).find((r) => (b.inb[r] || 0) < d.recipe.in[r]);
-      if (miss) place(label(`${key}:miss`, 'miss', `<img src="assets/v2/i_${RES[miss].icon}.webp" alt="" />`), x, h + 0.7 + Math.sin(performance.now() / 300) * 0.15, z);
+      bub('bad', `<img src="assets/v2/i_${RES[miss].icon}.webp" alt="" />Manque`);
+    } else if (d.kind === 'factory' && pw.ratio < 1) bub('warn', '⚡ Énergie');
+    else if (!hasOut) bub('warn', '📦 Aucune livraison');
+    else if (outRes.some((r) => (b.outb[r] || 0) >= G.outCap(b))) bub('warn', '📦 Plein');
+  }
+
+  // Liaisons du bâtiment sélectionné : chevrons animés le long du trajet, sens et ressource.
+  const chevGeo = (() => { const sh = new THREE.Shape(); sh.moveTo(-0.32, -0.22); sh.lineTo(0, 0.18); sh.lineTo(0.32, -0.22); sh.lineTo(0.32, -0.02); sh.lineTo(0, 0.38); sh.lineTo(-0.32, -0.02); sh.closePath(); const g = new THREE.ShapeGeometry(sh); g.rotateX(-Math.PI / 2); g.rotateY(Math.PI); return g; })();
+  const chevMat = { out: new THREE.MeshBasicMaterial({ color: 0xffa21f }), in: new THREE.MeshBasicMaterial({ color: 0x2bb0f2 }) };
+  function routeLinks(S, ui, now) {
+    const sel = ui.mode === 'route' ? ui.routeFrom : ui.selected;
+    if (sel == null) return;
+    for (const rt of S.routes) {
+      if (rt.from !== sel && rt.to !== sel) continue;
+      const a = G.byId(S, rt.from); const b = G.byId(S, rt.to);
+      if (!a || !b) continue;
+      const pts = [G.center(a), ...(rt.path || []).map(([c, r]) => ({ c, r })), G.center(b)];
+      const segs = []; let total = 0;
+      for (let i = 0; i < pts.length - 1; i += 1) { const l = Math.hypot(pts[i + 1].c - pts[i].c, pts[i + 1].r - pts[i].r); segs.push(l); total += l; }
+      const dir = rt.from === sel ? 'out' : 'in';
+      const n = Math.max(2, Math.floor(total / 0.7));
+      const off = (now / 900) % 1;
+      for (let k = 0; k < n; k += 1) {
+        let dist = ((k + off) / n) * total; let i = 0;
+        while (i < segs.length - 1 && dist > segs[i]) { dist -= segs[i]; i += 1; }
+        const t = segs[i] ? dist / segs[i] : 0;
+        const c = pts[i].c + (pts[i + 1].c - pts[i].c) * t; const r = pts[i].r + (pts[i + 1].r - pts[i].r) * t;
+        const m = get(`chev${rt.id}:${k}:${dir}`, () => new THREE.Mesh(chevGeo, chevMat[dir]));
+        const [x, z] = cell(c, r); m.position.set(x, 0.32, z);
+        m.rotation.y = Math.atan2(pts[i + 1].c - pts[i].c, pts[i + 1].r - pts[i].r);
+      }
+      const mid = pts[Math.floor(pts.length / 2)];
+      const [mx, mz] = cell(mid.c, mid.r);
+      const other = dir === 'out' ? b : a;
+      const rate = G.routeRate(S, rt);
+      place(label(`rtl${rt.id}:${dir}`, `rtl ${dir}`, `<img src="assets/v2/i_${RES[rt.res].icon}.webp" alt="" />${dir === 'out' ? '→' : '←'} ${BUILDINGS[other.type].name} · ${rate < 1 ? rate.toFixed(1).replace('.', ',') : Math.round(rate)}/s`), mx, 0.9, mz);
     }
+  }
+
+  // Mode « Envoyer » : une bulle « Ici » sur chaque destination possible.
+  function sendTargets(S, ui) {
+    if (ui.mode !== 'route') return;
+    for (const b of S.buildings) {
+      if (b.id === ui.routeFrom || !G.acceptsRes(S, b, ui.routeRes)) continue;
+      const ctr = G.center(b); const [x, z] = cell(ctr.c, ctr.r);
+      const o = pool.get(`b${b.id}:${b.type}:${b.type === 'tokamak' ? Math.min(S.stage, 4) : 0}`);
+      const h = o?.userData.h || 2;
+      const el = label(`ici${b.id}`, 'ici', `<img src="assets/v2/i_${RES[ui.routeRes].icon}.webp" alt="" />Ici`);
+      el.dataset.bid = b.id;
+      place(el, x, h + 0.5 + Math.sin(performance.now() / 250) * 0.15, z);
+    }
+    const src = G.byId(S, ui.routeFrom);
+    if (src) { const ctr = G.center(src); const [x, z] = cell(ctr.c, ctr.r); place(label('srcl', 'srcl', 'Départ'), x, 0.3, z); }
   }
 
   function beltDirs(path, i, a, b) {
@@ -511,9 +568,21 @@ export async function createRenderer(host, assets) {
     const b = groundAt(sx, sy);
     cam.tx += a.x - b.x; cam.tz += a.z - b.z; clampT(); applyCamera();
   }
-  function centerOn(c, r) {
+  function centerOn(c, r, fy = 0.42) {
     const [x, z] = cell(c, r); cam.tx = x; cam.tz = z; applyCamera();
-    pan(0, -H * 0.08);
+    pan(0, -H * (0.5 - fy));
+  }
+  // Cadre la caméra pour voir toutes ces cases (mode « Envoyer »).
+  function frameTiles(list) {
+    if (!list.length) return;
+    const xs = list.map((p) => cell(p.c, p.r));
+    cam.tx = (Math.min(...xs.map((p) => p[0])) + Math.max(...xs.map((p) => p[0]))) / 2;
+    cam.tz = (Math.min(...xs.map((p) => p[1])) + Math.max(...xs.map((p) => p[1]))) / 2;
+    applyCamera();
+    let m = 0;
+    for (const [x, z] of xs) { v3.set(x, 1, z).project(camera); m = Math.max(m, Math.abs(v3.x) / 0.75, Math.abs(v3.y) / 0.55); }
+    cam.half = Math.max(5, Math.min(26, cam.half * Math.max(m, 0.6)));
+    applyCamera();
   }
   function rotate(dir) {
     // garde le même point au centre de l'écran
@@ -549,6 +618,7 @@ export async function createRenderer(host, assets) {
     }
     buildGround(S);
     tileObjects(S);
+    pw = G.power(S);
     for (const b of S.buildings) {
       buildingSprite(S, b);
       const stage = b.type === 'tokamak' ? Math.min(S.stage, 4) : 0;
@@ -560,13 +630,15 @@ export async function createRenderer(host, assets) {
     }
     drawLots(S, ui);
     drawMarks(S, ui);
+    routeLinks(S, ui, now);
+    sendTargets(S, ui);
     sweep();
     for (const o of anims) o.userData.tick(now);
     gl.render(scene, camera);
   }
 
   return {
-    canvas: gl.domElement, sync, fit, pan, zoomAt, rotate, screenToTile, tileToScreen, centerOn,
+    canvas: gl.domElement, sync, fit, pan, zoomAt, rotate, frameTiles, screenToTile, tileToScreen, centerOn,
     resetGround: () => { groundKey = ''; },
   };
 }

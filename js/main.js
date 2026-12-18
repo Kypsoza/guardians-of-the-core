@@ -106,16 +106,17 @@ function updateHud() {
   if (ui.mode === 'road') setText('mode-text', ui.roadErase ? 'Touche une route pour l’effacer' : `Touche ou glisse sur l’herbe pour poser une route (${G.ROAD_COST} crédits la case)`);
   $('mode-erase').hidden = ui.mode !== 'road';
   $('mode-erase').textContent = ui.roadErase ? 'Poser' : 'Effacer';
+  updateQuests();
   updateObjective();
   const ready = S.contracts.filter((k) => S.stock[k.res] >= k.qty).length;
   $('badge-contracts').hidden = !ready; setText('badge-contracts', String(ready));
   $('qb-contracts').hidden = !ready; setText('qb-contracts', String(ready));
-  $('objective').hidden = !!ui.objHidden || !!ui.mode;
+  $('objective').hidden = !!ui.objHidden || !!ui.mode || !!ui.sheet;
   for (const [id, kind] of [['btn-siege', 'siege'], ['btn-contracts', 'contracts'], ['btn-tok', 'tokamak'], ['btn-menu', 'menu']]) $(id).classList.toggle('on', ui.sheet?.kind === kind);
   $('btn-build').classList.toggle('on', ui.mode === 'road');
   if (ui.mode === 'route') {
     const from = G.byId(S, ui.routeFrom);
-    setText('mode-text', `Touche le bâtiment qui recevra ${RES[ui.routeRes].name.toLowerCase()} (contour bleu)${from ? ` depuis : ${BUILDINGS[from.type].name}` : ''}`);
+    setText('mode-text', `Où envoyer : ${RES[ui.routeRes].name.toLowerCase()}${from ? ` (depuis ${BUILDINGS[from.type].name.toLowerCase()})` : ''} ? Touche une bulle « Ici ».`);
   }
   $('bottom').hidden = !!ui.mode;
 }
@@ -135,7 +136,7 @@ function renderSheet(force = false) {
   if (html == null) { closeSheet(); return; }
   $('sheet').hidden = false;
   if (force || html !== lastSheetHtml) { $('sheet-body').innerHTML = html; lastSheetHtml = html; }
-  if (force) $('sheet').scrollTop = 0;
+  if (force) $('sheet-body').scrollTop = 0;
 }
 
 function sheetHtml(sh) {
@@ -148,22 +149,25 @@ function sheetHtml(sh) {
     case 'power': return powerSheet();
     case 'tile': return tileSheet(sh.c, sh.r);
     case 'menu': return menuSheet();
+    case 'chain': return chainSheet(sh.res);
     default: return null;
   }
 }
 
 function lotSheet(c, r) {
-  const cards = BUILD_MENU.filter((type) => BUILDINGS[type].kind !== 'collector').map((type) => {
+  const sug = ui.suggest;
+  const cards = BUILD_MENU.filter((type) => BUILDINGS[type].kind !== 'collector' && G.buildable(S, type)).sort((a, b) => (b === sug) - (a === sug)).map((type) => {
     const d = BUILDINGS[type];
     const cost = G.buildCost(S, type);
     const locked = !G.buildable(S, type);
-    return `<button class="card" data-act="build-lot" data-type="${type}" ${locked || S.credits < cost ? 'disabled' : ''}>
+    return `<button class="card${type === sug ? ' suggest' : ''}" data-act="build-lot" data-type="${type}" ${locked || S.credits < cost ? 'disabled' : ''}>
       <img src="${imgOf(d.sprite)}" alt="" />
       <b>${esc(d.name)}</b>
       ${locked ? `<span class="lock">Étape ${d.stage + 1} du tokamak</span>` : credits(cost)}
       <small>${esc(d.desc)}</small></button>`;
   }).join('');
-  return `<h2>Parcelle libre</h2><p class="muted">Choisis ce que tu construis ici. Les mines, carrières et pompes se posent directement sur les gisements.</p><div class="grid">${cards}</div>`;
+  const q = QUESTS[S.quest ?? 0];
+  return `<h2>Parcelle libre</h2><p class="muted">Choisis ce que tu construis ici. D'autres bâtiments se débloquent avec les quêtes. Les mines, carrières et pompes se posent sur les gisements.</p>${cards ? `<div class="grid">${cards}</div>` : `<p class="alert">Rien à construire ici pour l'instant. Quête en cours : ${esc(q?.text || '')}</p>`}`;
 }
 
 function stockLine(obj) {
@@ -171,11 +175,18 @@ function stockLine(obj) {
   return keys.length ? keys.map((k) => `${ic(k)} ${fmt(obj[k])}`).join(' &nbsp; ') : '<span class="muted">vide</span>';
 }
 
-function transportOptions(res) {
+function transportChoices() {
   const opts = [];
   for (const v of VEHICLES) if (v.stage <= S.stage) opts.push({ mode: 'vehicle', tier: v.tier, name: v.name, cost: v.cost, unit: '' });
   for (const b of BELTS) if (b.stage <= S.stage) opts.push({ mode: 'belt', tier: b.tier, name: b.name, cost: b.tileCost, unit: '/case' });
-  return opts.map((o) => `<button class="ghost small" data-act="route-start" data-res="${res}" data-mode="${o.mode}" data-tier="${o.tier}">${esc(o.name)} ${o.cost ? `${credits(o.cost)}${o.unit}` : '(gratuit)'}</button>`).join('');
+  return opts;
+}
+// Bloc « Envoyer » : choix du transport (puces) puis un gros bouton par ressource.
+function sendHtml(resList) {
+  const opts = transportChoices();
+  const cur = ui.send && opts.some((o) => o.mode === ui.send.mode && o.tier === ui.send.tier) ? ui.send : { mode: 'vehicle', tier: 1 };
+  const chips = opts.length > 1 ? `<div class="chips">${opts.map((o) => `<button class="chip ${o.mode === cur.mode && o.tier === cur.tier ? 'on' : ''}" data-act="send-opt" data-mode="${o.mode}" data-tier="${o.tier}">${esc(o.name)} ${o.cost ? `${credits(o.cost)}${o.unit}` : '<small>gratuit</small>'}</button>`).join('')}</div>` : '';
+  return `${chips}<div class="sends">${resList.map((res) => `<button class="primary send" data-act="route-start" data-res="${res}" data-mode="${cur.mode}" data-tier="${cur.tier}">Envoyer ${ic(res)} ${esc(RES[res].name.toLowerCase())} →</button>`).join('')}</div>`;
 }
 
 function routesHtml(b) {
@@ -185,22 +196,22 @@ function routesHtml(b) {
     const tierName = (rt.mode === 'belt' ? BELTS : VEHICLES)[rt.tier - 1].name;
     const up = G.upgradeCost(S, rt);
     const more = rt.mode === 'vehicle' ? G.extraVehicleCost(rt) : null;
-    return `<div class="item">${ic(rt.res)}<div><b>→ ${esc(BUILDINGS[to.type].name)}</b>
-      <div class="sub">${esc(tierName)}${rt.mode === 'vehicle' ? ` × ${rt.count}` : ` (${rt.path.length} cases)`} · ${fmt1(G.routeRate(S, rt))}/s max</div></div>
+    return `<div class="item">${ic(rt.res)}<div><b>Envoie vers ${esc(BUILDINGS[to.type].name)}</b>
+      <div class="sub">${esc(tierName)}${rt.mode === 'vehicle' ? ` × ${rt.count}` : ` (${rt.path.length} cases)`} · ${fmt1(G.routeRate(S, rt))}/s max · flèches orange sur la carte${rt.mode === 'vehicle' && !rt.path ? ' · <b style="color:#c2361c">aucune route ne relie</b>' : ''}</div></div>
       <div class="row">
         ${up != null ? `<button class="secondary small" data-act="route-up" data-id="${rt.id}" ${S.credits < up ? 'disabled' : ''}>Améliorer ${credits(up)}</button>` : ''}
         ${more != null ? `<button class="ghost small" data-act="route-add" data-id="${rt.id}" ${S.credits < more ? 'disabled' : ''}>+1 véhicule ${credits(more)}</button>` : ''}
         <button class="danger small" data-act="route-del" data-id="${rt.id}" aria-label="Supprimer la route">✕</button>
       </div></div>`;
   }).join('');
-  return `<h3>Transport</h3>${rows ? `<div class="list">${rows}</div>` : '<p class="muted">Aucune liaison : la production reste sur place.</p>'}`;
+  const incoming = S.routes.filter((rt) => rt.to === b.id).map((rt) => { const f = G.byId(S, rt.from); return f ? `<div class="item in">${ic(rt.res)}<div><b>Reçoit de ${esc(BUILDINGS[f.type].name)}</b><div class="sub">${fmt1(G.routeRate(S, rt))}/s max · flèches bleues sur la carte</div></div><span></span></div>` : ''; }).join('');
+  return `<h3>Livraisons</h3>${rows ? `<div class="list">${rows}</div>` : '<p class="alert">Aucune livraison : la production s’entasse sur place. Utilise « Envoyer » ci-dessous.</p>'}${incoming ? `<div class="list">${incoming}</div>` : ''}`;
 }
 
 function newRouteHtml(b) {
   const outs = G.outputsOf(S, b);
   if (!outs.length) return '';
-  return `<h3>Nouvelle liaison</h3><p class="muted">Choisis le transport, puis touche le bâtiment de destination. Les véhicules roulent sur les routes, les convoyeurs passent sur l’herbe.</p>
-    ${outs.map((res) => `<div class="recipe">${ic(res)} ${esc(RES[res].name)}</div><div class="row" data-res-row="${res}">${transportOptions(res)}</div>`).join('')}`;
+  return `<h3>Nouvelle livraison</h3><p class="muted">Touche « Envoyer », puis la bulle « Ici » au-dessus de la destination. Les véhicules roulent sur les routes, les convoyeurs passent sur l’herbe.</p>${sendHtml(outs)}`;
 }
 
 function buildingSheet(b) {
@@ -257,7 +268,7 @@ function siegeSheet() {
     <h3>Stock et marché</h3><div class="list">${rows}</div>
     ${routesHtml(siege)}
     <h3>Nouvelle liaison depuis le stock</h3><p class="muted">Pour alimenter une usine ou le tokamak avec ce qui est stocké ici.</p>
-    ${Object.keys(RES).filter((k) => S.stock[k] >= 1).map((res) => `<div class="recipe">${ic(res)} ${esc(RES[res].name)}</div><div class="row">${transportOptions(res)}</div>`).join('') || '<p class="muted">Stock vide.</p>'}`;
+    ${(() => { const l = Object.keys(RES).filter((k) => S.stock[k] >= 1); return l.length ? sendHtml(l) : '<p class="muted">Stock vide.</p>'; })()}`;
 }
 
 function contractsSheet() {
@@ -278,13 +289,14 @@ function tokamakSheet() {
   }
   const needs = Object.entries(st.need).map(([k, n]) => {
     const got = Math.min(n, S.stageGiven[k] || 0);
-    return `<div class="need">${ic(k)}<div><div>${esc(RES[k].name)} : ${fmt(got)} / ${n} <span class="muted">(stock ${fmt(S.stock[k])})</span></div><div class="bar"><i style="width:${(100 * got) / n}%"></i></div></div><span></span></div>`;
+    return `<div class="need">${ic(k)}<div><div>${esc(RES[k].name)} : ${fmt(got)} / ${n} <span class="muted">(stock ${fmt(S.stock[k])})</span></div><div class="bar"><i style="width:${(100 * got) / n}%"></i></div></div>${got < n ? `<button class="ghost small" data-act="chain" data-res="${k}">Comment ?</button>` : '<span>✓</span>'}</div>`;
   }).join('');
   const canFeed = Object.entries(st.need).some(([k, n]) => S.stock[k] >= 1 && (S.stageGiven[k] || 0) < n);
   return `<div class="head"><img src="${imgOf(st.sprite)}" alt="" /><div><h2>Tokamak · ${esc(st.name)}</h2><p class="muted">Étape ${S.stage + 1} sur ${STAGES.length}. Récompense ${fmt(st.reward * G.mult(S))} crédits. ${esc(st.unlock)}</p></div></div>
     <div class="list">${needs}</div>
-    <div class="row"><button class="primary small" data-act="feed" ${canFeed ? '' : 'disabled'}>Livrer depuis le stock du Siège</button></div>
-    <p class="muted">Astuce : une liaison directe d'une usine vers le tokamak livre en continu.</p>`;
+    <div class="row"><label class="toggle"><input type="checkbox" data-act="autofeed" ${S.autoFeed !== false ? 'checked' : ''} />Livraison automatique depuis le stock du Siège</label>
+      ${S.autoFeed === false ? `<button class="primary small" data-act="feed" ${canFeed ? '' : 'disabled'}>Livrer maintenant</button>` : ''}</div>
+    <p class="muted">Touche « Comment ? » à côté d'une ressource pour voir ce qu'il faut construire.</p>`;
 }
 
 function powerSheet() {
@@ -315,7 +327,7 @@ function tileSheet(c, r) {
     const cost = G.buildCost(S, type);
     const ok = G.buildable(S, type);
     return `<div class="head"><img src="${imgOf(t.t === 'eau' ? 't_eau' : DEPOSITS[t.dep].sprite)}" alt="" /><div><h2>Gisement : ${esc(RES[t.dep].name)}</h2><p class="muted">Pose ici : ${esc(d.name)}.</p></div></div>
-      ${ok ? `<button class="primary small" data-act="build-here" data-type="${type}" data-c="${c}" data-r="${r}" ${S.credits < cost ? 'disabled' : ''}>Construire ${esc(d.name)} ${credits(cost)}</button>` : `<span class="lock">Débloqué à l'étape ${d.stage + 1} du tokamak</span>`}`;
+      ${ok ? `<button class="primary small" data-act="build-here" data-type="${type}" data-c="${c}" data-r="${r}" ${S.credits < cost ? 'disabled' : ''}>Construire ${esc(d.name)} ${credits(cost)}</button>` : `<span class="lock">Se débloque avec les quêtes</span>`}`;
   }
   return null;
 }
@@ -331,6 +343,65 @@ function menuSheet() {
       <button class="ghost small" data-act="tuto">Revoir le tutoriel</button>
       <button class="secondary small" data-act="prestige" ${canPrestige ? '' : 'disabled'}>Recommencer sur une nouvelle carte (+${G.prestigePoints(S)} Savoir)${canPrestige ? '' : ' · après l’étape 2'}</button>
     </div>`;
+}
+
+
+// --- Arbre de production : ce qu'il faut pour obtenir une ressource ------------------------------
+
+function producerOf(res) {
+  if (DEPOSITS[res]) return DEPOSITS[res].collector;
+  return Object.keys(BUILDINGS).find((t) => BUILDINGS[t].recipe?.out[res]);
+}
+function producersBuilt(type, res) {
+  return S.buildings.filter((b) => b.type === type && (BUILDINGS[type].kind !== 'collector' || b.dep === res));
+}
+function chainNode(res, consumers, depth = 0) {
+  const type = producerOf(res);
+  const d = BUILDINGS[type];
+  const built = producersBuilt(type, res);
+  const locked = !G.buildable(S, type);
+  const linked = S.routes.some((rt) => rt.res === res && built.some((b) => b.id === rt.from) && consumers.includes(G.byId(S, rt.to)?.type));
+  const ok = built.length > 0 && linked;
+  const consName = BUILDINGS[consumers[0]].name;
+  const step = (done, text, btn) => `<div class="cstep ${done ? 'ok' : 'ko'}"><i>${done ? '✓' : '✗'}</i><span>${text}</span>${done ? '' : btn}</div>`;
+  let html = `<div class="cnode ${ok ? 'ok' : ''}" style="--d:${depth}"><div class="chead">${ic(res)} <b>${esc(RES[res].name)}</b></div>`;
+  if (locked) html += `<div class="cstep lockd"><i>🔒</i><span>${esc(d.name)} : se débloque avec une quête à venir</span></div>`;
+  else {
+    html += step(built.length > 0, `${esc(d.name)}${d.kind === 'collector' ? ` sur un gisement` : ''}`,
+      `<button class="primary small" data-act="chain-build" data-type="${type}" data-res="${res}">Construire</button>`);
+    html += step(linked, `Liaison vers ${esc(consName.toLowerCase())}`,
+      built.length ? `<button class="secondary small" data-act="chain-link" data-type="${type}" data-res="${res}" data-to="${consumers.join(',')}">Relier</button>` : '');
+    if (d.recipe) for (const inRes of Object.keys(d.recipe.in)) html += chainNode(inRes, [type], depth + 1);
+  }
+  return `${html}</div>`;
+}
+function chainSheet(res) {
+  const st = STAGES[S.stage];
+  const n = st?.need[res];
+  return `<h2>${ic(res)} ${esc(RES[res].name)}</h2>
+    <p class="muted">${n ? `Le tokamak en demande ${n} (livré ${fmt(Math.min(n, S.stageGiven[res] || 0))}, stock ${fmt(S.stock[res] || 0)}). ` : ''}Voici la chaîne pour l'obtenir : chaque ligne rouge est à faire, de bas en haut.</p>
+    ${chainNode(res, ['siege', 'tokamak'])}
+    <div class="row" style="margin-top:8px"><button class="ghost small" data-act="open-tok">Voir le tokamak</button></div>`;
+}
+function chainBuild(type, res) {
+  closeSheet();
+  if (BUILDINGS[type].kind === 'collector') {
+    const t = nearestTile((tile, c, r) => tile.dep === res && !G.buildingAt(S, c, r));
+    if (!t) { toast(`Aucun gisement libre de ${RES[res].name.toLowerCase()} : achète une nouvelle zone (panneaux jaunes).`); return; }
+    focusTile(t.c, t.r); onTap(t.c, t.r); return;
+  }
+  const l = G.lots(S)[0];
+  if (!l) { toast('Aucune parcelle libre : prolonge une route pour en créer.'); return; }
+  ui.suggest = type;
+  focusTile(l.c + 0.5, l.r + 0.5); onTap(l.c, l.r);
+}
+function chainLink(type, res, to) {
+  const from = producersBuilt(type, res)[0];
+  if (!from) return;
+  closeSheet();
+  focusTile(from.c, from.r);
+  startRoute(from.id, res, 'vehicle', 1);
+  toast(`Touche maintenant : ${to.split(',').map((t) => BUILDINGS[t].name).join(' ou ')} (contour bleu).`, true);
 }
 
 // --- Objectif en cours -------------------------------------------------------------------------
@@ -349,37 +420,86 @@ function nearestTile(pred) {
 const has = (type) => S.buildings.find((b) => b.type === type);
 const linked = (res, toType) => S.routes.some((rt) => rt.res === res && G.byId(S, rt.to)?.type === toType && G.byId(S, rt.from)?.type !== 'siege');
 
-function currentObjective() {
-  const tileGo = (pred) => () => { const t = nearestTile(pred); if (t) { focusTile(t.c, t.r); onTap(t.c, t.r); } };
-  const lotGo = () => { const l = G.lots(S)[0]; if (l) { focusTile(l.c + 0.5, l.r + 0.5); onTap(l.c, l.r); } };
-  const sel = (b) => () => { if (b) { focusTile(b.c, b.r); selectBuilding(b); } };
-  const free = (t, c, r) => !G.buildingAt(S, c, r);
-  const steps = [
-    [() => has('acierie'), 'Construis une aciérie sur une parcelle', lotGo],
-    [() => linked('fer', 'acierie'), 'Envoie le fer de la mine vers l’aciérie', sel(S.buildings.find((b) => b.type === 'mine' && b.dep === 'fer'))],
-    [() => has('carriere'), 'Pose une carrière sur du sable', tileGo((t, c, r) => t.dep === 'sable' && free(t, c, r))],
-    [() => has('pompe'), 'Pose une pompe sur la rivière', tileGo((t, c, r) => t.dep === 'eau' && free(t, c, r))],
-    [() => S.buildings.every((b) => !['collector', 'factory'].includes(BUILDINGS[b.type].kind) || G.hasAccess(S, b)),
-      `Relie ${(() => { const b = S.buildings.find((x) => ['collector', 'factory'].includes(BUILDINGS[x.type].kind) && !G.hasAccess(S, x)); return b ? `la ${BUILDINGS[b.type].name.toLowerCase()}` : 'tout'; })()} au réseau de routes`,
-      () => { const b = S.buildings.find((x) => ['collector', 'factory'].includes(BUILDINGS[x.type].kind) && !G.hasAccess(S, x)); if (b) focusTile(b.c, b.r); startRoad(); }],
-    [() => has('centrale_beton'), 'Construis une centrale à béton sur une parcelle', lotGo],
-    [() => linked('sable', 'centrale_beton'), 'Envoie le sable à la centrale à béton', sel(has('carriere'))],
-    [() => linked('eau', 'centrale_beton'), 'Envoie l’eau à la centrale à béton', sel(has('pompe'))],
-  ];
-  if (S.stage === 0) {
-    const k = steps.findIndex(([done]) => !done());
-    if (k >= 0) return { text: steps[k][1], prog: k / (steps.length + 1), go: steps[k][2] };
+// Quêtes : une suite de tâches qui débloquent les bâtiments un par un, avec une récompense.
+const anyLinked = (res, toTypes) => S.routes.some((rt) => rt.res === res && toTypes.includes(G.byId(S, rt.to)?.type));
+const TO_HQ = ['siege', 'tokamak'];
+const qBuild = (type, reward, text) => ({ text: text || `Construis : ${BUILDINGS[type].name.toLowerCase()}`, unlock: [type], reward, done: () => !!has(type),
+  go: () => { const res = BUILDINGS[type].recipe ? Object.keys(BUILDINGS[type].recipe.out)[0] : null; chainBuild(type, res || ({ carriere: 'sable', pompe: 'eau', extracteur: 'lithium' })[type]); } });
+const qMine = (res, reward) => ({ text: `Pose une mine sur du ${RES[res].name.toLowerCase()}`, reward, done: () => S.buildings.some((b) => b.type === 'mine' && b.dep === res), go: () => chainBuild('mine', res) });
+const qFeed = (type, reward) => ({ text: `Alimente : ${BUILDINGS[type].name.toLowerCase()} (${Object.keys(BUILDINGS[type].recipe.in).map((k) => RES[k].name.toLowerCase()).join(' + ')})`, reward,
+  done: () => Object.keys(BUILDINGS[type].recipe.in).every((k) => anyLinked(k, [type])),
+  go: () => { const k = Object.keys(BUILDINGS[type].recipe.in).find((x) => !anyLinked(x, [type])); openSheet({ kind: 'chain', res: Object.keys(BUILDINGS[type].recipe.out)[0] }); return k; } });
+const qShip = (res, reward) => ({ text: `Envoie : ${RES[res].name.toLowerCase()} au Siège ou au tokamak`, reward, done: () => anyLinked(res, TO_HQ), go: () => openSheet({ kind: 'chain', res }) });
+const qStage = (n, text) => ({ text, reward: 0, done: () => S.stage >= n, go: () => { const t = has('tokamak'); focusTile(t.c + 1, t.r + 1); openSheet({ kind: 'tokamak' }); } });
+const QUESTS = [
+  qBuild('acierie', 150, 'Construis une aciérie sur une parcelle'),
+  { ...qFeed('acierie', 100), text: 'Envoie le fer de la mine à l’aciérie' },
+  qShip('acier', 100),
+  qBuild('carriere', 100, 'Pose une carrière sur du sable'),
+  qBuild('pompe', 100, 'Pose une pompe sur la rivière'),
+  { text: 'Relie tous tes bâtiments aux routes', reward: 80,
+    done: () => S.buildings.every((b) => !['collector', 'factory'].includes(BUILDINGS[b.type].kind) || G.hasAccess(S, b)),
+    go: () => { const b = S.buildings.find((x) => ['collector', 'factory'].includes(BUILDINGS[x.type].kind) && !G.hasAccess(S, x)); if (b) focusTile(b.c, b.r); startRoad(); } },
+  qBuild('centrale_beton', 200, 'Construis une centrale à béton'),
+  qFeed('centrale_beton', 150),
+  qShip('beton', 100),
+  qBuild('solaire', 150, 'Construis une ferme solaire pour l’énergie'),
+  qStage(1, 'Livre les fondations au tokamak (béton et acier)'),
+  { text: 'Améliore une mine au niveau 3', reward: 300, done: () => S.buildings.some((b) => b.type === 'mine' && b.lvl >= 3), go: () => { const b = has('mine'); if (b) { focusTile(b.c, b.r); selectBuilding(b); } } },
+  qBuild('entrepot', 300, 'Construis un entrepôt pour stocker plus'),
+  qStage(2, 'Livre la base du cryostat (acier et béton)'),
+  qMine('cuivre', 300),
+  qBuild('fonderie', 300), qFeed('fonderie', 200),
+  qMine('niobium', 400),
+  qBuild('trefilerie', 400), qFeed('trefilerie', 300),
+  qBuild('bobinage', 500), qFeed('bobinage', 400), qShip('bobine', 300),
+  qStage(3, 'Livre les 12 bobines de champ au tokamak'),
+  qMine('tungstene', 600), qBuild('usine_tungstene', 600), qFeed('usine_tungstene', 500), qShip('divertor', 400),
+  qBuild('usine_deuterium', 600), qFeed('usine_deuterium', 500), qShip('deuterium', 400),
+  qBuild('extracteur', 600, 'Pose un extracteur sur le lithium'), qBuild('usine_tritium', 700), qFeed('usine_tritium', 500), qShip('tritium', 400),
+  qStage(4, 'Allume le premier plasma !'),
+];
+const BASE_UNLOCK = ['mine'];
+function refreshUnlocked() {
+  const set = new Set(BASE_UNLOCK);
+  for (let i = 0; i <= Math.min(S.quest ?? 0, QUESTS.length - 1); i += 1) for (const t of QUESTS[i].unlock || []) set.add(t);
+  // Ce qui a déjà été construit reste disponible (anciennes parties).
+  for (const b of S.buildings) set.add(b.type);
+  S.unlocked = [...set];
+}
+// Avance dans les quêtes terminées. silent : au chargement d'une partie, sans récompense.
+function updateQuests(silent = false) {
+  if (S.quest == null) { S.quest = 0; silent = true; }
+  let moved = false;
+  while (S.quest < QUESTS.length && QUESTS[S.quest].done()) {
+    const q = QUESTS[S.quest];
+    S.quest += 1; moved = true;
+    if (!silent) celebrate(q);
   }
-  const st = STAGES[S.stage];
-  if (!st) return { text: 'ITER fonctionne ! Lance DEMO depuis le tokamak.', prog: 1, go: () => openSheet({ kind: 'tokamak' }) };
-  const total = Object.values(st.need).reduce((a, b) => a + b, 0);
-  const got = Object.entries(st.need).reduce((a, [k, n]) => a + Math.min(n, S.stageGiven[k] || 0), 0);
-  const ready = Object.entries(st.need).some(([k, n]) => S.stock[k] >= 1 && (S.stageGiven[k] || 0) < n);
-  return {
-    text: `${ready ? 'Livre au tokamak' : 'Produis pour le tokamak'} : ${Object.entries(st.need).map(([k, n]) => `${RES[k].name.toLowerCase()} ${Math.min(n, S.stageGiven[k] || 0)}/${n}`).join(', ')}`,
-    prog: got / total,
-    go: () => { const t = has('tokamak'); focusTile(t.c + 1, t.r + 1); openSheet({ kind: 'tokamak' }); },
-  };
+  if (moved || !S.unlocked) refreshUnlocked();
+  if (moved && !silent) {
+    const nq = QUESTS[S.quest];
+    const fresh = (nq?.unlock || []).filter((t) => BUILDINGS[t]);
+    if (fresh.length) toast(`Nouveau bâtiment débloqué : ${fresh.map((t) => BUILDINGS[t].name).join(', ')}.`, true);
+  }
+}
+function celebrate(q) {
+  const amount = Math.round((q.reward || 0) * G.mult(S));
+  if (amount) { S.credits += amount; S.earned += amount; }
+  sfx.play('done', 0.6);
+  const el = document.createElement('div');
+  el.className = 'reward';
+  el.innerHTML = `<b>Quête terminée !</b><span>${esc(q.text)}</span>${amount ? `<em>+${fmt(amount)} ${'<img src="assets/v2/i_credits.webp" alt="" />'}</em>` : ''}`;
+  $('game').appendChild(el);
+  setTimeout(() => el.remove(), 2600);
+}
+
+function currentObjective() {
+  const q = QUESTS[S.quest ?? 0];
+  if (!q) return { text: 'ITER fonctionne ! Lance DEMO depuis le tokamak.', prog: 1, go: () => openSheet({ kind: 'tokamak' }) };
+  let text = q.text;
+  if (q.reward) text += ` · +${fmt(Math.round(q.reward * G.mult(S)))}`;
+  return { text, prog: (S.quest ?? 0) / QUESTS.length, go: q.go };
 }
 
 let objKey = '';
@@ -402,6 +522,8 @@ function startRoad() {
 function startRoute(fromId, res, mode, tier) {
   ui.mode = 'route'; ui.routeFrom = fromId; ui.routeRes = res; ui.routeMode = mode; ui.routeTier = tier;
   $('sheet').hidden = true; ui.sheet = null;
+  const pts = S.buildings.filter((b) => b.id === fromId || G.acceptsRes(S, b, res)).map((b) => G.center(b));
+  renderer.frameTiles(pts);
 }
 
 function cancelMode() {
@@ -424,6 +546,7 @@ function roadAt(c, r) {
 function selectBuilding(b) {
   if (!b) return;
   ui.selected = b.id; ui.tile = null;
+  if (ui.mode !== 'route') { const sz = G.sizeOf(b); renderer.centerOn(b.c + (sz - 1) / 2, b.r + (sz - 1) / 2, 0.27); }
   const kind = BUILDINGS[b.type].kind;
   openSheet(kind === 'hq' ? { kind: 'siege' } : kind === 'tokamak' ? { kind: 'tokamak' } : { kind: 'building', id: b.id });
 }
@@ -459,9 +582,14 @@ function handleAct(el) {
   sfx.unlock();
   switch (act) {
     case 'close': closeSheet(); break;
+    case 'send-opt': ui.send = { mode: el.dataset.mode, tier: Number(el.dataset.tier) }; break;
+    case 'chain-build': chainBuild(el.dataset.type, el.dataset.res); return;
+    case 'chain-link': chainLink(el.dataset.type, el.dataset.res, el.dataset.to); return;
+    case 'chain': openSheet({ kind: 'chain', res: el.dataset.res }); return;
+    case 'open-tok': openSheet({ kind: 'tokamak' }); return;
     case 'build-lot': {
       const b = G.build(S, el.dataset.type, ui.sheet.c, ui.sheet.r);
-      if (b) { toast(`Chantier lancé : ${BUILDINGS[b.type].name}.`, true); selectBuilding(b); }
+      if (b) { ui.suggest = null; toast(`Chantier lancé : ${BUILDINGS[b.type].name}.`, true); selectBuilding(b); }
       break;
     }
     case 'level': G.levelUp(S, G.byId(S, id)); break;
@@ -482,6 +610,7 @@ function handleAct(el) {
     case 'autosell': S.autoSell[el.dataset.res] = el.checked; break;
     case 'contract': G.deliverContract(S, id); break;
     case 'feed': G.feedTokamak(S); break;
+    case 'autofeed': S.autoFeed = el.checked; break;
     case 'zone': G.buyZone(S, Number(el.dataset.zone)); renderer.resetGround(); break;
     case 'clear': G.clearForest(S, Number(el.dataset.c), Number(el.dataset.r)); closeSheet(); break;
     case 'build-here': {
@@ -522,8 +651,9 @@ function showModal(html) { $('modal-body').innerHTML = html; $('modal').hidden =
 function bindInput() {
   const stage = $('stage');
   const pts = new Map();
-  let moved = 0; let pinch = 0;
+  let moved = 0; let pinch = 0; let downBubble = null;
   stage.addEventListener('pointerdown', (e) => {
+    downBubble = e.target.closest?.('[data-bid]') || null;
     stage.setPointerCapture(e.pointerId);
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pts.size === 1) { moved = 0; if (ui.mode === 'road') { lastRoad = null; paint(e); } }
@@ -554,6 +684,11 @@ function bindInput() {
   const up = (e) => {
     if (!pts.has(e.pointerId)) return;
     pts.delete(e.pointerId);
+    const bubble = downBubble;
+    if (pts.size === 0 && moved <= 8 && e.type === 'pointerup' && bubble) {
+      const b = G.byId(S, Number(bubble.dataset.bid));
+      if (b) { onTap(b.c, b.r); return; }
+    }
     if (pts.size === 0 && moved <= 8 && e.type === 'pointerup') {
       const rect = stage.getBoundingClientRect();
       const { c, r } = renderer.screenToTile(e.clientX - rect.left, e.clientY - rect.top);
@@ -581,7 +716,7 @@ function bindInput() {
     sfx.unlock();
     const el = e.target.closest('button'); if (!el) return;
     if (el.hasAttribute('data-open-stock')) { toggleSheet('siege'); return; }
-    openSheet({ kind: 'tokamak' });
+    openSheet({ kind: 'chain', res: el.dataset.res });
   });
   $('q-obj').addEventListener('click', () => { sfx.unlock(); ui.objHidden = !ui.objHidden; });
   $('q-contracts').addEventListener('click', () => { sfx.unlock(); toggleSheet('contracts'); });
@@ -655,11 +790,14 @@ async function restore() {
 let last = performance.now();
 let acc = 0;
 let sheetClock = 0;
+let feedClock = 0;
 function frame(now) {
   const dt = Math.min(1, (now - last) / 1000);
   last = now;
   acc += dt;
   while (acc >= 0.1) { G.tick(S, 0.1); acc -= 0.1; }
+  feedClock += dt;
+  if (feedClock > 1) { feedClock = 0; if (S.autoFeed !== false) G.feedTokamak(S, true); }
   renderer.sync(S, ui, now);
   updateHud();
   sheetClock += dt;

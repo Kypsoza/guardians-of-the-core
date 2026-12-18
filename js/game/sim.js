@@ -276,7 +276,7 @@ export function buildCost(S, type) {
 }
 
 export function buildable(S, type) {
-  return BUILDINGS[type].stage <= S.stage;
+  return BUILDINGS[type].stage <= S.stage && (!S.unlocked || S.unlocked.includes(type));
 }
 
 /** Peut-on poser `type` avec son coin en (c, r) ? Retourne null si oui, sinon la raison. */
@@ -489,7 +489,7 @@ export function catchUp(S, seconds) {
 }
 
 /** Livre directement au tokamak ce que le stock du Siège contient pour l'étape en cours. */
-export function feedTokamak(S) {
+export function feedTokamak(S, quiet = false) {
   const tok = S.buildings.find((b) => b.type === 'tokamak');
   const st = STAGES[S.stage];
   if (!tok || !st) return 0;
@@ -501,7 +501,7 @@ export function feedTokamak(S) {
     deliver(S, tok, res, k);
     if (STAGES[S.stage] !== st) break;
   }
-  if (n) emit('sfx', 'confirm'); else emit('sfx', 'error');
+  if (n) emit('sfx', 'confirm'); else if (!quiet) emit('sfx', 'error');
   return n;
 }
 
