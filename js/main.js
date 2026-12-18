@@ -7,12 +7,14 @@ import { createNewGameState, hydrateGameState, ringOf, RING2_COST } from './stat
 import * as G from './loop.js';
 import { createRenderer, loadImages } from './render.js';
 import * as sfx from './audio.js';
+import { createTutorial, tutorialDone, tipOnce } from './tutorial.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (v) => String(v).replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
 const S = createNewGameState();
 const ui = { selected: null, placing: false, flash: 0, holdModalUntil: 0, sheet: null, confirmRestart: false };
 let renderer;
+let tutorial;
 let connected = false;
 
 // --- Formatage ----------------------------------------------------------------------
@@ -181,7 +183,13 @@ function sheetHtml() {
   }
   if (sh.kind === 'menu') {
     const diff = G.DIFFICULTIES[S.difficulty];
-    return `<h3>Confinement I</h3><p class="muted">Difficulté : ${diff.label}. Livre ${fmt(G.demandOf(S))} Énergie à la Demande Mondiale avant la fin des ${S.generationsTotal} générations.</p>
+    return `<h3>Comment jouer</h3><div class="howto"><ol>
+        <li><b>Construis</b> autour du Noyau avec l'Énergie qu'il produit.</li>
+        <li>Garde l'<b>Instabilité</b> sous 100 % avec des Anneaux et des Tours de Refroidissement.</li>
+        <li><b>Surcharge</b> le Noyau pour produire plus, au risque d'accélérer le collapse.</li>
+        <li>Au <b>collapse</b>, ton Savoir achète des améliorations pour la génération suivante.</li>
+        <li>Gagne en livrant la <b>Demande Mondiale</b> avant la fin des 12 générations.</li></ol></div>
+      <h3>Confinement I</h3><p class="muted">Difficulté : ${diff.label}. Livre ${fmt(G.demandOf(S))} Énergie à la Demande Mondiale avant la fin des ${S.generationsTotal} générations.</p>
       <div class="kv"><span>Énergie livrée</span><span>${fmt(S.totalEnergy)} / ${fmt(G.demandOf(S))}</span>
       <span>Générations restantes</span><span>${S.generationsTotal - S.generation + 1}</span>
       <span>Collapses</span><span>${S.collapses}</span>
@@ -191,6 +199,7 @@ function sheetHtml() {
       <div class="upgrades">${G.UPGRADES.map((u) => `<div class="upgrade"><div><b>${esc(u.name)}</b><small>${esc(u.desc)}</small>
         <div class="pips">${Array.from({ length: u.max }, (_, i) => `<i class="${i < S.upgrades[u.id] ? 'on' : ''}"></i>`).join('')}</div></div></div>`).join('')}</div>
       <div class="row">
+        <button class="ghost small" data-act="tuto">Revoir le didacticiel</button>
         <button class="ghost small" data-act="mute">${sfx.isMuted() ? 'Activer le son' : 'Couper le son'}</button>
         <button class="ghost small" data-act="${connected ? 'signout' : 'auth'}">${connected ? 'Se déconnecter' : 'Compte et sauvegarde cloud'}</button>
         <button class="ghost small" data-act="restart">${ui.confirmRestart ? 'Confirmer : tout recommencer' : 'Recommencer le Confinement'}</button>
@@ -223,6 +232,7 @@ $('sheet').addEventListener('click', (e) => {
   if (act === 'last-resort') G.lastResort(S);
   if (act === 'choice') { G.resolveEvent(S, Number(btn.dataset.i)); closeSheet(); }
   if (act === 'mute') sfx.toggleMute();
+  if (act === 'tuto') { closeSheet(); tutorial.start(); return; }
   if (act === 'auth') $('auth-modal').showModal();
   if (act === 'signout') { signOut(); toast('Déconnecté : sauvegarde locale.'); }
   if (act === 'restart') {
@@ -256,6 +266,7 @@ function modalHtml() {
     return `<img class="hero" src="assets/sprites/logo.png" alt=""><h2 style="text-align:center">Guardians of the Core</h2>
       <p class="muted" style="text-align:center">Le monde n'a plus que 12 générations d'ingénieurs pour faire fonctionner la fusion. Chaque génération construit autour du Noyau, pousse le plasma… jusqu'au collapse. La suivante hérite des ruines et du savoir.</p>
       ${S.resources.eclatsDeFusion ? `<p class="muted" style="text-align:center">Éclats de Fusion conservés : <b>${fmt(S.resources.eclatsDeFusion)}</b></p>` : ''}
+      <p class="hint" style="text-align:center">Première partie ? Choisis Facile : un tutoriel te guidera.</p>
       <div class="diffs">${Object.entries(G.DIFFICULTIES).map(([id, d]) => `<button class="card" data-modal="difficulty" data-id="${id}">
         <b>${d.label}</b><small>Demande mondiale : ${fmt(d.demand)} Énergie · Instabilité ×${String(d.instab).replace('.', ',')} · ${Math.round(d.ruinShare * 100)} % de Ruines conservées</small></button>`).join('')}</div>`;
   }
@@ -267,12 +278,14 @@ function modalHtml() {
     return `<h2>Génération ${S.generation} / ${S.generationsTotal}</h2>${intro}
       ${mods.length ? `<h3>Modificateurs de site</h3><div class="mods">${mods.map((m) => `<div class="mod"><b>${esc(m.name)}</b> : ${esc(m.desc)}</div>`).join('')}</div>` : ''}
       <h3>Choisis un plan pour cette génération</h3>
+      <p class="muted">Un plan est un bonus qui dure toute la génération. Il n'y a pas de mauvais choix.</p>
       <div class="plans">${S.planChoices.map((id) => { const p = G.PLANS.find((x) => x.id === id); return `<button class="card" data-modal="plan" data-id="${id}"><b>${esc(p.name)}</b><small>${esc(p.desc)}</small></button>`; }).join('')}</div>`;
   }
   if (S.phase === 'testament') {
     const t = S.testament;
     return `<h2>Testament scientifique</h2><p class="muted">Génération ${t.generation} · il reste ${S.generationsTotal - S.generation} génération(s).</p>
       <div class="testament">${t.lines.map((l) => `<p>${esc(l)}</p>`).join('')}<p><b>+${t.gain} Savoir Résiduel</b>${t.memorial ? ' (bonus du Mémorial inclus)' : ''}</p></div>
+      ${S.collapses === 1 ? `<div class="howto"><b>Ton premier collapse !</b> C'est normal : chaque génération finit ainsi. Dépense ton Savoir ci-dessous pour rendre la suivante plus forte, puis récupère les Ruines laissées sur le site.</div>` : ''}
       <h3>Arbre de Savoir Résiduel</h3><p class="muted">Tu as <b>${fmt(S.resources.savoirResiduel)}</b> Savoir. Ces améliorations durent tout le Confinement.</p>
       <div class="upgrades">${G.UPGRADES.map((u) => {
         const lvl = S.upgrades[u.id]; const cost = G.upgradeCost(u, lvl); const maxed = lvl >= u.max;
@@ -302,7 +315,10 @@ $('modal').addEventListener('click', (e) => {
   sfx.unlock();
   const { modal, id } = btn.dataset;
   if (modal === 'difficulty') { const shards = S.resources.eclatsDeFusion; G.chooseDifficulty(S, id); S.resources.eclatsDeFusion = shards; }
-  if (modal === 'plan') G.choosePlan(S, id);
+  if (modal === 'plan') {
+    G.choosePlan(S, id);
+    if (S.generation === 1 && !tutorialDone()) tutorial.start();
+  }
   if (modal === 'upgrade') G.buyUpgrade(S, id);
   if (modal === 'next') G.nextGeneration(S);
   if (modal === 'restart') { const shards = S.resources.eclatsDeFusion; Object.assign(S, createNewGameState()); S.resources.eclatsDeFusion = shards; }
@@ -404,12 +420,18 @@ function frame(now) {
   G.tick(S, dt);
   if (ui.flash > 0) ui.flash = Math.max(0, ui.flash - dt * 0.45);
   renderer.draw(S, ui, now);
+  tutorial.update();
   if (now - lastSlow > 200) {
     lastSlow = now;
     renderHud();
     renderSheet(false);
     renderModal(now);
-    if (S.phase === 'play' && now - lastMascot > 25_000) {
+    if (S.phase === 'play' && S.tutorial == null) {
+      if (S.pendingEvent) tipOnce('event', () => mascot('worried', 'Un événement ! Touche le bouton « Événement ! » en bas pour y répondre.'));
+      if (S.buildings.some((b) => b.ruin)) tipOnce('ruins', () => mascot('calm', 'Des Ruines de la génération précédente ! Touche-les pour les récupérer à prix réduit.'));
+      if (S.resources.instabilite > 70) tipOnce('instab70', () => mascot('panic', 'Plus de 70 % ! Arrête la surcharge, construis des Anneaux… ou utilise le Dernier Recours du Noyau.'));
+    }
+    if (S.phase === 'play' && S.tutorial == null && now - lastMascot > 25_000) {
       lastMascot = now;
       const l = G.mascotLine(S);
       mascot(l.mood, l.text);
@@ -425,6 +447,7 @@ async function boot() {
   ]);
   renderer = createRenderer(canvas, images);
   renderer.resize();
+  tutorial = createTutorial({ S, G, ui, select, closeSheet, renderer, sfx });
   if (new URLSearchParams(location.search).has('debug')) window.__gotc = { S, G, renderer, ui };
   $('loading').classList.add('done');
   renderHud();

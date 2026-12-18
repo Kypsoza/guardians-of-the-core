@@ -67,6 +67,7 @@ export function createNewGameState(difficulty = 'difficile') {
     testament: null,
     history: [],
     streak: { currentDays: 0, lastPlayedDate: null },
+    tutorial: null, // étape du didacticiel en cours, ou null
     savedAt: null,
   };
 }

@@ -295,13 +295,14 @@ export function tick(s, dt) {
   }
 
   const r = rates(s);
+  const frozen = s.tutorial != null; // didacticiel : Instabilité et événements gelés
   const e = r.energy * dt;
   s.resources.energie += e;
   s.totalEnergy += e;
   g.energyProduced += e;
   g.shiftEnergy += e;
   s.resources.savoirResiduel += r.savoir * dt;
-  s.resources.instabilite = Math.max(0, s.resources.instabilite + r.instab * dt);
+  if (!frozen) s.resources.instabilite = Math.max(0, s.resources.instabilite + r.instab * dt);
   g.peakInstab = Math.max(g.peakInstab, s.resources.instabilite);
   if (g.alignment > 0) g.alignment = Math.max(0, g.alignment - dt);
   if (g.poisoned > 0) g.poisoned = Math.max(0, g.poisoned - dt);
@@ -317,7 +318,8 @@ export function tick(s, dt) {
     g.shiftIndex += 1; g.shiftEnergy = 0; g.nextShiftAt += 60;
   }
 
-  if (!s.pendingEvent && g.t >= g.nextEventAt) {
+  if (frozen) g.nextEventAt = Math.max(g.nextEventAt, g.t + 30);
+  if (!s.pendingEvent && !frozen && g.t >= g.nextEventAt) {
     const h = helpers(s);
     const pool = EVENTS.filter((ev) => !ev.available || ev.available(s, h));
     s.pendingEvent = pick(pool).id;

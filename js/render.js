@@ -207,5 +207,5 @@ export function createRenderer(canvas, images) {
   }
   const tileScreen = (c, r) => toScreen(c, r);
 
-  return { resize, draw, screenToTile, pan, zoomAt, fit, tileScreen };
+  return { resize, draw, screenToTile, pan, zoomAt, fit, tileScreen, zoom: () => cam.zoom };
 }

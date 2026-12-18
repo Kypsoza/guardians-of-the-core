@@ -79,6 +79,8 @@ worker/README.md        Instructions de déploiement (2 minutes, à faire une fo
 `assets/sprites/` à partir des originaux de `assets/img/`. Ajoute `?debug` à l'URL pour
 exposer `window.__gotc` (état, simulation, rendu) dans la console.
 
+Didacticiel guidé au premier lancement (rejouable depuis le menu) et astuces contextuelles.
+
 Pas encore fait : anglais, Objectifs du Site / défis quotidiens, spécialisations
 d'ingénieurs, fusion de bâtiments, routes inter-générations, musique, Confinement II.
 
