@@ -25,10 +25,12 @@
 
     <div id="modebar" hidden><span id="mode-text"></span><button type="button" class="ghost small" id="mode-erase" hidden>Effacer</button><button type="button" class="ghost small" id="mode-cancel">Terminer</button></div>
 
-    <nav id="bottom">
-      <button id="btn-menu" class="round" type="button" aria-label="Menu">☰</button>
-      <button id="btn-build" class="primary" type="button">Routes</button>
-      <button id="btn-siege" class="round" type="button" aria-label="Siège et marché"><img src="assets/v2/i_credits.webp" alt="" /></button>
+    <nav id="bottom" aria-label="Menu principal">
+      <button class="dock" id="btn-build" type="button"><span class="tile t-road"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M16 44 22 4M32 44 26 4" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/><path d="M24 10v6M24 22v6M24 34v6" stroke="#ffd24a" stroke-width="4" stroke-linecap="round"/></svg></span><b>Routes</b></button>
+      <button class="dock" id="btn-siege" type="button"><span class="tile t-siege"><img src="assets/v2/u_bureau.webp" alt="" /></span><b>Siège</b></button>
+      <button class="dock" id="btn-contracts" type="button"><span class="tile t-contracts"><img src="assets/v2/i_credits.webp" alt="" /></span><b>Contrats</b><i class="badge" id="badge-contracts" hidden></i></button>
+      <button class="dock" id="btn-tok" type="button"><span class="tile t-tok"><img src="assets/v2/k_1_fosse.webp" alt="" /></span><b>Tokamak</b></button>
+      <button class="dock" id="btn-menu" type="button"><span class="tile t-menu"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M10 14h28M10 24h28M10 34h28" stroke="#fff" stroke-width="5" stroke-linecap="round"/></svg></span><b>Menu</b></button>
     </nav>
 
     <section id="sheet" hidden>

@@ -43,10 +43,10 @@ export const MAX_LVL = 10;
 export function power(S) {
   const inc = S.incident || {};
   let supply = 10;
-  for (const b of S.buildings) if (b.type === 'solaire') supply += BUILDINGS.solaire.power * b.lvl * (inc.solar ?? 1);
+  for (const b of S.buildings) if (b.type === 'solaire' && b.busy?.kind !== 'build') supply += BUILDINGS.solaire.power * b.lvl * (inc.solar ?? 1);
   supply *= inc.power ?? 1;
   let demand = 0;
-  for (const b of S.buildings) if (defOf(b).kind === 'factory') demand += defOf(b).power * (1 + 0.25 * (b.lvl - 1));
+  for (const b of S.buildings) if (defOf(b).kind === 'factory' && b.busy?.kind !== 'build') demand += defOf(b).power * (1 + 0.25 * (b.lvl - 1));
   return { supply, demand, ratio: demand > 0 ? Math.min(1, supply / demand) : 1 };
 }
 
@@ -235,6 +235,8 @@ export function tick(S, dt, { offline = false } = {}) {
   earn(S, budget(S) * dt);
   const pw = power(S);
   for (const b of S.buildings) {
+    if (b.busy) { b.busy.left -= dt; if (b.busy.left <= 0) finishWork(S, b); }
+    if (isBuilding(b)) continue;
     const d = defOf(b);
     if (d.kind === 'collector') {
       const cap = outCap(b); const cur = b.outb[b.dep] || 0;
@@ -308,6 +310,7 @@ export function build(S, type, c, r) {
   if (S.credits < cost) { toast('Pas assez de crédits.'); emit('sfx', 'error'); return null; }
   S.credits -= cost;
   const b = addBuilding(S, type, c, r);
+  b.busy = { kind: 'build', left: BUILD_TIME, total: BUILD_TIME, cost };
   // Nouveau collecteur ou usine : une route vers le Siège est créée d'office.
   const kind = BUILDINGS[type].kind;
   if (kind === 'collector' || kind === 'factory') {
@@ -318,12 +321,33 @@ export function build(S, type, c, r) {
   return b;
 }
 
+// Chantiers : construire et améliorer prend un peu de temps, comme dans les tycoons mobiles.
+export const BUILD_TIME = 6;
+export const upgradeTime = (b) => 4 + 3 * b.lvl;
+export const speedUpCost = (b) => Math.max(10, Math.round((b.busy?.cost || 100) * 0.25 * (b.busy.left / b.busy.total)));
+
 export function levelUp(S, b) {
   const cost = levelCost(b);
-  if (b.lvl >= MAX_LVL || S.credits < cost) { emit('sfx', 'error'); return false; }
-  S.credits -= cost; b.lvl += 1; emit('sfx', 'confirm');
+  if (b.busy || b.lvl >= MAX_LVL || S.credits < cost) { emit('sfx', 'error'); return false; }
+  S.credits -= cost;
+  b.busy = { kind: 'upgrade', left: upgradeTime(b), total: upgradeTime(b), cost };
+  emit('sfx', 'build');
   return true;
 }
+export function speedUp(S, b) {
+  if (!b.busy) return false;
+  const cost = speedUpCost(b);
+  if (S.credits < cost) { toast('Pas assez de crédits.'); emit('sfx', 'error'); return false; }
+  S.credits -= cost; b.busy.left = 0; finishWork(S, b);
+  return true;
+}
+function finishWork(S, b) {
+  const w = b.busy; b.busy = null;
+  if (w.kind === 'upgrade') { b.lvl += 1; toast(`${defOf(b).name} passe au niveau ${b.lvl} !`); }
+  else toast(`${defOf(b).name} : construction terminée.`);
+  emit('sfx', 'done'); emit('built', b);
+}
+export const isBuilding = (b) => b.busy?.kind === 'build';
 
 export function demolish(S, b) {
   if (defOf(b).fixed) return false;

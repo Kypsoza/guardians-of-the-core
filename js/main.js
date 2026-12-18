@@ -94,6 +94,10 @@ function updateHud() {
   $('mode-erase').hidden = ui.mode !== 'road';
   $('mode-erase').textContent = ui.roadErase ? 'Poser' : 'Effacer';
   updateObjective();
+  const ready = S.contracts.filter((k) => S.stock[k.res] >= k.qty).length;
+  $('badge-contracts').hidden = !ready; setText('badge-contracts', String(ready));
+  for (const [id, kind] of [['btn-siege', 'siege'], ['btn-contracts', 'contracts'], ['btn-tok', 'tokamak'], ['btn-menu', 'menu']]) $(id).classList.toggle('on', ui.sheet?.kind === kind);
+  $('btn-build').classList.toggle('on', ui.mode === 'road');
   if (ui.mode === 'route') {
     const from = G.byId(S, ui.routeFrom);
     setText('mode-text', `Touche le bâtiment qui recevra ${RES[ui.routeRes].name.toLowerCase()} (contour bleu)${from ? ` depuis : ${BUILDINGS[from.type].name}` : ''}`);
@@ -104,6 +108,7 @@ function updateHud() {
 // --- Feuilles d'actions ------------------------------------------------------------------------
 
 function openSheet(sheet) { ui.sheet = sheet; renderSheet(true); sfx.play('click', 0.3); }
+function toggleSheet(kind) { if (ui.sheet?.kind === kind) closeSheet(); else openSheet({ kind }); }
 function closeSheet() { ui.sheet = null; ui.selected = null; ui.tile = null; ui.lot = null; $('sheet').hidden = true; }
 
 let lastSheetHtml = '';
@@ -123,6 +128,7 @@ function sheetHtml(sh) {
     case 'lot': return lotSheet(sh.c, sh.r);
     case 'building': { const b = G.byId(S, sh.id); return b ? buildingSheet(b) : null; }
     case 'siege': return siegeSheet();
+    case 'contracts': return contractsSheet();
     case 'tokamak': return tokamakSheet();
     case 'power': return powerSheet();
     case 'tile': return tileSheet(sh.c, sh.r);
@@ -210,10 +216,13 @@ function buildingSheet(b) {
     body = `<div class="kv"><span>Capacité du Siège</span><span>${G.stockCap(S)} par ressource</span></div>`;
   }
   return `<div class="head"><img src="${imgOf(d.sprite)}" alt="" /><div><h2>${esc(d.name)}${canLevel ? ` · Nv ${b.lvl}` : ''}</h2><p class="muted">${esc(d.desc)}${b.dep ? ` Gisement : ${esc(RES[b.dep].name)}.` : ''}</p></div></div>
+    ${b.busy ? `<div class="work"><b>${b.busy.kind === 'build' ? 'Construction' : `Amélioration vers le niveau ${b.lvl + 1}`}</b><span>${Math.ceil(b.busy.left)} s</span>
+      <div class="bar"><i style="width:${Math.round(100 * (1 - b.busy.left / b.busy.total))}%"></i></div>
+      <button class="secondary small" data-act="speed" data-id="${b.id}" ${S.credits < G.speedUpCost(b) ? 'disabled' : ''}>Accélérer ${credits(G.speedUpCost(b))}</button></div>` : ''}
     ${(d.kind === 'collector' || d.kind === 'factory') && !G.hasAccess(S, b) ? '<p class="alert">Pas de route devant ce bâtiment : les véhicules ne peuvent pas venir. Touche « Routes » en bas et relie-le au réseau.</p>' : ''}
     ${body}
     <div class="row">
-      ${canLevel ? (b.lvl < G.MAX_LVL ? `<button class="primary small" data-act="level" data-id="${b.id}" ${S.credits < lvlCost ? 'disabled' : ''}>Améliorer ${credits(lvlCost)}</button>` : '<span class="lock">Niveau maximum</span>') : ''}
+      ${b.busy ? '' : canLevel ? (b.lvl < G.MAX_LVL ? `<button class="primary small" data-act="level" data-id="${b.id}" ${S.credits < lvlCost ? 'disabled' : ''}>Améliorer ${credits(lvlCost)} <span class="dur">${duration(G.upgradeTime(b))}</span></button>` : '<span class="lock">Niveau maximum</span>') : ''}
       <button class="ghost small" data-act="demolish" data-id="${b.id}">Démolir</button>
     </div>
     ${d.kind === 'collector' || d.kind === 'factory' ? routesHtml(b) + newRouteHtml(b) : ''}`;
@@ -229,15 +238,19 @@ function siegeSheet() {
         <label class="toggle"><input type="checkbox" data-act="autosell" data-res="${k}" ${S.autoSell[k] ? 'checked' : ''} />auto</label>
         <button class="secondary small" data-act="sell" data-res="${k}" ${S.stock[k] < 1 ? 'disabled' : ''}>Vendre</button>
       </div></div>`).join('');
-  const contracts = S.contracts.map((k) => `
-    <div class="item">${ic(k.res)}<div><b>${esc(k.partner)} : ${k.qty} × ${esc(RES[k.res].name.toLowerCase())}</b><div class="sub">Récompense ${fmt(k.reward)} crédits · ${duration(k.time)}</div></div>
-      <button class="primary small" data-act="contract" data-id="${k.id}" ${S.stock[k.res] < k.qty ? 'disabled' : ''}>Livrer</button></div>`).join('');
   return `<div class="head"><img src="${imgOf('u_bureau')}" alt="" /><div><h2>Siège du projet</h2><p class="muted">Le stock central. Ce qui arrive ici se vend au marché ou part vers les usines et le tokamak. « auto » vend ce qui dépasse la capacité.</p></div></div>
-    <h3>Contrats des membres d'ITER</h3>${contracts ? `<div class="list">${contracts}</div>` : '<p class="muted">Les partenaires préparent de nouvelles commandes…</p>'}
     <h3>Stock et marché</h3><div class="list">${rows}</div>
     ${routesHtml(siege)}
     <h3>Nouvelle liaison depuis le stock</h3><p class="muted">Pour alimenter une usine ou le tokamak avec ce qui est stocké ici.</p>
     ${Object.keys(RES).filter((k) => S.stock[k] >= 1).map((res) => `<div class="recipe">${ic(res)} ${esc(RES[res].name)}</div><div class="row">${transportOptions(res)}</div>`).join('') || '<p class="muted">Stock vide.</p>'}`;
+}
+
+function contractsSheet() {
+  const contracts = S.contracts.map((k) => `
+    <div class="item">${ic(k.res)}<div><b>${esc(k.partner)} : ${k.qty} × ${esc(RES[k.res].name.toLowerCase())}</b><div class="sub">Récompense ${fmt(k.reward)} crédits · ${duration(k.time)}</div></div>
+      <button class="primary small" data-act="contract" data-id="${k.id}" ${S.stock[k.res] < k.qty ? 'disabled' : ''}>Livrer</button></div>`).join('');
+  return `<h2>Contrats des membres d'ITER</h2><p class="muted">Les 7 membres d'ITER commandent des ressources. Livre depuis le stock du Siège avant la fin du temps pour gagner une prime.</p>
+    ${contracts ? `<div class="list">${contracts}</div>` : '<p class="muted">Les partenaires préparent de nouvelles commandes…</p>'}`;
 }
 
 function tokamakSheet() {
@@ -433,10 +446,11 @@ function handleAct(el) {
     case 'close': closeSheet(); break;
     case 'build-lot': {
       const b = G.build(S, el.dataset.type, ui.sheet.c, ui.sheet.r);
-      if (b) { toast(`${BUILDINGS[b.type].name} construite.`, true); selectBuilding(b); }
+      if (b) { toast(`Chantier lancé : ${BUILDINGS[b.type].name}.`, true); selectBuilding(b); }
       break;
     }
     case 'level': G.levelUp(S, G.byId(S, id)); break;
+    case 'speed': G.speedUp(S, G.byId(S, id)); break;
     case 'demolish': {
       const b = G.byId(S, id);
       if (el.dataset.confirm !== '1') { el.dataset.confirm = '1'; el.textContent = 'Confirmer la démolition'; return; }
@@ -457,7 +471,7 @@ function handleAct(el) {
     case 'clear': G.clearForest(S, Number(el.dataset.c), Number(el.dataset.r)); closeSheet(); break;
     case 'build-here': {
       const b = G.build(S, el.dataset.type, Number(el.dataset.c), Number(el.dataset.r));
-      if (b) { toast(`${BUILDINGS[b.type].name} construite.`, true); selectBuilding(b); }
+      if (b) { toast(`Chantier lancé : ${BUILDINGS[b.type].name}.`, true); selectBuilding(b); }
       break;
     }
     case 'save': persist(true); break;
@@ -544,11 +558,13 @@ function bindInput() {
   $('sheet').addEventListener('click', (e) => { const el = e.target.closest('[data-act]'); if (el && el.type !== 'checkbox') handleAct(el); });
   $('sheet').addEventListener('change', (e) => { const el = e.target.closest('[data-act]'); if (el) handleAct(el); });
   $('modal').addEventListener('click', (e) => { const el = e.target.closest('[data-act]'); if (el) handleAct(el); });
-  $('btn-build').addEventListener('click', () => { sfx.unlock(); startRoad(); });
+  $('btn-build').addEventListener('click', () => { sfx.unlock(); if (ui.mode === 'road') cancelMode(); else startRoad(); });
   $('mode-erase').addEventListener('click', () => { ui.roadErase = !ui.roadErase; lastRoad = null; });
   $('objective').addEventListener('click', () => { const o = currentObjective(); sfx.unlock(); if (o?.go) o.go(); });
-  $('btn-menu').addEventListener('click', () => { sfx.unlock(); openSheet({ kind: 'menu' }); });
-  $('btn-siege').addEventListener('click', () => { sfx.unlock(); openSheet({ kind: 'siege' }); });
+  $('btn-menu').addEventListener('click', () => { sfx.unlock(); toggleSheet('menu'); });
+  $('btn-siege').addEventListener('click', () => { sfx.unlock(); toggleSheet('siege'); });
+  $('btn-contracts').addEventListener('click', () => { sfx.unlock(); toggleSheet('contracts'); });
+  $('btn-tok').addEventListener('click', () => { sfx.unlock(); const t = has('tokamak'); renderer.centerOn(t.c + 1, t.r + 1); toggleSheet('tokamak'); });
   document.querySelectorAll('[data-open]').forEach((el) => el.addEventListener('click', () => { sfx.unlock(); openSheet({ kind: el.dataset.open }); }));
   $('mode-cancel').addEventListener('click', cancelMode);
   window.addEventListener('keydown', (e) => { if (e.key === 'Escape') { if (ui.mode) cancelMode(); else closeSheet(); } });

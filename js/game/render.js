@@ -184,9 +184,11 @@ export async function createRenderer(host, assets) {
       const lv = label(''); lv.anchor.set(0.5); lv.scale.set(0.5); c.addChild(lv);
       const warn = new PIXI.Sprite(); warn.anchor.set(0.5); warn.scale.set(0.3); c.addChild(warn);
       const noroad = label('Pas de route', 20); noroad.anchor.set(0.5); noroad.scale.set(0.5); noroad.style.fill = 0xffd24a; c.addChild(noroad);
+      const work = new PIXI.Container(); const wbg = new PIXI.Graphics(); const wfill = new PIXI.Graphics(); const wtxt = label('', 22);
+      wtxt.anchor.set(0.5); wtxt.scale.set(0.5); wtxt.position.set(0, -14); work.addChild(wbg, wfill, wtxt); c.addChild(work);
       return c;
     });
-    const [spr, lv, warn, noroad] = o.children;
+    const [spr, lv, warn, noroad, work] = o.children;
     if (spr.texture !== T[name]) spr.texture = T[name];
     o.zIndex = b.c + b.r + d.size - 1;
     const top = iso(b.c + (d.size - 1) / 2, b.r + (d.size - 1) / 2);
@@ -194,8 +196,19 @@ export async function createRenderer(host, assets) {
     const showLvl = d.kind === 'collector' || d.kind === 'factory' || d.kind === 'power';
     lv.text = showLvl ? `Nv ${b.lvl}` : '';
     lv.position.set(top.x, top.y + TH * 0.2 * d.size);
+    // Chantier en cours : barre de progression et compte à rebours au-dessus du bâtiment
+    spr.alpha = b.busy?.kind === 'build' ? 0.5 : 1;
+    work.visible = !!b.busy;
+    if (b.busy) {
+      const [wbg, wfill, wtxt] = work.children;
+      const w = 64 * Math.max(1, d.size * 0.8); const k = Math.max(0, Math.min(1, 1 - b.busy.left / b.busy.total));
+      wbg.clear().roundRect(-w / 2 - 3, -3, w + 6, 14, 7).fill(0x12264a);
+      wfill.clear().roundRect(-w / 2, 0, w * k, 8, 4).fill(b.busy.kind === 'build' ? 0xffb63b : 0x3fbf5a);
+      wtxt.text = `${b.busy.kind === 'build' ? 'Chantier' : `Nv ${b.lvl + 1}`} · ${Math.ceil(b.busy.left)} s`;
+      work.position.set(top.x, head - 8);
+    }
     const isolated = (d.kind === 'collector' || d.kind === 'factory') && !G.hasAccess(S, b);
-    noroad.visible = isolated;
+    noroad.visible = isolated && !b.busy;
     noroad.position.set(top.x, head + 4);
     let missing = null;
     if (!isolated && d.kind === 'factory' && b.prog === 0) missing = Object.keys(d.recipe.in).find((k) => (b.inb[k] || 0) < d.recipe.in[k]);
