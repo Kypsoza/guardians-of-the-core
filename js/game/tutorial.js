@@ -2,7 +2,7 @@
 // montrent quoi toucher, et seul l'élément montré réagit (sauf aux étapes « libres » où
 // il faut toucher la carte).
 
-const DONE_KEY = 'gotc_tuto_done_v2';
+const DONE_KEY = 'gotc_tuto_done_v3';
 
 export function tutorialDone() {
   try { return localStorage.getItem(DONE_KEY) === '1'; } catch { return false; }
