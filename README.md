@@ -8,7 +8,8 @@ et on livre acier, béton, bobines, divertors et combustibles pour assembler le 
 jusqu'au premier plasma. Contrats des 7 membres d'ITER, incidents aléatoires, carte
 différente à chaque cycle, et prestige (Savoir de fusion) pour recommencer plus fort.
 
-**Jouer** : https://claude.ai/artifact/8FKXcXcBAXDdUfBwmTb75f (version en ligne, sans son).
+**Jouer** : https://kypsoza.github.io/guardians-of-the-core/ (GitHub Pages, avec le son).
+Version de test sur Claude : https://claude.ai/artifact/8FKXcXcBAXDdUfBwmTb75f (sans son).
 Code de cette version : branche
 [`claude/project-thread-garv3f`](https://github.com/Kypsoza/guardians-of-the-core/tree/claude/project-thread-garv3f).
 
