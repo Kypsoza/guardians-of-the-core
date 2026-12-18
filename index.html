@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Guardians of the Core</title>
+  <meta name="description" content="City-builder incrémental rogue-lite librement inspiré d'ITER." />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <!-- Un seul écran principal : la vue isométrique occupe tout l'écran (voir GDD, Principes d'Interface) -->
+  <main id="scene-wrapper">
+    <canvas id="scene"></canvas>
+
+    <!-- Barre de ressources unique en haut : 3 jauges seulement -->
+    <header id="hud-top">
+      <div class="stat stat-energie">
+        <span class="stat-icon" aria-hidden="true">⚡</span>
+        <span id="stat-energie">0</span>
+      </div>
+      <div class="stat stat-instabilite">
+        <span class="stat-icon" aria-hidden="true">△</span>
+        <span id="stat-instabilite">0%</span>
+      </div>
+      <div class="stat stat-contextuel">
+        <span class="stat-icon" aria-hidden="true">📖</span>
+        <span id="stat-contextuel-label" class="stat-label">Savoir Résiduel</span>
+        <span id="stat-contextuel-value">0</span>
+      </div>
+    </header>
+
+    <!-- Compte joueur -->
+    <div id="account-bar">
+      <span id="auth-status">Non connecté — sauvegarde locale uniquement</span>
+      <button id="open-auth" type="button">Se connecter</button>
+      <button id="sign-out" type="button" hidden>Se déconnecter</button>
+    </div>
+
+    <!-- Un seul bouton d'action principal -->
+    <button id="build-action" type="button" class="primary-action">Construire</button>
+  </main>
+
+  <dialog id="auth-modal">
+    <form id="auth-form" method="dialog">
+      <h2>Compte joueur</h2>
+      <label>
+        Email
+        <input type="email" name="email" required autocomplete="email" />
+      </label>
+      <label>
+        Mot de passe
+        <input type="password" name="password" required minlength="8" autocomplete="current-password" />
+      </label>
+      <div class="auth-actions">
+        <button type="submit" value="signin">Se connecter</button>
+        <button type="submit" value="signup">Créer un compte</button>
+        <button type="button" onclick="this.closest('dialog').close()">Annuler</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

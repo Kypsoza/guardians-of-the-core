@@ -1,0 +1,165 @@
+:root {
+  --bleu-electrique: #1f6fb2;
+  --cyan: #3ec6e0;
+  --orange-dore: #ffb347;
+  --fond-sombre: #0a1430;
+  --panneau: rgba(10, 20, 48, 0.85);
+  --texte: #eaf4ff;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  height: 100%;
+  background: var(--fond-sombre);
+  color: var(--texte);
+  font-family: 'Segoe UI', system-ui, sans-serif;
+  overflow: hidden;
+}
+
+#scene-wrapper {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+}
+
+#scene {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+#hud-top {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  padding: 10px 12px;
+  pointer-events: none;
+}
+
+.stat {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--panneau);
+  border: 2px solid var(--cyan);
+  border-radius: 999px;
+  padding: 8px 16px;
+  font-weight: 700;
+  font-size: 1.1rem;
+  box-shadow: 0 0 12px rgba(62, 198, 224, 0.35);
+}
+
+.stat-instabilite {
+  border-color: var(--orange-dore);
+  box-shadow: 0 0 12px rgba(255, 179, 71, 0.35);
+}
+
+.stat-label {
+  display: none; /* le reste (label détaillé) s'affiche au tap, pas en permanence */
+}
+
+#account-bar {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8rem;
+  color: #b9d7f2;
+}
+
+#account-bar button {
+  background: var(--panneau);
+  border: 1px solid var(--cyan);
+  color: var(--texte);
+  border-radius: 999px;
+  padding: 6px 12px;
+  cursor: pointer;
+  font-size: 0.8rem;
+}
+
+.primary-action {
+  position: absolute;
+  bottom: 28px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: linear-gradient(180deg, var(--orange-dore), #e08a1a);
+  color: #241200;
+  border: none;
+  border-radius: 999px;
+  padding: 16px 36px;
+  font-size: 1.1rem;
+  font-weight: 800;
+  box-shadow: 0 6px 18px rgba(255, 179, 71, 0.45);
+  cursor: pointer;
+}
+
+.primary-action:active {
+  transform: translateX(-50%) scale(0.97);
+}
+
+dialog#auth-modal {
+  border: 2px solid var(--cyan);
+  border-radius: 16px;
+  background: var(--fond-sombre);
+  color: var(--texte);
+  padding: 20px;
+  width: min(360px, 90vw);
+}
+
+dialog#auth-modal::backdrop {
+  background: rgba(0, 0, 0, 0.6);
+}
+
+#auth-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 12px;
+  font-size: 0.9rem;
+}
+
+#auth-form input {
+  background: #0d1f3d;
+  border: 1px solid var(--bleu-electrique);
+  border-radius: 8px;
+  padding: 10px;
+  color: var(--texte);
+  font-size: 1rem;
+}
+
+.auth-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
+.auth-actions button {
+  flex: 1;
+  padding: 10px;
+  border-radius: 8px;
+  border: none;
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.auth-actions button[value='signin'] {
+  background: var(--cyan);
+}
+
+.auth-actions button[value='signup'] {
+  background: var(--orange-dore);
+}

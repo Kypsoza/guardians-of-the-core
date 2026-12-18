@@ -1,0 +1,11 @@
+name = "guardians-of-the-core-gemini-proxy"
+main = "gemini-proxy.js"
+compatibility_date = "2026-12-18"
+
+# Ajuste cette valeur à l'URL réelle du jeu une fois en ligne (GitHub Pages), pour que
+# seul ton jeu puisse appeler ce Worker.
+[vars]
+ALLOWED_ORIGIN = "https://kypsoza.github.io"
+
+# GEMINI_API_KEY n'est PAS définie ici : c'est un secret, à poser une seule fois avec
+# `wrangler secret put GEMINI_API_KEY` (voir README.md de ce dossier).
