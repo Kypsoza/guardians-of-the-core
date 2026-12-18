@@ -15,7 +15,7 @@ export const CONFIG = Object.freeze({
   // Renseigné une fois le Worker Cloudflare déployé (voir worker/README.md).
   // Tant que c'est vide, les fonctionnalités IA (musique/contenu généré) sont désactivées
   // sans bloquer le reste du jeu.
-  GEMINI_PROXY_URL: '',
+  GEMINI_PROXY_URL: 'https://guardians-of-the-core-gemini-proxy.bmercier-bm.workers.dev',
 
   // Clé locale utilisée pour stocker la session (access/refresh token) dans localStorage.
   AUTH_STORAGE_KEY: 'gotc_auth_session_v1',
