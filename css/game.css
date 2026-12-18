@@ -176,3 +176,77 @@ dialog#auth-modal { border: none; border-radius: 20px; padding: 20px; width: min
 #sheet { padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
 #sheet { bottom: calc(92px + env(safe-area-inset-bottom)); border-radius: 24px; max-height: calc(100vh - 260px); width: min(600px, 96vw); }
 @media (max-width: 520px) { #sheet { max-height: calc(100vh - 300px); } }
+
+/* ===== Refonte 3D : interface « bonbon » (contours épais, ombres dures, gros boutons ronds) ===== */
+:root { --trait: #3a2a1a; }
+body { background: linear-gradient(180deg, #58c3ff 0%, #a8e3ff 60%, #d6f3ff 100%); }
+#stage { overflow: hidden; }
+.labels3d { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.l3 { position: absolute; left: 0; top: 0; white-space: nowrap; will-change: transform; font-weight: 800; }
+.l3.lvl { background: #7b4dff; color: #fff; border: 2.5px solid var(--trait); border-radius: 10px; padding: 0 7px; font-size: 12px; line-height: 18px; box-shadow: 0 2px 0 var(--trait); }
+.l3.work { background: #fff; border: 3px solid var(--trait); border-radius: 12px; padding: 2px 8px 5px; box-shadow: 0 3px 0 var(--trait); font-size: 12px; text-align: center; min-width: 96px; }
+.l3.work b { display: block; line-height: 16px; }
+.l3.work > i { display: block; height: 8px; border-radius: 5px; background: #eadbc4; overflow: hidden; border: 2px solid var(--trait); }
+.l3.work > i > i { display: block; height: 100%; background: linear-gradient(#7ee35a, #3fb52a); }
+.l3.work.build > i > i { background: linear-gradient(#ffd56a, #ffad1f); }
+.l3.noroad { background: #ffd23a; color: var(--trait); border: 3px solid var(--trait); border-radius: 12px; padding: 0 8px; font-size: 12px; line-height: 20px; box-shadow: 0 3px 0 var(--trait); }
+.l3.miss { background: #fff; border: 3px solid var(--trait); border-radius: 50%; width: 38px; height: 38px; display: grid; place-items: center; box-shadow: 0 3px 0 var(--trait); }
+.l3.miss img { width: 28px; height: 28px; }
+.l3.lotb { background: linear-gradient(#7ee35a, #3fb52a); color: #fff; border: 3px solid var(--trait); border-radius: 50%; width: 34px; height: 34px; display: grid; place-items: center; font-size: 24px; line-height: 1; box-shadow: 0 3px 0 var(--trait); text-shadow: 0 2px 0 var(--trait); }
+.l3.plot { color: #fff; font-size: 15px; text-shadow: 0 2px 0 var(--trait), 0 0 4px var(--trait); }
+.l3.lock { background: #fff; color: var(--trait); border: 3px solid var(--trait); border-radius: 12px; padding: 0 8px; font-size: 12px; line-height: 20px; box-shadow: 0 3px 0 var(--trait); }
+
+.pill { border: 3px solid var(--trait); box-shadow: 0 4px 0 var(--trait); min-height: 44px; }
+.pill b { font-weight: 800; }
+.pill.warn { background: #ffe1da; border-color: var(--trait); }
+.ring { border: 2px solid var(--trait); }
+#hud { padding-right: 64px; padding-left: 6px; }
+
+#quests { position: absolute; left: 10px; top: calc(max(8px, env(safe-area-inset-top)) + 64px); display: grid; gap: 12px; z-index: 6; }
+.quest { position: relative; width: 58px; height: 58px; border-radius: 50%; border: 4px solid var(--trait); box-shadow: 0 4px 0 var(--trait); display: grid; place-items: center; padding: 0; }
+.quest:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--trait); }
+.quest img { width: 42px; height: 42px; object-fit: contain; }
+.q-obj { background: #ffd9a0; } .q-contracts { background: #d8ffc4; } .q-tok { background: #e2d8ff; }
+.q-tok .ring { width: 40px; height: 40px; }
+.q-tok .ring::after { width: 28px; height: 28px; background-size: 26px; }
+.qb { position: absolute; right: -7px; top: -7px; min-width: 22px; height: 22px; border-radius: 11px; background: #ff3b5c; color: #fff; border: 3px solid var(--trait); font-style: normal; font-weight: 800; font-size: 12px; display: grid; place-items: center; padding: 0 4px; line-height: 1; }
+#objective { top: calc(max(8px, env(safe-area-inset-top)) + 66px); left: 80px; width: min(240px, 58vw); background: #fff; color: var(--trait); border: 3px solid var(--trait); border-radius: 16px; box-shadow: 0 4px 0 var(--trait); padding: 8px 10px; }
+#objective small { color: #e0861a; font-weight: 800; }
+#objective b { font-weight: 800; font-size: 13.5px; }
+#objective .bar { height: 10px; border: 2px solid var(--trait); background: #eadbc4; margin-top: 6px; }
+#objective .bar i { background: linear-gradient(#7ee35a, #3fb52a); }
+
+.roundb { width: 48px; height: 48px; border-radius: 50%; background: #fff; border: 3px solid var(--trait); box-shadow: 0 3px 0 var(--trait); display: grid; place-items: center; font-size: 22px; font-weight: 900; color: var(--trait); padding: 0; line-height: 1; }
+.roundb:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--trait); }
+.roundb svg { width: 26px; height: 26px; }
+#btn-menu { position: absolute; top: max(8px, env(safe-area-inset-top)); right: 10px; z-index: 6; }
+#btn-menu.on { background: #ffd23a; }
+#camtools { position: absolute; right: 10px; top: calc(max(8px, env(safe-area-inset-top)) + 120px); display: grid; gap: 10px; z-index: 5; }
+
+#bottom { background: #fff; border: 4px solid var(--trait); border-radius: 26px; box-shadow: 0 5px 0 var(--trait); padding: 8px 6px 6px; gap: 2px; }
+.dock { width: 64px; }
+.dock .tile { width: 50px; height: 50px; border: 3px solid var(--trait); border-radius: 16px; box-shadow: inset 0 -5px 0 rgba(0,0,0,.18); }
+.dock .tile img { width: 54px; height: 54px; }
+.dock b { color: var(--trait); font-size: 12px; }
+.dock.big { width: 78px; }
+.dock.big .tile { width: 64px; height: 64px; margin-top: -26px; border-radius: 20px; border-width: 4px; box-shadow: inset 0 -6px 0 rgba(0,0,0,.15), 0 4px 0 var(--trait); }
+.dock.big .tile svg { width: 40px; height: 40px; }
+.t-build { background: linear-gradient(#ffe25a, #ffb21f); }
+.dock.on .tile { outline: none; background: linear-gradient(#ffe25a, #ffb21f); }
+.badge { border: 2px solid var(--trait); }
+#sheet { border: 4px solid var(--trait); box-shadow: 0 6px 0 var(--trait), 0 12px 30px rgba(0,0,0,.25); bottom: calc(100px + env(safe-area-inset-bottom)); }
+.card { border: 3px solid var(--trait); box-shadow: 0 3px 0 var(--trait); background: #fffaf0; }
+.primary { border: 3px solid var(--trait); box-shadow: 0 4px 0 var(--trait); }
+.secondary { border: 3px solid var(--trait); box-shadow: 0 4px 0 var(--trait); }
+.primary:active, .secondary:active { box-shadow: 0 1px 0 var(--trait); }
+#modebar { background: #fff; color: var(--trait); border: 3px solid var(--trait); box-shadow: 0 4px 0 var(--trait); font-weight: 700; }
+#modebar .ghost { color: var(--trait); border-color: var(--trait); }
+#modal-body { border: 4px solid var(--trait); box-shadow: 0 6px 0 var(--trait); }
+#tuto-panel { border: 4px solid var(--trait); box-shadow: 0 5px 0 var(--trait); }
+@media (max-width: 520px) {
+  #hud { justify-content: flex-start; padding-left: 8px; }
+  #quests { top: calc(max(8px, env(safe-area-inset-top)) + 108px); }
+  #objective { top: calc(max(8px, env(safe-area-inset-top)) + 110px); }
+  #camtools { top: calc(max(8px, env(safe-area-inset-top)) + 116px); }
+}
+#sheet { z-index: 10; }

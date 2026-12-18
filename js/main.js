@@ -79,6 +79,7 @@ function updateHud() {
     const total = Object.values(st.need).reduce((a, b) => a + b, 0);
     const got = Object.entries(st.need).reduce((a, [k, n]) => a + Math.min(n, S.stageGiven[k] || 0), 0);
     $('v-tok-ring').style.setProperty('--p', Math.round((100 * got) / total));
+    $('q-tok-ring').style.setProperty('--p', Math.round((100 * got) / total));
     setText('v-tok', st.name);
     setText('v-tok-sub', `Étape ${S.stage + 1} / ${STAGES.length}`);
   } else {
@@ -96,6 +97,8 @@ function updateHud() {
   updateObjective();
   const ready = S.contracts.filter((k) => S.stock[k.res] >= k.qty).length;
   $('badge-contracts').hidden = !ready; setText('badge-contracts', String(ready));
+  $('qb-contracts').hidden = !ready; setText('qb-contracts', String(ready));
+  $('objective').hidden = !!ui.objHidden || !!ui.mode;
   for (const [id, kind] of [['btn-siege', 'siege'], ['btn-contracts', 'contracts'], ['btn-tok', 'tokamak'], ['btn-menu', 'menu']]) $(id).classList.toggle('on', ui.sheet?.kind === kind);
   $('btn-build').classList.toggle('on', ui.mode === 'road');
   if (ui.mode === 'route') {
@@ -562,6 +565,17 @@ function bindInput() {
   $('mode-erase').addEventListener('click', () => { ui.roadErase = !ui.roadErase; lastRoad = null; });
   $('objective').addEventListener('click', () => { const o = currentObjective(); sfx.unlock(); if (o?.go) o.go(); });
   $('btn-menu').addEventListener('click', () => { sfx.unlock(); toggleSheet('menu'); });
+  $('q-obj').addEventListener('click', () => { sfx.unlock(); ui.objHidden = !ui.objHidden; });
+  $('q-contracts').addEventListener('click', () => { sfx.unlock(); toggleSheet('contracts'); });
+  $('q-tok').addEventListener('click', () => { sfx.unlock(); const t = has('tokamak'); renderer.centerOn(t.c + 1, t.r + 1); toggleSheet('tokamak'); });
+  $('rot-l').addEventListener('click', () => renderer.rotate(-1));
+  $('rot-r').addEventListener('click', () => renderer.rotate(1));
+  $('btn-construct').addEventListener('click', () => {
+    sfx.unlock();
+    const l = G.lots(S)[0];
+    if (!l) { toast('Aucune parcelle libre : prolonge une route pour en créer de nouvelles.'); return; }
+    focusTile(l.c + 0.5, l.r + 0.5); onTap(l.c, l.r);
+  });
   $('btn-siege').addEventListener('click', () => { sfx.unlock(); toggleSheet('siege'); });
   $('btn-contracts').addEventListener('click', () => { sfx.unlock(); toggleSheet('contracts'); });
   $('btn-tok').addEventListener('click', () => { sfx.unlock(); const t = has('tokamak'); renderer.centerOn(t.c + 1, t.r + 1); toggleSheet('tokamak'); });

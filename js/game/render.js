@@ -1,407 +1,572 @@
-// Rendu PixiJS (WebGL) de la carte isométrique. Le sol est une île plate et continue
-// dessinée en vectoriel (herbe, rivière, routes, parcelles) ; les gisements, forêts,
-// bâtiments, véhicules et convoyeurs sont des sprites (assets/v2) triés en profondeur.
+// Rendu 3D (Three.js) de la carte : île arrondie, routes et bâtiments en vrais modèles 3D
+// (packs gratuits CC0 KayKit City Builder Bits et Space Base Bits), tokamak modélisé en code.
+// Caméra orthographique isométrique avec rotation par quarts de tour. Les étiquettes
+// (niveaux, chantiers, « + Parcelle ») sont des éléments HTML posés au-dessus de la scène.
 
-import { MAP_N, BUILDINGS, DEPOSITS, STAGES, VEHICLES, RES } from './data.js';
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { MAP_N, BUILDINGS, RES, VEHICLES } from './data.js';
 import * as G from './sim.js';
 
-const PIXI = window.PIXI;
-export const TW = 128;
+export const TW = 128; // largeur de référence d'une case (pour le tutoriel)
 export const TH = 68;
 const N = MAP_N;
-/** Centre de la case (c, r) en coordonnées monde. */
-const iso = (c, r) => ({ x: (c - r) * (TW / 2), y: (c + r) * (TH / 2) });
+const T = 2; // taille d'une case en unités 3D
+const cell = (c, r) => [(c - N / 2 + 0.5) * T, (r - N / 2 + 0.5) * T];
 
-const FILES = ['t_foret', 't_verrou',
-  'g_fer', 'g_cuivre', 'g_niobium', 'g_tungstene', 'g_sable', 'g_lithium',
-  'c_mine', 'c_carriere', 'c_pompe', 'c_lithium', 'c_solaire',
-  'u_acierie', 'u_fonderie', 'u_trefilerie', 'u_bobinage', 'u_beton', 'u_tungstene', 'u_deuterium', 'u_tritium', 'u_entrepot', 'u_bureau',
-  'k_1_fosse', 'k_2_cryostat', 'k_3_bobines', 'k_4_complet',
-  'v_chariot_face', 'v_chariot_dos', 'v_camionnette_face', 'v_camionnette_dos', 'v_camion_face', 'v_camion_dos',
-  'b1', 'b2', 'b3',
-  ...['fer', 'cuivre', 'niobium', 'tungstene', 'sable', 'eau', 'lithium', 'acier', 'lingot', 'fil', 'beton', 'deuterium', 'tritium', 'bobine', 'credits', 'energie'].map((n) => `i_${n}`)];
-
-export async function loadAssets(onProgress) {
-  const manifest = await fetch('assets/v2/manifest.json').then((r) => r.json());
-  const urls = Object.fromEntries(FILES.map((f) => [f, `assets/v2/${f}.webp`]));
-  const tex = await PIXI.Assets.load(Object.values(urls), onProgress);
-  const textures = Object.fromEntries(FILES.map((f) => [f, tex[urls[f]]]));
-  return { manifest, textures };
-}
-
-const COL = {
-  grass: 0x7fc957, grass2: 0x79c252, earth: 0x9a6a3c, earth2: 0x7c5230,
-  water: 0x4fb7e0, water2: 0x7fd0ee, road: 0x5b6472, roadEdge: 0x8b93a1, dash: 0xffd24a,
-  lot: 0xdfe3e8, lotEdge: 0xf4c430, plot: 0xd9c9a3, fog: 0xe8eef6,
+const CITY = 'assets/models/city/';
+const SPACE = 'assets/models/space/';
+const MODELS = {
+  road_straight: CITY, road_corner: CITY, road_tsplit: CITY, road_junction: CITY,
+  building_B: CITY, watertower: CITY, car_stationwagon: CITY, streetlight: CITY, bush: CITY,
+  drill_structure: SPACE, rocks_A: SPACE, rocks_B: SPACE, rock_A: SPACE, basemodule_garage: SPACE,
+  basemodule_A: SPACE, basemodule_B: SPACE, basemodule_C: SPACE, basemodule_D: SPACE, basemodule_E: SPACE,
+  solarpanel: SPACE, cargodepot_B: SPACE, containers_A: SPACE, cargo_A_stacked: SPACE, lander_base: SPACE,
+  structure_low: SPACE, spacetruck: SPACE, spacetruck_large: SPACE, roofmodule_solarpanels: SPACE,
 };
 
+export async function loadAssets(onProgress) {
+  const loader = new GLTFLoader();
+  const names = Object.keys(MODELS);
+  const models = {};
+  let done = 0;
+  await Promise.all(names.map(async (n) => {
+    models[n] = (await loader.loadAsync(`${MODELS[n]}${n}.gltf`)).scene;
+    done += 1; onProgress?.(done / names.length);
+  }));
+  return { models };
+}
+
+export const RES_COLOR = {
+  fer: 0xc0582e, cuivre: 0xe38b3c, niobium: 0x8d7fb8, tungstene: 0x5d6f8f, sable: 0xf1c75b, eau: 0x3fb4f0,
+  lithium: 0xf0a6d8, acier: 0xa8b4c4, lingot: 0xe0743a, fil: 0xffd23a, beton: 0xc9c4bb, deuterium: 0x58a6ff,
+  tritium: 0x7cf09a, bobine: 0xff7a2f, divertor: 0x5d6f8f,
+};
+
+// Matériaux partagés (mats.x) pour ne pas multiplier les objets WebGL.
+const matCache = new Map();
+function mat(color, opts = {}) {
+  const key = `${color}|${JSON.stringify(opts)}`;
+  if (!matCache.has(key)) matCache.set(key, new THREE.MeshStandardMaterial({ color, roughness: 0.75, metalness: 0, ...opts }));
+  return matCache.get(key);
+}
+const geoCache = new Map();
+function geo(key, make) { if (!geoCache.has(key)) geoCache.set(key, make()); return geoCache.get(key); }
+function mesh(g, m, x = 0, y = 0, z = 0) { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; return o; }
+function shadows(o) { o.traverse((k) => { if (k.isMesh) { k.castShadow = true; k.receiveShadow = true; } }); return o; }
+
 export async function createRenderer(host, assets) {
-  const app = new PIXI.Application();
-  await app.init({ resizeTo: host, backgroundAlpha: 0, antialias: true, autoDensity: true, resolution: Math.min(2, window.devicePixelRatio || 1) });
-  host.appendChild(app.canvas);
-  const { textures: T, manifest: M } = assets;
+  const { models } = assets;
+  const gl = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  gl.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+  gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFSoftShadowMap;
+  gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 1.05;
+  gl.outputColorSpace = THREE.SRGBColorSpace;
+  host.appendChild(gl.domElement);
+  const labels = document.createElement('div'); labels.className = 'labels3d';
+  host.appendChild(labels);
 
-  const world = new PIXI.Container();
-  const ground = new PIXI.Graphics();
-  const lotsG = new PIXI.Graphics();
-  const marks = new PIXI.Graphics();
-  const objects = new PIXI.Container(); objects.sortableChildren = true;
-  const fx = new PIXI.Graphics();
-  const bubbles = new PIXI.Container();
-  world.addChild(ground, lotsG, marks, objects, fx, bubbles);
-  app.stage.addChild(world);
+  const scene = new THREE.Scene();
+  scene.add(new THREE.HemisphereLight(0xdff4ff, 0x6a9a4a, 1.6));
+  const sun = new THREE.DirectionalLight(0xfff1d6, 2.6);
+  sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.02;
+  scene.add(sun, sun.target);
 
-  // Demi-textures de convoyeur pour les virages
-  const halves = {};
-  for (const b of ['b1', 'b2', 'b3']) {
-    const t = T[b]; const w = t.frame.width; const h = t.frame.height;
-    halves[b] = {
-      left: new PIXI.Texture({ source: t.source, frame: new PIXI.Rectangle(t.frame.x, t.frame.y, w / 2, h) }),
-      right: new PIXI.Texture({ source: t.source, frame: new PIXI.Rectangle(t.frame.x + w / 2, t.frame.y, w / 2, h) }),
-    };
+  // Modèle KayKit cloné, mis à l'échelle pour tenir dans « foot » unités et posé au sol, centré.
+  const fitCache = new Map();
+  function model(name, foot, { tint = null, rotY = 0 } = {}) {
+    const key = `${name}|${foot}|${tint}|${rotY}`;
+    if (!fitCache.has(key)) {
+      const src = models[name].clone(true);
+      src.rotation.y = rotY;
+      const wrap = new THREE.Group(); wrap.add(src);
+      const box = new THREE.Box3().setFromObject(wrap);
+      const s = foot / Math.max(box.max.x - box.min.x, box.max.z - box.min.z);
+      src.scale.setScalar(s); src.position.set(-(box.max.x + box.min.x) / 2 * s, -box.min.y * s, -(box.max.z + box.min.z) / 2 * s);
+      if (tint != null) src.traverse((k) => { if (k.isMesh) { k.material = k.material.clone(); k.material.color = new THREE.Color(tint); } });
+      fitCache.set(key, wrap);
+    }
+    return shadows(fitCache.get(key).clone(true));
   }
 
-  function isoSprite(name, c, r, tiles = 1) {
-    const s = new PIXI.Sprite(T[name]);
-    const m = M[name] || { ax: 0.5, ay: 0.6 };
-    s.anchor.set(m.ax, m.ay);
-    s.scale.set(0.5);
-    const p = iso(c + (tiles - 1) / 2, r + (tiles - 1) / 2);
-    s.position.set(p.x, p.y);
-    return s;
+  // --- Décor en code : arbres cartoon, cheminées, silos, grue --------------------------------
+  function tree(s) {
+    const g = new THREE.Group();
+    g.add(mesh(geo('trunk', () => new THREE.CylinderGeometry(0.12, 0.16, 0.7, 8)), mat(0x8a5a32), 0, 0.35, 0));
+    const top = mesh(geo('crown', () => new THREE.SphereGeometry(0.6, 14, 10)), mat(0x3fae3a), 0, 1.05, 0); top.scale.y = 1.15; g.add(top);
+    g.scale.setScalar(s);
+    return g;
+  }
+  function chimney(colA, colB, smoke = true) {
+    const g = new THREE.Group();
+    for (let k = 0; k < 4; k += 1) g.add(mesh(geo('chim', () => new THREE.CylinderGeometry(0.26, 0.3, 0.7, 14)), mat(k % 2 ? colB : colA), 0, 0.35 + k * 0.7, 0));
+    if (smoke) {
+      const puffs = [];
+      for (let k = 0; k < 3; k += 1) { const p = mesh(geo('puff', () => new THREE.SphereGeometry(0.34, 12, 9)), mat(0xf2f4f7)); p.castShadow = false; puffs.push(p); g.add(p); }
+      g.userData.tick = (t) => puffs.forEach((p, k) => {
+        const f = ((t / 2600) + k / 3) % 1;
+        p.position.set(f * 0.6, 3 + f * 1.6, -f * 0.3); p.scale.setScalar(0.6 + f * 1.1);
+      });
+    }
+    return g;
+  }
+  function silo(color) {
+    const g = new THREE.Group();
+    g.add(mesh(geo('silo', () => new THREE.CylinderGeometry(0.5, 0.5, 1.8, 18)), mat(color), 0, 1.1, 0));
+    g.add(mesh(geo('siloTop', () => new THREE.ConeGeometry(0.52, 0.45, 18)), mat(0xe8443a), 0, 2.2, 0));
+    g.add(mesh(geo('siloLeg', () => new THREE.CylinderGeometry(0.3, 0.38, 0.3, 12)), mat(0x6b7280), 0, 0.15, 0));
+    return g;
+  }
+  function crane() {
+    const g = new THREE.Group(); const y = mat(0xffc12e);
+    g.add(mesh(geo('craneMast', () => new THREE.BoxGeometry(0.3, 5, 0.3)), y, 0, 2.5, 0));
+    g.add(mesh(geo('craneJib', () => new THREE.BoxGeometry(3.6, 0.25, 0.25)), y, 1.1, 5, 0));
+    g.add(mesh(geo('craneCab', () => new THREE.BoxGeometry(0.5, 0.45, 0.5)), mat(0xffffff), 0, 4.7, 0));
+    g.add(mesh(geo('craneLine', () => new THREE.BoxGeometry(0.04, 1.6, 0.04)), mat(0x333333), 2.6, 4.1, 0));
+    g.add(mesh(geo('craneHook', () => new THREE.BoxGeometry(0.4, 0.3, 0.4)), mat(0xff7a2f), 2.6, 3.2, 0));
+    return g;
+  }
+  function coil(color, r = 0.6, t = 0.14) { const m = mesh(geo(`coil${r}`, () => new THREE.TorusGeometry(r, t, 12, 26)), mat(color, { roughness: 0.5 })); return m; }
+
+  // Tokamak selon l'étape d'assemblage atteinte (0 = terrain vide).
+  function tokamak(stage) {
+    const g = new THREE.Group();
+    if (stage === 0) {
+      g.add(mesh(geo('plot', () => new RoundedBoxGeometry(5.6, 0.16, 5.6, 4, 0.06)), mat(0xe3cf9f), 0, 0.08, 0));
+      for (const [x, z] of [[-2.6, -2.6], [2.6, -2.6], [2.6, 2.6], [-2.6, 2.6]]) {
+        g.add(mesh(geo('stake', () => new THREE.CylinderGeometry(0.08, 0.08, 0.7, 8)), mat(0xff7a2f), x, 0.35, z));
+      }
+      return g;
+    }
+    g.add(mesh(geo('tokPad', () => new RoundedBoxGeometry(5.6, 0.4, 5.6, 4, 0.15)), mat(0xd9dde3), 0, 0.2, 0));
+    g.add(mesh(geo('tokPit', () => new THREE.CylinderGeometry(2.5, 2.6, 0.6, 40)), mat(0xbfc5cc), 0, 0.6, 0));
+    if (stage === 1) { const c = crane(); c.position.set(-2.2, 0, -2.2); g.add(c); return g; }
+    g.add(mesh(geo('tokBase', () => new THREE.CylinderGeometry(2.3, 2.5, 1, 40)), mat(0xf4f5f7), 0, 1.1, 0));
+    g.add(mesh(geo('tokBand', () => new THREE.CylinderGeometry(2.52, 2.52, 0.35, 40)), mat(0xffa21f), 0, 0.95, 0));
+    if (stage === 2) { const c = crane(); c.position.set(-2.2, 0, -2.2); g.add(c); return g; }
+    const torus = mesh(geo('tokTorus', () => new THREE.TorusGeometry(1.45, 0.62, 24, 48)), mat(0xb8c2cf, { metalness: 0.3, roughness: 0.4 }), 0, 2.2, 0);
+    torus.rotation.x = Math.PI / 2; g.add(torus);
+    for (let i = 0; i < 12; i += 1) {
+      const a = (i / 12) * Math.PI * 2;
+      const k = coil(0xff7a2f, 0.85, 0.16); k.position.set(Math.cos(a) * 1.45, 2.2, Math.sin(a) * 1.45); k.rotation.y = -a; g.add(k);
+    }
+    g.add(mesh(geo('tokSol', () => new THREE.CylinderGeometry(0.45, 0.45, 2.4, 24)), mat(0x4a8cff), 0, 2.4, 0));
+    if (stage === 3) { const c = crane(); c.position.set(-2.2, 0, -2.2); g.add(c); return g; }
+    const glow = new THREE.Mesh(geo('tokGlow', () => new THREE.TorusGeometry(1.45, 0.25, 16, 48)), new THREE.MeshBasicMaterial({ color: 0xff6ad5 }));
+    glow.rotation.x = Math.PI / 2; glow.position.y = 2.2; g.add(glow);
+    g.userData.tick = (t) => { const s = 1 + Math.sin(t / 300) * 0.08; glow.scale.set(s, s, 1); };
+    return g;
   }
 
-  // Losange couvrant w×h cases à partir de (c, r), avec un retrait optionnel.
-  function quad(g, c, r, w = 1, h = 1, inset = 0) {
-    const a = iso(c - 0.5 + inset, r - 0.5 + inset); const b = iso(c + w - 0.5 - inset, r - 0.5 + inset);
-    const d = iso(c + w - 0.5 - inset, r + h - 0.5 - inset); const e = iso(c - 0.5 + inset, r + h - 0.5 - inset);
-    return g.poly([a.x, a.y, b.x, b.y, d.x, d.y, e.x, e.y]);
+  function depositRocks(res, i) {
+    return model(i % 2 ? 'rocks_A' : 'rocks_B', 1.7, { tint: RES_COLOR[res] ?? 0x999999 });
   }
 
-  // --- Sol ---------------------------------------------------------------------------------
+  // Modèle d'un bâtiment, centré sur son emprise (size × size cases).
+  function buildingModel(S, b) {
+    const d = BUILDINGS[b.type]; const F = d.size * T;
+    const g = new THREE.Group();
+    const add = (o, x = 0, z = 0, y = 0) => { o.position.set(x, y, z); g.add(o); return o; };
+    switch (b.type) {
+      case 'mine': add(depositRocks(b.dep, 0)); add(model('drill_structure', 1.4), 0.1, 0.1, 0.1); break;
+      case 'carriere': add(depositRocks('sable', 1)); add(model('structure_low', 1.1), 0.3, 0.3, 0.1); break;
+      case 'pompe': add(model('watertower', 1.5)); break;
+      case 'extracteur': add(mesh(geo('pool', () => new THREE.CylinderGeometry(0.85, 0.85, 0.12, 24)), mat(0xf6c3e3)), 0, 0, 0.06); add(model('basemodule_C', 1.1), 0.3, 0.3, 0.1); break;
+      case 'solaire': add(model('solarpanel', 1.8)); break;
+      case 'acierie': add(model('basemodule_garage', 3.2, { rotY: -Math.PI / 2 }), -0.4, 0); add(chimney(0xe8443a, 0xffffff), 1.5, -1.3); add(chimney(0xe8443a, 0xffffff), 1.5, 0.2); break;
+      case 'centrale_beton': add(model('basemodule_A', 2.4), -0.6, 0.6); add(silo(0xd8d4cc), 1.1, -1.0); add(silo(0xd8d4cc), 1.1, 0.4); break;
+      case 'fonderie': add(model('basemodule_garage', 3.2, { rotY: Math.PI / 2 }), 0.3, 0); add(chimney(0x3a3f4a, 0xff8a2f), -1.4, -1.2); break;
+      case 'trefilerie': add(model('basemodule_B', 2.8), -0.3, 0.3); add(coil(0xffd23a, 0.45, 0.16), 1.3, -1.2, 0.6).rotation.y = Math.PI / 4; break;
+      case 'bobinage': add(model('basemodule_D', 2.8), -0.4, 0.2); add(coil(0xff7a2f, 0.6, 0.2), 1.2, -1.1, 0.8).rotation.y = Math.PI / 4; break;
+      case 'usine_tungstene': add(model('basemodule_C', 3)); add(chimney(0x5d6f8f, 0xffffff), 1.4, -1.4); break;
+      case 'usine_deuterium': add(model('basemodule_E', 3)); break;
+      case 'usine_tritium': add(model('lander_base', 3.2)); add(mesh(geo('tritGlow', () => new THREE.SphereGeometry(0.45, 16, 12)), new THREE.MeshBasicMaterial({ color: 0x7cf09a })), 0, 0, 1.6); break;
+      case 'entrepot': add(model('cargodepot_B', 3)); add(model('containers_A', 1.4), 1.2, 1.2); break;
+      case 'siege': add(model('building_B', 3.3, { rotY: -Math.PI / 2 })); add(model('streetlight', 0.5), 1.7, 1.7); break;
+      case 'tokamak': add(tokamak(Math.min(S.stage, 4))); break;
+      default: add(mesh(new RoundedBoxGeometry(F * 0.8, 1, F * 0.8, 3, 0.2), mat(0xcccccc)), 0, 0, 0.5);
+    }
+    const box = new THREE.Box3().setFromObject(g);
+    g.userData.h = box.max.y;
+    return g;
+  }
+
+  // --- Sol -----------------------------------------------------------------------------------
+  const groundG = new THREE.Group(); scene.add(groundG);
+  const island = mesh(new RoundedBoxGeometry(N * T + 1.2, 3, N * T + 1.2, 6, 0.9), mat(0x8a5a32), 0, -1.6, 0); island.castShadow = false;
+  const grassTop = mesh(new RoundedBoxGeometry(N * T + 0.8, 0.5, N * T + 0.8, 6, 0.3), mat(0x58cc32), 0, -0.25, 0); grassTop.castShadow = false;
+  scene.add(island, grassTop);
+  const seaGeo = new THREE.PlaneGeometry(400, 400); const sea = new THREE.Mesh(seaGeo, mat(0x3fb4f0, { roughness: 0.3 }));
+  sea.rotation.x = -Math.PI / 2; sea.position.y = -2.4; sea.receiveShadow = true; scene.add(sea);
+
+  const roadPiece = { straight: ['road_straight', ['N', 'S']], corner: ['road_corner', ['E', 'S']], tsplit: ['road_tsplit', ['N', 'S', 'E']], junction: ['road_junction', ['N', 'S', 'E', 'W']] };
+  const ORDER = ['E', 'N', 'W', 'S']; // rotation d'un quart de tour (sens trigo vu de dessus)
+  function roadFor(set) {
+    const key = [...set].sort().join('');
+    const n = set.size;
+    const pieces = n >= 4 ? ['junction'] : n === 3 ? ['tsplit'] : n === 2 ? ['straight', 'corner'] : ['straight'];
+    for (const p of pieces) {
+      for (let k = 0; k < 4; k += 1) {
+        const dirs = roadPiece[p][1].map((d) => ORDER[(ORDER.indexOf(d) + k) % 4]);
+        const want = n <= 1 ? (set.has('E') || set.has('W') ? ['E', 'W'] : ['N', 'S']) : [...set];
+        if (dirs.length === want.length && want.every((d) => dirs.includes(d))) return [roadPiece[p][0], k];
+      }
+    }
+    return ['road_junction', 0, key];
+  }
+
   let groundKey = '';
   function buildGround(S) {
     const key = S.tiles.map((t) => t.t[0]).join('') + S.zones.join('');
     if (key === groundKey) return;
     groundKey = key;
-    const g = ground; g.clear();
-    // Tranche de terre de l'île
-    const A1 = iso(N - 0.5, -0.5); const A2 = iso(N - 0.5, N - 0.5); const A3 = iso(-0.5, N - 0.5);
-    const depth = 40;
-    g.poly([A3.x, A3.y, A2.x, A2.y, A2.x, A2.y + depth, A3.x, A3.y + depth]).fill(COL.earth);
-    g.poly([A2.x, A2.y, A1.x, A1.y, A1.x, A1.y + depth, A2.x, A2.y + depth]).fill(COL.earth2);
-    quad(g, 0, 0, N, N).fill(COL.grass);
-    for (let r = 0; r < N; r += 1) for (let c = 0; c < N; c += 1) if ((c + r) % 2) quad(g, c, r).fill(COL.grass2);
+    groundG.clear();
+    const at = (c, r) => (c >= 0 && r >= 0 && c < N && r < N ? S.tiles[r * N + c] : null);
+    const checker = []; const water = []; const fog = [];
     for (let r = 0; r < N; r += 1) {
       for (let c = 0; c < N; c += 1) {
-        const t = S.tiles[r * N + c];
-        if (t.t === 'eau') { quad(g, c, r).fill(COL.water); quad(g, c, r, 1, 1, 0.3).fill({ color: COL.water2, alpha: 0.35 }); }
-        if (t.t === 'route') quad(g, c, r).fill(COL.road);
-      }
-    }
-    // Marquage des routes : axe en pointillés vers chaque voisin relié
-    const road = (c, r) => S.tiles[r * N + c]?.t === 'route' && c >= 0 && r >= 0 && c < N && r < N;
-    for (let r = 0; r < N; r += 1) {
-      for (let c = 0; c < N; c += 1) {
-        if (!road(c, r)) continue;
-        const p = iso(c, r);
-        for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-          if (!road(c + dc, r + dr)) {
-            // bordure de trottoir
-            const a = iso(c + dc * 0.5 + (dr ? -0.5 : 0), r + dr * 0.5 + (dc ? -0.5 : 0));
-            const b = iso(c + dc * 0.5 + (dr ? 0.5 : 0), r + dr * 0.5 + (dc ? 0.5 : 0));
-            g.moveTo(a.x, a.y).lineTo(b.x, b.y).stroke({ width: 4, color: COL.roadEdge });
-            continue;
-          }
-          const q = iso(c + dc * 0.5, r + dr * 0.5);
-          g.moveTo(p.x + (q.x - p.x) * 0.25, p.y + (q.y - p.y) * 0.25).lineTo(p.x + (q.x - p.x) * 0.75, p.y + (q.y - p.y) * 0.75).stroke({ width: 3, color: COL.dash });
+        const t = at(c, r); const [x, z] = cell(c, r);
+        if (t.t === 'eau') water.push([x, z]);
+        else if ((c + r) % 2) checker.push([x, z]);
+        if (!S.zones[t.zone]) fog.push([x, z]);
+        if (t.t === 'route') {
+          const set = new Set();
+          if (at(c + 1, r)?.t === 'route') set.add('E');
+          if (at(c - 1, r)?.t === 'route') set.add('W');
+          if (at(c, r + 1)?.t === 'route') set.add('S');
+          if (at(c, r - 1)?.t === 'route') set.add('N');
+          const [name, k] = roadFor(set);
+          const m = shadows(models[name].clone(true)); m.rotation.y = (k * Math.PI) / 2; m.position.set(x, 0.001, z);
+          m.traverse((o) => { if (o.isMesh) o.castShadow = false; });
+          groundG.add(m);
         }
       }
     }
-    // Brume sur les zones fermées
-    for (let r = 0; r < N; r += 1) for (let c = 0; c < N; c += 1) if (!S.zones[S.tiles[r * N + c].zone]) quad(g, c, r).fill({ color: COL.fog, alpha: 0.5 });
+    const inst = (list, g, m, y, recv = true) => {
+      if (!list.length) return;
+      const im = new THREE.InstancedMesh(g, m, list.length); im.receiveShadow = recv;
+      const mx = new THREE.Matrix4();
+      list.forEach(([x, z], i) => { mx.makeTranslation(x, y, z); im.setMatrixAt(i, mx); });
+      groundG.add(im);
+    };
+    inst(checker, geo('tilePlane', () => new THREE.BoxGeometry(T, 0.02, T)), mat(0x52c22e), 0.0);
+    inst(water, geo('waterTile', () => new THREE.BoxGeometry(T, 0.06, T)), mat(0x2bb0f2, { roughness: 0.2 }), 0.01);
+    inst(fog, geo('fogTile', () => new THREE.BoxGeometry(T, 0.5, T)), new THREE.MeshStandardMaterial({ color: 0xf2f6fb, transparent: true, opacity: 0.6, roughness: 1 }), 0.25, false);
   }
 
-  // --- Objets ------------------------------------------------------------------------------
-  const pool = new Map();
-  const used = new Set();
-  function get(key, make, layer = objects) {
+  // --- Objets dynamiques avec réutilisation (clé → objet) ------------------------------------------
+  const objG = new THREE.Group(); scene.add(objG);
+  const pool = new Map(); const used = new Set();
+  const anims = new Set();
+  function get(key, make) {
     used.add(key);
     let o = pool.get(key);
-    if (!o) { o = make(); pool.set(key, o); layer.addChild(o); }
+    if (!o) { o = make(); pool.set(key, o); objG.add(o); o.traverse((k) => { if (k.userData.tick) anims.add(k); }); }
     return o;
   }
+  const lab = new Map(); const labUsed = new Set();
+  function label(key, cls, html) {
+    labUsed.add(key);
+    let el = lab.get(key);
+    if (!el) { el = document.createElement('div'); el.className = `l3 ${cls}`; labels.appendChild(el); lab.set(key, el); el._html = null; }
+    if (el._html !== html) { el.innerHTML = html; el._html = html; }
+    return el;
+  }
   function sweep() {
-    for (const [k, o] of pool) if (!used.has(k)) { o.destroy({ children: true }); pool.delete(k); }
+    for (const [k, o] of pool) if (!used.has(k)) { objG.remove(o); o.traverse((c) => anims.delete(c)); pool.delete(k); }
     used.clear();
+    for (const [k, el] of lab) if (!labUsed.has(k)) { el.remove(); lab.delete(k); }
+    labUsed.clear();
   }
 
-  const label = (text, size = 22) => new PIXI.Text({ text, style: { fontFamily: 'Baloo 2, sans-serif', fontWeight: '800', fontSize: size, fill: 0xffffff, stroke: { color: 0x10203d, width: 5 } } });
+  // Projection d'un point 3D vers l'écran (pixels CSS).
+  const v3 = new THREE.Vector3();
+  function project(x, y, z) {
+    v3.set(x, y, z).project(camera);
+    return { x: (v3.x + 1) / 2 * W, y: (1 - v3.y) / 2 * H };
+  }
+  function place(el, x, y, z) {
+    const p = project(x, y, z);
+    const off = p.x < -80 || p.y < -80 || p.x > W + 80 || p.y > H + 80;
+    el.style.display = off ? 'none' : '';
+    if (!off) el.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, -100%)`;
+  }
 
+  const DEP_ROCKS = new Set(['fer', 'cuivre', 'niobium', 'tungstene', 'sable', 'lithium']);
   function tileObjects(S) {
     for (let i = 0; i < S.tiles.length; i += 1) {
-      const t = S.tiles[i];
-      const c = i % N; const r = Math.floor(i / N);
-      let name = null;
-      if (t.t === 'foret') name = 't_foret';
-      else if (t.dep && t.dep !== 'eau' && !G.buildingAt(S, c, r)) name = DEPOSITS[t.dep].sprite;
-      if (!name) continue;
-      const s = get(`t${i}:${name}`, () => isoSprite(name, c, r));
-      s.zIndex = c + r - 0.1;
-      s.tint = S.zones[t.zone] ? 0xffffff : 0xb8c2d6;
+      const t = S.tiles[i]; const c = i % N; const r = Math.floor(i / N);
+      const [x, z] = cell(c, r);
+      if (t.t === 'foret') {
+        const o = get(`f${i}`, () => {
+          const g = new THREE.Group();
+          let a = i * 9301 + 49297; const rnd = () => ((a = (a * 233280 + 49297) % 233280) / 233280);
+          for (let k = 0; k < 3; k += 1) { const tr = tree(0.8 + rnd() * 0.5); tr.position.set((rnd() - 0.5) * 1.3, 0, (rnd() - 0.5) * 1.3); g.add(tr); }
+          g.position.set(x, 0, z); return g;
+        });
+        o.visible = true;
+      } else if (t.dep && DEP_ROCKS.has(t.dep) && !G.buildingAt(S, c, r)) {
+        get(`d${i}:${t.dep}`, () => { const o = depositRocks(t.dep, i); o.position.set(x, 0, z); return o; });
+      }
     }
-    // Un panneau « à acheter » par zone fermée
     for (let z = 1; z <= 4; z += 1) {
       if (S.zones[z]) continue;
       const pos = [[9, 1], [18, 9], [10, 18], [1, 10]][z - 1];
-      const s = get(`lock${z}`, () => isoSprite('t_verrou', pos[0], pos[1]));
-      s.zIndex = pos[0] + pos[1] + 0.2;
+      const [x, zz] = cell(pos[0], pos[1]);
+      get(`lock${z}`, () => {
+        const g = new THREE.Group();
+        g.add(mesh(geo('post', () => new THREE.CylinderGeometry(0.08, 0.08, 1.4, 8)), mat(0x8a5a32), 0, 0.7, 0));
+        g.add(mesh(geo('board', () => new RoundedBoxGeometry(1.2, 0.7, 0.12, 3, 0.05)), mat(0xffd23a), 0, 1.4, 0));
+        g.position.set(x, 0.3, zz); return g;
+      });
+      place(label(`lock${z}`, 'lock', '🔒 Zone à acheter'), x, 2.3, zz);
     }
   }
 
   function buildingSprite(S, b) {
     const d = BUILDINGS[b.type];
-    const key = `b${b.id}`;
-    if (b.type === 'tokamak' && S.stage === 0) {
-      // Terrain vide : le tokamak se construit à partir de zéro.
-      const o = get(`${key}:plot`, () => {
-        const c = new PIXI.Container();
-        const g = new PIXI.Graphics();
-        quad(g, b.c, b.r, 3, 3, 0.05).fill(COL.plot); quad(g, b.c, b.r, 3, 3, 0.2).stroke({ width: 5, color: 0xffffff, alpha: 0.9 });
-        c.addChild(g);
-        const t = label('Terrain du tokamak', 44); t.anchor.set(0.5); t.scale.set(0.5);
-        const p = iso(b.c + 1, b.r + 1); t.position.set(p.x, p.y); c.addChild(t);
-        return c;
-      });
-      o.zIndex = -1;
-      return;
-    }
-    let name = d.sprite;
-    if (b.type === 'tokamak') name = STAGES[Math.min(S.stage, 4) - 1].sprite;
-    const o = get(key, () => {
-      const c = new PIXI.Container();
-      c.addChild(isoSprite(name, b.c, b.r, d.size));
-      const lv = label(''); lv.anchor.set(0.5); lv.scale.set(0.5); c.addChild(lv);
-      const warn = new PIXI.Sprite(); warn.anchor.set(0.5); warn.scale.set(0.3); c.addChild(warn);
-      const noroad = label('Pas de route', 20); noroad.anchor.set(0.5); noroad.scale.set(0.5); noroad.style.fill = 0xffd24a; c.addChild(noroad);
-      const work = new PIXI.Container(); const wbg = new PIXI.Graphics(); const wfill = new PIXI.Graphics(); const wtxt = label('', 22);
-      wtxt.anchor.set(0.5); wtxt.scale.set(0.5); wtxt.position.set(0, -14); work.addChild(wbg, wfill, wtxt); c.addChild(work);
-      return c;
-    });
-    const [spr, lv, warn, noroad, work] = o.children;
-    if (spr.texture !== T[name]) spr.texture = T[name];
-    o.zIndex = b.c + b.r + d.size - 1;
-    const top = iso(b.c + (d.size - 1) / 2, b.r + (d.size - 1) / 2);
-    const head = top.y - spr.height * (M[name]?.ay ?? 0.6);
-    const showLvl = d.kind === 'collector' || d.kind === 'factory' || d.kind === 'power';
-    lv.text = showLvl ? `Nv ${b.lvl}` : '';
-    lv.position.set(top.x, top.y + TH * 0.2 * d.size);
-    // Chantier en cours : barre de progression et compte à rebours au-dessus du bâtiment
-    spr.alpha = b.busy?.kind === 'build' ? 0.5 : 1;
-    work.visible = !!b.busy;
+    const stage = b.type === 'tokamak' ? Math.min(S.stage, 4) : 0;
+    const key = `b${b.id}:${b.type}:${stage}`;
+    const ctr = G.center(b); const [x, z] = cell(ctr.c, ctr.r);
+    const o = get(key, () => { const g = buildingModel(S, b); g.position.set(x, 0, z); g.userData.bid = b.id; return g; });
+    // Chantier : le bâtiment « pousse » pendant la construction.
+    const k = b.busy?.kind === 'build' ? Math.max(0.15, 1 - b.busy.left / b.busy.total) : 1;
+    o.scale.set(1, k, 1);
+    const h = (o.userData.h || 2) * k;
+    if (b.type === 'tokamak' && S.stage === 0) place(label(`${key}:plot`, 'plot', 'Terrain du tokamak'), x, 0.6, z + 0.6);
+    const showLvl = ['collector', 'factory', 'power'].includes(d.kind);
+    if (showLvl && !b.busy) place(label(`${key}:lv`, 'lvl', `Nv ${b.lvl}`), x, 0.2, z + d.size * 0.9);
     if (b.busy) {
-      const [wbg, wfill, wtxt] = work.children;
-      const w = 64 * Math.max(1, d.size * 0.8); const k = Math.max(0, Math.min(1, 1 - b.busy.left / b.busy.total));
-      wbg.clear().roundRect(-w / 2 - 3, -3, w + 6, 14, 7).fill(0x12264a);
-      wfill.clear().roundRect(-w / 2, 0, w * k, 8, 4).fill(b.busy.kind === 'build' ? 0xffb63b : 0x3fbf5a);
-      wtxt.text = `${b.busy.kind === 'build' ? 'Chantier' : `Nv ${b.lvl + 1}`} · ${Math.ceil(b.busy.left)} s`;
-      work.position.set(top.x, head - 8);
+      const pct = Math.round(Math.max(0, Math.min(1, 1 - b.busy.left / b.busy.total)) * 100);
+      const txt = `${b.busy.kind === 'build' ? 'Chantier' : `Nv ${b.lvl + 1}`} · ${Math.ceil(b.busy.left)} s`;
+      place(label(`${key}:work`, `work ${b.busy.kind}`, `<b>${txt}</b><i><i style="width:${pct}%"></i></i>`), x, h + 0.6, z);
     }
     const isolated = (d.kind === 'collector' || d.kind === 'factory') && !G.hasAccess(S, b);
-    noroad.visible = isolated && !b.busy;
-    noroad.position.set(top.x, head + 4);
-    let missing = null;
-    if (!isolated && d.kind === 'factory' && b.prog === 0) missing = Object.keys(d.recipe.in).find((k) => (b.inb[k] || 0) < d.recipe.in[k]);
-    warn.visible = !!missing;
-    if (missing) {
-      warn.texture = T[`i_${RES[missing].icon}`];
-      warn.position.set(top.x, head + 6 + Math.sin(performance.now() / 300) * 4);
-      warn.alpha = 0.85;
+    if (isolated && !b.busy) place(label(`${key}:noroad`, 'noroad', 'Pas de route'), x, h + 0.5, z);
+    else if (d.kind === 'factory' && b.prog === 0 && !b.busy) {
+      const miss = Object.keys(d.recipe.in).find((r) => (b.inb[r] || 0) < d.recipe.in[r]);
+      if (miss) place(label(`${key}:miss`, 'miss', `<img src="assets/v2/i_${RES[miss].icon}.webp" alt="" />`), x, h + 0.7 + Math.sin(performance.now() / 300) * 0.15, z);
     }
   }
 
   function beltDirs(path, i, a, b) {
     const cur = path[i];
-    const toward = (p) => {
-      const dc = Math.sign(p[0] - cur[0]); const dr = Math.sign(p[1] - cur[1]);
-      return dc ? (dc > 0 ? 'c+' : 'c-') : (dr > 0 ? 'r+' : 'r-');
-    };
+    const toward = (p) => [Math.sign(p[0] - cur[0]), Math.sign(p[1] - cur[1])];
     const nearest = (bld) => [Math.max(bld.c, Math.min(cur[0], bld.c + G.sizeOf(bld) - 1)), Math.max(bld.r, Math.min(cur[1], bld.r + G.sizeOf(bld) - 1))];
     return [toward(i > 0 ? path[i - 1] : nearest(a)), toward(i < path.length - 1 ? path[i + 1] : nearest(b))];
   }
-
+  const BELT_COL = [0xffd23a, 0xff8a2f, 0xff5fa8];
   function beltSprites(S, rt) {
     const a = G.byId(S, rt.from); const b = G.byId(S, rt.to);
-    const tex = `b${rt.tier}`;
     rt.path.forEach(([c, r], i) => {
-      const o = get(`belt${rt.id}:${i}:${rt.tier}`, () => {
-        const cont = new PIXI.Container();
-        const p = iso(c, r);
-        const [d1, d2] = beltDirs(rt.path, i, a, b);
-        const ay = M[tex].ay;
-        const add = (texture, ax, flip) => {
-          const s = new PIXI.Sprite(texture); s.anchor.set(ax, ay); s.scale.set(flip ? -0.5 : 0.5, 0.5); s.position.set(p.x, p.y); cont.addChild(s);
-        };
-        if (d1[0] === d2[0]) add(T[tex], 0.5, d1[0] === 'r');
-        else {
-          for (const d of [d1, d2]) {
-            if (d === 'c-') add(halves[tex].left, 1, false);
-            if (d === 'c+') add(halves[tex].right, 0, false);
-            if (d === 'r-') add(halves[tex].left, 1, true);
-            if (d === 'r+') add(halves[tex].right, 0, true);
-          }
+      get(`belt${rt.id}:${i}:${rt.tier}`, () => {
+        const g = new THREE.Group(); const [x, z] = cell(c, r); g.position.set(x, 0, z);
+        for (const [dc, dr] of beltDirs(rt.path, i, a, b)) {
+          const arm = new THREE.Group();
+          arm.add(mesh(geo('beltBase', () => new THREE.BoxGeometry(0.9, 0.3, 1.0)), mat(0x4b5563), 0, 0.15, 0.5));
+          arm.add(mesh(geo('beltTop', () => new THREE.BoxGeometry(0.7, 0.06, 1.0)), mat(0x2b2f36), 0, 0.32, 0.5));
+          for (const s of [-1, 1]) arm.add(mesh(geo('beltRail', () => new THREE.BoxGeometry(0.1, 0.14, 1.0)), mat(BELT_COL[rt.tier - 1]), s * 0.42, 0.36, 0.5));
+          arm.rotation.y = Math.atan2(dc, dr);
+          g.add(arm);
         }
-        return cont;
+        return g;
       });
-      o.zIndex = c + r - 0.4;
     });
     const pts = [G.center(a), ...rt.path.map(([c, r]) => ({ c, r })), G.center(b)];
     rt.items.forEach((pos, k) => {
-      const s = get(`item${rt.id}:${k}`, () => { const sp = new PIXI.Sprite(T[`i_${RES[rt.res].icon}`]); sp.anchor.set(0.5, 0.8); sp.scale.set(0.22); return sp; });
+      const s = get(`item${rt.id}:${k}:${rt.res}`, () => mesh(geo('item', () => new RoundedBoxGeometry(0.42, 0.42, 0.42, 2, 0.1)), mat(RES_COLOR[rt.res] ?? 0xffffff)));
       const f = Math.max(0, Math.min(pts.length - 1.001, pos));
       const i0 = Math.floor(f); const t = f - i0;
       const c = pts[i0].c + (pts[i0 + 1].c - pts[i0].c) * t; const r = pts[i0].r + (pts[i0 + 1].r - pts[i0].r) * t;
-      const p = iso(c, r); s.position.set(p.x, p.y - 10); s.zIndex = c + r + 0.2;
+      const [x, z] = cell(c, r); s.position.set(x, 0.58, z);
     });
   }
 
+  const VEH = [['spacetruck', 1.0], ['car_stationwagon', 1.2], ['spacetruck_large', 1.5]];
+  function vehicleModel(tier) {
+    const [name, len] = VEH[tier - 1];
+    const box = new THREE.Box3().setFromObject(models[name]);
+    const alongX = box.max.x - box.min.x > box.max.z - box.min.z;
+    const m = model(name, len, { rotY: alongX ? Math.PI / 2 : 0 });
+    const g = new THREE.Group(); g.add(m); return g;
+  }
   function vehicleSprites(S, rt) {
-    const a = G.byId(S, rt.from); const b = G.byId(S, rt.to);
     if (!rt.path) return;
     const v = VEHICLES[rt.tier - 1];
-    const d = G.routeDistance(S, rt);
-    const travel = d / (v.speed * (S.incident?.vehicleSpeed ?? 1));
-    // Trajet : de la case de route devant la source, le long des routes, jusqu'à la destination.
+    const travel = G.routeDistance(S, rt) / (v.speed * (S.incident?.vehicleSpeed ?? 1));
     const pts = rt.path.map(([c, r]) => ({ c, r }));
-    const segs = [];
-    let total = 0;
-    for (let i = 0; i < pts.length - 1; i += 1) { segs.push(total); total += 1; }
+    const total = pts.length - 1;
     rt.vehicles.forEach((veh, i) => {
-      const s = get(`veh${rt.id}:${i}:${rt.tier}`, () => { const sp = new PIXI.Sprite(T[`v_${v.sprite}_face`]); sp.anchor.set(0.5, 0.78); return sp; });
+      const o = get(`veh${rt.id}:${i}:${rt.tier}`, () => vehicleModel(rt.tier));
       let f = 0; let forward = true;
       if (veh.phase === 'go') f = Math.min(1, veh.t / travel);
       else if (veh.phase === 'unload') f = 1;
       else if (veh.phase === 'back') { f = 1 - Math.min(1, veh.t / travel); forward = false; }
-      s.visible = veh.phase !== 'load' || i === 0;
-      let c = pts[0].c; let r = pts[0].r; let dir = 'c+';
+      o.visible = veh.phase !== 'load' || i === 0;
+      let c = pts[0].c; let r = pts[0].r; let mc = 1; let mr = 0;
       if (total > 0) {
         const k = Math.min(total - 1e-6, f * total);
         const j = Math.floor(k); const t = k - j;
         const p0 = pts[j]; const p1 = pts[j + 1];
-        const dc = p1.c - p0.c; const dr = p1.r - p0.r;
-        const sgn = forward ? 1 : -1;
-        // voie de droite : décalage perpendiculaire au sens de marche
-        const lane = 0.17;
+        const dc = p1.c - p0.c; const dr = p1.r - p0.r; const sgn = forward ? 1 : -1;
+        const lane = 0.2;
         c = p0.c + dc * t + (dr * sgn) * -lane; r = p0.r + dr * t + (dc * sgn) * lane;
-        const mc = dc * sgn; const mr = dr * sgn;
-        dir = mc > 0 ? 'c+' : mc < 0 ? 'c-' : mr > 0 ? 'r+' : 'r-';
+        mc = dc * sgn; mr = dr * sgn;
       }
-      const face = dir === 'c+' || dir === 'r+';
-      s.texture = T[`v_${v.sprite}_${face ? 'face' : 'dos'}`];
-      const flip = dir === 'r+' || dir === 'c-';
-      s.scale.set(flip ? -0.3 : 0.3, 0.3);
-      const p = iso(c, r); s.position.set(p.x, p.y);
-      s.zIndex = c + r + 0.5;
+      const [x, z] = cell(c, r); o.position.set(x, 0.1, z);
+      o.rotation.y = Math.atan2(mc, mr);
     });
   }
 
-  // --- Parcelles et bulles « + Parcelle » ------------------------------------------------------------
-  let lotsKey = '';
+  // --- Parcelles ---------------------------------------------------------------------------------
   function drawLots(S, ui) {
-    const list = G.lots(S);
-    const key = list.map((l) => `${l.c},${l.r}`).join(';');
-    if (key !== lotsKey) {
-      lotsKey = key;
-      lotsG.clear();
-      for (const l of list) { quad(lotsG, l.c, l.r, 2, 2, 0.06).fill(COL.lot); quad(lotsG, l.c, l.r, 2, 2, 0.06).stroke({ width: 4, color: COL.lotEdge }); }
+    for (const l of G.lots(S)) {
+      const [x, z] = cell(l.c + 0.5, l.r + 0.5);
+      get(`lot${l.c},${l.r}`, () => {
+        const g = new THREE.Group(); g.position.set(x, 0, z);
+        g.add(mesh(geo('lotRim', () => new RoundedBoxGeometry(3.8, 0.1, 3.8, 4, 0.05)), mat(0xffc93c), 0, 0.03, 0));
+        g.add(mesh(geo('lotPad', () => new RoundedBoxGeometry(3.5, 0.14, 3.5, 4, 0.06)), mat(0xeef1f5), 0, 0.06, 0));
+        return g;
+      });
+      if (!ui.mode) place(label(`lot${l.c},${l.r}`, 'lotb', '+'), x, 0.5, z);
     }
-    const show = !ui.mode;
-    list.forEach((l, i) => {
-      const o = get(`lot${l.c},${l.r}`, () => {
-        const c = new PIXI.Container();
-        const bg = new PIXI.Graphics(); bg.roundRect(-58, -40, 116, 34, 17).fill(0xffffff); bg.roundRect(-58, -36, 116, 34, 17).fill({ color: 0x17284a, alpha: 0.18 });
-        bg.roundRect(-58, -40, 116, 34, 17).fill(0xffffff);
-        const t = new PIXI.Text({ text: '+ Parcelle', style: { fontFamily: 'Baloo 2, sans-serif', fontWeight: '800', fontSize: 20, fill: 0x17284a } });
-        t.anchor.set(0.5); t.position.set(0, -23);
-        c.addChild(bg, t);
-        return c;
-      }, bubbles);
-      const p = iso(l.c + 0.5, l.r + 0.5);
-      o.position.set(p.x, p.y);
-      o.scale.set(Math.max(0.7, Math.min(1.4, 0.6 / cam.zoom)));
-      o.visible = show;
-    });
   }
 
   // --- Marqueurs ---------------------------------------------------------------------------------
-  function diamond(g, c, r, size, color, alpha, line) {
-    quad(g, c, r, size, size);
-    if (line) g.stroke({ width: 4, color, alpha }); else g.fill({ color, alpha });
+  function frame(key, c, r, size, color) {
+    const o = get(`${key}:${size}:${color}`, () => {
+      const g = new THREE.Group(); const L = size * T - 0.15; const m = new THREE.MeshBasicMaterial({ color });
+      const bar = geo(`fr${L}`, () => new THREE.BoxGeometry(L, 0.12, 0.16));
+      for (const [px, pz, ry] of [[0, -L / 2, 0], [0, L / 2, 0], [-L / 2, 0, Math.PI / 2], [L / 2, 0, Math.PI / 2]]) {
+        const b = new THREE.Mesh(bar, m); b.position.set(px, 0.2, pz); b.rotation.y = ry; g.add(b);
+      }
+      return g;
+    });
+    const [x, z] = cell(c + (size - 1) / 2, r + (size - 1) / 2);
+    o.position.set(x, 0, z);
+    const s = 1 + Math.sin(performance.now() / 220) * 0.02; o.scale.set(s, 1, s);
   }
-
   function drawMarks(S, ui) {
-    marks.clear(); fx.clear();
     if (ui.mode === 'road') {
-      // Indique discrètement où une route peut prolonger le réseau
       for (let r = 0; r < N; r += 1) {
         for (let c = 0; c < N; c += 1) {
-          if (ui.roadErase) { if (G.isRoad(S, c, r)) quad(marks, c, r, 1, 1, 0.2).stroke({ width: 3, color: 0xef5a3c, alpha: 0.9 }); continue; }
+          if (ui.roadErase) { if (G.isRoad(S, c, r)) frame(`er${c},${r}`, c, r, 1, 0xef5a3c); continue; }
           if (G.roadError(S, c, r)) continue;
           if (![[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dc, dr]) => G.isRoad(S, c + dc, r + dr))) continue;
-          const p = iso(c, r); marks.circle(p.x, p.y, 7).fill({ color: 0xffffff, alpha: 0.9 });
+          const [x, z] = cell(c, r);
+          get(`dot${c},${r}`, () => { const m = new THREE.Mesh(geo('dot', () => new THREE.CylinderGeometry(0.22, 0.22, 0.06, 16)), new THREE.MeshBasicMaterial({ color: 0xffffff })); m.position.set(x, 0.06, z); return m; });
         }
       }
     }
-    if (ui.mode === 'route') {
-      for (const b of S.buildings) if (b.id !== ui.routeFrom && G.acceptsRes(S, b, ui.routeRes)) diamond(fx, b.c, b.r, G.sizeOf(b), 0x3ec6e0, 0.9, true);
-    }
-    if (ui.selected) {
-      const b = G.byId(S, ui.selected);
-      if (b) diamond(fx, b.c, b.r, G.sizeOf(b), 0xffb347, 0.95, true);
-    }
-    if (ui.lot) diamond(fx, ui.lot.c, ui.lot.r, 2, 0xffb347, 0.95, true);
-    else if (ui.tile) diamond(fx, ui.tile.c, ui.tile.r, 1, 0xffb347, 0.95, true);
+    if (ui.mode === 'route') for (const b of S.buildings) if (b.id !== ui.routeFrom && G.acceptsRes(S, b, ui.routeRes)) frame(`rt${b.id}`, b.c, b.r, G.sizeOf(b), 0x3ec6e0);
+    if (ui.selected) { const b = G.byId(S, ui.selected); if (b) frame('sel', b.c, b.r, G.sizeOf(b), 0xffb347); }
+    if (ui.lot) frame('sel', ui.lot.c, ui.lot.r, 2, 0xffb347);
+    else if (ui.tile) frame('sel', ui.tile.c, ui.tile.r, 1, 0xffb347);
   }
 
-  // --- Caméra ----------------------------------------------------------------------------------
-  const cam = { x: 0, y: 0, zoom: 1 };
+  // --- Caméra --------------------------------------------------------------------------------------
+  let W = 1; let H = 1;
+  const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 500);
+  const cam = { tx: 0, tz: 0, half: 10, rot: 0, angle: Math.PI / 4 };
+  const DIST = 60; const ELEV = 40;
+  function applyCamera() {
+    const asp = W / H;
+    camera.left = -cam.half * asp; camera.right = cam.half * asp; camera.top = cam.half; camera.bottom = -cam.half;
+    camera.position.set(cam.tx + Math.sin(cam.angle) * DIST, ELEV, cam.tz + Math.cos(cam.angle) * DIST);
+    camera.lookAt(cam.tx, 0, cam.tz);
+    camera.updateProjectionMatrix(); camera.updateMatrixWorld();
+    const ext = cam.half * Math.max(asp, 1) * 1.6 + 4;
+    Object.assign(sun.shadow.camera, { left: -ext, right: ext, top: ext, bottom: -ext, near: 1, far: 160 });
+    sun.shadow.camera.updateProjectionMatrix();
+    sun.position.set(cam.tx - 22, 45, cam.tz + 14); sun.target.position.set(cam.tx, 0, cam.tz);
+  }
+  function resize() {
+    const w = host.clientWidth || window.innerWidth; const h = host.clientHeight || window.innerHeight;
+    if (w === W && h === H) return false;
+    W = w; H = h; gl.setSize(W, H); return true;
+  }
+  const ray = new THREE.Raycaster(); const ndc = new THREE.Vector2();
+  const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0); const hit = new THREE.Vector3();
+  function groundAt(sx, sy) {
+    ndc.set((sx / W) * 2 - 1, -(sy / H) * 2 + 1);
+    ray.setFromCamera(ndc, camera);
+    return ray.ray.intersectPlane(plane, hit) ? hit.clone() : new THREE.Vector3(cam.tx, 0, cam.tz);
+  }
+  const clampT = () => { const m = (N / 2) * T + 4; cam.tx = Math.max(-m, Math.min(m, cam.tx)); cam.tz = Math.max(-m, Math.min(m, cam.tz)); };
   function fit() {
-    const w = app.screen.width; const h = app.screen.height;
-    cam.zoom = w < 600 ? Math.max(0.45, Math.min(0.75, w / (TW * 5.5)))
-      : Math.max(0.4, Math.min(1.1, Math.min(w / (TW * 10), (h - 160) / (TH * 10))));
-    const p = iso(10, 10);
-    cam.x = w / 2 - p.x * cam.zoom; cam.y = h * 0.5 - p.y * cam.zoom;
+    resize();
+    const across = W < 600 ? 6.5 : 14;
+    cam.half = Math.max(6, (across * T * Math.SQRT2) / 2 / (W / H));
+    if (W >= 600) cam.half = Math.min(cam.half, 18);
+    cam.tx = 0; cam.tz = 0; applyCamera();
   }
-  fit();
-  function pan(dx, dy) { cam.x += dx; cam.y += dy; }
+  function pan(dx, dy) {
+    const a = groundAt(W / 2, H / 2); const b = groundAt(W / 2 + dx, H / 2 + dy);
+    cam.tx -= b.x - a.x; cam.tz -= b.z - a.z; clampT(); applyCamera();
+  }
   function zoomAt(f, sx, sy) {
-    const z = Math.max(0.3, Math.min(2.2, cam.zoom * f)); const k = z / cam.zoom;
-    cam.x = sx - (sx - cam.x) * k; cam.y = sy - (sy - cam.y) * k; cam.zoom = z;
-  }
-  function screenToTile(sx, sy) {
-    const x = (sx - cam.x) / cam.zoom; const y = (sy - cam.y) / cam.zoom;
-    const c = (x / (TW / 2) + y / (TH / 2)) / 2; const r = (y / (TH / 2) - x / (TW / 2)) / 2;
-    return { c: Math.round(c), r: Math.round(r) };
+    const a = groundAt(sx, sy);
+    cam.half = Math.max(3.5, Math.min(26, cam.half / f)); applyCamera();
+    const b = groundAt(sx, sy);
+    cam.tx += a.x - b.x; cam.tz += a.z - b.z; clampT(); applyCamera();
   }
   function centerOn(c, r) {
-    const p = iso(c, r);
-    cam.x = app.screen.width / 2 - p.x * cam.zoom; cam.y = app.screen.height * 0.42 - p.y * cam.zoom;
+    const [x, z] = cell(c, r); cam.tx = x; cam.tz = z; applyCamera();
+    pan(0, -H * 0.08);
   }
-  function tileToScreen(c, r) { const p = iso(c, r); return { x: cam.x + p.x * cam.zoom, y: cam.y + p.y * cam.zoom, zoom: cam.zoom }; }
+  function rotate(dir) {
+    // garde le même point au centre de l'écran
+    cam.rot = (cam.rot + dir + 4) % 4;
+    cam.goal = (cam.goal ?? cam.angle) + (dir * Math.PI) / 2;
+  }
+  const pickables = () => objG.children.filter((o) => o.userData.bid != null);
+  function screenToTile(sx, sy) {
+    ndc.set((sx / W) * 2 - 1, -(sy / H) * 2 + 1);
+    ray.setFromCamera(ndc, camera);
+    const hits = ray.intersectObjects(pickables(), true);
+    if (hits.length) {
+      let o = hits[0].object; while (o && o.userData.bid == null) o = o.parent;
+      if (o) { const g = o.userData; if (g.c != null) return { c: g.c, r: g.r }; }
+    }
+    const p = groundAt(sx, sy);
+    return { c: Math.round(p.x / T + N / 2 - 0.5), r: Math.round(p.z / T + N / 2 - 0.5) };
+  }
+  function tileToScreen(c, r) {
+    const [x, z] = cell(c, r); const p = project(x, 0, z);
+    const ppu = H / (2 * cam.half);
+    return { x: p.x, y: p.y, zoom: (ppu * T * Math.SQRT2) / TW };
+  }
 
-  function sync(S, ui) {
+  resize(); fit();
+
+  function sync(S, ui, now = performance.now()) {
+    if (resize()) applyCamera();
+    if (cam.goal != null) {
+      const d = cam.goal - cam.angle;
+      if (Math.abs(d) < 0.002) { cam.angle = cam.goal; cam.goal = null; } else cam.angle += d * 0.18;
+      applyCamera();
+    }
     buildGround(S);
     tileObjects(S);
-    for (const b of S.buildings) buildingSprite(S, b);
+    for (const b of S.buildings) {
+      buildingSprite(S, b);
+      const stage = b.type === 'tokamak' ? Math.min(S.stage, 4) : 0;
+      const o = pool.get(`b${b.id}:${b.type}:${stage}`); if (o) { o.userData.c = b.c; o.userData.r = b.r; }
+    }
     for (const rt of S.routes) {
       if (!G.byId(S, rt.from) || !G.byId(S, rt.to)) continue;
       if (rt.mode === 'belt') beltSprites(S, rt); else vehicleSprites(S, rt);
     }
     drawLots(S, ui);
-    sweep();
     drawMarks(S, ui);
-    world.position.set(cam.x, cam.y); world.scale.set(cam.zoom);
+    sweep();
+    for (const o of anims) o.userData.tick(now);
+    gl.render(scene, camera);
   }
 
-  return { app, sync, fit, pan, zoomAt, screenToTile, tileToScreen, centerOn, resetGround: () => { groundKey = ''; lotsKey = ''; } };
+  return {
+    canvas: gl.domElement, sync, fit, pan, zoomAt, rotate, screenToTile, tileToScreen, centerOn,
+    resetGround: () => { groundKey = ''; },
+  };
 }
