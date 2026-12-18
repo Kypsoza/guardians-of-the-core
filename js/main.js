@@ -448,6 +448,7 @@ async function boot() {
   renderer = createRenderer(canvas, images);
   renderer.resize();
   tutorial = createTutorial({ S, G, ui, select, closeSheet, renderer, sfx });
+  if (S.phase === 'play' && S.tutorial == null && !tutorialDone()) tutorial.start();
   if (new URLSearchParams(location.search).has('debug')) window.__gotc = { S, G, renderer, ui };
   $('loading').classList.add('done');
   renderHud();
