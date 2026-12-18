@@ -68,6 +68,24 @@ G.bus.addEventListener('incident', (e) => toast(`${e.detail.name} : ${e.detail.d
 
 function setText(id, text) { const el = $(id); if (el.textContent !== text) el.textContent = text; }
 
+// Barre des ressources : ce que demande l'étape en cours du tokamak (livré / besoin, stock au Siège).
+let resKey = '';
+function updateResbar() {
+  const st = STAGES[S.stage];
+  const items = st ? Object.entries(st.need).map(([k, n]) => {
+    const given = Math.min(n, S.stageGiven[k] || 0);
+    const stock = Math.floor(S.stock[k] || 0);
+    const state = given >= n ? 'done' : stock >= 1 ? 'ok' : 'miss';
+    return { k, n, given, stock, state };
+  }) : [];
+  const key = JSON.stringify(items);
+  if (key === resKey) return;
+  resKey = key;
+  $('resbar').innerHTML = items.map((it) => `<button type="button" class="res ${it.state}" data-res="${it.k}" title="${esc(RES[it.k].name)}">
+    <img src="assets/v2/i_${RES[it.k].icon}.webp" alt="" /><span><b>${fmt(it.given)}<small>/${fmt(it.n)}</small></b><small>${it.state === 'done' ? 'livré' : `stock ${fmt(it.stock)}`}</small></span></button>`).join('')
+    + `<button type="button" class="res more" data-open-stock aria-label="Tout le stock">+</button>`;
+}
+
 function updateHud() {
   setText('v-credits', fmt(S.credits));
   setText('v-budget', `+${fmt1(G.budget(S))}/s`);
@@ -78,15 +96,9 @@ function updateHud() {
   if (st) {
     const total = Object.values(st.need).reduce((a, b) => a + b, 0);
     const got = Object.entries(st.need).reduce((a, [k, n]) => a + Math.min(n, S.stageGiven[k] || 0), 0);
-    $('v-tok-ring').style.setProperty('--p', Math.round((100 * got) / total));
     $('q-tok-ring').style.setProperty('--p', Math.round((100 * got) / total));
-    setText('v-tok', st.name);
-    setText('v-tok-sub', `Étape ${S.stage + 1} / ${STAGES.length}`);
-  } else {
-    $('v-tok-ring').style.setProperty('--p', 100);
-    setText('v-tok', 'Premier plasma');
-    setText('v-tok-sub', `Cycle ${S.meta.cycle}`);
   }
+  updateResbar();
   const inc = S.incident;
   $('incident').hidden = !inc;
   if (inc) setText('incident', `${inc.name} : ${inc.desc} (${Math.ceil(inc.left)} s)`);
@@ -565,6 +577,12 @@ function bindInput() {
   $('mode-erase').addEventListener('click', () => { ui.roadErase = !ui.roadErase; lastRoad = null; });
   $('objective').addEventListener('click', () => { const o = currentObjective(); sfx.unlock(); if (o?.go) o.go(); });
   $('btn-menu').addEventListener('click', () => { sfx.unlock(); toggleSheet('menu'); });
+  $('resbar').addEventListener('click', (e) => {
+    sfx.unlock();
+    const el = e.target.closest('button'); if (!el) return;
+    if (el.hasAttribute('data-open-stock')) { toggleSheet('siege'); return; }
+    openSheet({ kind: 'tokamak' });
+  });
   $('q-obj').addEventListener('click', () => { sfx.unlock(); ui.objHidden = !ui.objHidden; });
   $('q-contracts').addEventListener('click', () => { sfx.unlock(); toggleSheet('contracts'); });
   $('q-tok').addEventListener('click', () => { sfx.unlock(); const t = has('tokamak'); renderer.centerOn(t.c + 1, t.r + 1); toggleSheet('tokamak'); });
