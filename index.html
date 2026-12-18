@@ -4,57 +4,74 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Guardians of the Core</title>
+  <meta name="claude:search" content="Guardians of the Core est un city-builder incrémental rogue-lite en vue isométrique : on construit un complexe de fusion autour d'un réacteur toroïdal, on gère Énergie et Instabilité jusqu'au collapse, puis la génération suivante hérite des ruines et du savoir. Style cartoon bleu électrique et orange doré, jouable sur mobile et ordinateur." />
   <meta name="description" content="City-builder incrémental rogue-lite librement inspiré d'ITER." />
+  <meta name="theme-color" content="#0a1430" />
+  <link rel="icon" href="assets/sprites/icones-0.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&display=swap" />
   <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
-  <!-- Un seul écran principal : la vue isométrique occupe tout l'écran (voir GDD, Principes d'Interface) -->
-  <main id="scene-wrapper">
+  <main id="game">
     <canvas id="scene"></canvas>
 
-    <!-- Barre de ressources unique en haut : 3 jauges seulement -->
-    <header id="hud-top">
-      <div class="stat stat-energie">
-        <span class="stat-icon" aria-hidden="true">⚡</span>
-        <span id="stat-energie">0</span>
+    <!-- Barre de ressources unique : 3 jauges (Énergie, Instabilité, Savoir Résiduel) -->
+    <header id="hud">
+      <div class="stat" id="st-energie" title="Énergie">
+        <img src="assets/sprites/icones-0.png" alt="" />
+        <div><b id="v-energie">0</b><small id="v-rate">+0/s</small></div>
       </div>
-      <div class="stat stat-instabilite">
-        <span class="stat-icon" aria-hidden="true">△</span>
-        <span id="stat-instabilite">0%</span>
+      <div class="stat stat-instab" id="st-instab" title="Instabilité">
+        <img src="assets/sprites/icones-1.png" alt="" />
+        <div class="gauge"><i id="v-instab-bar"></i><b id="v-instab">0 %</b></div>
       </div>
-      <div class="stat stat-contextuel">
-        <span class="stat-icon" aria-hidden="true">📖</span>
-        <span id="stat-contextuel-label" class="stat-label">Savoir Résiduel</span>
-        <span id="stat-contextuel-value">0</span>
+      <div class="stat" id="st-savoir" title="Savoir Résiduel">
+        <img src="assets/sprites/icones-2.png" alt="" />
+        <div><b id="v-savoir">0</b><small>Savoir</small></div>
       </div>
     </header>
-
-    <!-- Compte joueur -->
-    <div id="account-bar">
-      <span id="auth-status">Non connecté — sauvegarde locale uniquement</span>
-      <button id="open-auth" type="button">Se connecter</button>
-      <button id="sign-out" type="button" hidden>Se déconnecter</button>
+    <div id="chips">
+      <span class="chip" id="chip-gen"><img src="assets/sprites/icones-4.png" alt="" /><span id="v-gen">Génération 1 / 12</span></span>
+      <span class="chip chip-demand" id="chip-demand"><span id="v-demand">Demande mondiale 0 %</span><i id="v-demand-bar"></i></span>
     </div>
 
-    <!-- Un seul bouton d'action principal -->
-    <button id="build-action" type="button" class="primary-action">Construire</button>
+    <div id="toasts" aria-live="polite"></div>
+
+    <div id="mascot">
+      <img id="mascot-img" src="assets/sprites/mascotte-0.png" alt="Mascotte ingénieur" />
+      <p id="mascot-text">Bienvenue, Gardien !</p>
+    </div>
+
+    <nav id="bottom">
+      <button id="menu-btn" class="round" type="button" aria-label="Menu Confinement">
+        <img src="assets/sprites/icones-3.png" alt="" /><span class="badge" id="menu-badge" hidden></span>
+      </button>
+      <button id="main-action" class="primary" type="button">Construire</button>
+      <button id="center-btn" class="round" type="button" aria-label="Recentrer la vue">◎</button>
+    </nav>
+
+    <section id="sheet" hidden>
+      <button class="close" type="button" data-act="close" aria-label="Fermer">×</button>
+      <div id="sheet-body"></div>
+    </section>
+
+    <section id="modal" hidden><div id="modal-body"></div></section>
+
+    <div id="loading"><img src="assets/sprites/logo.png" alt="" /><p>Chargement… <span id="load-pct">0 %</span></p></div>
   </main>
 
   <dialog id="auth-modal">
     <form id="auth-form" method="dialog">
       <h2>Compte joueur</h2>
-      <label>
-        Email
-        <input type="email" name="email" required autocomplete="email" />
-      </label>
-      <label>
-        Mot de passe
-        <input type="password" name="password" required minlength="8" autocomplete="current-password" />
-      </label>
-      <div class="auth-actions">
-        <button type="submit" value="signin">Se connecter</button>
-        <button type="submit" value="signup">Créer un compte</button>
-        <button type="button" onclick="this.closest('dialog').close()">Annuler</button>
+      <p class="muted">Sauvegarde cloud pour jouer sur plusieurs appareils.</p>
+      <label>Email <input id="auth-email" type="email" name="email" required autocomplete="email" /></label>
+      <label>Mot de passe <input id="auth-password" type="password" name="password" required minlength="8" autocomplete="current-password" /></label>
+      <p id="auth-error" class="muted"></p>
+      <div class="row">
+        <button type="submit" value="signin" class="primary small">Se connecter</button>
+        <button type="submit" value="signup" class="secondary small">Créer un compte</button>
+        <button type="button" class="ghost small" data-close-auth>Annuler</button>
       </div>
     </form>
   </dialog>

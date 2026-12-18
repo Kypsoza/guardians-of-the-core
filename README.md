@@ -62,14 +62,25 @@ worker/wrangler.toml    Config wrangler pour déployer le Worker
 worker/README.md        Instructions de déploiement (2 minutes, à faire une fois)
 ```
 
-## État actuel
+## État actuel : prototype jouable du Confinement I
 
-Ceci est le squelette technique du projet (infrastructure + boucle de jeu minimale),
-posé pour démarrer le développement. Les 20 mécaniques, 14 bâtiments, 17 événements et
-systèmes complémentaires du GDD restent à implémenter itérativement par-dessus cette
-base. L'intégration Stack Auth utilise directement son API REST (pas de SDK à
-installer, cohérent avec le choix "vanilla sans bundler") ; si tu préfères utiliser leur
-SDK JS plus tard, le fichier `js/auth.js` isole tout l'échange réseau à un seul endroit.
+- **Boucle** : Noyau Toroïdal + 8 bâtiments (Habitat, Anneaux, Tour de Refroidissement,
+  Laboratoire, Silo, Serre, Mémorial, Atelier de Recyclage) débloqués par palier, sur des
+  emplacements limités (anneau 1 : 12 cases, anneau 2 : 20 cases à acheter).
+- **Énergie / Instabilité** : l'Instabilité dérive de plus en plus vite (horloge de fusion),
+  Surcharge du Noyau (×2,5 Énergie, ×3 Instabilité), Dernier Recours une fois par génération.
+- **Collapse → génération suivante** : flash « supernova douce », Testament scientifique,
+  Ruines récupérables, arbre de Savoir Résiduel, compteur de 12 générations, Demande
+  Mondiale à atteindre, Bilan de lignée et conversion en Éclats de Fusion.
+- **Rogue-lite** : modificateurs de site, pioche de 3 plans, 7 événements aléatoires, shifts.
+- **Difficultés** Facile / Difficile / Très difficile. Hors-ligne à 50 %, série de connexion.
+
+Équilibrage dans `js/data.js`. Sprites détourés (fond magenta retiré) dans
+`assets/sprites/` à partir des originaux de `assets/img/`. Ajoute `?debug` à l'URL pour
+exposer `window.__gotc` (état, simulation, rendu) dans la console.
+
+Pas encore fait : anglais, Objectifs du Site / défis quotidiens, spécialisations
+d'ingénieurs, fusion de bâtiments, routes inter-générations, musique, Confinement II.
 
 ## Licence
 
