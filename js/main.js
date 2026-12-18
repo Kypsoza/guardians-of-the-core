@@ -125,13 +125,14 @@ function updateHud() {
 
 function openSheet(sheet) { ui.sheet = sheet; renderSheet(true); sfx.play('click', 0.3); }
 function toggleSheet(kind) { if (ui.sheet?.kind === kind) closeSheet(); else openSheet({ kind }); }
-function closeSheet() { ui.sheet = null; ui.selected = null; ui.tile = null; ui.lot = null; $('sheet').hidden = true; }
+function closeSheet() { ui.confirmReset = false; ui.sheet = null; ui.selected = null; ui.tile = null; ui.lot = null; $('sheet').hidden = true; }
 
 let lastSheetHtml = '';
 let sheetPointer = false;
 function renderSheet(force = false) {
   if (!ui.sheet) { $('sheet').hidden = true; return; }
   if (sheetPointer && !force) return;
+  if (!force && ui.sheet.kind === 'menu') return; // le menu ne bouge pas tout seul
   const html = sheetHtml(ui.sheet);
   if (html == null) { closeSheet(); return; }
   $('sheet').hidden = false;
@@ -341,6 +342,7 @@ function menuSheet() {
       <button class="ghost small" data-act="${connected ? 'signout' : 'auth'}">${connected ? 'Se déconnecter' : 'Compte et sauvegarde cloud'}</button>
       <button class="ghost small" data-act="mute">${sfx.isMuted() ? 'Activer le son' : 'Couper le son'}</button>
       <button class="ghost small" data-act="tuto">Revoir le tutoriel</button>
+      <button class="danger small" data-act="reset">${ui.confirmReset ? 'Confirmer : effacer la partie et le Savoir de fusion' : 'Nouvelle partie : tout reprendre à zéro'}</button>
       <button class="secondary small" data-act="prestige" ${canPrestige ? '' : 'disabled'}>Recommencer sur une nouvelle carte (+${G.prestigePoints(S)} Savoir)${canPrestige ? '' : ' · après l’étape 2'}</button>
     </div>`;
 }
@@ -627,6 +629,9 @@ function handleAct(el) {
       if (el.dataset.confirm !== '1') { el.dataset.confirm = '1'; el.textContent = 'Confirmer : tout recommencer sur une nouvelle carte'; return; }
       doPrestige(); break;
     case 'prestige-go': doPrestige(); break;
+    case 'reset':
+      if (!ui.confirmReset) { ui.confirmReset = true; break; }
+      resetAll(); return;
     case 'modal-close': $('modal').hidden = true; break;
     default: return;
   }
@@ -642,6 +647,16 @@ function doPrestige() {
   tutorial.setState(S);
   toast(`Nouveau cycle : +${pts} Savoir de fusion. Production et prix +${Math.round(S.meta.points * 15)} %.`, true);
   persist();
+}
+
+// Efface tout (partie, Savoir de fusion, tutoriel) et recharge le jeu.
+async function resetAll() {
+  S = createGame();
+  S.tutorial = 0; // le tutoriel repart au chargement
+  try { localStorage.removeItem('gotc_tuto_done_v3'); } catch { /* ignore */ }
+  saving = false;
+  await persist();
+  location.reload();
 }
 
 function showModal(html) { $('modal-body').innerHTML = html; $('modal').hidden = false; }
