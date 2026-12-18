@@ -8,6 +8,10 @@ et on livre acier, béton, bobines, divertors et combustibles pour assembler le 
 jusqu'au premier plasma. Contrats des 7 membres d'ITER, incidents aléatoires, carte
 différente à chaque cycle, et prestige (Savoir de fusion) pour recommencer plus fort.
 
+**Jouer** : https://claude.ai/artifact/8FKXcXcBAXDdUfBwmTb75f (version en ligne, sans son).
+Code de cette version : branche
+[`claude/project-thread-garv3f`](https://github.com/Kypsoza/guardians-of-the-core/tree/claude/project-thread-garv3f).
+
 - Code du jeu : `js/main.js` (interface) et `js/game/` (données, carte, simulation,
   rendu PixiJS, tutoriel, son). PixiJS 8 est embarqué dans `vendor/`.
 - Sprites : originaux dans `assets/img2/`, versions préparées (WebP, ancrages dans
