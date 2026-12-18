@@ -112,7 +112,7 @@ function earn(S, amount) { S.credits += amount; S.earned += amount; }
 
 export function routeDistance(S, rt) {
   const a = byId(S, rt.from); const b = byId(S, rt.to);
-  if (rt.mode === 'belt') return rt.path.length + 1;
+  if (rt.mode === 'belt' || rt.path) return rt.path.length + 1;
   const ca = center(a); const cb = center(b);
   return Math.max(1, Math.abs(ca.c - cb.c) + Math.abs(ca.r - cb.r));
 }
@@ -128,10 +128,12 @@ export function routeRate(S, rt) {
 function tickVehicles(S, rt, dt) {
   const a = byId(S, rt.from); const b = byId(S, rt.to);
   const v = VEHICLES[rt.tier - 1];
+  if (rt.pathRev !== S.roadRev) { rt.path = roadPath(S, a, b); rt.pathRev = S.roadRev; }
   const d = routeDistance(S, rt);
   const travel = d / (v.speed * (S.incident?.vehicleSpeed ?? 1));
   for (const veh of rt.vehicles) {
     veh.t += dt;
+    if (veh.phase === 'load' && !rt.path) { veh.t = 0; continue; } // pas de route : les véhicules attendent
     if (veh.phase === 'load') {
       veh.load += take(S, a, rt.res, v.cap - veh.load);
       if (veh.load >= v.cap || (veh.load > 0 && veh.t > 3)) { veh.phase = 'go'; veh.t = 0; }
@@ -295,6 +297,7 @@ export function placeError(S, type, c, r) {
       }
     }
   }
+  if (d.kind !== 'collector' && !accessTiles(S, { c, r, size: d.size }).length) return 'Il faut une route juste à côté.';
   return null;
 }
 
@@ -392,6 +395,10 @@ export function createRoute(S, fromId, toId, res, mode, tier) {
   if (!a || !b || a === b) return 'Destination invalide.';
   if (!acceptsRes(S, b, res)) return `${defOf(b).name} n'utilise pas cette ressource.`;
   let path = null;
+  if (mode === 'vehicle') {
+    path = roadPath(S, a, b);
+    if (!path) return 'Aucune route ne relie ces deux bâtiments : construis-en une avec le bouton Routes.';
+  }
   if (mode === 'belt') {
     path = findBeltPath(S, a, b);
     if (!path) return 'Aucun passage libre pour un convoyeur entre ces deux bâtiments.';
@@ -399,7 +406,7 @@ export function createRoute(S, fromId, toId, res, mode, tier) {
   const cost = routeCost(S, mode, tier, path);
   if (S.credits < cost) return `Il faut ${cost} crédits.`;
   S.credits -= cost;
-  S.routes.push(newRoute(S, fromId, toId, res, mode, tier, path));
+  const rt = newRoute(S, fromId, toId, res, mode, tier, path); rt.pathRev = S.roadRev; S.routes.push(rt);
   emit('sfx', 'confirm');
   return null;
 }
@@ -473,3 +480,86 @@ export function feedTokamak(S) {
   if (n) emit('sfx', 'confirm'); else emit('sfx', 'error');
   return n;
 }
+
+// --- Routes (voirie) et parcelles ------------------------------------------------------------
+
+export const ROAD_COST = 10;
+export const isRoad = (S, c, r) => tileAt(S, c, r)?.t === 'route';
+
+/** Cases de route qui touchent l'empreinte {c, r, size}. */
+export function accessTiles(S, f) {
+  const size = f.size ?? sizeOf(f);
+  const out = [];
+  for (let i = 0; i < size; i += 1) {
+    for (const [c, r] of [[f.c + i, f.r - 1], [f.c + i, f.r + size], [f.c - 1, f.r + i], [f.c + size, f.r + i]]) if (isRoad(S, c, r)) out.push([c, r]);
+  }
+  return out;
+}
+export const hasAccess = (S, b) => accessTiles(S, b).length > 0;
+
+/** Chemin par la route entre deux bâtiments (liste de cases), ou null. */
+export function roadPath(S, a, b) {
+  const goal = new Set(accessTiles(S, b).map(([c, r]) => `${c},${r}`));
+  if (!goal.size) return null;
+  const prev = new Map(); const queue = [];
+  for (const [c, r] of accessTiles(S, a)) { const k = `${c},${r}`; if (!prev.has(k)) { prev.set(k, null); queue.push([c, r]); } }
+  while (queue.length) {
+    const [c, r] = queue.shift();
+    const key = `${c},${r}`;
+    if (goal.has(key)) {
+      const path = []; let k = key;
+      while (k) { path.unshift(k.split(',').map(Number)); k = prev.get(k); }
+      return path;
+    }
+    for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nc = c + dc; const nr = r + dr; const nk = `${nc},${nr}`;
+      if (!prev.has(nk) && isRoad(S, nc, nr)) { prev.set(nk, key); queue.push([nc, nr]); }
+    }
+  }
+  return null;
+}
+
+export function roadError(S, c, r) {
+  const t = tileAt(S, c, r);
+  if (!t) return 'Hors de la carte.';
+  if (!S.zones[t.zone]) return 'Zone non achetée.';
+  if (t.t === 'route') return 'Il y a déjà une route.';
+  if (t.t === 'foret') return 'Défriche la forêt d’abord.';
+  if (t.t !== 'herbe' || t.dep) return 'On ne peut pas construire de route ici.';
+  if (buildingAt(S, c, r) || beltTiles(S).has(`${c},${r}`)) return 'Case occupée.';
+  return null;
+}
+export function placeRoad(S, c, r) {
+  if (roadError(S, c, r)) return false;
+  if (S.credits < ROAD_COST) { toast('Pas assez de crédits.'); emit('sfx', 'error'); return false; }
+  S.credits -= ROAD_COST; tileAt(S, c, r).t = 'route'; S.roadRev += 1;
+  return true;
+}
+export function removeRoad(S, c, r) {
+  const t = tileAt(S, c, r);
+  if (t?.t !== 'route') return false;
+  t.t = 'herbe'; S.roadRev += 1; S.credits += ROAD_COST / 2; emit('sfx', 'demolish');
+  return true;
+}
+
+/** Parcelles 2×2 libres le long des routes (choix glouton sans chevauchement). */
+let lotCache = { key: '', lots: [] };
+export function lots(S) {
+  const key = `${S.roadRev}|${S.buildings.length}|${S.routes.length}|${S.zones.join('')}|${S.tiles.filter((t) => t.t === 'foret').length}`;
+  if (lotCache.key === key && lotCache.S === S) return lotCache.lots;
+  const taken = new Set(); const out = [];
+  const ok = (c, r) => {
+    for (let dc = 0; dc < 2; dc += 1) for (let dr = 0; dr < 2; dr += 1) if (taken.has(`${c + dc},${r + dr}`)) return false;
+    return !placeError(S, 'acierie', c, r);
+  };
+  for (let i = 0; i < S.tiles.length; i += 1) {
+    if (S.tiles[i].t !== 'route') continue;
+    const c = i % N; const r = Math.floor(i / N);
+    for (const [x, y] of [[c + 1, r], [c - 2, r], [c, r + 1], [c, r - 2], [c + 1, r - 1], [c - 2, r - 1], [c - 1, r + 1], [c - 1, r - 2]]) {
+      if (ok(x, y)) { out.push({ c: x, r: y }); for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) taken.add(`${x + a},${y + b}`); }
+    }
+  }
+  lotCache = { key, lots: out, S };
+  return out;
+}
+export const lotAt = (S, c, r) => lots(S).find((l) => c >= l.c && c < l.c + 2 && r >= l.r && r < l.r + 2);

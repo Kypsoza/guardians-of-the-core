@@ -19,14 +19,15 @@
       <button class="pill" id="pill-power" type="button" data-open="power"><img src="assets/v2/i_energie.webp" alt="" /><span><b id="v-power">0 / 0 kW</b><small>Énergie</small></span></button>
       <button class="pill pill-tok" id="pill-tok" type="button" data-open="tokamak"><span class="ring" id="v-tok-ring"></span><span><b id="v-tok">Fosse</b><small id="v-tok-sub">Étape 1 / 4</small></span></button>
     </header>
+    <button id="objective" type="button"><img src="assets/sprites/mascotte-0.png" alt="" /><span><small>Objectif</small><b id="obj-text"></b><i class="bar"><i id="obj-bar"></i></i></span></button>
     <div id="incident" hidden></div>
     <div id="toasts" aria-live="polite"></div>
 
-    <div id="modebar" hidden><span id="mode-text"></span><button type="button" class="ghost small" id="mode-cancel">Annuler</button></div>
+    <div id="modebar" hidden><span id="mode-text"></span><button type="button" class="ghost small" id="mode-erase" hidden>Effacer</button><button type="button" class="ghost small" id="mode-cancel">Terminer</button></div>
 
     <nav id="bottom">
       <button id="btn-menu" class="round" type="button" aria-label="Menu">☰</button>
-      <button id="btn-build" class="primary" type="button">Construire</button>
+      <button id="btn-build" class="primary" type="button">Routes</button>
       <button id="btn-siege" class="round" type="button" aria-label="Siège et marché"><img src="assets/v2/i_credits.webp" alt="" /></button>
     </nav>
 

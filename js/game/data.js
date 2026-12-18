@@ -87,7 +87,7 @@ export const BELTS = [
 
 // Jalons d'assemblage du tokamak.
 export const STAGES = [
-  { name: 'Fosse du tokamak', sprite: 'k_1_fosse', need: { beton: 60, acier: 30 }, reward: 1500,
+  { name: 'Fondations du tokamak', sprite: 'k_1_fosse', need: { beton: 60, acier: 30 }, reward: 1500,
     unlock: 'Fonderie, tréfilerie, bobinage, entrepôt et camionnettes débloqués.' },
   { name: 'Base du cryostat', sprite: 'k_2_cryostat', need: { acier: 150, beton: 100 }, reward: 4000,
     unlock: 'Convoyeurs, camions, usine de divertor et séparation isotopique débloqués.' },

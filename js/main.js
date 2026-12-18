@@ -14,7 +14,7 @@ const $ = (id) => document.getElementById(id);
 const esc = (v) => String(v).replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
 
 let S = createGame();
-const ui = { mode: null, placeType: null, routeFrom: null, routeRes: null, routeMode: 'vehicle', routeTier: 1, selected: null, tile: null, sheet: null };
+const ui = { mode: null, routeFrom: null, routeRes: null, routeMode: 'vehicle', routeTier: 1, roadErase: false, selected: null, tile: null, lot: null, sheet: null };
 let renderer;
 let tutorial;
 let connected = false;
@@ -52,7 +52,7 @@ G.bus.addEventListener('stage', (e) => {
   const { stage, name, unlock, reward } = e.detail;
   sfx.play('done', 0.8);
   showModal(`
-    <img src="${imgOf(STAGES[Math.min(stage, 3)].sprite)}" alt="" />
+    <img src="${imgOf(STAGES[Math.min(stage, 4) - 1].sprite)}" alt="" />
     <h2>${stage >= STAGES.length ? 'Premier plasma !' : `Étape terminée : ${esc(name)}`}</h2>
     <p class="big">+${fmt(reward)}</p>
     <p>${esc(unlock)}</p>
@@ -90,7 +90,10 @@ function updateHud() {
   $('incident').hidden = !inc;
   if (inc) setText('incident', `${inc.name} : ${inc.desc} (${Math.ceil(inc.left)} s)`);
   $('modebar').hidden = !ui.mode;
-  if (ui.mode === 'place') setText('mode-text', `Touche une case verte pour poser : ${BUILDINGS[ui.placeType].name}`);
+  if (ui.mode === 'road') setText('mode-text', ui.roadErase ? 'Touche une route pour l’effacer' : `Touche ou glisse sur l’herbe pour poser une route (${G.ROAD_COST} crédits la case)`);
+  $('mode-erase').hidden = ui.mode !== 'road';
+  $('mode-erase').textContent = ui.roadErase ? 'Poser' : 'Effacer';
+  updateObjective();
   if (ui.mode === 'route') {
     const from = G.byId(S, ui.routeFrom);
     setText('mode-text', `Touche le bâtiment qui recevra ${RES[ui.routeRes].name.toLowerCase()} (contour bleu)${from ? ` depuis : ${BUILDINGS[from.type].name}` : ''}`);
@@ -101,7 +104,7 @@ function updateHud() {
 // --- Feuilles d'actions ------------------------------------------------------------------------
 
 function openSheet(sheet) { ui.sheet = sheet; renderSheet(true); sfx.play('click', 0.3); }
-function closeSheet() { ui.sheet = null; ui.selected = null; ui.tile = null; $('sheet').hidden = true; }
+function closeSheet() { ui.sheet = null; ui.selected = null; ui.tile = null; ui.lot = null; $('sheet').hidden = true; }
 
 let lastSheetHtml = '';
 let sheetPointer = false;
@@ -117,7 +120,7 @@ function renderSheet(force = false) {
 
 function sheetHtml(sh) {
   switch (sh.kind) {
-    case 'build': return buildSheet();
+    case 'lot': return lotSheet(sh.c, sh.r);
     case 'building': { const b = G.byId(S, sh.id); return b ? buildingSheet(b) : null; }
     case 'siege': return siegeSheet();
     case 'tokamak': return tokamakSheet();
@@ -128,18 +131,18 @@ function sheetHtml(sh) {
   }
 }
 
-function buildSheet() {
-  const cards = BUILD_MENU.map((type) => {
+function lotSheet(c, r) {
+  const cards = BUILD_MENU.filter((type) => BUILDINGS[type].kind !== 'collector').map((type) => {
     const d = BUILDINGS[type];
     const cost = G.buildCost(S, type);
     const locked = !G.buildable(S, type);
-    return `<button class="card" data-act="place" data-type="${type}" ${locked || S.credits < cost ? 'disabled' : ''}>
+    return `<button class="card" data-act="build-lot" data-type="${type}" ${locked || S.credits < cost ? 'disabled' : ''}>
       <img src="${imgOf(d.sprite)}" alt="" />
       <b>${esc(d.name)}</b>
       ${locked ? `<span class="lock">Étape ${d.stage + 1} du tokamak</span>` : credits(cost)}
       <small>${esc(d.desc)}</small></button>`;
   }).join('');
-  return `<h2>Construire</h2><p class="muted">Les collecteurs se posent sur un gisement, les usines sur l'herbe. Chaque nouveau bâtiment envoie sa production au Siège.</p><div class="grid">${cards}</div>`;
+  return `<h2>Parcelle libre</h2><p class="muted">Choisis ce que tu construis ici. Les mines, carrières et pompes se posent directement sur les gisements.</p><div class="grid">${cards}</div>`;
 }
 
 function stockLine(obj) {
@@ -169,13 +172,13 @@ function routesHtml(b) {
         <button class="danger small" data-act="route-del" data-id="${rt.id}" aria-label="Supprimer la route">✕</button>
       </div></div>`;
   }).join('');
-  return `<h3>Transport</h3>${rows ? `<div class="list">${rows}</div>` : '<p class="muted">Aucune route : la production reste sur place.</p>'}`;
+  return `<h3>Transport</h3>${rows ? `<div class="list">${rows}</div>` : '<p class="muted">Aucune liaison : la production reste sur place.</p>'}`;
 }
 
 function newRouteHtml(b) {
   const outs = G.outputsOf(S, b);
   if (!outs.length) return '';
-  return `<h3>Nouvelle route</h3><p class="muted">Choisis le transport, puis touche le bâtiment de destination.</p>
+  return `<h3>Nouvelle liaison</h3><p class="muted">Choisis le transport, puis touche le bâtiment de destination. Les véhicules roulent sur les routes, les convoyeurs passent sur l’herbe.</p>
     ${outs.map((res) => `<div class="recipe">${ic(res)} ${esc(RES[res].name)}</div><div class="row" data-res-row="${res}">${transportOptions(res)}</div>`).join('')}`;
 }
 
@@ -200,13 +203,14 @@ function buildingSheet(b) {
       <div class="kv"><span>Entrées</span><span>${Object.keys(rec.in).map((k) => `${ic(k)} ${fmt(b.inb[k] || 0)}/${G.inCap(b, k)}`).join(' ')}</span>
       <span>Sorties</span><span>${stockLine(b.outb)}</span>
       <span>Énergie</span><span>${fmt1(d.power * (1 + 0.25 * (b.lvl - 1)))} kW${pw.ratio < 1 ? ' (manque d’énergie)' : ''}</span></div>
-      ${S.routes.some((rt) => rt.to === b.id) ? '' : '<p class="muted">Aucune route n’apporte de matière ici : ouvre un collecteur ou le Siège et crée une route vers cette usine.</p>'}`;
+      ${S.routes.some((rt) => rt.to === b.id) ? '' : '<p class="muted">Aucune liaison n’apporte de matière ici : ouvre une mine ou le Siège et crée une liaison vers cette usine.</p>'}`;
   } else if (d.kind === 'power') {
     body = `<div class="kv"><span>Production</span><span>${fmt1(d.power * b.lvl)} kW</span></div>`;
   } else if (d.kind === 'storage') {
     body = `<div class="kv"><span>Capacité du Siège</span><span>${G.stockCap(S)} par ressource</span></div>`;
   }
   return `<div class="head"><img src="${imgOf(d.sprite)}" alt="" /><div><h2>${esc(d.name)}${canLevel ? ` · Nv ${b.lvl}` : ''}</h2><p class="muted">${esc(d.desc)}${b.dep ? ` Gisement : ${esc(RES[b.dep].name)}.` : ''}</p></div></div>
+    ${(d.kind === 'collector' || d.kind === 'factory') && !G.hasAccess(S, b) ? '<p class="alert">Pas de route devant ce bâtiment : les véhicules ne peuvent pas venir. Touche « Routes » en bas et relie-le au réseau.</p>' : ''}
     ${body}
     <div class="row">
       ${canLevel ? (b.lvl < G.MAX_LVL ? `<button class="primary small" data-act="level" data-id="${b.id}" ${S.credits < lvlCost ? 'disabled' : ''}>Améliorer ${credits(lvlCost)}</button>` : '<span class="lock">Niveau maximum</span>') : ''}
@@ -232,7 +236,7 @@ function siegeSheet() {
     <h3>Contrats des membres d'ITER</h3>${contracts ? `<div class="list">${contracts}</div>` : '<p class="muted">Les partenaires préparent de nouvelles commandes…</p>'}
     <h3>Stock et marché</h3><div class="list">${rows}</div>
     ${routesHtml(siege)}
-    <h3>Nouvelle route depuis le stock</h3><p class="muted">Pour alimenter une usine ou le tokamak avec ce qui est stocké ici.</p>
+    <h3>Nouvelle liaison depuis le stock</h3><p class="muted">Pour alimenter une usine ou le tokamak avec ce qui est stocké ici.</p>
     ${Object.keys(RES).filter((k) => S.stock[k] >= 1).map((res) => `<div class="recipe">${ic(res)} ${esc(RES[res].name)}</div><div class="row">${transportOptions(res)}</div>`).join('') || '<p class="muted">Stock vide.</p>'}`;
 }
 
@@ -252,14 +256,14 @@ function tokamakSheet() {
   return `<div class="head"><img src="${imgOf(st.sprite)}" alt="" /><div><h2>Tokamak · ${esc(st.name)}</h2><p class="muted">Étape ${S.stage + 1} sur ${STAGES.length}. Récompense ${fmt(st.reward * G.mult(S))} crédits. ${esc(st.unlock)}</p></div></div>
     <div class="list">${needs}</div>
     <div class="row"><button class="primary small" data-act="feed" ${canFeed ? '' : 'disabled'}>Livrer depuis le stock du Siège</button></div>
-    <p class="muted">Astuce : une route directe d'une usine vers le tokamak livre en continu.</p>`;
+    <p class="muted">Astuce : une liaison directe d'une usine vers le tokamak livre en continu.</p>`;
 }
 
 function powerSheet() {
   const pw = G.power(S);
   return `<h2>Énergie</h2><p class="muted">Le Siège fournit 10 kW. Les usines consomment de l'énergie : s'il en manque, elles ralentissent toutes. Construis des fermes solaires et améliore-les.</p>
     <div class="kv"><span>Production</span><span>${fmt1(pw.supply)} kW</span><span>Consommation</span><span>${fmt1(pw.demand)} kW</span><span>Vitesse des usines</span><span>${Math.round(pw.ratio * 100)} %</span></div>
-    <button class="primary small" data-act="place" data-type="solaire" ${S.credits < G.buildCost(S, 'solaire') ? 'disabled' : ''}>Construire une ferme solaire ${credits(G.buildCost(S, 'solaire'))}</button>`;
+    <p class="muted">Les fermes solaires se construisent sur une parcelle libre (bulle « + Parcelle »).</p>`;
 }
 
 function tileSheet(c, r) {
@@ -301,11 +305,70 @@ function menuSheet() {
     </div>`;
 }
 
+// --- Objectif en cours -------------------------------------------------------------------------
+
+function focusTile(c, r) { renderer.centerOn(c, r); }
+function nearestTile(pred) {
+  let best = null; let bd = Infinity;
+  S.tiles.forEach((t, i) => {
+    const c = i % 20; const r = Math.floor(i / 20);
+    if (!S.zones[t.zone] || !pred(t, c, r)) return;
+    const d = Math.abs(c - 10) + Math.abs(r - 10);
+    if (d < bd) { bd = d; best = { c, r }; }
+  });
+  return best;
+}
+const has = (type) => S.buildings.find((b) => b.type === type);
+const linked = (res, toType) => S.routes.some((rt) => rt.res === res && G.byId(S, rt.to)?.type === toType && G.byId(S, rt.from)?.type !== 'siege');
+
+function currentObjective() {
+  const tileGo = (pred) => () => { const t = nearestTile(pred); if (t) { focusTile(t.c, t.r); onTap(t.c, t.r); } };
+  const lotGo = () => { const l = G.lots(S)[0]; if (l) { focusTile(l.c + 0.5, l.r + 0.5); onTap(l.c, l.r); } };
+  const sel = (b) => () => { if (b) { focusTile(b.c, b.r); selectBuilding(b); } };
+  const free = (t, c, r) => !G.buildingAt(S, c, r);
+  const steps = [
+    [() => has('acierie'), 'Construis une aciérie sur une parcelle', lotGo],
+    [() => linked('fer', 'acierie'), 'Envoie le fer de la mine vers l’aciérie', sel(S.buildings.find((b) => b.type === 'mine' && b.dep === 'fer'))],
+    [() => has('carriere'), 'Pose une carrière sur du sable', tileGo((t, c, r) => t.dep === 'sable' && free(t, c, r))],
+    [() => has('pompe'), 'Pose une pompe sur la rivière', tileGo((t, c, r) => t.dep === 'eau' && free(t, c, r))],
+    [() => S.buildings.every((b) => !['collector', 'factory'].includes(BUILDINGS[b.type].kind) || G.hasAccess(S, b)),
+      `Relie ${(() => { const b = S.buildings.find((x) => ['collector', 'factory'].includes(BUILDINGS[x.type].kind) && !G.hasAccess(S, x)); return b ? `la ${BUILDINGS[b.type].name.toLowerCase()}` : 'tout'; })()} au réseau de routes`,
+      () => { const b = S.buildings.find((x) => ['collector', 'factory'].includes(BUILDINGS[x.type].kind) && !G.hasAccess(S, x)); if (b) focusTile(b.c, b.r); startRoad(); }],
+    [() => has('centrale_beton'), 'Construis une centrale à béton sur une parcelle', lotGo],
+    [() => linked('sable', 'centrale_beton'), 'Envoie le sable à la centrale à béton', sel(has('carriere'))],
+    [() => linked('eau', 'centrale_beton'), 'Envoie l’eau à la centrale à béton', sel(has('pompe'))],
+  ];
+  if (S.stage === 0) {
+    const k = steps.findIndex(([done]) => !done());
+    if (k >= 0) return { text: steps[k][1], prog: k / (steps.length + 1), go: steps[k][2] };
+  }
+  const st = STAGES[S.stage];
+  if (!st) return { text: 'ITER fonctionne ! Lance DEMO depuis le tokamak.', prog: 1, go: () => openSheet({ kind: 'tokamak' }) };
+  const total = Object.values(st.need).reduce((a, b) => a + b, 0);
+  const got = Object.entries(st.need).reduce((a, [k, n]) => a + Math.min(n, S.stageGiven[k] || 0), 0);
+  const ready = Object.entries(st.need).some(([k, n]) => S.stock[k] >= 1 && (S.stageGiven[k] || 0) < n);
+  return {
+    text: `${ready ? 'Livre au tokamak' : 'Produis pour le tokamak'} : ${Object.entries(st.need).map(([k, n]) => `${RES[k].name.toLowerCase()} ${Math.min(n, S.stageGiven[k] || 0)}/${n}`).join(', ')}`,
+    prog: got / total,
+    go: () => { const t = has('tokamak'); focusTile(t.c + 1, t.r + 1); openSheet({ kind: 'tokamak' }); },
+  };
+}
+
+let objKey = '';
+function updateObjective() {
+  const o = currentObjective();
+  const key = `${o.text}|${Math.round(o.prog * 100)}`;
+  if (key === objKey) return;
+  objKey = key;
+  setText('obj-text', o.text);
+  $('obj-bar').style.width = `${Math.round(o.prog * 100)}%`;
+  $('objective').classList.remove('bump'); void $('objective').offsetWidth; $('objective').classList.add('bump');
+}
+
 // --- Actions -------------------------------------------------------------------------------
 
-function startPlace(type) {
-  if (S.credits < G.buildCost(S, type)) { toast('Pas assez de crédits.'); sfx.play('error'); return; }
-  ui.mode = 'place'; ui.placeType = type; closeSheet();
+function startRoad() {
+  ui.mode = 'road'; ui.roadErase = false; closeSheet();
 }
 
 function startRoute(fromId, res, mode, tier) {
@@ -315,8 +378,19 @@ function startRoute(fromId, res, mode, tier) {
 
 function cancelMode() {
   const from = ui.mode === 'route' ? ui.routeFrom : null;
-  ui.mode = null; ui.placeType = null;
+  ui.mode = null;
   if (from) selectBuilding(G.byId(S, from));
+}
+
+let lastRoad = null;
+function roadAt(c, r) {
+  const k = `${c},${r}`;
+  if (k === lastRoad) return;
+  lastRoad = k;
+  if (ui.roadErase) { G.removeRoad(S, c, r); return; }
+  const err = G.roadError(S, c, r);
+  if (err) { if (!G.isRoad(S, c, r)) { toast(err); sfx.play('error'); } return; }
+  if (G.placeRoad(S, c, r)) sfx.play('click', 0.35);
 }
 
 function selectBuilding(b) {
@@ -328,22 +402,14 @@ function selectBuilding(b) {
 
 function onTap(c, r) {
   sfx.unlock();
-  if (ui.mode === 'place') {
-    const size = BUILDINGS[ui.placeType].size;
-    // Pour un bâtiment 2×2, la case touchée est le centre visuel : on cherche le coin valide le plus proche.
-    const tries = size === 1 ? [[c, r]] : [[c, r], [c - 1, r], [c, r - 1], [c - 1, r - 1]];
-    const spot = tries.find(([x, y]) => !G.placeError(S, ui.placeType, x, y)) || tries[0];
-    const b = G.build(S, ui.placeType, spot[0], spot[1]);
-    if (b) { ui.mode = null; toast(`${BUILDINGS[b.type].name} construite.`, true); selectBuilding(b); }
-    return;
-  }
+  if (ui.mode === 'road') { roadAt(c, r); return; }
   if (ui.mode === 'route') {
     const b = G.buildingAt(S, c, r);
     if (!b) return;
     if (b.id === ui.routeFrom) { cancelMode(); return; }
     const err = G.createRoute(S, ui.routeFrom, b.id, ui.routeRes, ui.routeMode, ui.routeTier);
     if (err) { toast(err); sfx.play('error'); return; }
-    toast(`Route créée vers : ${BUILDINGS[b.type].name}.`, true);
+    toast(`Liaison créée vers : ${BUILDINGS[b.type].name}.`, true);
     cancelMode();
     return;
   }
@@ -351,7 +417,9 @@ function onTap(c, r) {
   if (b) { selectBuilding(b); return; }
   const t = G.tileAt(S, c, r);
   if (!t) { closeSheet(); return; }
-  ui.selected = null; ui.tile = { c, r };
+  const lot = G.lotAt(S, c, r);
+  if (lot && !G.tileAt(S, c, r).dep) { ui.selected = null; ui.tile = null; ui.lot = lot; openSheet({ kind: 'lot', c: lot.c, r: lot.r }); return; }
+  ui.selected = null; ui.lot = null; ui.tile = { c, r };
   const sh = { kind: 'tile', c, r };
   if (sheetHtml(sh) == null) { closeSheet(); return; }
   openSheet(sh);
@@ -363,7 +431,11 @@ function handleAct(el) {
   sfx.unlock();
   switch (act) {
     case 'close': closeSheet(); break;
-    case 'place': startPlace(el.dataset.type); break;
+    case 'build-lot': {
+      const b = G.build(S, el.dataset.type, ui.sheet.c, ui.sheet.r);
+      if (b) { toast(`${BUILDINGS[b.type].name} construite.`, true); selectBuilding(b); }
+      break;
+    }
     case 'level': G.levelUp(S, G.byId(S, id)); break;
     case 'demolish': {
       const b = G.byId(S, id);
@@ -425,12 +497,13 @@ function bindInput() {
   stage.addEventListener('pointerdown', (e) => {
     stage.setPointerCapture(e.pointerId);
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (pts.size === 1) moved = 0;
+    if (pts.size === 1) { moved = 0; if (ui.mode === 'road') { lastRoad = null; paint(e); } }
     if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = Math.hypot(a.x - b.x, a.y - b.y); moved = 99; }
   });
   stage.addEventListener('pointermove', (e) => {
     const p = pts.get(e.pointerId);
     if (!p) return;
+    if (pts.size === 1 && ui.mode === 'road') { paint(e); p.x = e.clientX; p.y = e.clientY; moved = 99; return; }
     if (pts.size === 1) {
       const dx = e.clientX - p.x; const dy = e.clientY - p.y;
       moved += Math.abs(dx) + Math.abs(dy);
@@ -444,6 +517,11 @@ function bindInput() {
       pinch = d;
     }
   });
+  function paint(e) {
+    const rect = stage.getBoundingClientRect();
+    const { c, r } = renderer.screenToTile(e.clientX - rect.left, e.clientY - rect.top);
+    roadAt(c, r);
+  }
   const up = (e) => {
     if (!pts.has(e.pointerId)) return;
     pts.delete(e.pointerId);
@@ -466,7 +544,9 @@ function bindInput() {
   $('sheet').addEventListener('click', (e) => { const el = e.target.closest('[data-act]'); if (el && el.type !== 'checkbox') handleAct(el); });
   $('sheet').addEventListener('change', (e) => { const el = e.target.closest('[data-act]'); if (el) handleAct(el); });
   $('modal').addEventListener('click', (e) => { const el = e.target.closest('[data-act]'); if (el) handleAct(el); });
-  $('btn-build').addEventListener('click', () => { sfx.unlock(); ui.sheet?.kind === 'build' ? closeSheet() : openSheet({ kind: 'build' }); });
+  $('btn-build').addEventListener('click', () => { sfx.unlock(); startRoad(); });
+  $('mode-erase').addEventListener('click', () => { ui.roadErase = !ui.roadErase; lastRoad = null; });
+  $('objective').addEventListener('click', () => { const o = currentObjective(); sfx.unlock(); if (o?.go) o.go(); });
   $('btn-menu').addEventListener('click', () => { sfx.unlock(); openSheet({ kind: 'menu' }); });
   $('btn-siege').addEventListener('click', () => { sfx.unlock(); openSheet({ kind: 'siege' }); });
   document.querySelectorAll('[data-open]').forEach((el) => el.addEventListener('click', () => { sfx.unlock(); openSheet({ kind: el.dataset.open }); }));

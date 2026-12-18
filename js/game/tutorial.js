@@ -27,22 +27,21 @@ export function createTutorial({ getS, G, ui, onTap, closeSheet, openSheet, rend
   const ensure = (n) => { if (S.credits < n) S.credits = n; };
   const sheetOf = (b) => ui.sheet?.kind === 'building' && ui.sheet.id === b?.id;
 
+  const lotOf = () => (ui.sheet?.kind === 'lot' ? ui.sheet : null);
+  const firstLot = () => { const l = G.lots(S)[0]; return l ? { tile: [l.c, l.r], size: 2 } : null; };
   const STEPS = [
-    { mood: 0, text: "Bienvenue à Cadarache ! Je suis ton ingénieure en chef. Notre mission : produire tout ce qu'il faut pour assembler le tokamak d'ITER. Je te montre comment ça marche.", button: 'Suivant' },
-    { mood: 0, target: () => q('#pill-credits'), text: 'Tes crédits. Les membres d’ITER versent un budget en continu, et tu en gagnes en vendant ta production.', button: 'Suivant' },
-    { mood: 0, target: () => tile(firstMine()), enter: () => closeSheet(), text: 'Une première mine extrait déjà du minerai de fer. Touche-la.', until: () => sheetOf(firstMine()) },
-    { mood: 0, target: () => q('#sheet [data-act=level]'), enter: () => ensure(G.levelCost(firstMine())), text: 'Les collecteurs s’améliorent par niveaux : chaque niveau fait +50 % de production. Améliore ta mine.', until: () => firstMine()?.lvl >= 2 },
-    { mood: 0, target: () => q('#sheet .item'), text: 'Un chariot élévateur emporte le fer au Siège, qui le stocke et le vend. Plus tard, tu passeras aux camionnettes, aux camions puis aux convoyeurs.', button: 'Suivant' },
-    { mood: 0, target: () => q('#btn-build'), enter: () => closeSheet(), text: 'Transformons ce fer en acier. Touche « Construire ».', until: () => ui.sheet?.kind === 'build' },
-    { mood: 0, target: () => q('#sheet [data-type=acierie]'), enter: () => ensure(G.buildCost(S, 'acierie')), text: 'Choisis l’Aciérie : 2 minerais de fer donnent 1 acier.', until: () => ui.mode === 'place' && ui.placeType === 'acierie' },
-    { mood: 0, free: true, text: 'Les cases vertes sont libres. Touche-en une pour poser l’aciérie.', until: () => !!acierie() },
-    { mood: 0, target: () => tile(firstMine()), enter: () => closeSheet(), text: 'Il faut maintenant lui apporter du fer. Touche de nouveau la mine.', until: () => sheetOf(firstMine()) },
-    { mood: 0, target: () => q('#sheet [data-act=route-start][data-res=fer]'), text: 'Crée une nouvelle route avec un chariot élévateur (gratuit).', until: () => ui.mode === 'route' },
-    { mood: 0, free: true, text: 'Touche l’aciérie : les destinations possibles ont un contour bleu.', until: () => S.routes.some((rt) => rt.from === firstMine()?.id && rt.to === acierie()?.id) },
-    { mood: 0, text: 'Bravo ! L’aciérie a déjà sa propre route vers le Siège : l’acier y sera stocké.', button: 'Suivant' },
-    { mood: 0, target: () => tile(S.buildings.find((b) => b.type === 'tokamak')), enter: () => closeSheet(), text: 'Le cœur du projet : le tokamak. Touche-le pour voir ce qu’il attend.', until: () => ui.sheet?.kind === 'tokamak' },
-    { mood: 0, target: () => q('#sheet .list'), text: 'La première étape demande du béton et de l’acier. Pour le béton : une carrière sur le sable, une pompe sur la Durance et une centrale à béton. Livre ensuite depuis le stock du Siège.', button: 'Suivant' },
-    { mood: 0, enter: () => closeSheet(), text: 'Chaque étape du tokamak débloque de nouveaux bâtiments et transports. Achète les zones grises pour trouver niobium, tungstène et lithium. Et à chaque cycle, la carte change. À toi de jouer !', button: "C'est parti !" },
+    { mood: 0, text: "Bienvenue à Cadarache ! Je suis ton ingénieure en chef. Ici, on va construire ITER, le plus grand réacteur de fusion du monde, en partant d'un terrain vide.", button: 'Suivant' },
+    { mood: 0, target: () => q('#objective'), text: 'Cette carte te dit toujours quoi faire ensuite. Touche-la si tu ne sais plus où aller.', button: 'Suivant' },
+    { mood: 0, target: () => tile(firstMine()), enter: () => closeSheet(), text: 'Ta première mine extrait du fer, et un chariot l’emporte au Siège par la route. Touche la mine.', until: () => sheetOf(firstMine()) },
+    { mood: 0, target: () => q('#sheet [data-act=level]'), enter: () => ensure(G.levelCost(firstMine())), text: 'Chaque niveau donne +50 % de production. Améliore ta mine.', until: () => firstMine()?.lvl >= 2 },
+    { mood: 0, target: firstLot, enter: () => { closeSheet(); const l = firstLot(); if (l) renderer.centerOn(l.tile[0] + 0.5, l.tile[1] + 0.5); }, text: 'Les parcelles grises le long des routes sont prêtes à construire. Touche « + Parcelle ».', until: () => !!lotOf() },
+    { mood: 0, target: () => q('#sheet [data-type=acierie]'), enter: () => ensure(G.buildCost(S, 'acierie')), text: 'Choisis l’Aciérie : 2 minerais de fer donnent 1 acier.', until: () => !!acierie() },
+    { mood: 0, target: () => tile(firstMine()), enter: () => { closeSheet(); renderer.centerOn(firstMine().c, firstMine().r); }, text: 'Il faut lui apporter du fer. Touche de nouveau la mine.', until: () => sheetOf(firstMine()) },
+    { mood: 0, target: () => q('#sheet [data-act=route-start][data-res=fer]'), text: 'Crée une liaison avec un chariot élévateur (gratuit).', until: () => ui.mode === 'route' },
+    { mood: 0, free: true, enter: () => { const a = acierie(); if (a) renderer.centerOn(a.c + 0.5, a.r + 0.5); }, text: 'Touche l’aciérie (contour bleu). Le chariot prendra la route.', until: () => S.routes.some((rt) => rt.from === firstMine()?.id && rt.to === acierie()?.id) },
+    { mood: 0, target: () => q('#btn-build'), text: 'Les véhicules ne roulent que sur les routes. Pour relier une nouvelle mine ou une pompe, utilise le bouton « Routes » et glisse le doigt sur l’herbe.', button: 'Suivant' },
+    { mood: 0, target: () => tile(S.buildings.find((b) => b.type === 'tokamak')), enter: () => { closeSheet(); renderer.centerOn(9, 9); }, text: 'Voici le terrain du tokamak. Touche-le pour voir ce qu’il faut livrer pour les fondations.', until: () => ui.sheet?.kind === 'tokamak' },
+    { mood: 0, enter: () => closeSheet(), text: 'À toi de jouer ! Suis la carte Objectif : elle te guide pas à pas jusqu’au premier plasma.', button: "C'est parti !" },
   ];
 
   let entered = -1;
