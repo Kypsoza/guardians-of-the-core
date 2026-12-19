@@ -18,7 +18,8 @@ const mods = (S) => SITES[S.site]?.mods || {};
 
 // --- Accès ----------------------------------------------------------------------------------------
 
-export const sizeOf = (b) => BUILDINGS[b.type].size || 1;
+export const sizeOfType = (type) => BUILDINGS[type].size || 2;
+export const sizeOf = (b) => sizeOfType(b.type);
 export const center = (b) => ({ c: b.c + (sizeOf(b) - 1) / 2, r: b.r + (sizeOf(b) - 1) / 2 });
 export const byId = (S, id) => S.buildings.find((b) => b.id === id);
 export const find = (S, type) => S.buildings.find((b) => b.type === type);
@@ -91,27 +92,55 @@ const needsConn = (d) => !!(d.prod || d.use);
 // --- Placement ------------------------------------------------------------------------------------
 
 const touchesRiver = (S, c, r) => NB.some(([dc, dr]) => tileAt(S, c + dc, r + dr)?.t === 'eau');
-/** Raison du refus, ou '' si la case convient. */
+const TER_NAME = { foret: 'forêt', colline: 'colline', sable: 'banc de sable', herbe: 'prairie' };
+/** Raison du refus, ou '' si l'emplacement convient (c, r = coin haut-gauche de l'emprise). */
 export function placeError(S, type, c, r) {
-  const d = BUILDINGS[type]; const t = tileAt(S, c, r);
-  if (!t) return 'hors carte';
-  if (!zoneOwned(S, t.z)) return 'zone à acheter';
-  if (net(S).occ.has(r * N + c)) return 'case occupée';
-  if (t.obs) return 'obstacle à nettoyer';
-  if (type === 'route') return t.road ? 'déjà une route' : ['eau', 'ville'].includes(t.t) ? 'terrain impossible' : '';
-  if (t.road) return 'il y a une route';
-  if (d.on && t.t !== d.on) return `se pose sur : ${({ foret: 'forêt', colline: 'colline', sable: 'banc de sable', herbe: 'prairie' })[d.on] || `gisement de ${RES[d.on]?.name.toLowerCase()}`}`;
-  if (!d.on && t.t !== 'herbe') return 'se pose sur la prairie';
+  const d = BUILDINGS[type]; const s = sizeOfType(type);
+  const occ = net(S).occ;
+  if (type === 'route') {
+    const t = tileAt(S, c, r);
+    if (!t) return 'hors carte';
+    if (!zoneOwned(S, t.z)) return 'zone à acheter';
+    if (occ.has(r * N + c)) return 'case occupée';
+    if (t.obs) return 'obstacle à nettoyer';
+    return t.road ? 'déjà une route' : ['eau', 'ville'].includes(t.t) ? 'terrain impossible' : '';
+  }
+  let onCount = 0; let river = false;
+  for (let rr = r; rr < r + s; rr += 1) for (let cc = c; cc < c + s; cc += 1) {
+    const t = tileAt(S, cc, rr);
+    if (!t) return 'hors carte';
+    if (!zoneOwned(S, t.z)) return 'zone à acheter';
+    if (occ.has(rr * N + cc)) return 'place occupée';
+    if (t.obs) return 'obstacle à nettoyer';
+    if (t.road) return 'il y a une route';
+    const want = d.on || 'herbe';
+    if (t.t === want) onCount += 1;
+    else if (t.t !== 'herbe' || want === 'herbe') return want === 'herbe' ? 'se pose sur la prairie' : `se pose sur : ${TER_NAME[want] || `gisement de ${RES[want]?.name.toLowerCase()}`}`;
+    if (touchesRiver(S, cc, rr)) river = true;
+  }
+  if (d.on && d.on !== 'herbe' && onCount < Math.min(2, s * s)) return `se pose sur : ${TER_NAME[d.on] || `gisement de ${RES[d.on]?.name.toLowerCase()}`}`;
   if (d.river) {
     if (mods(S).noRiver) { if (type === 'moulin' || type === 'barrage') return 'pas de rivière ici'; }
-    else if (!touchesRiver(S, c, r)) return 'doit toucher la Durance';
+    else if (!river) return 'doit toucher la Durance';
   }
   return '';
 }
+/** Emplacements possibles (coins haut-gauche). */
 export function validTiles(S, type) {
   const out = [];
   for (let i = 0; i < S.tiles.length; i += 1) if (!placeError(S, type, i % N, Math.floor(i / N))) out.push([i % N, Math.floor(i / N)]);
   return out;
+}
+/** Coin haut-gauche à utiliser quand on touche la case (c, r) : l'emprise valide qui la contient. */
+export function anchorFor(S, type, c, r) {
+  const s = sizeOfType(type);
+  let first = null;
+  for (let dr = 0; dr < s; dr += 1) for (let dc = 0; dc < s; dc += 1) {
+    const ac = c - dc; const ar = r - dr;
+    if (!placeError(S, type, ac, ar)) return [ac, ar];
+    first ??= [ac, ar];
+  }
+  return [c - (s > 1 ? Math.floor((s - 1) / 2) : 0), r - (s > 1 ? Math.floor((s - 1) / 2) : 0)];
 }
 
 // --- Coûts ----------------------------------------------------------------------------------------

@@ -27,13 +27,13 @@ export function createTutorial({ getS, G, ui, onTap, openTab, closePanel, render
   let S = getS();
 
   const has = (t) => S.buildings.find((b) => b.type === t);
-  const forest = () => { const w = has('entrepot') || ENTREPOT_AT; const c = w.c - 1; const r = w.r; return { tile: [c, r], size: 1 }; };
+  const forest = () => { const w = has('entrepot') || ENTREPOT_AT; const c = w.c - 2; const r = w.r; return { tile: [c, r], size: 2 }; };
   const STEPS = [
     { target: () => q('#tabs [data-tab=build]'), enter: () => { closePanel(); ui.place = null; }, text: 'Bienvenue à Cadarache ! Ici, tes ressources sont ta monnaie. Touche « Construire ».',
       until: () => ui.tab === 'build' || ui.place === 'scierie' || !!has('scierie') },
     { target: () => q('#panel .bcard[data-type=scierie]'), enter: () => { ui.cat = 'gather'; if (ui.tab !== 'build') openTab('build'); }, text: 'La scierie coupe du bois dans la forêt. Touche-la.',
       until: () => ui.place === 'scierie' || !!has('scierie'), back: () => (ui.tab !== 'build' && !ui.place ? 0 : null) },
-    { target: forest, enter: () => { const f = forest(); renderer.centerOn(f.tile[0], f.tile[1], 0.45); }, text: 'Pose-la sur la forêt, collée à l’entrepôt : tout ce qu’elle coupe ira dans ton stock.',
+    { target: forest, enter: () => { const f = forest(); renderer.centerOn(f.tile[0] + 0.5, f.tile[1] + 0.5, 0.45); }, text: 'Pose-la sur la forêt, collée à l’entrepôt : tout ce qu’elle coupe ira dans ton stock.',
       until: () => !!has('scierie'), back: () => (ui.place !== 'scierie' && !has('scierie') ? 0 : null) },
     { enter: () => closePanel(), text: 'Bravo ! Regarde ton bois monter en haut de l’écran. Suis les quêtes en haut à droite, je t’expliquerai chaque nouveauté.', button: 'À toi de jouer !' },
   ];

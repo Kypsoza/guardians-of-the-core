@@ -81,7 +81,7 @@ export function claim(S, q) {
 }
 /** Où montrer la quête sur la carte (case à toucher). */
 export function questTarget(S, q) {
-  if (q.type) { const b = S.buildings.find((x) => x.type === q.type); if (b && q.icon === '⬆️') return { c: b.c, r: b.r, size: 1 }; const v = G.validTiles(S, q.type); if (v.length) return { c: v[0][0], r: v[0][1], size: 1, place: q.type }; }
-  if (q.stage != null || q.deliver) { const b = G.find(S, 'chantier'); return { c: b.c, r: b.r, size: 3 }; }
+  if (q.type) { const b = S.buildings.find((x) => x.type === q.type); if (b && q.icon === '⬆️') return { c: b.c, r: b.r, size: G.sizeOf(b) }; const v = G.validTiles(S, q.type); if (v.length) return { c: v[0][0], r: v[0][1], size: G.sizeOfType(q.type), place: q.type }; }
+  if (q.stage != null || q.deliver) { const b = G.find(S, 'chantier'); return { c: b.c, r: b.r, size: G.sizeOf(b) }; }
   return null;
 }

@@ -5,7 +5,7 @@
 import { onAuthChange, signIn, signUp, signOut } from './auth.js';
 import { loadGame, saveGame } from './save.js';
 import { RES, BUILDINGS, ERAS, SITES, WORLD_ORDER, CATS, ZONES, TERRAIN, BONUSES, POLL_FREE } from './game/data.js';
-import { createGame, hydrate, TOWNS } from './game/world.js';
+import { createGame, hydrate, TOWNS, ZONE_CENTER } from './game/world.js';
 import * as G from './game/sim.js';
 import * as Q from './game/quests.js';
 import { loadAssets, createRenderer } from './game/render.js';
@@ -16,7 +16,7 @@ import { CAST, avatarHtml, ERA_STORY, STAGE_LINES, SITE_LINES, FACTS } from './g
 const $ = (id) => document.getElementById(id);
 const esc = (v) => String(v).replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
 
-export const VERSION = '4.0';
+export const VERSION = '4.1';
 let S = createGame();
 const ui = { tab: null, place: null, erase: false, selected: null, tile: null, panel: null, cat: 'gather', hint: null };
 let renderer;
@@ -184,7 +184,7 @@ function questHint(id) {
   if (q.stage != null) { openTab('chantier'); return; }
   if (q.res && !q.deliver) { openPanel({ kind: 'res', res: q.res }); return; }
   if (q.deliver) { openPanel({ kind: 'res', res: Object.keys(q.deliver)[0] }); return; }
-  if (q.zone != null) { const [c, r] = [(q.zone % 3) * 10 + 4.5, Math.floor(q.zone / 3) * 10 + 4.5]; renderer.centerOn(c, r); openPanel({ kind: 'zone', z: q.zone }); return; }
+  if (q.zone != null) { const [c, r] = ZONE_CENTER(q.zone); renderer.centerOn(c, r); openPanel({ kind: 'zone', z: q.zone }); return; }
   if (t?.place && G.unlocked(S, t.place)) { startPlace(t.place); return; }
   if (t) { renderer.centerOn(t.c, t.r); ui.hint = { ...t, until: performance.now() + 4000 }; }
 }
@@ -402,7 +402,7 @@ function openTab(tab) {
   stopPlace();
   ui.tab = tab; ui.selected = null;
   ui.panel = { kind: tab }; lastPanel = ''; renderPanel();
-  if (tab === 'chantier') { const ch = G.find(S, 'chantier'); renderer.centerOn(ch.c + 1, ch.r + 1, 0.3); }
+  if (tab === 'chantier') { const ch = G.find(S, 'chantier'); renderer.centerOn(ch.c + 1.5, ch.r + 1.5, 0.3); }
 }
 
 // --- Modales, histoire, réglages ------------------------------------------------------------------------
@@ -474,6 +474,7 @@ function eraIntro(then) {
 
 function selectBuilding(b) {
   if (b.type === 'chantier') { openTab('chantier'); return; }
+  const ctr = G.center(b); renderer.centerOn(ctr.c, ctr.r, 0.24);
   openPanel({ kind: 'building', id: b.id });
 }
 function onTap(c, r, bid) {
@@ -481,7 +482,8 @@ function onTap(c, r, bid) {
   if (ui.place) {
     if (ui.place === 'route') { if (ui.erase) G.removeRoad(S, c, r); else G.build(S, 'route', c, r); return; }
     const type = ui.place;
-    const b = G.build(S, type, c, r);
+    const [ac, ar] = G.anchorFor(S, type, c, r);
+    const b = G.build(S, type, ac, ar);
     if (b) { vibe(20); stopPlace(); if (BUILDINGS[type].kind === 'warehouse' || BUILDINGS[type].kind === 'pylon') {} }
     return;
   }
@@ -514,7 +516,7 @@ function handleAct(el) {
     case 'res': if (ui.panel?.kind === 'res' && ui.panel.res === el.dataset.res && el.closest('#resbar')) closePanel(); else { stopPlace(); openPanel({ kind: 'res', res: el.dataset.res }); } break;
     case 'chain': openPanel({ kind: 'chain', res: el.dataset.res }); break;
     case 'goto': { const b = G.byId(S, id); if (b) { renderer.centerOn(G.center(b).c, G.center(b).r); selectBuilding(b); } break; }
-    case 'zone': { const z = Number(el.dataset.z); renderer.centerOn((z % 3) * 10 + 4.5, Math.floor(z / 3) * 10 + 4.5); openPanel({ kind: 'zone', z }); break; }
+    case 'zone': { const z = Number(el.dataset.z); renderer.centerOn(...ZONE_CENTER(z)); openPanel({ kind: 'zone', z }); break; }
     case 'buy-zone': if (G.buyZone(S, Number(el.dataset.z))) closePanel(); break;
     case 'clear': if (G.clearObstacle(S, Number(el.dataset.c), Number(el.dataset.r))) closePanel(); break;
     case 'pay-stage': if (G.payStage(S)) { vibe(30); toast('Étape payée : le chantier démarre !', true); } break;
@@ -698,7 +700,7 @@ function askTutorial() {
   showModal(`<div class="celebrate">👷‍♀️</div><h2>Tutoriel</h2><p class="muted">Camille te montre comment poser ta première scierie.</p>
     <div class="row center"><button class="ghost" data-act="tuto-skip">Passer</button><button class="primary" data-act="tuto-start">C’est parti</button></div>`, '', false);
 }
-function centerStart() { const w = G.find(S, 'entrepot') || G.find(S, 'chantier'); renderer.centerOn(w.c + 1.5, w.r - 0.5, 0.5); }
+function centerStart() { const w = G.find(S, 'entrepot') || G.find(S, 'chantier'); renderer.centerOn(w.c + 1, w.r + 0.5, 0.5); }
 
 async function boot() {
   const assets = await loadAssets((p) => { $('load-pct').textContent = `${Math.round(p * 100)} %`; });

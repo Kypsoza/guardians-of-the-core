@@ -406,3 +406,11 @@ body:has(#panel:not([hidden])) #tip { bottom: auto; top: calc(var(--top) + 52px)
 .l3.town { font-size: 12px; }
 .l3.chantier.ready { background: #eaffe0; }
 #tabs .tab { padding: 6px 0 4px; }
+
+/* v4.1 façon Roadside : badge de niveau rond, gains en bulle blanche */
+.l3.lvl { min-width: 24px; height: 24px; border-radius: 12px; padding: 0 5px; display: grid; place-items: center; font-size: 13px; line-height: 1; background: linear-gradient(#9b7bff, #6a42f0); color: #fff; border: 2.5px solid #fff; box-shadow: 0 2px 0 rgba(0,0,0,.35); text-shadow: 0 1px 0 rgba(0,0,0,.35); transform-origin: center; }
+.l3.lvl.sel { background: linear-gradient(#ffd56a, #ffa21f); }
+.labels3d[data-lod=mid] .l3.lvl { font-size: 11px; min-width: 20px; height: 20px; }
+.l3.pop { display: flex; align-items: center; gap: 3px; padding: 2px 8px 2px 3px; background: #fff; border-radius: 14px; border: 2.5px solid var(--trait); box-shadow: 0 2px 0 var(--trait); color: #2a7a1f; font-size: 15px; text-shadow: none; }
+.l3.pop b { font-weight: 900; }
+.l3.pop img { width: 22px; height: 22px; }

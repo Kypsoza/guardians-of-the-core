@@ -5,7 +5,7 @@
 
 import { MAP_N, ZONE, RES, SITES, START_STOCK, START_ZONE } from './data.js';
 
-export const SCHEMA = 7;
+export const SCHEMA = 8;
 const N = MAP_N;
 
 export const zoneOf = (c, r) => Math.floor(r / ZONE) * 3 + Math.floor(c / ZONE);
@@ -13,20 +13,21 @@ export const ZONE_CENTER = (z) => [(z % 3) * ZONE + ZONE / 2 - 0.5, Math.floor(z
 
 // Villages (décor + quêtes de livraison) : coin haut-gauche d'un bloc 3 × 3.
 export const TOWNS = [
-  { id: 'saintpaul', name: 'Saint-Paul', c: 14, r: 2 },
-  { id: 'manosque', name: 'Manosque', c: 3, r: 3 },
-  { id: 'vinon', name: 'Vinon', c: 14, r: 25 },
-  { id: 'aix', name: 'Aix', c: 25, r: 25 },
+  { id: 'saintpaul', name: 'Saint-Paul', c: 16, r: 3 },
+  { id: 'manosque', name: 'Manosque', c: 4, r: 4 },
+  { id: 'vinon', name: 'Vinon', c: 16, r: 29 },
+  { id: 'aix', name: 'Aix', c: 29, r: 29 },
 ];
-export const ENTREPOT_AT = { c: 13, r: 16 };
-export const CHANTIER_AT = { c: 15, r: 15 };
+export const TOWN_SIZE = 4;
+export const ENTREPOT_AT = { c: 16, r: 19 };
+export const CHANTIER_AT = { c: 19, r: 19 };
 
 function rng(seed) {
   let a = seed >>> 0;
   return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 const seedOf = (s) => [...s].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7);
-export const riverRow = (c) => 12 + Math.round(1.2 * Math.sin(c * 0.33 + 2.0));
+export const riverRow = (c) => 14 + Math.round(1.3 * Math.sin(c * 0.27 + 2.0));
 
 function makeTiles(site) {
   const mods = SITES[site]?.mods || {};
@@ -54,13 +55,13 @@ function makeTiles(site) {
   }
 
   // Cadarache (zone de départ) : posé à la main pour que le début soit toujours jouable.
-  for (let r = 15; r <= 18; r += 1) for (let c = 10; c <= 12; c += 1) if (!(c === 12 && r === 18)) set(c, r, 'foret');
-  set(11, 19, 'foret');
-  for (const [c, r] of [[13, 17], [13, 18], [14, 18], [12, 19], [13, 19], [14, 19]]) set(c, r, 'colline');
-  for (const [c, r] of [[18, 18], [19, 18], [19, 19], [18, 19]]) set(c, r, 'colline');
-  for (const [c, r] of [[16, 15], [11, 13], [18, 15]]) { const x = T(c, r); if (x && x.t === 'herbe') x.t = 'sable'; }
-  for (const [c, r] of [[19, 15], [11, 14]]) T(c, r).obs = 'buisson';
-  T(18, 16).obs = 'rocher';
+  // Forêt à gauche de l'entrepôt, colline juste en dessous, sable au bord de la Durance.
+  for (let r = 18; r <= 22; r += 1) for (let c = 12; c <= 15; c += 1) if (!(c === 12 && (r === 18 || r === 22))) set(c, r, 'foret');
+  for (let r = 21; r <= 23; r += 1) for (let c = 16; c <= 18; c += 1) if (!(c === 18 && r === 23)) set(c, r, 'colline');
+  for (const [c, r] of [[21, 16], [22, 16], [21, 17], [22, 17]]) { const x = T(c, r); if (x && x.t === 'herbe') x.t = 'sable'; }
+  for (const [c, r] of [[13, 16], [14, 16], [13, 17]]) { const x = T(c, r); if (x && x.t === 'herbe') x.t = 'sable'; }
+  for (const [c, r] of [[23, 22], [13, 13 + 10]]) { const x = T(c, r); if (x && x.t === 'herbe') x.obs = 'buisson'; }
+  T(22, 23).obs = 'rocher';
 
   // Les autres zones : forêts, collines et gisements selon l'ère qui les ouvre.
   const feats = {
@@ -79,22 +80,22 @@ function makeTiles(site) {
       for (let k = 0; k < n; k += 1) {
         let cx; let cr; let tries = 0;
         do { cx = zc + 2 + rand() * (ZONE - 4); cr = zr + 2 + rand() * (ZONE - 4); tries += 1; }
-        while (tries < 30 && (T(Math.round(cx), Math.round(cr)).t !== 'herbe' || Math.abs(cr - riverRow(Math.round(cx))) < 2.5));
-        blob(cx, cr, rad, t, ['foret', 'colline'].includes(t) ? 0.85 : 0.95);
+        while (tries < 30 && (T(Math.round(cx), Math.round(cr)).t !== 'herbe' || Math.abs(cr - riverRow(Math.round(cx))) < 3));
+        blob(cx, cr, rad * 1.25, t, ['foret', 'colline'].includes(t) ? 0.85 : 0.95);
       }
     }
   }
-  if (mods.crowded) for (let i = 0; i < 8; i += 1) blob(rand() * N, rand() * N, 1.6, 'colline');
+  if (mods.crowded) for (let i = 0; i < 8; i += 1) blob(rand() * N, rand() * N, 2, 'colline');
 
   // Villages
-  for (const tw of TOWNS) for (let r = tw.r; r < tw.r + 3; r += 1) for (let c = tw.c; c < tw.c + 3; c += 1) set(c, r, 'ville', false);
+  for (const tw of TOWNS) for (let r = tw.r; r < tw.r + TOWN_SIZE; r += 1) for (let c = tw.c; c < tw.c + TOWN_SIZE; c += 1) set(c, r, 'ville', false);
 
   // Obstacles sur une partie des prairies (hors Cadarache), nettoyables contre des ressources.
   const OBS = ['rocher', 'buisson', 'souche'];
   for (const x of tiles) if (x.t === 'herbe' && x.z !== START_ZONE && rand() < (mods.crowded ? 0.22 : 0.13)) x.obs = OBS[Math.floor(rand() * 3)];
   // Le chantier et l'entrepôt de départ sont sur de la prairie dégagée.
-  for (let r = CHANTIER_AT.r; r < CHANTIER_AT.r + 3; r += 1) for (let c = CHANTIER_AT.c; c < CHANTIER_AT.c + 3; c += 1) Object.assign(T(c, r), { t: 'herbe', obs: null });
-  Object.assign(T(ENTREPOT_AT.c, ENTREPOT_AT.r), { t: 'herbe', obs: null });
+  for (let r = CHANTIER_AT.r; r < CHANTIER_AT.r + 4; r += 1) for (let c = CHANTIER_AT.c; c < CHANTIER_AT.c + 4; c += 1) Object.assign(T(c, r), { t: 'herbe', obs: null });
+  for (let r = ENTREPOT_AT.r; r < ENTREPOT_AT.r + 2; r += 1) for (let c = ENTREPOT_AT.c; c < ENTREPOT_AT.c + 2; c += 1) Object.assign(T(c, r), { t: 'herbe', obs: null });
   return tiles;
 }
 
