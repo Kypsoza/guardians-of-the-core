@@ -34,7 +34,6 @@ function list(S) {
       build('menuiserie', 'menuiserie', 1, { bois: 20, pierre: 10 }),
       make('planches', 'planches', 30, { planches: 15 }),
       level('scierie-l2', 'scierie', 2, { bois: 40 }),
-      build('pylone', 'pylone', 1, { pierre: 20 }),
       deliver('sp-planches', 0, 'planches', 40, { pierre: 20 }, { zoneGift: 1, extraText: 'Cadeau : la zone de Saint-Paul' }),
     );
   }

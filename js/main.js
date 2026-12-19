@@ -18,7 +18,9 @@ const esc = (v) => String(v).replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};
 
 export const VERSION = '4.1';
 let S = createGame();
-const ui = { tab: null, place: null, erase: false, selected: null, tile: null, panel: null, cat: 'gather', hint: null };
+const ui = { tab: null, place: null, erase: false, selected: null, tile: null, panel: null, cat: 'gather', hint: null, questsOpen: false };
+// Jeu installé (PWA) : déjà en plein écran, pas besoin du bouton.
+const IS_PWA = (() => { try { return matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches || navigator.standalone === true; } catch { return false; } })();
 let renderer;
 let tutorial;
 let connected = false;
@@ -48,7 +50,7 @@ const setPref = (k, v) => { try { localStorage.setItem(k, v); } catch { /* ignor
 const vibe = (ms = 12) => { if (pref('gotc_vibe', '1') === '1') navigator.vibrate?.(ms); };
 
 const BICON = {
-  entrepot: '🏬', route: '🛣️', pylone: '🗼', scierie: '🪓', carriere: '⛏️', menuiserie: '🪚', moulin: '💧', ferme: '🌾', boulangerie: '🥖',
+  entrepot: '🏬', route: '🛣️', scierie: '🪓', carriere: '⛏️', menuiserie: '🪚', moulin: '💧', ferme: '🌾', boulangerie: '🥖',
   sabliere: '🏖️', cimenterie: '🧱', mine_fer: '⛏️', mine_charbon: '⛏️', acierie: '🔥', centrale_charbon: '🏭', atelier: '🔧', barrage: '🌊',
   mine_cuivre: '⛏️', mine_uranium: '☢️', trefilerie: '🧵', usine_combustible: '⚛️', centrale_fission: '⚛️', verrerie: '🫙', electronique: '💾',
   mine_niobium: '⛏️', usine_supra: '🧲', bobinage: '🌀', usine_deuterium: '💧', mine_lithium: '⛏️', usine_tritium: '🧪', centrale_fusion: '☀️', chantier: '🏗️',
@@ -93,7 +95,7 @@ function onStage({ stage, name, newEra, finished, fresh }) {
 const TIPS = {
   harvest: 'Astuce : touche une forêt ou une colline pour récolter à la main. Pratique au début !',
   conn: 'Ce bâtiment n’est pas relié : il doit toucher un entrepôt, ou une route qui mène à un entrepôt. Les routes sont gratuites.',
-  power: 'Il lui faut du courant : pose-le dans le cercle jaune d’un moulin ou d’un pylône.',
+  power: 'Il lui faut du courant : le courant passe par les routes. Relie-le par la route (ou colle-le) à un moulin ou une centrale.',
   deficit: 'Il manque une ressource : ce bâtiment ralentit. Construis ou améliore ceux qui la produisent. Touche la ressource en haut pour voir qui la fait.',
   upgrade: 'Une flèche verte : tu peux améliorer ce bâtiment. Chaque niveau double sa production… et ce qu’il consomme.',
   chantier: 'Tu as tout ce qu’il faut pour l’étape du chantier ! Ouvre l’onglet Chantier pour la payer.',
@@ -138,15 +140,21 @@ function renderResbar() {
   const f = G.flow(S);
   const sel = ui.panel?.kind === 'res' ? ui.panel.res : null;
   const chip = (key, cls, icon, top, bottom) => `<button class="rchip ${cls}${sel === key ? ' sel' : ''}" type="button" data-act="res" data-res="${key}" role="listitem">${icon}<span><b>${top}</b><small>${bottom}</small></span></button>`;
-  const parts = [];
-  if (f.supply > 0 || f.demand > 0) parts.push(chip('power', f.pr < 0.99 ? 'neg' : '', '<span class="re">⚡</span>', `${fmtR(f.demand)}/${fmtR(f.supply)}`, 'kW'));
-  if (S.pollution > 0.05) parts.push(chip('poll', S.pollution > POLL_FREE ? 'warn' : '', '<span class="re">💨</span>', fmtR(S.pollution), f.malus > 0.005 ? `−${Math.round(f.malus * 100)} %` : 'pollution'));
+  // Ordre : d'abord ce qui est en négatif (rouge), puis ce que demande l'étape du chantier (🎯), puis le reste.
+  const neg = []; const goal = []; const rest = [];
+  const need = G.curStage(S)?.need || {};
+  if (f.supply > 0 || f.demand > 0) (f.pr < 0.99 ? neg : rest).push(chip('power', f.pr < 0.99 ? 'neg' : '', '<span class="re">⚡</span>', `${fmtR(f.demand)}/${fmtR(f.supply)}`, 'kW'));
+  if (S.pollution > 0.05) rest.push(chip('poll', S.pollution > POLL_FREE ? 'warn' : '', '<span class="re">💨</span>', fmtR(S.pollution), f.malus > 0.005 ? `−${Math.round(f.malus * 100)} %` : 'pollution'));
   for (const k of G.knownRes(S)) {
     const net = (f.prod[k] || 0) - (f.use[k] || 0); const stock = S.stock[k] || 0;
     const starving = [...f.st.values()].some((x) => x.miss === k && x.eIn < 0.95);
-    const cls = starving || net < -1e-6 ? 'neg' : !f.prod[k] && !f.use[k] ? 'none' : '';
-    parts.push(chip(k, cls, ic(k), fmt(stock), !f.prod[k] && !f.use[k] ? '—' : `${net >= 0 ? '+' : ''}${fmtR(net)}/s`));
+    const isNeg = starving || net < -1e-6; const isGoal = need[k] != null;
+    const cls = (isNeg ? 'neg' : !f.prod[k] && !f.use[k] ? 'none' : '') + (isGoal ? ' goal' : '');
+    const bottom = isGoal && stock < need[k] ? `${fmt(stock)}/${fmt(need[k])}` : fmt(stock);
+    const c = chip(k, cls, ic(k), bottom, !f.prod[k] && !f.use[k] ? '—' : `${net >= 0 ? '+' : ''}${fmtR(net)}/s`);
+    (isNeg ? neg : isGoal ? goal : rest).push(c);
   }
+  const parts = [...neg, ...goal, ...rest];
   const html = parts.join('');
   if (html !== lastRes) { $('resbar').innerHTML = html; lastRes = html; }
 }
@@ -154,25 +162,35 @@ function renderResbar() {
 // --- Quêtes en haut à droite ----------------------------------------------------------------------------
 
 let lastQuests = '';
+const rewardHtml = (q) => {
+  const parts = Object.entries(q.reward || {}).map(([r, n]) => `<span class="rwi">${ic(r)}+${fmt(n)} ${esc(RES[r].name.toLowerCase())}</span>`);
+  if (q.freeGift) parts.push(`<span class="rwi">🎁 1 ${esc(BUILDINGS[q.freeGift].name.toLowerCase())} offert(e)</span>`);
+  if (q.zoneGift != null) parts.push(`<span class="rwi">🎁 la zone ${esc(ZONES[q.zoneGift].name)}</span>`);
+  return parts.length ? `<small class="rw">Récompense : ${parts.join(' ')}</small>` : '';
+};
 function renderQuests() {
   const show = !ui.place && !ui.tab;
-  $('quests').hidden = !show;
-  if (!show) return;
   const list = Q.activeQuests(S);
+  const ready = list.filter((q) => Q.questReady(S, q)).length;
+  const bub = $('qbubble');
+  bub.hidden = !show || !list.length;
+  bub.classList.toggle('ready', ready > 0); bub.classList.toggle('open', ui.questsOpen);
+  $('qbadge').hidden = !ready; setText('qbadge', String(ready));
+  const p0 = list[0] ? Math.round(list[0].progress(S) * 100) : 0;
+  bub.style.setProperty('--p', `${p0}%`);
+  $('quests').hidden = !show || !ui.questsOpen;
+  if ($('quests').hidden) return;
   const ids = list.map((q) => q.id).join('|');
   const root = $('quests');
-  // La liste change : on refait les cartes (avec leur petite animation d'arrivée).
   if (ids !== lastQuests) { root.innerHTML = list.map((q) => `<div class="qcard" data-act="quest-hint" data-q="${q.id}"></div>`).join(''); lastQuests = ids; }
-  // Sinon on ne touche qu'au contenu de chaque carte : pas de clignotement.
   list.forEach((q, i) => {
     const el = root.children[i]; if (!el) return;
-    const ready = Q.questReady(S, q); const p = Math.round(q.progress(S) * 100);
-    const rew = Object.entries(q.reward || {}).map(([r, n]) => `${ic(r)}${fmt(n)}`).join(' ');
+    const rd = Q.questReady(S, q); const p = Math.round(q.progress(S) * 100);
     const html = `<span class="qi">${q.icon}</span><span class="qb"><b>${esc(q.text)}</b>
-      ${q.deliver ? `<small>${costHtml(q.deliver)}</small>` : `<i class="bar"><i style="width:${p}%"></i></i>`}
-      <small class="rw">${rew}${q.extraText ? ` ${esc(q.extraText)}` : ''}</small></span>
-      ${ready ? `<button class="claim" type="button" data-act="quest-claim" data-q="${q.id}">${q.deliver ? 'Livrer' : 'Récupérer'}</button>` : ''}`;
-    el.classList.toggle('ready', ready);
+      ${q.deliver ? `<small>À livrer : ${costHtml(q.deliver)}</small>` : `<i class="bar"><i style="width:${p}%"></i></i>`}
+      ${rewardHtml(q)}</span>
+      ${rd ? `<button class="claim" type="button" data-act="quest-claim" data-q="${q.id}">${q.deliver ? 'Livrer' : 'Récupérer'}</button>` : ''}`;
+    el.classList.toggle('ready', rd);
     if (el._h !== html) { el.innerHTML = html; el._h = html; }
   });
 }
@@ -232,10 +250,9 @@ function statusLine(b) {
   const d = BUILDINGS[b.type]; const x = G.status(S, b);
   if (b.busy) return `<div class="state work">${b.busy.kind ? '⬆ Amélioration' : '🔨 Construction'} : ${Math.ceil(b.busy.left)} s</div>`;
   if (d.kind === 'warehouse') return '<div class="state ok">🏬 Tout ce qui le touche, ou qui y est relié par la route, va dans ton stock.</div>';
-  if (d.kind === 'pylon') { const lit = G.net(S).lit.has(b.id); return lit ? `<div class="state ok">⚡ Alimenté : il étend le courant dans un rayon de ${d.radius} cases.</div>` : '<div class="state bad">🔌 Pas alimenté : il doit être dans le cercle d’une centrale ou d’un autre pylône.</div>'; }
   if (!x) return '';
   if (!x.conn) return '<div class="state bad">🛣️ Pas relié : il doit toucher un entrepôt, ou une route qui mène à un entrepôt.</div>';
-  if (!x.cov) return '<div class="state bad">🔌 Pas de courant : pose-le dans le cercle d’un moulin, d’une centrale ou d’un pylône.</div>';
+  if (!x.cov) return '<div class="state bad">🔌 Pas de courant : relie-le par la route à un moulin ou une centrale (le courant passe par les routes).</div>';
   if (x.miss && x.eIn < 0.95) return `<div class="state bad">${ic(x.miss)} Il manque ${esc(RES[x.miss].name.toLowerCase())} : il tourne à ${Math.round(x.e * 100)} %. <button class="link" data-act="res" data-res="${x.miss}">Voir</button></div>`;
   if (d.kw && x.pr < 0.95) return `<div class="state warn">⚡ Courant insuffisant : ${Math.round(x.pr * 100)} %. <button class="link" data-act="res" data-res="power">Voir</button></div>`;
   return '<div class="state ok">✅ En marche</div>';
@@ -247,7 +264,7 @@ function buildingPanel(b) {
   if (Object.keys(rt.prod).length) rows.push(`<div class="rate"><span>Produit</span>${perS(rt.prod)}</div>`);
   if (Object.keys(rt.use).length) rows.push(`<div class="rate"><span>Consomme</span>${perS(rt.use, '−')}</div>`);
   if (rt.kw) rows.push(`<div class="rate"><span>Courant</span><span class="cost">⚡ ${fmtR(rt.kw)} kW</span></div>`);
-  if (rt.power) rows.push(`<div class="rate"><span>Électricité</span><span class="cost">⚡ +${fmtR(rt.power)} kW</span><small>rayon ${d.radius}</small></div>`);
+  if (rt.power) rows.push(`<div class="rate"><span>Électricité</span><span class="cost">⚡ +${fmtR(rt.power)} kW</span><small>par la route</small></div>`);
   const nextP = Object.fromEntries(Object.entries(rt.prod).map(([r, n]) => [r, n * 2]));
   const grow = d.kind !== 'warehouse' && d.kind !== 'pylon';
   const bon = d.prod && G.bonusUnlocked(S);
@@ -260,6 +277,7 @@ function buildingPanel(b) {
       <button class="secondary small" data-act="bonus-up" data-type="${b.type}" ${G.canAfford(S, G.bonusCost(S, b.type)) ? '' : 'disabled'}>✨ +5 %</button></div>` : ''}
     <div class="row between sellrow">
       ${b.lvl > 1 ? `<button class="ghost small" data-act="downgrade" data-id="${b.id}" ${b.busy ? 'disabled' : ''}>⬇ Rétrograder <span class="refund">${costHtml(down, false)}</span></button>` : '<span></span>'}
+      ${!d.fixed && !b.busy ? `<button class="ghost small" data-act="move" data-id="${b.id}">↔ Déplacer</button>` : ''}
       <button class="danger small" data-act="sell" data-id="${b.id}">${ui.confirm === `sell${b.id}` ? 'Vraiment vendre ?' : '🗑 Vendre'} <span class="refund">${costHtml(refund, false)}</span></button>
     </div>
     <p class="muted tiny">Vendre ou rétrograder rembourse 100 % de ce que tu as payé.</p>`;
@@ -294,10 +312,10 @@ function powerPanel() {
   const plants = S.buildings.filter((b) => BUILDINGS[b.type].kind === 'power');
   const users = [...f.st.values()].filter((x) => x.d.kw && x.e > 0);
   return `<div class="ph"><b>⚡ Électricité</b><small>Produite : <b>${fmtR(f.supply)} kW</b> · demandée : <b>${fmtR(f.demand)} kW</b>${f.pr < 1 ? ` · <b class="bad">tout tourne à ${Math.round(f.pr * 100)} %</b>` : ''}</small></div>
-    <p class="muted">Un bâtiment qui a besoin de courant doit être dans le cercle jaune d’une centrale ou d’un pylône (visible en mode construire).</p>
+    <p class="muted">Le courant passe par les routes : une centrale qui touche une route alimente tous les bâtiments reliés à cette route. Les routes alimentées s’allument en jaune en mode construire.</p>
     <h3>Centrales</h3>${plants.map((b) => goRow(b, `+${fmtR(G.rates(S, b).power * (G.status(S, b)?.eIn ?? 0))} kW`)).join('') || '<p class="muted">Aucune.</p>'}
     <h3>Consommateurs</h3>${users.map((x) => goRow(x.b, `${fmtR(G.rates(S, x.b).kw)} kW`)).join('') || '<p class="muted">Aucun.</p>'}
-    <div class="row"><button class="secondary small" data-act="place" data-type="pylone">🗼 Poser un pylône</button></div>`;
+    <div class="row"><button class="secondary small" data-act="place" data-type="route">🛣️ Tracer des routes</button></div>`;
 }
 function pollPanel() {
   const f = G.flow(S);
@@ -322,8 +340,10 @@ function tilePanel([c, r]) {
   if (t.obs) {
     const name = { rocher: '🪨 Rocher', buisson: '🌳 Buisson', souche: '🪵 Souche' }[t.obs];
     const cost = G.clearCost(S, c, r);
-    return `<div class="ph"><b>${name}</b><small>Il prend la place d’un bâtiment.</small></div>
-      <div class="uprow"><div class="grow">${costHtml(cost)}</div><button class="primary small" data-act="clear" data-c="${c}" data-r="${r}" ${G.canAfford(S, cost) ? '' : 'disabled'}>Nettoyer</button></div>`;
+    const gift = G.clearGift(S, c, r);
+    return `<div class="ph"><b>${name}</b><small>Il bloque la case : on ne peut rien construire dessus.</small></div>
+      <div class="rate"><span>Coût</span>${costHtml(cost)}</div><div class="rate"><span>Rapporte</span>${Object.entries(gift).map(([k, n]) => `${ic(k)}<b>+${fmt(n)}</b> ${esc(RES[k].name.toLowerCase())}`).join(' ')}</div><div class="rate"><span>Ensuite</span><b>✅ la case est libre pour construire</b></div>
+      <div class="uprow"><div class="grow"></div><button class="primary small" data-act="clear" data-c="${c}" data-r="${r}" ${G.canAfford(S, cost) ? '' : 'disabled'}>🧹 Nettoyer</button></div>`;
   }
   return null;
 }
@@ -340,7 +360,7 @@ function buildPanel() {
     return `<button class="bcard${S.free[t] ? ' free' : ''}" type="button" data-act="place" data-type="${t}">
       <b>${BICON[t] || ''} ${esc(d.name)}${G.count(S, t) ? ` <small class="n">×${G.count(S, t)}</small>` : ''}</b>
       ${d.prod ? `<small>${perS(d.prod)}</small>` : ''}${d.use ? `<small>${perS(d.use, '−')}</small>` : ''}
-      ${d.kw ? `<small>⚡ ${d.kw} kW</small>` : ''}${d.power ? `<small>⚡ +${d.power} kW · rayon ${d.radius}</small>` : ''}${d.kind === 'pylon' ? `<small>⚡ rayon ${d.radius}</small>` : ''}
+      ${d.kw ? `<small>⚡ ${d.kw} kW</small>` : ''}${d.power ? `<small>⚡ +${d.power} kW par la route</small>` : ''}
       <small class="where">${esc(where)}${d.river ? ' · touche la Durance' : ''}</small>
       <span class="price">${S.free[t] ? '<span class="cost">🎁 Offert</span>' : costHtml(cost)}</span></button>`;
   };
@@ -369,10 +389,16 @@ function startPlace(type) {
   }
   sfx.play('click', 0.3);
 }
-function stopPlace() { ui.place = null; ui.erase = false; ui.ghost = null; }
+function stopPlace() { ui.place = null; ui.erase = false; ui.ghost = null; ui.moving = null; }
+function startMove(b) {
+  if (!b || BUILDINGS[b.type].fixed || b.busy) return;
+  closePanel(); ui.tab = null; ui.place = b.type; ui.erase = false; ui.moving = b.id; ui.ghost = [b.c, b.r];
+  sfx.play('click', 0.3);
+}
 function confirmPlace() {
   if (!ui.place || !ui.ghost) return;
   const type = ui.place;
+  if (ui.moving) { const mb = G.byId(S, ui.moving); if (mb && G.moveBuilding(S, mb, ui.ghost[0], ui.ghost[1])) { vibe(20); stopPlace(); } return; }
   const b = G.build(S, type, ui.ghost[0], ui.ghost[1]);
   if (b) { vibe(20); stopPlace(); }
 }
@@ -382,12 +408,12 @@ function renderPlacebar() {
   if (!show) return;
   const d = BUILDINGS[ui.place];
   const html = ui.place === 'route'
-    ? `<span><b>🛣️ Routes</b><small>${ui.erase ? 'Touche une route pour l’enlever' : 'Glisse le doigt pour tracer. Gratuit !'}</small></span><button class="ghost small" data-act="erase">${ui.erase ? '✏️ Tracer' : '🧽 Gomme'}</button><button class="primary small" data-act="place-done">Terminé</button>`
+    ? `<span><b>🛣️ Routes</b><small>${ui.erase ? 'Touche une route pour l’enlever' : 'Glisse le doigt pour tracer. Gratuit ! Pont sur la Durance : ${costHtml(G.bridgeCost())}'}</small></span><button class="ghost small" data-act="erase">${ui.erase ? '✏️ Tracer' : '🧽 Gomme'}</button><button class="primary small" data-act="place-done">Terminé</button>`
     : (() => {
-      const err = ui.ghost ? G.placeError(S, ui.place, ui.ghost[0], ui.ghost[1]) : 'choisis un emplacement';
-      const cost = G.buildCost(S, ui.place); const rich = G.canAfford(S, cost);
+      const err = ui.ghost ? G.placeError(S, ui.place, ui.ghost[0], ui.ghost[1], ui.moving) : 'choisis un emplacement';
+      const cost = ui.moving ? {} : G.buildCost(S, ui.place); const rich = G.canAfford(S, cost);
       const why = err ? `<em class="bad">❌ ${esc(err)}</em>` : !rich ? `<em class="bad">Il manque : ${G.missing(S, cost).map((r) => esc(RES[r].name.toLowerCase())).join(', ')}</em>` : 'Glisse-le ou touche la carte pour le déplacer';
-      return `<span><b>${BICON[ui.place] || ''} ${esc(d.name)}</b><small>${S.free[ui.place] ? '🎁 offert' : costHtml(cost)}</small><small>${why}</small></span>
+      return `<span><b>${BICON[ui.place] || ''} ${ui.moving ? 'Déplacer : ' : ''}${esc(d.name)}</b><small>${ui.moving ? 'Gratuit, il garde son niveau' : S.free[ui.place] ? '🎁 offert' : costHtml(cost)}</small><small>${why}</small></span>
         <button class="ghost small round" data-act="place-done" aria-label="Annuler">✖</button>
         <button class="primary small round ok" data-act="place-ok" aria-label="Construire" ${err || !rich ? 'disabled' : ''}>✔</button>`;
     })();
@@ -448,7 +474,7 @@ function settingsModal() {
       <label class="check"><input type="checkbox" data-act="vibe" ${pref('gotc_vibe', '1') === '1' ? 'checked' : ''} /> 📳 Vibrations légères</label>
     </div>
     <div class="row center">
-      <button class="secondary small" data-act="fullscreen">⛶ Plein écran</button>
+      ${IS_PWA ? '' : '<button class="secondary small" data-act="fullscreen">⛶ Plein écran</button>'}
       ${connected ? '<button class="ghost small" data-act="signout">Se déconnecter</button>' : '<button class="ghost small" data-act="signin">☁️ Sauvegarde cloud</button>'}
       <button class="ghost small" data-act="save">Sauvegarder</button>
       <button class="ghost small" data-act="tuto-replay">👷 Revoir le tutoriel</button>
@@ -519,7 +545,7 @@ function onTap(c, r, bid) {
   if (ui.place) {
     if (ui.place === 'route') { if (ui.erase) G.removeRoad(S, c, r); else G.build(S, 'route', c, r); return; }
     const type = ui.place;
-    const [ac, ar] = G.anchorFor(S, type, c, r);
+    const [ac, ar] = G.anchorFor(S, type, c, r, ui.moving);
     // Pendant le tutoriel, toucher la forêt construit tout de suite ; sinon on déplace l'aperçu.
     if (tutorial.active()) { ui.ghost = [ac, ar]; confirmPlace(); return; }
     ui.ghost = [ac, ar]; sfx.play('click', 0.25);
@@ -547,6 +573,7 @@ function handleAct(el) {
     case 'place': startPlace(el.dataset.type); break;
     case 'place-done': stopPlace(); break;
     case 'place-ok': confirmPlace(); break;
+    case 'move': startMove(G.byId(S, id)); break;
     case 'erase': ui.erase = !ui.erase; break;
     case 'upgrade': { const b = G.byId(S, id); if (b && G.upgrade(S, b)) vibe(10); break; }
     case 'downgrade': { const b = G.byId(S, id); if (b) G.downgrade(S, b); break; }
@@ -557,7 +584,7 @@ function handleAct(el) {
     case 'goto': { const b = G.byId(S, id); if (b) selectBuilding(b); break; }
     case 'zone': { const z = Number(el.dataset.z); renderer.centerOn(...ZONE_CENTER(z)); openPanel({ kind: 'zone', z }); break; }
     case 'buy-zone': if (G.buyZone(S, Number(el.dataset.z))) closePanel(); break;
-    case 'clear': if (G.clearObstacle(S, Number(el.dataset.c), Number(el.dataset.r))) closePanel(); break;
+    case 'clear': { const c = Number(el.dataset.c); const r = Number(el.dataset.r); const gift = G.clearObstacle(S, c, r); if (gift) { closePanel(); renderer.popAt(c, r, Object.entries(gift).map(([k, n]) => `${ic(k)}<b>+${fmt(n)}</b>`).join(' ')); } break; }
     case 'pay-stage': if (G.payStage(S)) { vibe(30); toast('Étape payée : le chantier démarre !', true); } break;
     case 'quest-claim': claimQuest(el.dataset.q); break;
     case 'quest-hint': questHint(el.dataset.q); break;
@@ -676,6 +703,8 @@ function bindInput() {
   document.querySelectorAll('#tabs .tab').forEach((b) => b.addEventListener('click', () => { sfx.unlock(); vibe(6); sfx.play('click', 0.3); openTab(b.dataset.tab); }));
   $('btn-settings').addEventListener('click', () => { sfx.unlock(); ui.confirmReset = false; settingsModal(); });
   $('btn-full').addEventListener('click', toggleFullscreen);
+  if (IS_PWA) $('btn-full').hidden = true;
+  $('qbubble').addEventListener('click', () => { ui.questsOpen = !ui.questsOpen; lastQuests = ''; sfx.play('click', 0.3); renderQuests(); });
   $('story-next').addEventListener('click', nextStory);
   $('tip-ok').addEventListener('click', () => { sfx.unlock(); $('tip').hidden = true; });
   window.addEventListener('keydown', (e) => { if (e.key === 'Escape') { if (!$('modal').hidden) closeModal(); else if (ui.place) stopPlace(); else closePanel(); } });

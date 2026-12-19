@@ -59,9 +59,7 @@ export const BUILDINGS = {
   entrepot: { kind: 'warehouse', cat: 'logi', unlock: 0, name: 'Entrepôt', cost: { bois: 20, pierre: 20 }, growth: 1.8, time: 3,
     desc: 'Tout ce qui arrive ici va dans ton stock commun. Les bâtiments doivent le toucher, ou y être reliés par une route.' },
   route: { kind: 'road', cat: 'logi', unlock: 0, name: 'Route', size: 1, cost: {}, growth: 1, time: 0,
-    desc: 'Gratuite. Relie un bâtiment à un entrepôt. Glisse le doigt pour en poser plusieurs.' },
-  pylone: { kind: 'pylon', cat: 'power', unlock: 0, name: 'Pylône', cost: { bois: 10, pierre: 8 }, growth: 1.12, time: 2, size: 1, radius: 4,
-    desc: 'Alimente en électricité tous les bâtiments dans son cercle.' },
+    desc: 'Gratuite. Relie un bâtiment à un entrepôt et transporte le courant des centrales. Glisse le doigt pour en poser plusieurs. Sur la Durance, elle devient un pont.' },
 
   scierie: { kind: 'gather', cat: 'gather', unlock: 0, on: 'foret', name: 'Scierie', cost: { bois: 12 }, growth: 1.35, time: 3,
     prod: { bois: 0.5 }, desc: 'Se pose sur une forêt. Coupe du bois.' },
@@ -70,7 +68,7 @@ export const BUILDINGS = {
   menuiserie: { kind: 'factory', cat: 'factory', unlock: 0, name: 'Menuiserie', cost: { bois: 40, pierre: 25 }, growth: 1.4, time: 4,
     use: { bois: 1 }, prod: { planches: 0.5 }, kw: 1, desc: 'Scie le bois en planches. A besoin d’électricité.' },
   moulin: { kind: 'power', cat: 'power', unlock: 0, river: true, name: 'Moulin électrique', cost: { bois: 30, pierre: 20 }, growth: 1.3, time: 4,
-    power: 4, radius: 3, desc: 'Une roue sur la Durance fait tourner une dynamo. Doit toucher la rivière.' },
+    power: 4, desc: 'Une roue sur la Durance fait tourner une dynamo. Doit toucher la rivière, et une route pour envoyer le courant.' },
 
   ferme: { kind: 'gather', cat: 'gather', unlock: 1, on: 'herbe', name: 'Ferme', cost: { planches: 25, pierre: 15 }, growth: 1.3, time: 4,
     prod: { ble: 0.6 }, desc: 'Cultive du blé sur la prairie.' },
@@ -88,12 +86,12 @@ export const BUILDINGS = {
   acierie: { kind: 'factory', cat: 'factory', unlock: 2, name: 'Aciérie', cost: { beton: 150, planches: 150 }, growth: 1.4, time: 6,
     use: { fer: 1, charbon: 0.5, pain: 0.05 }, prod: { acier: 0.5 }, kw: 4, poll: 0.5, desc: 'Fond le fer avec du charbon pour faire de l’acier.' },
   centrale_charbon: { kind: 'power', cat: 'power', unlock: 2, name: 'Centrale à charbon', cost: { beton: 200, fer: 80 }, growth: 1.4, time: 6,
-    use: { charbon: 0.4 }, power: 25, radius: 3, poll: 1, desc: 'Beaucoup d’électricité, mais elle brûle du charbon et pollue.' },
+    use: { charbon: 0.4 }, power: 25, poll: 1, desc: 'Beaucoup d’électricité, mais elle brûle du charbon et pollue.' },
 
   atelier: { kind: 'factory', cat: 'factory', unlock: 3, name: 'Atelier', cost: { acier: 80, beton: 150 }, growth: 1.4, time: 6,
     use: { acier: 0.5, planches: 0.5 }, prod: { outils: 0.25 }, kw: 3, desc: 'Fabrique des outils. Les mines modernes en usent.' },
   barrage: { kind: 'power', cat: 'power', unlock: 3, river: true, name: 'Barrage', cost: { beton: 1200, acier: 300 }, growth: 1.6, time: 10,
-    power: 80, radius: 4, desc: 'Le barrage sur la Durance : propre et puissant. Doit toucher la rivière.' },
+    power: 80, desc: 'Le barrage sur la Durance : propre et puissant. Doit toucher la rivière.' },
 
   mine_cuivre: { kind: 'gather', cat: 'gather', unlock: 4, on: 'cuivre', name: 'Mine de cuivre', cost: { acier: 300, beton: 500 }, growth: 1.35, time: 6,
     prod: { cuivre: 0.5 }, use: { pain: 0.1, outils: 0.02 }, kw: 4, poll: 0.2, desc: 'Se pose sur un gisement de cuivre.' },
@@ -105,7 +103,7 @@ export const BUILDINGS = {
     use: { uranium: 0.4 }, prod: { combustible: 0.1 }, kw: 10, desc: 'Transforme l’uranium en pastilles de combustible.' },
 
   centrale_fission: { kind: 'power', cat: 'power', unlock: 5, river: true, name: 'Centrale nucléaire', cost: { acier: 3000, beton: 6000 }, growth: 1.6, time: 12,
-    use: { combustible: 0.02 }, power: 400, radius: 5, desc: 'La fission de l’uranium : énormément d’électricité, sans fumée. Refroidie par la Durance.' },
+    use: { combustible: 0.02 }, power: 400, desc: 'La fission de l’uranium : énormément d’électricité, sans fumée. Refroidie par la Durance.' },
   verrerie: { kind: 'factory', cat: 'factory', unlock: 5, name: 'Verrerie', cost: { acier: 1500, beton: 2000 }, growth: 1.4, time: 8,
     use: { sable: 1, charbon: 0.2 }, prod: { verre: 0.5 }, kw: 10, poll: 0.3, desc: 'Fond le sable en verre.' },
 
@@ -125,7 +123,7 @@ export const BUILDINGS = {
   usine_tritium: { kind: 'factory', cat: 'factory', unlock: 9, name: 'Usine de tritium', cost: { acier: 120000, electronique: 20000 }, growth: 1.5, time: 14,
     use: { lithium: 1, deuterium: 0.2 }, prod: { tritium: 0.1 }, kw: 200, desc: 'Fabrique le tritium à partir du lithium.' },
   centrale_fusion: { kind: 'power', cat: 'power', unlock: 12, name: 'Mini-centrale à fusion', cost: { acier: 500000, bobine: 2000 }, growth: 1.6, time: 20,
-    use: { deuterium: 0.05, tritium: 0.05 }, power: 5000, radius: 6, desc: 'Le rêve devenu réel : l’énergie des étoiles, sans pollution.' },
+    use: { deuterium: 0.05, tritium: 0.05 }, power: 5000, desc: 'Le rêve devenu réel : l’énergie des étoiles, sans pollution.' },
 
   chantier: { kind: 'project', name: 'Grand chantier', fixed: true, size: 4, desc: 'Le grand projet de l’ère. Paie chaque étape avec tes ressources.' },
 };
@@ -188,6 +186,11 @@ export const HARVEST = 1; // récolte à la main : +1 par toucher
 export const START_STOCK = { bois: 30, pierre: 10 };
 // Nettoyer un obstacle (rocher, buisson, souche) : prix selon l'ère de la zone.
 export const CLEAR_COST = [{ bois: 8 }, { planches: 30 }, { beton: 120 }, { acier: 600 }, { acier: 4000 }, { acier: 20000 }];
+// Ce que rapporte un obstacle nettoyé (selon l'ère de sa zone) : un rocher donne de la pierre,
+// un buisson ou une souche du bois.
+export const CLEAR_GIFT = [20, 80, 300, 1200, 6000, 25000];
+// Pont : une route posée sur la Durance.
+export const BRIDGE_COST = { planches: 25, pierre: 25 };
 
 // Pollution : jauge douce. Au-delà du seuil, toute la production baisse un peu (jusqu'à −25 %).
 export const POLL_FREE = 3;

@@ -32,7 +32,7 @@ const USED = {
   com: ['building-a', 'building-c', 'building-e', 'building-h', 'building-k', 'building-l', 'detail-parasol-a', 'detail-awning-wide'],
   sub: ['building-type-a', 'building-type-c', 'building-type-e', 'building-type-g', 'building-type-h', 'building-type-j', 'building-type-o', 'building-type-t',
     'fence-2x2', 'planter', 'tree-large', 'tree-small'],
-  road: ['road-straight', 'road-bend', 'road-intersection', 'road-crossroad', 'road-end-round', 'construction-cone', 'construction-barrier', 'light-square', 'electricity-pole'],
+  road: ['road-straight', 'road-bend', 'road-intersection', 'road-crossroad', 'road-end-round', 'construction-cone', 'construction-barrier', 'light-square', 'electricity-pole', 'road-crossing', 'road-driveway-single', 'road-sign-stop', 'light-curved', 'traffic-light'],
   car: ['tractor', 'tractor-shovel', 'truck', 'truck-flat', 'delivery', 'van', 'garbage-truck', 'sedan'],
   fac: ['box-large', 'box-long', 'hopper-high-round', 'hopper-high-square', 'machine', 'robot-arm-a', 'crane', 'pipe-large-long'],
   fan: ['stall-red', 'stall-green', 'cart-high', 'fountain-round', 'lantern', 'watermill', 'windmill', 'banner-red'],
@@ -301,13 +301,6 @@ export async function createRenderer(host, assets) {
         if (tier >= 1) add(model('ind/windmill', 0.6, { h: 2.2 }), -1.25, 1.2);
         if (tier >= 2) add(transformer(), 1.25, -1.2);
         if (tier >= 3) add(model('ind/windmill', 0.6, { h: 2.4 }), 0.1, 1.3);
-        break;
-      }
-      case 'pylone': {
-        add(box(1.2, 0.16, 1.2, 0xffffff, 0, 0, 0, 0.06), 0, 0, 0);
-        const p = pylon(3.6); p.scale.set(1.4, 1, 1.4); add(p, 0, 0, 0.16);
-        add(mesh(geo('pyIso', () => new THREE.CylinderGeometry(0.08, 0.08, 0.2, 8)), mat(0x3d8bfd)), -0.75, 0, 0.16 + 3.35);
-        add(mesh(geo('pyIso', () => new THREE.CylinderGeometry(0.08, 0.08, 0.2, 8)), mat(0x3d8bfd)), 0.75, 0, 0.16 + 3.35);
         break;
       }
       case 'ferme':
@@ -594,18 +587,78 @@ export async function createRenderer(host, assets) {
     }
   }
   // Routes : un modèle Kenney (trottoirs) par case, gardé tant que la forme ne change pas.
+  // Seules les routes comptent comme voisines (longer un bâtiment ne fait plus de faux carrefours) ;
+  // chaque bâtiment a une seule entrée (bateau de trottoir), passages piétons près des carrefours,
+  // stops, feux et lampadaires ; sur la Durance la route devient un pont.
+  const DIRV = { E: [1, 0], W: [-1, 0], S: [0, 1], N: [0, -1] };
+  const kFor = (dir, base) => (ORDER.indexOf(dir) - ORDER.indexOf(base) + 4) % 4;
   function drawRoads(S) {
     const nt = G.net(S);
+    const isR = (cc, rr) => !!G.tileAt(S, cc, rr)?.road;
+    const shape = new Map();
     for (let i = 0; i < S.tiles.length; i += 1) {
-      const t = S.tiles[i]; if (!t.road) continue;
+      if (!S.tiles[i].road) continue;
       const c = i % N; const r = Math.floor(i / N); const set = new Set();
-      const isR = (cc, rr) => { const x = G.tileAt(S, cc, rr); if (!x) return false; if (x.road) return true; const bid = nt.occ.get(rr * N + cc); return bid != null && BUILDINGS[G.byId(S, bid)?.type]?.kind !== 'pylon'; };
-      if (isR(c + 1, r)) set.add('E'); if (isR(c - 1, r)) set.add('W'); if (isR(c, r + 1)) set.add('S'); if (isR(c, r - 1)) set.add('N');
-      const [name, k] = roadFor(set); const ok = nt.roadOk.has(i);
-      get(`road${i}:${name}:${k}:${ok}`, () => {
-        const m = model(name, T, { rotY: (k * Math.PI) / 2, tint: ok ? null : 0xf2a6a0 }); const [x, z] = cell(c, r); m.position.set(x, 0.02, z);
+      for (const [d, [dc, dr]] of Object.entries(DIRV)) if (isR(c + dc, r + dr)) set.add(d);
+      shape.set(i, set);
+    }
+    const straightAxis = (set) => (set.size === 2 && ((set.has('E') && set.has('W')) ? 'EW' : (set.has('N') && set.has('S')) ? 'NS' : null)) || (set.size === 1 ? ((set.has('E') || set.has('W')) ? 'EW' : 'NS') : null);
+    // Entrée de chaque bâtiment : la première case de route droite qui le touche.
+    const drive = new Map();
+    for (const bd of S.buildings) {
+      if (BUILDINGS[bd.type]?.fixed) continue;
+      let done = false;
+      for (const [bc, br] of G.tilesOf(bd)) {
+        for (const [d, [dc, dr]] of Object.entries(DIRV)) {
+          const j = (br + dr) * N + bc + dc; const set = shape.get(j);
+          if (!set || done || drive.has(j) || set.size !== 2) continue;
+          const ax = straightAxis(set); const toB = { E: 'W', W: 'E', N: 'S', S: 'N' }[d];
+          if ((ax === 'EW' && (toB === 'N' || toB === 'S')) || (ax === 'NS' && (toB === 'E' || toB === 'W'))) { drive.set(j, toB); done = true; }
+        }
+        if (done) break;
+      }
+    }
+    for (const [i, set] of shape) {
+      const t = S.tiles[i]; const c = i % N; const r = Math.floor(i / N);
+      const water = t.bridge || t.t === 'eau';
+      let [name, k] = roadFor(set); const ok = nt.roadOk.has(i);
+      const ax = straightAxis(set);
+      let extra = '';
+      if (water) {
+        const axis = ax || ((set.has('N') || set.has('S')) ? 'NS' : 'EW'); name = 'road/road-straight'; k = axis === 'EW' ? 0 : 1; extra = 'bridge';
+      } else if (drive.has(i)) { name = 'road/road-driveway-single'; k = kFor(drive.get(i), 'S'); extra = 'drive'; }
+      else if (ax && set.size === 2) {
+        const [d1, d2] = ax === 'EW' ? ['E', 'W'] : ['N', 'S'];
+        const nearX = [d1, d2].some((d) => { const [dc, dr] = DIRV[d]; return (shape.get((r + dr) * N + c + dc)?.size || 0) >= 3; });
+        if (nearX && !drive.has(i)) { name = 'road/road-crossing'; k = ax === 'EW' ? 0 : 1; extra = 'cross'; }
+        else if ((c * 7 + r * 3) % 5 === 0) extra = 'lamp';
+      } else if (set.size === 3) extra = 'stop';
+      else if (set.size === 4) extra = 'light';
+      get(`road${i}:${name}:${k}:${ok}:${extra}:${[...set].sort().join('')}`, () => {
+        const g = new THREE.Group(); const [x, z] = cell(c, r);
+        const m = model(name, T, { rotY: (k * Math.PI) / 2, tint: ok ? null : 0xf2a6a0 });
         m.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
-        return m;
+        g.add(m); g.position.set(x, 0.02, z);
+        if (extra === 'bridge') {
+          m.position.y = 0.14;
+          const along = k === 0; const rail = mat(0xf4f1ea); const stone = mat(0xc9b89a);
+          for (const sd of [-1, 1]) {
+            const b = mesh(geo(`brRail${along}`, () => new THREE.BoxGeometry(along ? T : 0.12, 0.22, along ? 0.12 : T)), rail, along ? 0 : sd * T * 0.47, 0.3, along ? sd * T * 0.47 : 0); g.add(b);
+          }
+          for (const sd of [-1, 1]) g.add(mesh(geo('brPil', () => new THREE.BoxGeometry(0.34, 0.4, 0.34)), stone, along ? 0 : sd * T * 0.3, 0.02, along ? sd * T * 0.3 : 0));
+        } else if (extra === 'lamp') {
+          const side = (c + r) % 2 ? 1 : -1; const d = ax === 'EW' ? 'E' : 'S';
+          const [dc, dr] = DIRV[d]; const lm = model('road/light-curved', 0.3, { h: 1.25, rotY: Math.atan2(dc, dr) + (side > 0 ? 0 : Math.PI) });
+          lm.position.set(-dr * side * 0.86, 0, dc * side * 0.86); g.add(lm);
+        } else if (extra === 'stop') {
+          const miss = ['E', 'N', 'W', 'S'].find((d) => !set.has(d)); const stem = { E: 'W', W: 'E', N: 'S', S: 'N' }[miss];
+          const [dc, dr] = DIRV[stem]; const sg = model('road/road-sign-stop', 0.3, { h: 0.85, rotY: Math.atan2(dc, dr) });
+          sg.position.set(dc * 0.8 + dr * 0.8, 0, dr * 0.8 - dc * 0.8); g.add(sg);
+        } else if (extra === 'light') {
+          const tl = model('road/traffic-light', 0.3, { h: 1.2 }); tl.position.set(0.82, 0, 0.82); g.add(tl);
+          const tl2 = model('road/traffic-light', 0.3, { h: 1.2, rotY: Math.PI }); tl2.position.set(-0.82, 0, -0.82); g.add(tl2);
+        }
+        return g;
       });
     }
   }
@@ -773,8 +826,17 @@ export async function createRenderer(host, assets) {
     const alert = alertOf(S, b, d);
     const bob = Math.sin(now / 300 + b.id) * 0.1;
     if (alert) { const el = label(`${key}:st`, `st ${alert[0]}`, alert[1]); el.dataset.bid = b.id; place(el, x, h + 0.7 + bob, z); }
-    else if (lod !== 'far' && G.canAfford(S, G.upgradeCost(S, b)) && d.kind !== 'pylon' && d.kind !== 'warehouse') { const el = label(`${key}:up`, 'up', '⬆'); el.dataset.bid = b.id; place(el, x + 1.2, h + 0.3 + bob, z - 1.2); }
-    if (d.kind !== 'pylon' && (lod !== 'far' || sel)) { const el = label(`${key}:lv`, `lvl${sel ? ' sel' : ''}`, `${b.lvl}`); el.dataset.bid = b.id; place(el, x - 1.55, 0.6, z + 1.55); }
+    else if (lod !== 'far' && G.canAfford(S, G.upgradeCost(S, b)) && d.kind !== 'warehouse') { const el = label(`${key}:up`, 'up', '⬆'); el.dataset.bid = b.id; place(el, x + 1.2, h + 0.3 + bob, z - 1.2); }
+    // Ce que fait le bâtiment, sans le toucher : entrées › produit (zoom proche), produit seul sinon.
+    if (lod !== 'far' || sel) {
+      const out = d.prod ? Object.keys(d.prod) : []; const ins = d.use ? Object.keys(d.use) : [];
+      let html = '';
+      if (d.kind === 'power') html = '<b>⚡</b>';
+      else if (d.kind === 'warehouse') html = '<b>📦</b>';
+      else if (out.length) html = (lod === 'close' || sel) && ins.length ? `${ins.map(img).join('')}<i>›</i>${out.map(img).join('')}` : out.map(img).join('');
+      if (html) { const el = label(`${key}:what`, `what${alert ? ' dim' : ''}`, html); el.dataset.bid = b.id; place(el, x + 1.45, 0.55, z + 1.6); }
+    }
+    if (lod !== 'far' || sel) { const el = label(`${key}:lv`, `lvl${sel ? ' sel' : ''}`, `${b.lvl}`); el.dataset.bid = b.id; place(el, x - 1.55, 0.6, z + 1.55); }
   }
   function alertOf(S, b, d) {
     const x = G.status(S, b);
@@ -793,10 +855,10 @@ export async function createRenderer(host, assets) {
   let overlayKey = ''; const overlayG = new THREE.Group(); scene.add(overlayG);
   function overlays(S, ui, now) {
     const plc = ui.place || null;
-    const showPow = plc && (BUILDINGS[plc].kw || ['power', 'pylon'].includes(BUILDINGS[plc].kind));
+    const showPow = plc && (BUILDINGS[plc].kw || BUILDINGS[plc].kind === 'power');
     const selB = ui.selected ? G.byId(S, ui.selected) : null;
-    const selPow = selB && ['power', 'pylon'].includes(BUILDINGS[selB.type].kind);
-    const key = `${plc}|${S.rev}|${showPow}|${selPow ? selB.id : ''}|${S.zones.length}`;
+    const selPow = selB && BUILDINGS[selB.type].kind === 'power';
+    const key = `${plc}|${S.rev}|${showPow}|${selPow ? selB.id : ''}|${S.zones.length}|${ui.moving || ''}`;
     okMat.opacity = 0.32 + Math.sin(now / 250) * 0.14;
     if (key === overlayKey) return;
     overlayKey = key; overlayG.clear();
@@ -805,7 +867,7 @@ export async function createRenderer(host, assets) {
     if (plc) {
       // Toutes les cases couvertes par au moins un emplacement valide
       const s = G.sizeOfType(plc); const cover = new Set();
-      for (const [c, r] of G.validTiles(S, plc)) for (let dr = 0; dr < s; dr += 1) for (let dc = 0; dc < s; dc += 1) cover.add((r + dr) * N + c + dc);
+      for (const [c, r] of G.validTiles(S, plc, ui.moving)) for (let dr = 0; dr < s; dr += 1) for (let dc = 0; dc < s; dc += 1) cover.add((r + dr) * N + c + dc);
       put([...cover].map((i) => [i % N, Math.floor(i / N)]), okMat, 0.07);
       const pts = [];
       for (const z of S.zones) {
@@ -1044,7 +1106,7 @@ export async function createRenderer(host, assets) {
   function drawGhost(S, ui, now) {
     if (!ui.place || ui.place === 'route' || !ui.ghost) return;
     const type = ui.place; const s = G.sizeOfType(type); const [gc, gr] = ui.ghost;
-    const ok = !G.placeError(S, type, gc, gr);
+    const ok = !G.placeError(S, type, gc, gr, ui.moving);
     const o = get(`ghost:${type}`, () => {
       const g = new THREE.Group();
       const m = buildingModel(S, { id: -1, type, c: gc, r: gr, lvl: 1, busy: null, made: 0 });
@@ -1068,7 +1130,7 @@ export async function createRenderer(host, assets) {
     stepGlide(now);
     buildGround(S);
     drawRoads(S);
-    for (const b of S.buildings) buildingSprite(S, b, ui, now);
+    for (const b of S.buildings) if (b.id !== ui.moving) buildingSprite(S, b, ui, now);
     overlays(S, ui, now);
     drawGhost(S, ui, now);
     if (ui.tile) frame('sel', ui.tile[0], ui.tile[1], 1, 0xffffff);

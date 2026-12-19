@@ -5,7 +5,7 @@
 
 import {
   MAP_N, RES, BUILDINGS, STAGES, STAGE_TIME, ZONES, UPGRADE_GROWTH, BONUS_STEP, OFFLINE_MAX, HARVEST,
-  POLL_FREE, POLL_MAX_MALUS, POLL_SPAN, BONUSES, SITES, PRESTIGE_BONUS, plantStages, CLEAR_COST, ERAS,
+  POLL_FREE, POLL_MAX_MALUS, POLL_SPAN, BONUSES, SITES, PRESTIGE_BONUS, plantStages, CLEAR_COST, CLEAR_GIFT, BRIDGE_COST, ERAS,
 } from './data.js';
 import { createGame, addBuilding, zoneOf } from './world.js';
 
@@ -40,7 +40,7 @@ export const zoneBuyable = (S, z) => !zoneOwned(S, z) && ZONES[z].era <= era(S);
 
 // --- Réseau : occupation, raccordement aux entrepôts, couverture électrique ------------------------
 
-const tilesOf = (b) => { const out = []; const s = sizeOf(b); for (let r = b.r; r < b.r + s; r += 1) for (let c = b.c; c < b.c + s; c += 1) out.push([c, r]); return out; };
+export const tilesOf = (b) => { const out = []; const s = sizeOf(b); for (let r = b.r; r < b.r + s; r += 1) for (let c = b.c; c < b.c + s; c += 1) out.push([c, r]); return out; };
 const NB = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 export function net(S) {
   if (S._netRev === S.rev) return S._net;
@@ -63,30 +63,34 @@ export function net(S) {
     if (BUILDINGS[b.type].kind === 'warehouse') { conn.add(b.id); continue; }
     if (tilesOf(b).some(([c, r]) => NB.some(([dc, dr]) => { const k = (r + dr) * N + c + dc; return c + dc >= 0 && c + dc < N && (whTile.has(k) || roadOk.has(k)); }))) conn.add(b.id);
   }
-  // Électricité : chaque centrale alimente un cercle ; un pylône dans un cercle alimenté étend le réseau.
-  const covered = new Set(); const circles = [];
-  const addCircle = (b) => {
-    const rad = BUILDINGS[b.type].radius || 0; const ctr = center(b); circles.push({ c: ctr.c, r: ctr.r, rad, id: b.id });
-    for (let r = Math.floor(ctr.r - rad - 1); r <= Math.ceil(ctr.r + rad + 1); r += 1) for (let c = Math.floor(ctr.c - rad - 1); c <= Math.ceil(ctr.c + rad + 1); c += 1) {
-      if (c < 0 || r < 0 || c >= N || r >= N) continue;
-      if (Math.hypot(c - ctr.c, r - ctr.r) <= rad + sizeOf(b) / 2) covered.add(r * N + c);
-    }
-  };
-  const plants = S.buildings.filter((b) => BUILDINGS[b.type].kind === 'power' && !b.busy);
-  for (const b of plants) addCircle(b);
-  const pylons = S.buildings.filter((b) => BUILDINGS[b.type].kind === 'pylon' && !b.busy);
-  const lit = new Set(); let grew = true;
-  while (grew) {
-    grew = false;
-    for (const p of pylons) if (!lit.has(p.id) && covered.has(p.r * N + p.c)) { lit.add(p.id); addCircle(p); grew = true; }
+  // Électricité : elle passe par les routes (et les entrepôts). Une centrale qui touche un réseau
+  // de routes l'alimente ; tout bâtiment qui touche ce réseau (ou la centrale elle-même) a du courant.
+  const comp = new Map(); let nComp = 0;
+  const isGrid = (c, r) => { const t = tileAt(S, c, r); return !!t && (t.road || whTile.has(r * N + c)); };
+  for (let i = 0; i < N * N; i += 1) {
+    const c0 = i % N; const r0 = Math.floor(i / N);
+    if (comp.has(i) || !isGrid(c0, r0)) continue;
+    const id = nComp++; comp.set(i, id); const st = [[c0, r0]];
+    while (st.length) { const [c, r] = st.pop(); for (const [dc, dr] of NB) { const k = (r + dr) * N + c + dc; if (c + dc >= 0 && c + dc < N && !comp.has(k) && isGrid(c + dc, r + dr)) { comp.set(k, id); st.push([c + dc, r + dr]); } } }
   }
-  S._net = { occ, conn, roadOk, covered, circles, lit };
+  const touching = (b) => { const out = new Set(); for (const [c, r] of tilesOf(b)) for (const [dc, dr] of NB) { const k = (r + dr) * N + c + dc; if (c + dc >= 0 && c + dc < N && comp.has(k)) out.add(comp.get(k)); } if (BUILDINGS[b.type].kind === 'warehouse') for (const [c, r] of tilesOf(b)) out.add(comp.get(r * N + c)); return out; };
+  const plants = S.buildings.filter((b) => BUILDINGS[b.type].kind === 'power' && !b.busy);
+  const litComp = new Set();
+  for (const p of plants) for (const k of touching(p)) litComp.add(k);
+  const covered = new Set(); for (const [i, k] of comp) if (litComp.has(k)) covered.add(i);
+  const powered = new Set();
+  for (const b of S.buildings) {
+    if ([...touching(b)].some((k) => litComp.has(k))) { powered.add(b.id); continue; }
+    if (plants.some((p) => p !== b && tilesOf(b).some(([c, r]) => tilesOf(p).some(([pc, pr]) => Math.abs(pc - c) + Math.abs(pr - r) === 1)))) powered.add(b.id);
+  }
+  const circles = []; const lit = new Set();
+  S._net = { occ, conn, roadOk, covered, circles, lit, powered };
   S._occ = occ;
   S._netRev = S.rev;
   return S._net;
 }
 export const isConnected = (S, b) => net(S).conn.has(b.id);
-export const isCovered = (S, b) => tilesOf(b).some(([c, r]) => net(S).covered.has(r * N + c));
+export const isCovered = (S, b) => net(S).powered.has(b.id);
 const needsConn = (d) => !!(d.prod || d.use);
 
 // --- Placement ------------------------------------------------------------------------------------
@@ -94,7 +98,7 @@ const needsConn = (d) => !!(d.prod || d.use);
 const touchesRiver = (S, c, r) => NB.some(([dc, dr]) => tileAt(S, c + dc, r + dr)?.t === 'eau');
 const TER_NAME = { foret: 'forêt', colline: 'colline', sable: 'banc de sable', herbe: 'prairie' };
 /** Raison du refus, ou '' si l'emplacement convient (c, r = coin haut-gauche de l'emprise). */
-export function placeError(S, type, c, r) {
+export function placeError(S, type, c, r, ignore = null) {
   const d = BUILDINGS[type]; const s = sizeOfType(type);
   const occ = net(S).occ;
   if (type === 'route') {
@@ -103,14 +107,14 @@ export function placeError(S, type, c, r) {
     if (!zoneOwned(S, t.z)) return 'zone à acheter';
     if (occ.has(r * N + c)) return 'case occupée';
     if (t.obs) return 'obstacle à nettoyer';
-    return t.road ? 'déjà une route' : ['eau', 'ville'].includes(t.t) ? 'terrain impossible' : '';
+    return t.road ? 'déjà une route' : t.t === 'ville' ? 'terrain impossible' : '';
   }
   let onCount = 0; let river = false;
   for (let rr = r; rr < r + s; rr += 1) for (let cc = c; cc < c + s; cc += 1) {
     const t = tileAt(S, cc, rr);
     if (!t) return 'hors carte';
     if (!zoneOwned(S, t.z)) return 'zone à acheter';
-    if (occ.has(rr * N + cc)) return 'place occupée';
+    if (occ.has(rr * N + cc) && occ.get(rr * N + cc) !== ignore) return 'place occupée';
     if (t.obs) return 'obstacle à nettoyer';
     if (t.road) return 'il y a une route';
     const want = d.on || 'herbe';
@@ -126,18 +130,18 @@ export function placeError(S, type, c, r) {
   return '';
 }
 /** Emplacements possibles (coins haut-gauche). */
-export function validTiles(S, type) {
+export function validTiles(S, type, ignore = null) {
   const out = [];
-  for (let i = 0; i < S.tiles.length; i += 1) if (!placeError(S, type, i % N, Math.floor(i / N))) out.push([i % N, Math.floor(i / N)]);
+  for (let i = 0; i < S.tiles.length; i += 1) if (!placeError(S, type, i % N, Math.floor(i / N), ignore)) out.push([i % N, Math.floor(i / N)]);
   return out;
 }
 /** Coin haut-gauche à utiliser quand on touche la case (c, r) : l'emprise valide qui la contient. */
-export function anchorFor(S, type, c, r) {
+export function anchorFor(S, type, c, r, ignore = null) {
   const s = sizeOfType(type);
   let first = null;
   for (let dr = 0; dr < s; dr += 1) for (let dc = 0; dc < s; dc += 1) {
     const ac = c - dc; const ar = r - dr;
-    if (!placeError(S, type, ac, ar)) return [ac, ar];
+    if (!placeError(S, type, ac, ar, ignore)) return [ac, ar];
     first ??= [ac, ar];
   }
   return [c - (s > 1 ? Math.floor((s - 1) / 2) : 0), r - (s > 1 ? Math.floor((s - 1) / 2) : 0)];
@@ -163,6 +167,8 @@ export function bonusCost(S, type) {
 }
 export const bonusUnlocked = (S) => (S.stock.outils || 0) > 0 || unlocked(S, 'atelier');
 export function clearCost(S, c, r) { const t = tileAt(S, c, r); return CLEAR_COST[Math.min(CLEAR_COST.length - 1, ZONES[t.z].era)]; }
+export function clearGift(S, c, r) { const t = tileAt(S, c, r); if (!t?.obs) return {}; return { [t.obs === 'rocher' ? 'pierre' : 'bois']: CLEAR_GIFT[Math.min(CLEAR_GIFT.length - 1, ZONES[t.z].era)] }; }
+export const bridgeCost = () => BRIDGE_COST;
 export const zoneCost = (S, z) => ZONES[z].cost;
 
 // --- Actions --------------------------------------------------------------------------------------
@@ -172,7 +178,14 @@ export function build(S, type, c, r) {
   if (!unlocked(S, type)) { toast('Pas encore débloqué.'); emit('sfx', 'error'); return null; }
   const err = placeError(S, type, c, r);
   if (err) { toast(`Impossible ici : ${err}.`); emit('sfx', 'error'); return null; }
-  if (type === 'route') { tileAt(S, c, r).road = true; S.rev += 1; emit('sfx', 'click'); return true; }
+  if (type === 'route') {
+    const t = tileAt(S, c, r);
+    if (t.t === 'eau') { // pont
+      if (!canAfford(S, BRIDGE_COST)) { toast(`Un pont coûte ${Object.entries(BRIDGE_COST).map(([k, n]) => `${n} ${RES[k].name.toLowerCase()}`).join(' et ')}.`); emit('sfx', 'error'); return null; }
+      pay(S, BRIDGE_COST); t.bridge = true;
+    }
+    t.road = true; S.rev += 1; emit('sfx', 'click'); return true;
+  }
   const cost = buildCost(S, type);
   if (!canAfford(S, cost)) { toast(`Il manque : ${missing(S, cost).map((x) => RES[x].name).join(', ')}.`); emit('sfx', 'error'); return null; }
   pay(S, cost);
@@ -185,7 +198,15 @@ export function build(S, type, c, r) {
   emit('sfx', 'build'); emit('built', { b });
   return b;
 }
-export function removeRoad(S, c, r) { const t = tileAt(S, c, r); if (t?.road) { t.road = false; S.rev += 1; return true; } return false; }
+/** Déplacer un bâtiment : gratuit, il garde son niveau. */
+export function moveBuilding(S, b, c, r) {
+  if (BUILDINGS[b.type].fixed || b.busy) return false;
+  const err = placeError(S, b.type, c, r, b.id);
+  if (err) { toast(`Impossible ici : ${err}.`); emit('sfx', 'error'); return false; }
+  b.c = c; b.r = r; S.rev += 1; emit('sfx', 'build');
+  return true;
+}
+export function removeRoad(S, c, r) { const t = tileAt(S, c, r); if (t?.road) { if (t.bridge) { give(S, BRIDGE_COST); t.bridge = false; } t.road = false; S.rev += 1; return true; } return false; }
 
 export function upgrade(S, b) {
   if (b.busy) return false;
@@ -231,8 +252,9 @@ export function clearObstacle(S, c, r) {
   const t = tileAt(S, c, r); if (!t?.obs || !zoneOwned(S, t.z)) return false;
   const cost = clearCost(S, c, r);
   if (!canAfford(S, cost)) { toast(`Il manque : ${missing(S, cost).map((x) => RES[x].name).join(', ')}.`); emit('sfx', 'error'); return false; }
-  pay(S, cost); t.obs = null; S.rev += 1; emit('sfx', 'build');
-  return true;
+  const gift = clearGift(S, c, r);
+  pay(S, cost); give(S, gift); t.obs = null; S.rev += 1; emit('sfx', 'build');
+  return gift;
 }
 /** Récolte à la main sur une forêt, une colline ou un banc de sable. */
 export function harvest(S, c, r) {
@@ -368,7 +390,7 @@ function spawnBonus(S) {
   let spot = null;
   if (id === 'coffre') {
     const water = [];
-    S.tiles.forEach((t, i) => { if (t.t === 'eau' && zoneOwned(S, t.z)) water.push([i % N, Math.floor(i / N)]); });
+    S.tiles.forEach((t, i) => { if (t.t === 'eau' && !t.road && zoneOwned(S, t.z)) water.push([i % N, Math.floor(i / N)]); });
     if (water.length) spot = water[Math.floor(Math.random() * water.length)];
   } else { const w = S.buildings.find((b) => b.type === 'entrepot'); if (w) spot = [w.c, w.r]; }
   if (!spot) return;

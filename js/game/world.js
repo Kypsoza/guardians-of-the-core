@@ -131,5 +131,9 @@ export function hydrate(saved) {
   saved.seen ??= {};
   saved.free ??= {};
   saved.bonusUp ??= {};
+  // v4.1 : le courant passe par les routes, les pylônes disparaissent (remboursés à 100 %).
+  for (const b of saved.buildings.filter((x) => x.type === 'pylone')) for (const [r, n] of Object.entries(b.spent || {})) saved.stock[r] = (saved.stock[r] || 0) + n;
+  saved.buildings = saved.buildings.filter((x) => x.type !== 'pylone');
+  if (saved.free) delete saved.free.pylone;
   return saved;
 }

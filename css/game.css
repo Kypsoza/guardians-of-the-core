@@ -8,7 +8,7 @@
   --col: min(520px, 100vw);
   --top: max(8px, env(safe-area-inset-top));
   --bot: max(8px, env(safe-area-inset-bottom));
-  color-scheme: light;
+  color-scheme: only light;
 }
 * { box-sizing: border-box; min-width: 0; }
 [hidden] { display: none !important; }
@@ -379,7 +379,7 @@ dialog#auth-modal { border: 4px solid var(--trait); border-radius: 20px; padding
 .ph .lv { display: inline-block; background: #7b4dff; color: #fff; border: 2px solid var(--trait); border-radius: 9px; padding: 0 6px; font-size: 13px; vertical-align: middle; }
 .uprow small { display: flex; gap: 3px; align-items: center; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); font-weight: 700; }
 .uprow .grow > div { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 2px; }
-.sellrow { margin-top: 10px; gap: 6px; }
+.sellrow { margin-top: 10px; gap: 6px; flex-wrap: wrap; }
 .sellrow button { display: inline-flex; gap: 4px; align-items: center; flex-wrap: wrap; }
 .refund { display: inline-flex; gap: 3px; } .refund .cost { font-size: 12px; } .refund .cost .ic { width: 15px; height: 15px; }
 .seg.cats { display: flex; margin: 4px 0 8px; } .seg.cats button { flex: 1; padding: 6px 2px; font-size: 13px; }
@@ -420,3 +420,31 @@ body:has(#panel:not([hidden])) #tip { bottom: auto; top: calc(var(--top) + 52px)
 #placebar .round { width: 46px; height: 46px; border-radius: 50%; padding: 0; font-size: 22px; flex: 0 0 auto; display: grid; place-items: center; }
 #placebar .round.ok:disabled { filter: grayscale(1); opacity: .5; }
 .l3.hint.ghost { font-size: 20px; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: #fff; color: var(--trait); border: 3px solid var(--trait); box-shadow: 0 3px 0 var(--trait); filter: none; }
+/* v4.1 : quêtes repliées dans une bulle (en haut à droite), couleurs fixes même en mode sombre */
+html, body { color-scheme: only light; background: #7fd3f7; }
+#qbubble { position: absolute; top: calc(var(--top) + 54px); right: max(8px, calc(50vw - var(--col) / 2 + 8px)); width: 54px; height: 54px; border-radius: 50%; z-index: 8;
+  border: 3px solid var(--trait); box-shadow: 0 3px 0 var(--trait); padding: 0; display: grid; place-items: center; cursor: pointer;
+  background: radial-gradient(circle at center, #fff 0 58%, transparent 60%), conic-gradient(#3fb52a var(--p, 0%), #e6dccb 0); }
+#qbubble .qbi { font-size: 24px; line-height: 1; }
+#qbubble.ready { animation: qready 1.2s ease-in-out infinite; }
+#qbubble.open { background: radial-gradient(circle at center, #fff3c4 0 58%, transparent 60%), conic-gradient(#3fb52a var(--p, 0%), #e6dccb 0); }
+#qbubble b { position: absolute; top: -5px; right: -5px; min-width: 22px; height: 22px; border-radius: 11px; background: #ef3b2d; color: #fff; border: 2.5px solid #fff; font-size: 12px; line-height: 17px; text-align: center; padding: 0 4px; box-shadow: 0 2px 0 rgba(0,0,0,.3); }
+@keyframes qready { 50% { transform: scale(1.08) rotate(-4deg); } }
+#quests { top: calc(var(--top) + 116px); }
+.qcard small.rw { display: flex; flex-wrap: wrap; gap: 2px 6px; color: #7a4a10; }
+.qcard .rwi { display: inline-flex; align-items: center; gap: 1px; background: #fff3c4; border-radius: 8px; padding: 0 4px; }
+.bar { background: #e6dccb; }
+.bar > i { background: linear-gradient(#8bea62, #36a822); }
+.qcard .claim { background: linear-gradient(#8bea62, #36a822); color: #fff; }
+/* Ce que fait chaque bâtiment (pastille au pied) */
+.l3.what { display: flex; align-items: center; gap: 1px; background: #fff; border: 2.5px solid #fff; border-radius: 12px; padding: 1px 5px; height: 26px; box-shadow: 0 2px 0 rgba(0,0,0,.3); font-size: 14px; color: #5a4a3a; }
+.l3.what img { width: 20px; height: 20px; }
+.l3.what i { font-style: normal; font-weight: 900; color: #9a8a7a; margin: 0 1px; }
+.l3.what.dim { opacity: .55; }
+.labels3d[data-lod=mid] .l3.what { height: 22px; padding: 0 3px; }
+.labels3d[data-lod=mid] .l3.what img { width: 16px; height: 16px; }
+/* Ressource demandée par l'étape du chantier */
+.rchip { position: relative; }
+.rchip.goal { border-color: #e9a400; box-shadow: 0 2px 0 #b07a00; }
+.rchip.goal::after { content: '🎯'; position: absolute; top: 1px; right: 1px; font-size: 10px; line-height: 1; }
+.rchip.neg::after { content: '⚠'; position: absolute; top: 1px; right: 2px; font-size: 10px; line-height: 1; color: var(--rouge); }
