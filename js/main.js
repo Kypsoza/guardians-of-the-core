@@ -16,6 +16,7 @@ import * as M from './game/meta.js';
 const $ = (id) => document.getElementById(id);
 const esc = (v) => String(v).replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
 
+export const VERSION = '3.2';
 let S = createGame();
 const ui = { tab: 'map', mode: null, selected: null, slot: null, panel: null, mult: 1 };
 let renderer;
@@ -404,10 +405,11 @@ function settingsModal() {
       ${connected ? '<button class="ghost small" data-act="signout">Se déconnecter</button>' : '<button class="ghost small" data-act="signin">☁️ Sauvegarde cloud</button>'}
       <button class="ghost small" data-act="save">Sauvegarder</button>
       <button class="ghost small" data-act="tuto-replay">👷 Revoir le tutoriel</button>
+      <button class="ghost small" data-act="update">🔄 Mettre à jour le jeu</button>
     </div>
     <p class="muted">Astuce : ajoute le jeu à l’écran d’accueil pour l’avoir comme une appli.</p>
     <div class="row center"><button class="danger small" data-act="reset">${ui.confirmReset ? 'Vraiment tout effacer ?' : 'Recommencer à zéro'}</button><button class="primary" data-act="modal-close">Fermer</button></div>
-    <p class="muted tiny">Modèles 3D : Kenney et KayKit (CC0). Musique générée en direct.</p>`);
+    <p class="muted tiny">Version ${VERSION} · Modèles 3D : Kenney et KayKit (CC0). Musique générée en direct.</p>`);
 }
 
 // Écran de retour : ce qui a été produit pendant l'absence, à doubler pour 5 étoiles.
@@ -541,6 +543,7 @@ function handleAct(el) {
     case 'fullscreen': toggleFullscreen(); break;
     case 'tuto-start': closeModal(); ui.mode = null; openTab('map'); tutorial.start(0); break;
     case 'tuto-skip': closeModal(); tutorial.finish(); break;
+    case 'update': forceUpdate(); break;
     case 'tuto-replay': closeModal(); ui.mode = null; openTab('map'); tutorial.start(0); break;
     case 'vibe': setPref('gotc_vibe', el.checked ? '1' : '0'); break;
     case 'save': persist(true); break;
@@ -551,6 +554,21 @@ function handleAct(el) {
   }
   lastPanel = ''; lastPage = '';
   renderPanel(); renderPage();
+}
+
+// Force la dernière version : vide le cache du navigateur pour les fichiers du jeu, puis recharge.
+async function forceUpdate() {
+  toast('Mise à jour en cours…');
+  await persist();
+  const files = ['index.html', 'css/game.css', 'js/main.js', 'js/auth.js', 'js/save.js', 'js/config.js',
+    ...['audio', 'data', 'meta', 'render', 'sim', 'story', 'tutorial', 'world'].map((f) => `js/game/${f}.js`)];
+  try {
+    const regs = await navigator.serviceWorker?.getRegistrations?.() || [];
+    await Promise.all(regs.map((r) => r.unregister()));
+    if (window.caches) await Promise.all((await caches.keys()).map((k) => caches.delete(k)));
+    await Promise.all(files.map((f) => fetch(f, { cache: 'reload' }).catch(() => {})));
+  } catch (err) { console.warn(err); }
+  location.reload();
 }
 
 async function resetAll() {
