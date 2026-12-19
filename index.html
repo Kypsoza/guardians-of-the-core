@@ -50,12 +50,21 @@
     <div id="tuto" hidden>
       <div id="tuto-veil"></div>
       <div id="tuto-hole"></div>
-      <div id="tuto-arrow" aria-hidden="true"></div>
+      <div id="tuto-hand" aria-hidden="true">👆</div>
       <div id="tuto-panel" class="bottom">
-        <img id="tuto-img" src="assets/sprites/mascotte-0.png" alt="" />
-        <div><p id="tuto-text"></p>
-          <div class="row"><button id="tuto-next" class="primary small" type="button">Suivant</button>
-          <button id="tuto-skip" class="ghost small" type="button">Passer le tutoriel</button></div></div>
+        <div class="who"><span id="tuto-avatar"></span><span><b id="tuto-name"></b><small id="tuto-role"></small></span></div>
+        <p id="tuto-text"></p>
+        <div class="row"><button id="tuto-next" class="primary small" type="button">Suivant</button></div>
+        <button id="tuto-skip" class="skip" type="button">Passer</button>
+      </div>
+    </div>
+
+    <div id="story" hidden>
+      <div class="story-box">
+        <div class="who"><span id="story-avatar"></span><span><b id="story-name"></b><small id="story-role"></small></span></div>
+        <small id="story-title"></small>
+        <p id="story-text"></p>
+        <div class="row"><button id="story-next" class="primary small" type="button">Suivant</button></div>
       </div>
     </div>
 

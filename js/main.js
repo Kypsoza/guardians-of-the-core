@@ -9,6 +9,7 @@ import * as G from './game/sim.js';
 import { loadAssets, createRenderer } from './game/render.js';
 import * as sfx from './game/audio.js';
 import { createTutorial, tutorialDone } from './game/tutorial.js';
+import { CAST, CHAPTERS, avatarHtml, partnerHtml, PARTNER_CAST } from './game/story.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (v) => String(v).replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
@@ -108,6 +109,7 @@ function updateHud() {
   $('mode-erase').textContent = ui.roadErase ? 'Poser' : 'Effacer';
   updateQuests();
   updateObjective();
+  updateStory();
   const ready = S.contracts.filter((k) => S.stock[k.res] >= k.qty).length;
   $('badge-contracts').hidden = !ready; setText('badge-contracts', String(ready));
   $('qb-contracts').hidden = !ready; setText('qb-contracts', String(ready));
@@ -274,7 +276,7 @@ function siegeSheet() {
 
 function contractsSheet() {
   const contracts = S.contracts.map((k) => `
-    <div class="item">${ic(k.res)}<div><b>${esc(k.partner)} : ${k.qty} × ${esc(RES[k.res].name.toLowerCase())}</b><div class="sub">Récompense ${fmt(k.reward)} crédits · ${duration(k.time)}</div></div>
+    <div class="item">${partnerHtml(k.partner)}<div><b>${esc(PARTNER_CAST[k.partner]?.name || '')} (${esc(k.partner)})</b><div>${k.qty} × ${ic(k.res)} ${esc(RES[k.res].name.toLowerCase())}</div><div class="sub">Récompense ${fmt(k.reward)} crédits · ${duration(k.time)}</div></div>
       <button class="primary small" data-act="contract" data-id="${k.id}" ${S.stock[k.res] < k.qty ? 'disabled' : ''}>Livrer</button></div>`).join('');
   return `<h2>Contrats des membres d'ITER</h2><p class="muted">Les 7 membres d'ITER commandent des ressources. Livre depuis le stock du Siège avant la fin du temps pour gagner une prime.</p>
     ${contracts ? `<div class="list">${contracts}</div>` : '<p class="muted">Les partenaires préparent de nouvelles commandes…</p>'}`;
@@ -406,6 +408,46 @@ function chainLink(type, res, to) {
   toast(`Touche maintenant : ${to.split(',').map((t) => BUILDINGS[t].name).join(' ou ')} (contour bleu).`, true);
 }
 
+// --- Histoire : dialogues des chapitres ------------------------------------------------------------
+
+let storyLines = null;
+let storyIdx = 0;
+function storyKey(stage, part) { return `${stage}-${part}`; }
+function updateStory() {
+  if (storyLines || S.tutorial != null || !$('modal').hidden) return;
+  if (!S.story) { S.story = []; for (let st = 0; st < S.stage; st += 1) S.story.push(storyKey(st, 'intro'), storyKey(st, 'outro')); }
+  // Fin du chapitre précédent, puis début du chapitre en cours.
+  for (let st = 0; st < Math.min(S.stage, CHAPTERS.length); st += 1) {
+    if (!S.story.includes(storyKey(st, 'outro'))) { playStory(st, 'outro'); return; }
+  }
+  const st = S.stage;
+  if (CHAPTERS[st] && !S.story.includes(storyKey(st, 'intro'))) playStory(st, 'intro');
+}
+function playStory(st, part) {
+  S.story.push(storyKey(st, part));
+  storyLines = { lines: CHAPTERS[st][part], title: CHAPTERS[st].title + (part === 'outro' ? ' · terminé' : '') };
+  storyIdx = 0;
+  closeSheet();
+  showStoryLine();
+}
+function showStoryLine() {
+  const [who, line] = storyLines.lines[storyIdx];
+  const c = CAST[who];
+  $('story-avatar').innerHTML = avatarHtml(who, 'big');
+  $('story-name').textContent = c.name; $('story-role').textContent = c.role;
+  $('story-title').textContent = storyLines.title;
+  $('story-text').textContent = line;
+  $('story-next').textContent = storyIdx === storyLines.lines.length - 1 ? 'Au travail !' : 'Suivant';
+  $('story').hidden = false;
+  const box = document.querySelector('.story-box'); box.style.animation = 'none'; void box.offsetWidth; box.style.animation = '';
+}
+function nextStory() {
+  sfx.unlock(); sfx.play('click', 0.3);
+  storyIdx += 1;
+  if (storyIdx >= storyLines.lines.length) { storyLines = null; $('story').hidden = true; persist(); return; }
+  showStoryLine();
+}
+
 // --- Objectif en cours -------------------------------------------------------------------------
 
 function focusTile(c, r) { renderer.centerOn(c, r); }
@@ -489,6 +531,7 @@ function celebrate(q) {
   const amount = Math.round((q.reward || 0) * G.mult(S));
   if (amount) { S.credits += amount; S.earned += amount; }
   sfx.play('done', 0.6);
+  if (tutorial?.active?.() || storyLines) { toast(`Quête terminée : ${q.text}${amount ? ` · +${fmt(amount)} crédits` : ''}`, true); return; }
   const el = document.createElement('div');
   el.className = 'reward';
   el.innerHTML = `<b>Quête terminée !</b><span>${esc(q.text)}</span>${amount ? `<em>+${fmt(amount)} ${'<img src="assets/v2/i_credits.webp" alt="" />'}</em>` : ''}`;
@@ -733,6 +776,7 @@ function bindInput() {
     if (el.hasAttribute('data-open-stock')) { toggleSheet('siege'); return; }
     openSheet({ kind: 'chain', res: el.dataset.res });
   });
+  $('story-next').addEventListener('click', nextStory);
   $('q-obj').addEventListener('click', () => { sfx.unlock(); ui.objHidden = !ui.objHidden; });
   $('q-contracts').addEventListener('click', () => { sfx.unlock(); toggleSheet('contracts'); });
   $('q-tok').addEventListener('click', () => { sfx.unlock(); const t = has('tokamak'); renderer.centerOn(t.c + 1, t.r + 1); toggleSheet('tokamak'); });

@@ -1,6 +1,9 @@
-// Tutoriel guidé façon tycoon mobile : la mascotte explique, un projecteur et une flèche
-// montrent quoi toucher, et seul l'élément montré réagit (sauf aux étapes « libres » où
-// il faut toucher la carte).
+// Tutoriel guidé façon tycoon mobile : une bulle compacte avec le personnage qui parle,
+// une main animée sur ce qu'il faut toucher, et seul l'élément montré réagit.
+// Règles : la bulle ne recouvre jamais la cible, aucune fenêtre ne cache le terrain
+// quand l'action se fait sur la carte, et on ne touche jamais à l'aveugle.
+
+import { CAST, avatarHtml } from './story.js';
 
 const DONE_KEY = 'gotc_tuto_done_v3';
 
@@ -13,54 +16,60 @@ export function createTutorial({ getS, G, ui, onTap, closeSheet, openSheet, rend
   const root = document.getElementById('tuto');
   const veil = document.getElementById('tuto-veil');
   const hole = document.getElementById('tuto-hole');
-  const arrow = document.getElementById('tuto-arrow');
+  const hand = document.getElementById('tuto-hand');
   const panel = document.getElementById('tuto-panel');
   const text = document.getElementById('tuto-text');
-  const img = document.getElementById('tuto-img');
+  const avatar = document.getElementById('tuto-avatar');
+  const nameEl = document.getElementById('tuto-name');
+  const roleEl = document.getElementById('tuto-role');
   const next = document.getElementById('tuto-next');
   const q = (sel) => document.querySelector(sel);
   let S = getS();
 
   const firstMine = () => S.buildings.find((b) => b.type === 'mine');
   const acierie = () => S.buildings.find((b) => b.type === 'acierie');
+  const tokamak = () => S.buildings.find((b) => b.type === 'tokamak');
   const tile = (b) => (b ? { tile: [b.c, b.r], size: G.sizeOf(b) } : null);
   const ensure = (n) => { if (S.credits < n) S.credits = n; };
   const sheetOf = (b) => ui.sheet?.kind === 'building' && ui.sheet.id === b?.id;
-
   const lotOf = () => (ui.sheet?.kind === 'lot' ? ui.sheet : null);
   const firstLot = () => { const l = G.lots(S)[0]; return l ? { tile: [l.c, l.r], size: 2 } : null; };
+  // Avant une action sur la carte : on ferme les fenêtres et on centre la cible.
+  const onMap = (get) => () => { closeSheet(); const t = get(); if (t) renderer.centerOn(t.tile[0] + (t.size - 1) / 2, t.tile[1] + (t.size - 1) / 2, 0.5); };
+
   const STEPS = [
-    { mood: 0, text: "Bienvenue à Cadarache ! Je suis ton ingénieure en chef. Ici, on va construire ITER, le plus grand réacteur de fusion du monde, en partant d'un terrain vide.", button: 'Suivant' },
-    { mood: 0, target: () => q('#objective'), text: 'Voici ta quête en cours. Touche-la pour aller directement au bon endroit. Chaque quête terminée rapporte des crédits et débloque de nouveaux bâtiments.', button: 'Suivant' },
-    { mood: 0, target: () => tile(firstMine()), enter: () => closeSheet(), text: 'Ta première mine extrait du fer, et un chariot l’emporte au Siège par la route. Touche la mine.', until: () => sheetOf(firstMine()) },
-    { mood: 0, target: () => q('#sheet [data-act=level]'), enter: () => ensure(G.levelCost(firstMine())), text: 'Chaque niveau donne +50 % de production. Améliore ta mine.', until: () => firstMine()?.lvl >= 2 || !!firstMine()?.busy },
-    { mood: 0, target: () => tile(firstMine()), text: 'L’amélioration prend quelques secondes : le compte à rebours s’affiche au-dessus de la mine. Pendant ce temps, tu peux t’occuper d’autre chose.', button: 'Suivant' },
-    { mood: 0, target: firstLot, enter: () => { closeSheet(); const l = firstLot(); if (l) renderer.centerOn(l.tile[0] + 0.5, l.tile[1] + 0.5); }, text: 'Les parcelles grises le long des routes sont prêtes à construire. Touche le bouton vert « + ».', until: () => !!lotOf() },
-    { mood: 0, target: () => q('#sheet [data-type=acierie]'), enter: () => ensure(G.buildCost(S, 'acierie')), text: 'Choisis l’Aciérie : 2 minerais de fer donnent 1 acier.', until: () => !!acierie() },
-    { mood: 0, target: () => tile(firstMine()), enter: () => { closeSheet(); renderer.centerOn(firstMine().c, firstMine().r); }, text: 'Il faut lui apporter du fer. Touche de nouveau la mine.', until: () => sheetOf(firstMine()) },
-    { mood: 0, target: () => q('#sheet [data-act=route-start][data-res=fer]'), text: 'Touche « Envoyer minerai de fer ». Un chariot élévateur (gratuit) fera la livraison.', until: () => ui.mode === 'route' },
-    { mood: 0, free: true, text: 'Touche la bulle bleue « Ici » au-dessus de l’aciérie. Le chariot prendra la route.', until: () => S.routes.some((rt) => rt.from === firstMine()?.id && rt.to === acierie()?.id) },
-    { mood: 0, target: () => q('#btn-build'), text: 'Les véhicules ne roulent que sur les routes. Pour relier une nouvelle mine ou une pompe, utilise le bouton « Routes » et glisse le doigt sur l’herbe.', button: 'Suivant' },
-    { mood: 0, target: () => tile(S.buildings.find((b) => b.type === 'tokamak')), enter: () => { closeSheet(); renderer.centerOn(9, 9); }, text: 'Voici le terrain du tokamak. Touche-le pour voir ce qu’il faut livrer pour les fondations.', until: () => ui.sheet?.kind === 'tokamak' },
-    { mood: 0, enter: () => closeSheet(), text: 'À toi de jouer ! Suis les quêtes. En haut, les ressources que demande le tokamak : touche-en une pour voir ce qu’il faut construire pour l’obtenir.', button: "C'est parti !" },
+    { who: 'camille', text: 'Bienvenue à Cadarache ! Je suis Camille, ingénieure en chef. On va construire ITER, le plus grand réacteur de fusion du monde, en partant d’un terrain vide.', button: 'Suivant' },
+    { who: 'marcel', text: 'Marcel, chef de chantier. Tu vois la mine en bas ? Elle sort du minerai de fer, et un chariot l’emporte au Siège par la route.', button: 'Suivant', enter: onMap(() => tile(firstMine())) },
+    { who: 'marcel', target: () => tile(firstMine()), enter: onMap(() => tile(firstMine())), text: 'Touche la mine pour ouvrir sa fiche.', until: () => sheetOf(firstMine()) },
+    { who: 'marcel', target: () => q('#sheet [data-act=level]'), enter: () => ensure(G.levelCost(firstMine())), text: 'Chaque niveau donne +50 % de production. Touche « Améliorer ».', until: () => firstMine()?.lvl >= 2 || !!firstMine()?.busy },
+    { who: 'marcel', target: () => tile(firstMine()), enter: onMap(() => tile(firstMine())), text: 'Le chantier prend quelques secondes : le compte à rebours s’affiche au-dessus de la mine. Pendant ce temps, on continue.', button: 'Suivant' },
+    { who: 'camille', target: firstLot, enter: onMap(firstLot), text: 'Les parcelles le long des routes sont prêtes à construire. Touche le bouton vert « + ».', until: () => !!lotOf() },
+    { who: 'camille', target: () => q('#sheet [data-type=acierie]'), enter: () => ensure(G.buildCost(S, 'acierie')), text: 'Choisis l’aciérie : 2 minerais de fer donnent 1 acier.', until: () => !!acierie() },
+    { who: 'camille', target: () => tile(firstMine()), enter: onMap(() => tile(firstMine())), text: 'L’aciérie a besoin de fer. Touche de nouveau la mine.', until: () => sheetOf(firstMine()) },
+    { who: 'camille', target: () => q('#sheet [data-act=route-start][data-res=fer]'), text: 'Touche « Envoyer minerai de fer ». Le chariot élévateur est gratuit.', until: () => ui.mode === 'route' },
+    { who: 'camille', target: () => q(`.l3.ici[data-bid="${acierie()?.id}"]`), text: 'Touche la bulle bleue « Ici » au-dessus de l’aciérie.', until: () => S.routes.some((rt) => rt.from === firstMine()?.id && rt.to === acierie()?.id) },
+    { who: 'marcel', target: () => q('#btn-build'), enter: () => closeSheet(), text: 'Les véhicules ne roulent que sur les routes. Pour relier une nouvelle mine, touche « Routes » puis glisse le doigt sur l’herbe.', button: 'Compris' },
+    { who: 'ines', target: () => q('#resbar .res'), enter: () => closeSheet(), text: 'Inès, physicienne. En haut, ce que demande le tokamak. En rouge, ce qui manque : touche une ressource pour voir comment l’obtenir.', button: 'Suivant' },
+    { who: 'ines', target: () => tile(tokamak()), enter: onMap(() => tile(tokamak())), text: 'Voici le terrain du tokamak. Touche-le pour voir ce qu’il faut livrer pour les fondations.', until: () => ui.sheet?.kind === 'tokamak' },
+    { who: 'camille', target: () => q('#q-obj'), enter: () => closeSheet(), text: 'À toi de jouer ! La quête en cours est ici, à gauche. Touche-la si tu ne sais plus quoi faire. Chaque quête rapporte des crédits.', button: "C'est parti !" },
   ];
 
   let entered = -1;
-  let scrolled = -1;
   let current = null;
 
   function start(step = 0) { S = getS(); S.tutorial = step; entered = -1; }
   function finish() { S.tutorial = null; markDone(); root.hidden = true; sfx.play('confirm'); }
   function setState(s) { S = s; root.hidden = true; }
+  const active = () => S.tutorial != null && !root.hidden;
 
   function holeRect(target) {
     if (!target) return null;
     if (target.tile) {
       const [c, r] = target.tile; const size = target.size || 1;
       const p = renderer.tileToScreen(c + (size - 1) / 2, r + (size - 1) / 2);
-      const w = 128 * size * p.zoom * 1.05; const h = 68 * size * p.zoom * 1.6;
+      const w = 128 * size * p.zoom * 1.1; const h = 68 * size * p.zoom * 1.8;
       const rect = document.getElementById('stage').getBoundingClientRect();
-      return { left: rect.left + p.x - w / 2, top: rect.top + p.y - h * 0.6, width: w, height: h, tile: target.tile };
+      return { left: rect.left + p.x - w / 2, top: rect.top + p.y - h * 0.65, width: w, height: h, tile: target.tile };
     }
     if (target instanceof Element) {
       const r = target.getBoundingClientRect();
@@ -68,6 +77,17 @@ export function createTutorial({ getS, G, ui, onTap, closeSheet, openSheet, rend
       return { left: r.left - 6, top: r.top - 6, width: r.width + 12, height: r.height + 12, el: target };
     }
     return null;
+  }
+
+  // Place la bulle du côté opposé à la cible, sans la recouvrir.
+  function placePanel(rect) {
+    const H = window.innerHeight;
+    if (!rect) { panel.className = 'middle'; return; }
+    const cy = rect.top + rect.height / 2;
+    panel.className = cy > H * 0.5 ? 'top' : 'bottom';
+    const pr = panel.getBoundingClientRect();
+    const overlap = !(pr.bottom < rect.top || pr.top > rect.top + rect.height);
+    if (overlap) panel.className = panel.className === 'top' ? 'bottom' : 'top';
   }
 
   function update() {
@@ -78,52 +98,45 @@ export function createTutorial({ getS, G, ui, onTap, closeSheet, openSheet, rend
     if (entered !== S.tutorial) {
       entered = S.tutorial;
       step.enter?.();
+      const who = CAST[step.who] || CAST.camille;
+      avatar.innerHTML = avatarHtml(step.who || 'camille');
+      nameEl.textContent = who.name; roleEl.textContent = who.role;
       text.textContent = step.text;
-      img.src = `assets/sprites/mascotte-${step.mood}.png`;
       next.hidden = !step.button;
       next.textContent = step.button || '';
+      panel.classList.remove('pop'); void panel.offsetWidth; panel.classList.add('pop');
     }
     if (step.until?.()) { S.tutorial += 1; sfx.play('done', 0.4); return; }
     root.hidden = false;
-    // Étape libre : la carte reste jouable, seul le panneau capte les touches.
-    root.style.pointerEvents = step.free ? 'none' : '';
-    veil.style.display = step.free ? 'none' : '';
-    panel.style.pointerEvents = 'auto';
-    const tgt = step.free ? null : step.target?.();
-    if (tgt && scrolled !== S.tutorial) {
-      // Rendre la cible visible une fois par étape : défilement de la feuille ou recentrage de la carte.
-      scrolled = S.tutorial;
-      if (tgt instanceof Element) tgt.scrollIntoView({ block: 'nearest' });
-      else if (tgt.tile) {
-        const p = renderer.tileToScreen(tgt.tile[0], tgt.tile[1]);
-        if (p.x < 40 || p.x > window.innerWidth - 40 || p.y < 200 || p.y > window.innerHeight - 140) renderer.centerOn(tgt.tile[0], tgt.tile[1]);
-      }
-    }
+    const tgt = step.target?.();
+    if (tgt instanceof Element) tgt.scrollIntoView({ block: 'nearest' });
     current = holeRect(tgt);
-    const H = window.innerHeight;
+    // Étape sans action : le voile ne bloque rien d'autre que la carte ; étape avec cible : seul le trou réagit.
+    veil.style.display = '';
     if (current) {
       Object.assign(hole.style, { display: 'block', left: `${current.left}px`, top: `${current.top}px`, width: `${current.width}px`, height: `${current.height}px` });
-      arrow.style.display = 'block';
-      const below = current.top < 140;
-      arrow.classList.toggle('up', below);
-      arrow.style.left = `${current.left + current.width / 2 - 20}px`;
-      arrow.style.top = below ? `${current.top + current.height + 4}px` : `${current.top - 46}px`;
-      const cy = current.top + current.height / 2;
-      panel.className = cy > H * 0.5 ? 'top' : 'bottom';
+      hand.style.display = step.button ? 'none' : 'block';
+      const below = current.top + current.height + 70 < window.innerHeight - 100;
+      hand.classList.toggle('down', !below);
+      hand.style.left = `${current.left + current.width / 2 - 18}px`;
+      hand.style.top = below ? `${current.top + current.height - 6}px` : `${current.top - 52}px`;
     } else {
-      hole.style.display = 'none'; arrow.style.display = 'none';
-      panel.className = step.free ? 'top' : 'middle';
+      hole.style.display = 'none'; hand.style.display = 'none';
     }
+    placePanel(current);
   }
 
   // Seul l'élément montré réagit : le voile capte tout et ne relaie que le tap dans le trou.
   veil.addEventListener('click', (e) => {
     if (!current) return;
+    const step = STEPS[S.tutorial];
+    if (step?.button) return;
     const { left, top, width, height } = current;
     if (e.clientX < left || e.clientX > left + width || e.clientY < top || e.clientY > top + height) return;
     sfx.unlock();
     if (current.tile) onTap(current.tile[0], current.tile[1]);
-    else if (current.el && !STEPS[S.tutorial]?.button) current.el.click();
+    else if (current.el?.dataset.bid) { const b = G.byId(S, Number(current.el.dataset.bid)); if (b) onTap(b.c, b.r); }
+    else if (current.el) current.el.click();
   });
   next.addEventListener('click', () => {
     sfx.unlock();
@@ -131,5 +144,5 @@ export function createTutorial({ getS, G, ui, onTap, closeSheet, openSheet, rend
   });
   document.getElementById('tuto-skip').addEventListener('click', finish);
 
-  return { start, update, setState, finish, openSheet };
+  return { start, update, setState, finish, openSheet, active };
 }
