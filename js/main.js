@@ -16,7 +16,7 @@ import * as M from './game/meta.js';
 const $ = (id) => document.getElementById(id);
 const esc = (v) => String(v).replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
 
-export const VERSION = '3.3';
+export const VERSION = '3.3.1';
 let S = createGame();
 const ui = { tab: 'map', mode: null, selected: null, slot: null, panel: null, mult: 1 };
 let renderer;
@@ -71,7 +71,7 @@ function onStage({ stage, name, reward, era, newEra, finished }) {
     <p class="big">+${fmt(reward * (1 + 0.15 * S.meta.points))}</p>
     ${line ? `<div class="say">${avatarHtml(line[0])}<p><b>${CAST[line[0]].name}</b> ${esc(line[1])}</p></div>` : ''}
     <div class="fact"><b>Le savais-tu ?</b> ${esc(fact)}</div>
-    <div class="row center"><button class="primary" data-act="${finished ? 'world' : newEra ? 'era-intro' : 'modal-close'}">${finished ? 'Et maintenant ?' : 'Continuer'}</button></div>`);
+    <div class="row center"><button class="primary" data-act="${finished ? 'world' : newEra ? 'era-intro' : 'modal-close'}">${finished ? 'Et maintenant ?' : 'Continuer'}</button></div>`, '', !newEra && !finished);
   if (newEra) { renderer.resetGround(); sfx.setMusicEra(Math.min(era, 4)); }
   persist();
 }
@@ -555,7 +555,7 @@ function shopPage() {
 
 // --- Fenêtres --------------------------------------------------------------------------------------
 
-function showModal(html, cls = '') { $('modal-body').innerHTML = html; $('modal-body').className = cls; $('modal').hidden = false; }
+function showModal(html, cls = '', closable = true) { $('modal-body').innerHTML = html; $('modal-body').className = cls; $('modal-x').hidden = !closable; $('modal').hidden = false; }
 function closeModal() { $('modal').hidden = true; }
 
 function managerPicker(bId) {
@@ -687,6 +687,7 @@ function handleAct(el) {
   switch (act) {
     case 'close': closePanel(); break;
     case 'modal-close': closeModal(); break;
+    case 'close-page': openTab('map'); break;
     case 'mult': ui.mult = el.dataset.v === 'max' ? 'max' : Number(el.dataset.v); lastPanel = ''; lastPage = ''; break;
     case 'level': { const b = G.byId(S, id); if (b && G.levelUp(S, b, upgradeN(b))) vibe(8); break; }
     case 'speedup': { const b = G.byId(S, id); const c = G.speedUpCost(b); if (b?.busy && S.stars >= c) { S.stars -= c; b.busy.left = 0.01; } else sfx.play('error'); break; }
@@ -906,7 +907,7 @@ function checkMeta() {
 // Au début d'une partie : proposer le tutoriel ou le passer.
 function askTutorial() {
   showModal(`<div class="celebrate">👷</div><h2>Tutoriel</h2><p class="muted">Marcel et Camille te montrent les bases en 2 minutes.</p>
-    <div class="row center"><button class="ghost" data-act="tuto-skip">Passer</button><button class="primary" data-act="tuto-start">C’est parti</button></div>`);
+    <div class="row center"><button class="ghost" data-act="tuto-skip">Passer</button><button class="primary" data-act="tuto-start">C’est parti</button></div>`, '', false);
 }
 function centerStart() {
   const sg = has('siege');

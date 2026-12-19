@@ -42,8 +42,8 @@
     <button id="btn-build" type="button" aria-label="Construire"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M8 40 26 22" stroke="#8a5a32" stroke-width="7" stroke-linecap="round"/><path d="M20 10l10-4 12 12-4 10-6-6-4 2-6-6 2-4z" fill="#6b7280" stroke="#3a2a1a" stroke-width="3" stroke-linejoin="round"/></svg><b>Construire</b></button>
     <div id="buildbar" hidden><span>Touche un <b>+</b> pour construire</span><button type="button" class="ghost small" id="build-done">Terminé</button></div>
 
-    <section id="panel" hidden><button class="close" type="button" data-act="close" aria-label="Fermer">×</button><div id="panel-body"></div></section>
-    <section id="page" hidden><div id="page-body"></div></section>
+    <section id="panel" hidden><button class="close" type="button" data-act="close" aria-label="Fermer">✕</button><div id="panel-body"></div></section>
+    <section id="page" hidden><button class="xbtn" type="button" data-act="close-page" aria-label="Fermer">✕</button><div id="page-body"></div></section>
 
     <nav id="tabs" aria-label="Menu principal">
       <button class="tab on" type="button" data-tab="map"><span>🗺️</span><b>Carte</b></button>
@@ -53,7 +53,7 @@
       <button class="tab" type="button" data-tab="shop"><span>⭐</span><b>Boutique</b></button>
     </nav>
 
-    <section id="modal" hidden><div id="modal-body"></div></section>
+    <section id="modal" hidden><div class="mwrap"><button class="xbtn" id="modal-x" type="button" data-act="modal-close" aria-label="Fermer">✕</button><div id="modal-body"></div></div></section>
 
     <div id="tuto" hidden>
       <div id="tuto-veil"></div>

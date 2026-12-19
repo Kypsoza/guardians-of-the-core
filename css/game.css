@@ -339,3 +339,11 @@ dialog#auth-modal { border: 4px solid var(--trait); border-radius: 20px; padding
 .lrow .lt { flex: 1 1 170px; }
 .lrow > .row { margin-left: auto; gap: 5px; }
 .lrow .tiny-b { min-width: 34px; }
+/* Croix rouge pour fermer les fenêtres */
+.mwrap { position: relative; width: min(460px, 100%); display: grid; justify-items: center; }
+.mwrap #modal-body { width: 100%; }
+.mwrap:has(#modal-body.wide) { width: min(560px, 100%); }
+.xbtn { position: absolute; top: -10px; right: -8px; width: 40px; height: 40px; border-radius: 50%; background: linear-gradient(#ff8a70, #e0432a); color: #fff; border: 3px solid var(--trait); box-shadow: 0 3px 0 var(--trait); font-size: 20px; font-weight: 900; line-height: 1; display: grid; place-items: center; padding: 0; z-index: 3; text-shadow: 0 1px 0 var(--trait); }
+.xbtn:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--trait); }
+#page .xbtn { top: 6px; right: 6px; }
+#panel .close { top: 6px; right: 6px; width: 34px; height: 34px; border-radius: 50%; background: linear-gradient(#ff8a70, #e0432a); color: #fff; border: 3px solid var(--trait); box-shadow: 0 2px 0 var(--trait); font-size: 18px; font-weight: 900; display: grid; place-items: center; padding: 0; }
