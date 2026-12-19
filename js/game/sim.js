@@ -98,7 +98,7 @@ export function placeError(S, type, c, r) {
   if (!zoneOwned(S, t.z)) return 'zone à acheter';
   if (net(S).occ.has(r * N + c)) return 'case occupée';
   if (t.obs) return 'obstacle à nettoyer';
-  if (type === 'route') return t.road ? 'déjà une route' : ['herbe', 'sable'].includes(t.t) ? '' : 'terrain impossible';
+  if (type === 'route') return t.road ? 'déjà une route' : ['eau', 'ville'].includes(t.t) ? 'terrain impossible' : '';
   if (t.road) return 'il y a une route';
   if (d.on && t.t !== d.on) return `se pose sur : ${({ foret: 'forêt', colline: 'colline', sable: 'banc de sable', herbe: 'prairie' })[d.on] || `gisement de ${RES[d.on]?.name.toLowerCase()}`}`;
   if (!d.on && t.t !== 'herbe') return 'se pose sur la prairie';

@@ -67,7 +67,7 @@ function makeTiles(site) {
     0: [['colline', 2.5, 2], ['cuivre', 1.6, 1], ['uranium', 1.2, 1], ['foret', 2, 1]],
     1: [['foret', 2.4, 2], ['colline', 2, 1]],
     2: [['niobium', 1.5, 1], ['colline', 2.2, 1], ['foret', 2, 1], ['lithium', 1, 1]],
-    3: [['fer', 1.8, 1], ['foret', 2.2, 2], ['colline', 1.6, 1]],
+    3: [['fer', 1.8, 1], ['charbon', 1.2, 1], ['foret', 2.2, 2], ['colline', 1.6, 1]],
     5: [['charbon', 1.8, 1], ['fer', 1.3, 1], ['colline', 1.8, 1]],
     6: [['niobium', 1.3, 1], ['foret', 2.6, 2], ['cuivre', 1.2, 1]],
     7: [['uranium', 1.6, 1], ['cuivre', 1.2, 1], ['foret', 1.8, 1]],

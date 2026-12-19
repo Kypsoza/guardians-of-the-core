@@ -368,7 +368,7 @@ export async function createRenderer(host, assets) {
         const kind = TERRAIN[t.t]?.ore ? 'ore' : t.t;
         if (kind === 'herbe') { if ((c + r) % 2) tiles.checker.push([x, z]); } else (tiles[kind] ||= []).push([x, z]);
         const busy = occ.has(r * N + c);
-        if (busy) continue;
+        if (busy || t.road) continue;
         if (t.t === 'foret') for (let k = 0; k < 3; k += 1) trees.push([x + (hash(c + k, r) - 0.5) * 1.2, z + (hash(c, r + k * 3) - 0.5) * 1.2, 0.55 + hash(c + k, r + 1) * 0.45, h < 0.3 ? 0x2f8a3a : 0x3fae3a]);
         else if (t.t === 'colline') for (let k = 0; k < 2; k += 1) rocks.push([x + (hash(c + k, r + 2) - 0.5) * 1, z + (hash(c + 5, r + k) - 0.5) * 1, 0.8 + hash(c, r + k) * 0.7, 0x9a9488]);
         else if (TERRAIN[t.t]?.ore) { const res = TERRAIN[t.t].ore; for (let k = 0; k < 3; k += 1) (ores[res] ||= []).push([x + (hash(c + k, r + 4) - 0.5) * 1.2, z + (hash(c + 3, r + k) - 0.5) * 1.2, 0.45 + hash(c + k, r) * 0.4]); }
