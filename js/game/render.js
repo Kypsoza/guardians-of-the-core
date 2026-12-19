@@ -67,9 +67,12 @@ export async function createRenderer(host, assets) {
   host.appendChild(gl.domElement);
   const labels = document.createElement('div'); labels.className = 'labels3d';
   host.appendChild(labels);
+  // Voile de nuit (teinte bleue multipliée) : sous les étiquettes, au-dessus de la scène.
+  const nightEl = document.createElement('div'); nightEl.className = 'night-veil';
+  host.insertBefore(nightEl, labels);
 
   const scene = new THREE.Scene();
-  scene.add(new THREE.HemisphereLight(0xdff4ff, 0x6a9a4a, 1.6));
+  const hemi = new THREE.HemisphereLight(0xdff4ff, 0x6a9a4a, 1.6); scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xfff1d6, 2.6);
   sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.02;
   scene.add(sun, sun.target);
@@ -476,6 +479,110 @@ export async function createRenderer(host, assets) {
     });
   }
 
+
+  // --- Carte vivante : ouvriers sur les routes, cycle jour/nuit, gains qui sautent ---------------
+  const live = { dayNight: true, last: 0, night: 0, shift: 0 };
+  const skin = [0xf2c9a0, 0xd9a273, 0x9c6b43, 0xf5d5b8];
+  const vests = [0xff7a1a, 0xffc21a, 0x2bb0f2, 0x7ad13b];
+  function workerModel(i) {
+    const g = new THREE.Group();
+    const body = mesh(geo('wBody', () => new THREE.CapsuleGeometry(0.12, 0.2, 4, 10)), mat(vests[i % 4], { roughness: 0.7 }), 0, 0.3, 0);
+    const legs = mesh(geo('wLegs', () => new THREE.CapsuleGeometry(0.1, 0.12, 4, 8)), mat(0x2f4a8a), 0, 0.14, 0);
+    const head = mesh(geo('wHead', () => new THREE.SphereGeometry(0.11, 14, 10)), mat(skin[i % 4]), 0, 0.56, 0);
+    const hat = mesh(geo('wHat', () => new THREE.SphereGeometry(0.125, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2)), mat(i % 3 ? 0xffd21a : 0xffffff, { roughness: 0.4 }), 0, 0.6, 0);
+    const brim = mesh(geo('wBrim', () => new THREE.CylinderGeometry(0.16, 0.16, 0.025, 14)), hat.material, 0, 0.6, 0.02);
+    g.add(legs, body, head, hat, brim); g.scale.setScalar(1.1); g.userData.body = body; g.userData.legs = legs;
+    return g;
+  }
+  const walkers = [];
+  const isRoadT = (S, c, r) => c >= 0 && r >= 0 && c < N && r < N && S.tiles[r * N + c].t === 'route' && S.zones[S.tiles[r * N + c].zone];
+  function roadNeighbors(S, c, r) { return [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dc, dr]) => [c + dc, r + dr]).filter(([x, y]) => isRoadT(S, x, y)); }
+  function updateWalkers(S, dt) {
+    const roads = [];
+    for (let i = 0; i < S.tiles.length; i += 1) if (S.tiles[i].t === 'route' && S.zones[S.tiles[i].zone]) roads.push([i % N, Math.floor(i / N)]);
+    const want = roads.length < 2 ? 0 : Math.min(16, 3 + Math.floor(roads.length / 5) + Math.floor(S.buildings.length / 2));
+    while (walkers.length < want) {
+      const [c, r] = roads[Math.floor(Math.random() * roads.length)];
+      const i = walkers.length;
+      walkers.push({ c, r, pc: c, pr: r, nc: c, nr: r, t: 1, speed: 0.55 + Math.random() * 0.35, side: Math.random() < 0.5 ? 1 : -1, ph: Math.random() * 6, i });
+    }
+    walkers.length = Math.min(walkers.length, want);
+    for (const w of walkers) {
+      const o = get(`walker${w.i}`, () => workerModel(w.i));
+      if (!isRoadT(S, w.nc, w.nr)) { const [c, r] = roads[Math.floor(Math.random() * roads.length)]; Object.assign(w, { c, r, pc: c, pr: r, nc: c, nr: r, t: 1 }); }
+      w.t += dt * w.speed;
+      if (w.t >= 1) {
+        w.t = 0; w.pc = w.nc; w.pr = w.nr;
+        const nb = roadNeighbors(S, w.pc, w.pr);
+        const fwd = nb.filter(([x, y]) => x !== w.c || y !== w.r);
+        const pick = (fwd.length ? fwd : nb);
+        w.c = w.pc; w.r = w.pr;
+        if (pick.length) { const [x, y] = pick[Math.floor(Math.random() * pick.length)]; w.nc = x; w.nr = y; }
+      }
+      const dc = w.nc - w.pc; const dr = w.nr - w.pr;
+      const c = w.pc + dc * w.t - dr * w.side * 0.36; const r = w.pr + dr * w.t + dc * w.side * 0.36;
+      const [x, z] = cell(c, r);
+      const moving = dc || dr;
+      w.ph += dt * 10;
+      o.position.set(x, moving ? Math.abs(Math.sin(w.ph)) * 0.05 : 0, z);
+      if (moving) o.rotation.y = Math.atan2(dc, dr);
+      o.userData.body.rotation.z = moving ? Math.sin(w.ph) * 0.08 : 0;
+    }
+  }
+  const dayCol = new THREE.Color(0x6cc6f2); const nightCol = new THREE.Color(0x1c2a5a); const duskCol = new THREE.Color(0xf6a26b);
+  const sunDay = new THREE.Color(0xfff1d6); const sunNight = new THREE.Color(0x8ea2ff); const tmpC = new THREE.Color();
+  const glowMat = new THREE.MeshBasicMaterial({ color: 0xffa24a, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
+  const glowGeo = new THREE.CircleGeometry(1, 28); glowGeo.rotateX(-Math.PI / 2);
+  const DAY_LEN = 360; // secondes pour un jour complet
+  function dayNight(S, now) {
+    const p = (((now + live.shift) / 1000) % DAY_LEN) / DAY_LEN; // 0 = midi
+    const light = 0.5 + 0.5 * Math.cos(2 * Math.PI * p);
+    const sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+    const n = live.dayNight ? sm(0.4, 0.08, light) : 0;
+    const dusk = live.dayNight ? Math.max(0, 1 - Math.abs(light - 0.32) / 0.14) * 0.45 : 0;
+    live.night = n;
+    hemi.intensity = 1.6 - 1.15 * n;
+    sun.intensity = 2.6 - 2.3 * n;
+    sun.color.copy(sunDay).lerp(sunNight, n).lerp(duskCol, dusk * 0.6);
+    tmpC.copy(dayCol).lerp(duskCol, dusk).lerp(nightCol, n);
+    gl.setClearColor(tmpC, 1);
+    glowMat.opacity = n * 0.4;
+    nightEl.style.opacity = (n * 0.5).toFixed(3);
+    if (n > 0.02) {
+      for (const b of S.buildings) {
+        if (G.isBuilding?.(b)) continue;
+        const d = BUILDINGS[b.type]; const ctr = G.center(b); const [x, z] = cell(ctr.c, ctr.r);
+        const o = get(`glow${b.id}`, () => { const m = new THREE.Mesh(glowGeo, glowMat); m.renderOrder = 2; return m; });
+        const s = d.size * T * 0.6; o.scale.set(s, 1, s); o.position.set(x, 0.04, z);
+      }
+    }
+  }
+  const pops = []; let popSeq = 0; const lastMade = new Map();
+  function popGains(S, now) {
+    for (const b of S.buildings) {
+      const d = BUILDINGS[b.type];
+      if (!['collector', 'factory'].includes(d.kind)) continue;
+      const made = b.made || 0; const prev = lastMade.get(b.id);
+      if (prev == null || made < prev.v) { lastMade.set(b.id, { v: made, acc: 0, at: now }); continue; }
+      prev.acc += made - prev.v; prev.v = made;
+      if (prev.acc > 0 && now - prev.at > 2200) {
+        const res = d.kind === 'collector' ? b.dep : Object.keys(d.recipe.out)[0];
+        const qty = d.kind === 'collector' ? prev.acc : prev.acc * Object.values(d.recipe.out)[0];
+        const ctr = G.center(b); const [x, z] = cell(ctr.c, ctr.r);
+        const o = pool.get(`b${b.id}:${b.type}:0`); const h = (o?.userData.h || 2);
+        pops.push({ key: `pop${popSeq++}`, x, z, y: h + 1.3, t0: now, html: `+${qty}<img src="assets/v2/i_${RES[res]?.icon}.webp" alt="" />` });
+        prev.acc = 0; prev.at = now;
+      }
+    }
+    for (let i = pops.length - 1; i >= 0; i -= 1) {
+      const p = pops[i]; const k = (now - p.t0) / 1400;
+      if (k >= 1) { pops.splice(i, 1); continue; }
+      const el = label(p.key, 'pop', p.html);
+      place(el, p.x, p.y + k * 1.4, p.z);
+      el.style.opacity = String(k < 0.15 ? k / 0.15 : 1 - Math.max(0, (k - 0.6) / 0.4));
+    }
+  }
+
   // --- Parcelles ---------------------------------------------------------------------------------
   function drawLots(S, ui) {
     for (const l of G.lots(S)) {
@@ -632,6 +739,10 @@ export async function createRenderer(host, assets) {
     drawMarks(S, ui);
     routeLinks(S, ui, now);
     sendTargets(S, ui);
+    const dt = Math.min(0.1, (now - (live.last || now)) / 1000); live.last = now;
+    updateWalkers(S, dt);
+    dayNight(S, now);
+    popGains(S, now);
     sweep();
     for (const o of anims) o.userData.tick(now);
     gl.render(scene, camera);
@@ -640,5 +751,6 @@ export async function createRenderer(host, assets) {
   return {
     canvas: gl.domElement, sync, fit, pan, zoomAt, rotate, frameTiles, screenToTile, tileToScreen, centerOn,
     resetGround: () => { groundKey = ''; },
+    setDayNight: (on) => { live.dayNight = on; }, shiftTime: (ms) => { live.shift = ms; }, get night() { return live.night; },
   };
 }

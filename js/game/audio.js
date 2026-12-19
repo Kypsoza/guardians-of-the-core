@@ -18,13 +18,15 @@ const FILES = {
 const cache = {};
 let muted = false;
 let ambient = null;
-try { muted = localStorage.getItem('gotc_muted') === '1'; } catch { /* stockage indisponible */ }
+let sfxVol = 0.8; let musicVol = 0.5;
+const num = (k, d) => { const v = parseFloat(localStorage.getItem(k)); return Number.isFinite(v) ? v : d; };
+try { muted = localStorage.getItem('gotc_muted') === '1'; sfxVol = num('gotc_vol_sfx', 0.8); musicVol = num('gotc_vol_music', 0.5); } catch { /* stockage indisponible */ }
 
 export function play(name, volume = 0.5) {
-  if (muted || !FILES[name]) return;
+  if (muted || !FILES[name] || sfxVol <= 0) return;
   const base = cache[name] ||= new Audio(`assets/sfx/${FILES[name]}`);
   const a = base.cloneNode();
-  a.volume = volume;
+  a.volume = Math.min(1, volume * sfxVol);
   a.play().catch(() => {});
 }
 
@@ -32,8 +34,9 @@ export function unlock() {
   if (ambient) return;
   ambient = new Audio('assets/sfx/scifi/engineCircular_000.ogg');
   ambient.loop = true;
-  ambient.volume = 0.06;
-  if (!muted) ambient.play().catch(() => {});
+  ambient.volume = 0.06 * sfxVol;
+  if (!muted && sfxVol > 0) ambient.play().catch(() => {});
+  music.start();
 }
 
 export function setInstabilityTone(ratio) {
@@ -45,5 +48,63 @@ export function toggleMute() {
   muted = !muted;
   try { localStorage.setItem('gotc_muted', muted ? '1' : '0'); } catch { /* ignore */ }
   if (ambient) (muted ? ambient.pause() : ambient.play().catch(() => {}));
+  music.apply();
   return muted;
 }
+
+// --- Réglages séparés musique / bruitages ---------------------------------------------------------
+export const volumes = () => ({ music: musicVol, sfx: sfxVol, muted });
+export function setVolume(kind, v) {
+  v = Math.max(0, Math.min(1, v));
+  if (kind === 'music') musicVol = v; else sfxVol = v;
+  try { localStorage.setItem(kind === 'music' ? 'gotc_vol_music' : 'gotc_vol_sfx', String(v)); } catch { /* ignore */ }
+  if (ambient) { ambient.volume = 0.06 * sfxVol; if (!muted && sfxVol > 0) ambient.play().catch(() => {}); else ambient.pause(); }
+  music.apply();
+}
+
+// --- Musique douce générée (composition originale, jouée en direct par WebAudio) ------------------
+// Progression lente façon « lo-fi » : nappes, arpèges en gamme pentatonique et basse ronde.
+const music = (() => {
+  let ctx = null; let out = null; let timer = null; let next = 0; let step = 0;
+  const BPM = 78; const SPB = 60 / BPM / 2; // croches
+  const CHORDS = [[48, 55, 59, 64], [45, 52, 55, 60], [41, 48, 52, 57], [43, 50, 53, 59]]; // Cmaj7 Am7 Fmaj7 G7
+  const PENTA = [0, 2, 4, 7, 9];
+  const hz = (m) => 440 * 2 ** ((m - 69) / 12);
+  let rnd = 1;
+  const rand = () => { rnd = (rnd * 16807) % 2147483647; return rnd / 2147483647; };
+  function note(m, t, dur, { type = 'sine', vol = 0.1, attack = 0.02, release = 0.4, cutoff = 2200 } = {}) {
+    const o = ctx.createOscillator(); const g = ctx.createGain(); const f = ctx.createBiquadFilter();
+    o.type = type; o.frequency.value = hz(m); f.type = 'lowpass'; f.frequency.value = cutoff;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur + release);
+    o.connect(f); f.connect(g); g.connect(out); o.start(t); o.stop(t + dur + release + 0.05);
+  }
+  function schedule() {
+    while (next < ctx.currentTime + 0.4) {
+      const bar = Math.floor(step / 8) % 16; const chord = CHORDS[Math.floor(bar / 2) % 4]; const beat = step % 8;
+      if (step % 16 === 0) chord.forEach((m, i) => note(m + 12, next, SPB * 14, { type: 'triangle', vol: 0.028, attack: 0.9, release: 1.2, cutoff: 900 + i * 120 }));
+      if (beat === 0 || beat === 5) note(chord[0] - 12, next, SPB * 2.5, { type: 'sine', vol: 0.12, attack: 0.01, release: 0.3 });
+      if (bar >= 4 && rand() < (beat % 2 ? 0.35 : 0.6)) {
+        const root = chord[0] % 12; const deg = PENTA[Math.floor(rand() * PENTA.length)];
+        note(72 + ((root + deg) % 12), next, SPB * 0.6, { type: 'triangle', vol: 0.045, attack: 0.005, release: 0.5, cutoff: 3200 });
+      }
+      if (beat === 4) note(96, next, 0.01, { type: 'square', vol: 0.006, attack: 0.001, release: 0.04, cutoff: 6000 }); // petit « tic » doux
+      next += SPB; step += 1;
+    }
+  }
+  function apply() {
+    if (!ctx) return;
+    const v = muted ? 0 : musicVol;
+    out.gain.setTargetAtTime(v * 0.9, ctx.currentTime, 0.3);
+    if (v > 0 && !timer) { if (ctx.state === 'suspended') ctx.resume(); next = ctx.currentTime + 0.1; timer = setInterval(schedule, 120); }
+    if (v === 0 && timer) { clearInterval(timer); timer = null; }
+  }
+  function start() {
+    if (ctx) return apply();
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+    ctx = new AC(); out = ctx.createGain(); out.gain.value = 0;
+    const comp = ctx.createDynamicsCompressor(); out.connect(comp); comp.connect(ctx.destination);
+    apply();
+  }
+  return { start, apply };
+})();

@@ -343,6 +343,8 @@ function tileSheet(c, r) {
   return null;
 }
 
+function dayNightOn() { try { return localStorage.getItem('gotc_daynight') !== '0'; } catch { return true; } }
+
 function menuSheet() {
   const canPrestige = S.stage >= 2 || S.phase === 'won';
   return `<h2>Menu</h2>
@@ -350,7 +352,15 @@ function menuSheet() {
     <div class="list">
       <button class="ghost small" data-act="save">Sauvegarder maintenant</button>
       <button class="ghost small" data-act="${connected ? 'signout' : 'auth'}">${connected ? 'Se déconnecter' : 'Compte et sauvegarde cloud'}</button>
-      <button class="ghost small" data-act="mute">${sfx.isMuted() ? 'Activer le son' : 'Couper le son'}</button>
+      <button class="ghost small" data-act="mute">${sfx.isMuted() ? 'Activer le son' : 'Couper tout le son'}</button>
+    </div>
+    <h3>Réglages</h3>
+    <div class="settings">
+      <label>🎵 Musique <input type="range" min="0" max="100" step="5" data-vol="music" value="${Math.round(sfx.volumes().music * 100)}" /></label>
+      <label>🔊 Bruitages <input type="range" min="0" max="100" step="5" data-vol="sfx" value="${Math.round(sfx.volumes().sfx * 100)}" /></label>
+      <label class="check"><input type="checkbox" data-act="daynight" ${dayNightOn() ? 'checked' : ''} /> Cycle jour et nuit</label>
+    </div>
+    <div class="list">
       <button class="ghost small" data-act="tuto">Revoir le tutoriel</button>
       <button class="danger small" data-act="reset">${ui.confirmReset ? 'Confirmer : effacer la partie et le Savoir de fusion' : 'Nouvelle partie : tout reprendre à zéro'}</button>
       <button class="secondary small" data-act="prestige" ${canPrestige ? '' : 'disabled'}>Recommencer sur une nouvelle carte (+${G.prestigePoints(S)} Savoir)${canPrestige ? '' : ' · après l’étape 2'}</button>
@@ -524,6 +534,7 @@ function updateStory() {
   }
   const st = S.stage;
   if (CHAPTERS[st] && !S.story.includes(storyKey(st, 'intro'))) { playStory(st, 'intro'); return; }
+  if (ui.pendingTuto) { ui.pendingTuto = false; tutorial.start(); return; }
   if (M.checkLogin(S) || S.login.pending) { if (!ui.loginShown) { ui.loginShown = true; loginModal(); } }
 }
 function playStory(st, part) {
@@ -794,6 +805,7 @@ function handleAct(el) {
     case 'auth': closeSheet(); $('auth-modal').showModal(); break;
     case 'signout': signOut(); closeSheet(); break;
     case 'mute': sfx.toggleMute(); break;
+    case 'daynight': { const on = el.checked; try { localStorage.setItem('gotc_daynight', on ? '1' : '0'); } catch { /* ignore */ } renderer.setDayNight(on); return; }
     case 'tuto': closeSheet(); tutorial.start(); break;
     case 'prestige':
       if (el.dataset.confirm !== '1') { el.dataset.confirm = '1'; el.textContent = 'Confirmer : tout recommencer sur une nouvelle carte'; return; }
@@ -892,6 +904,7 @@ function bindInput() {
   window.addEventListener('pointerup', () => { setTimeout(() => { sheetPointer = false; }, 0); });
   $('sheet').addEventListener('click', (e) => { const el = e.target.closest('[data-act]'); if (el && el.type !== 'checkbox') handleAct(el); });
   $('sheet').addEventListener('change', (e) => { const el = e.target.closest('[data-act]'); if (el) handleAct(el); });
+  $('sheet').addEventListener('input', (e) => { const el = e.target.closest('[data-vol]'); if (el) sfx.setVolume(el.dataset.vol, Number(el.value) / 100); });
   $('modal').addEventListener('click', (e) => { const el = e.target.closest('[data-act]'); if (el) handleAct(el); });
   $('btn-build').addEventListener('click', () => { sfx.unlock(); if (ui.mode === 'road') cancelMode(); else startRoad(); });
   $('mode-erase').addEventListener('click', () => { ui.roadErase = !ui.roadErase; lastRoad = null; });
@@ -1006,8 +1019,12 @@ async function boot() {
   setInterval(() => persist(), 15000);
   $('loading').classList.add('done');
   setTimeout(() => $('loading').remove(), 600);
-  if (!hadSave && !tutorialDone()) tutorial.start();
+  // Nouvelle partie : Camille raconte d'abord le chapitre 1, puis le tutoriel commence.
+  const freshTuto = (!hadSave && !tutorialDone()) || S.tutorial === 0;
+  if (freshTuto && !(S.story || []).includes(storyKey(0, 'intro'))) { S.tutorial = null; ui.pendingTuto = true; }
+  else if (freshTuto) tutorial.start();
   else if (S.tutorial != null) tutorial.start(S.tutorial);
+  renderer.setDayNight(dayNightOn());
   if (new URLSearchParams(location.search).has('debug')) window.__gotc = { get S() { return S; }, G, ui, renderer, onTap, tutorial };
   requestAnimationFrame(frame);
 }

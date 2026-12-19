@@ -250,7 +250,7 @@ export function tick(S, dt, { offline = false } = {}) {
       if (cur < cap) {
         b.work += collectorRate(S, b) * dt;
         const whole = Math.floor(b.work);
-        if (whole > 0) { b.outb[b.dep] = Math.min(cap, cur + whole); b.work -= whole; }
+        if (whole > 0) { b.outb[b.dep] = Math.min(cap, cur + whole); b.work -= whole; if (!offline) b.made = (b.made || 0) + whole; }
       }
     } else if (d.kind === 'factory') {
       const rec = d.recipe;
@@ -261,7 +261,7 @@ export function tick(S, dt, { offline = false } = {}) {
       if (b.prog > 0 && b.prog < 1) b.prog = Math.min(1, b.prog + (dt * factorySpeed(S, b, pw.ratio)) / rec.time);
       if (b.prog >= 1) {
         const room = Object.entries(rec.out).every(([k, n]) => (b.outb[k] || 0) + n <= 20 + 10 * b.lvl);
-        if (room) { for (const [k, n] of Object.entries(rec.out)) b.outb[k] = (b.outb[k] || 0) + n; b.prog = 0; }
+        if (room) { for (const [k, n] of Object.entries(rec.out)) b.outb[k] = (b.outb[k] || 0) + n; b.prog = 0; if (!offline) b.made = (b.made || 0) + 1; }
       }
     }
   }
