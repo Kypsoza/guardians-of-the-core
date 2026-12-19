@@ -1,124 +1,103 @@
-// Création d'une partie : génération de la carte du site (aléatoire à chaque cycle,
-// c'est la touche rogue-lite), bâtiments de départ et état initial.
+// Création d'une partie (v3) : carte fixe inspirée du plan de Cadarache. La Durance au nord,
+// les routes déjà tracées, des emplacements fixes pour chaque bâtiment, le grand chantier au
+// centre. Les zones s'ouvrent avec les ères de l'histoire.
 
-import { MAP_N, RES } from './data.js';
+import { MAP_N, RES, SITES, FLEET, DEFAULT_PRIO } from './data.js';
 
-export const SCHEMA = 4;
+export const SCHEMA = 5;
 const N = MAP_N;
 
-export function rng(seed) {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-/** Zone d'une case : 0 = zone de départ, 1 nord, 2 est, 3 sud, 4 ouest. */
+/** Zone d'une case : 0 nord-ouest (ère 1), 1 nord-est (ère 2), 2 sud-ouest (ère 3), 3 sud-est (ère 4), 4 centre. */
 export function zoneOf(c, r) {
-  if (c >= 4 && c <= 15 && r >= 4 && r <= 15) return 0;
-  const d = [r, N - 1 - c, N - 1 - r, c];
-  return d.indexOf(Math.min(...d)) + 1;
+  if (c >= 7 && c <= 12 && r >= 7 && r <= 12) return 4;
+  if (r <= 9 && c <= 12 && (r <= 6 || c <= 6)) return 0;
+  if (r <= 9) return 1;
+  if (c <= 6 || (c <= 9 && r >= 13)) return 2;
+  return 3;
 }
 
-export const TOKAMAK_AT = { c: 8, r: 8 };
-export const SIEGE_AT = { c: 12, r: 8 };
-// Réseau routier de départ : une avenue au sud du tokamak et une rue entre le tokamak et le Siège.
-export const START_ROADS = [
-  ...Array.from({ length: 12 }, (_, i) => [4 + i, 11]),
-  ...Array.from({ length: 6 }, (_, i) => [11, 5 + i]),
+const line = (c0, c1, r0, r1) => { const out = []; for (let c = c0; c <= c1; c += 1) for (let r = r0; r <= r1; r += 1) out.push([c, r]); return out; };
+export const ROADS = [
+  ...line(0, 19, 3, 3), ...line(10, 10, 4, 6),
+  ...line(7, 12, 7, 7), ...line(7, 12, 12, 12), ...line(7, 7, 8, 11), ...line(12, 12, 8, 11),
+  ...line(0, 6, 10, 10), ...line(13, 19, 10, 10),
+  ...line(10, 10, 13, 19), ...line(0, 19, 16, 16),
+  ...line(4, 4, 4, 15), ...line(15, 15, 4, 15),
 ];
-const reserved = (c, r) => (c >= 8 && c <= 10 && r >= 8 && r <= 10) || (c >= 12 && c <= 13 && r >= 8 && r <= 9);
 
-function generateMap(seed) {
-  const rand = rng(seed);
+// Emplacements fixes (coin haut-gauche, 2×2). kind : any, river, ou ressource du gisement.
+export const SLOTS = [
+  // Ère 1 : le village au bord de la Durance
+  [1, 1, 'river'], [4, 1, 'river'], [7, 1, 'river'], [10, 1, 'river'],
+  [2, 4, 'sable'], [2, 8, 'sable'], [2, 6, 'fer'], [0, 8, 'fer'],
+  [0, 4, 'any'], [5, 6, 'any'], [5, 8, 'any'], [8, 4, 'any'],
+  // Ère 2 : l'industrie
+  [14, 1, 'river'], [17, 1, 'river'],
+  [16, 4, 'charbon'], [18, 4, 'charbon'], [18, 8, 'charbon'],
+  [13, 4, 'any'], [13, 6, 'any'], [13, 8, 'any'], [16, 6, 'any'], [16, 8, 'any'],
+  // Ère 3 : l'atome
+  [0, 11, 'cuivre'], [0, 14, 'cuivre'], [0, 17, 'uranium'], [2, 17, 'uranium'],
+  [2, 11, 'any'], [2, 14, 'any'], [5, 11, 'any'], [5, 14, 'any'], [8, 13, 'any'], [5, 17, 'any'], [8, 17, 'any'],
+  // Ère 4 : la recherche
+  [16, 17, 'cuivre'], [18, 17, 'uranium'],
+  [13, 11, 'any'], [13, 14, 'any'], [16, 11, 'any'], [18, 11, 'any'], [16, 14, 'any'], [18, 14, 'any'],
+  [11, 13, 'any'], [11, 17, 'any'], [13, 17, 'any'],
+];
+export const SIEGE_AT = { c: 5, r: 4 };
+export const DEPOT_AT = { c: 11, r: 4 };
+export const CHANTIER_AT = { c: 8, r: 8 };
+
+function makeTiles(site) {
+  const mods = SITES[site]?.mods || {};
+  const roads = new Set(ROADS.map(([c, r]) => `${c},${r}`));
   const tiles = [];
-  for (let r = 0; r < N; r += 1) for (let c = 0; c < N; c += 1) tiles.push({ t: 'herbe', dep: null, zone: zoneOf(c, r) });
-  const at = (c, r) => tiles[r * N + c];
-  const roadSet = new Set(START_ROADS.map(([c, r]) => `${c},${r}`));
-
-  // La Durance traverse le nord du site, en douceur
-  const phase = rand() * 6;
-  for (let c = 0; c < N; c += 1) {
-    const rr = 2 + Math.round(0.8 * Math.sin(c / 3.5 + phase));
-    for (const r of [rr, rr + 1]) if (r >= 0 && r < N) Object.assign(at(c, r), { t: 'eau', dep: 'eau' });
-  }
-  // Une anse de rivière toujours accessible dans la zone de départ
-  for (const [c, r] of [[5, 4], [6, 4]]) Object.assign(at(c, r), { t: 'eau', dep: 'eau' });
-  for (const [c, r] of START_ROADS) at(c, r).t = 'route';
-
-  const near = (c, r) => [[c, r], [c + 1, r], [c - 1, r], [c, r + 1], [c, r - 1]].some(([x, y]) => roadSet.has(`${x},${y}`));
-  const free = (zone) => tiles.map((x, i) => ({ x, c: i % N, r: Math.floor(i / N) }))
-    .filter(({ x, c, r }) => x.t === 'herbe' && !x.dep && x.zone === zone && !reserved(c, r) && !near(c, r));
-  const place = (zone, dep, n) => {
-    for (let k = 0; k < n; k += 1) {
-      const options = free(zone);
-      if (!options.length) return;
-      options[Math.floor(rand() * options.length)].x.dep = dep;
-    }
-  };
-  // Gisements de départ garantis le long de l'avenue
-  at(6, 12).dep = 'fer'; at(14, 12).dep = 'sable';
-  place(0, 'fer', 2); place(0, 'sable', 1); place(0, 'cuivre', 2);
-  const zones = [1, 2, 3, 4].sort(() => rand() - 0.5);
-  place(zones[0], 'niobium', 3); place(zones[1], 'tungstene', 3); place(zones[2], 'lithium', 3);
-  place(zones[3], 'niobium', 1); place(zones[3], 'tungstene', 1);
-  for (const z of [1, 2, 3, 4]) { place(z, 'fer', 2); place(z, 'cuivre', 1 + Math.floor(rand() * 2)); place(z, 'sable', 1); }
-
-  // Forêt de Cadarache : quelques bosquets groupés, surtout en bordure
-  for (let k = 0; k < 7; k += 1) {
-    const edge = rand() < 0.85;
-    let c = Math.floor(rand() * N); let r = Math.floor(rand() * N);
-    if (edge) { if (rand() < 0.5) c = rand() < 0.5 ? Math.floor(rand() * 3) : N - 1 - Math.floor(rand() * 3); else r = rand() < 0.5 ? N - 1 - Math.floor(rand() * 3) : 5 + Math.floor(rand() * 3); }
-    const size = 3 + Math.floor(rand() * 4);
-    for (let i = 0; i < size; i += 1) {
-      const x = Math.max(0, Math.min(N - 1, c + Math.floor(rand() * 3) - 1));
-      const y = Math.max(0, Math.min(N - 1, r + Math.floor(rand() * 3) - 1));
-      const t = at(x, y);
-      if (t.t === 'herbe' && !t.dep && t.zone !== 0 && !reserved(x, y)) t.t = 'foret';
-      c = x; r = y;
+  for (let r = 0; r < N; r += 1) {
+    for (let c = 0; c < N; c += 1) {
+      let t = 'herbe';
+      if (r <= 2) t = mods.noRiver ? 'sable' : 'eau';
+      if (roads.has(`${c},${r}`)) t = 'route';
+      tiles.push({ t, zone: zoneOf(c, r) });
     }
   }
   return tiles;
 }
 
-export function createGame(meta = { points: 0, totalCredits: 0, cycle: 1 }) {
-  const seed = Math.floor(Math.random() * 1e9);
-  const tiles = generateMap(seed);
+export function createGame(meta = { points: 0, cycle: 1, done: [] }, site = 'cadarache') {
+  const mods = SITES[site]?.mods || {};
   const S = {
-    v: SCHEMA, seed, meta: { ...meta },
-    credits: 800, earned: 0, time: 0,
-    stage: 0, stageGiven: {},
-    tiles, zones: [true, false, false, false, false],
-    buildings: [], routes: [], nextId: 1,
-    stock: {}, autoSell: {}, contracts: [], contractClock: 0,
-    incident: null, nextIncident: 150,
-    tutorial: null, flags: {}, savedAt: null, roadRev: 1,
+    v: SCHEMA, site, meta: { points: 0, cycle: 1, done: [], ...meta },
+    credits: site === 'cadarache' ? 250 : 5e5, earned: 0, time: 0,
+    era: SITES[site]?.start ?? 2, stage: 0, given: {},
+    tiles: makeTiles(site), slots: [], buildings: [], nextId: 1,
+    fleet: {}, depotLvl: 1, siegeLvl: 1, vehicles: [], prio: [...DEFAULT_PRIO],
+    stock: {}, research: { pts: 0, done: [] }, pollution: 0,
+    contracts: [], contractClock: 30, incident: null, nextIncident: 240,
+    quest: 0, story: [], flags: {}, savedAt: null,
   };
-  for (const k of Object.keys(RES)) { S.stock[k] = 0; S.autoSell[k] = ['fer', 'cuivre', 'sable', 'eau'].includes(k); }
-  addBuilding(S, 'tokamak', TOKAMAK_AT.c, TOKAMAK_AT.r);
-  const siege = addBuilding(S, 'siege', SIEGE_AT.c, SIEGE_AT.r);
-  // On ne commence pas à la main : une première mine tourne déjà, reliée au Siège.
-  const mine = addBuilding(S, 'mine', 6, 12);
-  S.routes.push(newRoute(S, mine.id, siege.id, 'fer', 'vehicle', 1));
+  if (site !== 'cadarache') S.era = 4;
+  for (const k of Object.keys(RES)) S.stock[k] = 0;
+  for (const f of FLEET) S.fleet[f.id] = { n: 0, lvl: 1 };
+  SLOTS.forEach(([c, r, kind], i) => {
+    const k = kind === 'river' && mods.noRiver ? 'any' : kind;
+    S.slots.push({ id: i + 1, c, r, kind: k, zone: zoneOf(c, r), b: null });
+  });
+  addBuilding(S, 'siege', SIEGE_AT.c, SIEGE_AT.r);
+  addBuilding(S, 'depot', DEPOT_AT.c, DEPOT_AT.r);
+  addBuilding(S, 'chantier', CHANTIER_AT.c, CHANTIER_AT.r);
+  S.fleet.chariot.n = 1;
+  if (site !== 'cadarache') { S.fleet.chariot.n = 4; S.fleet.camionnette.n = 3; S.fleet.camion.n = 2; }
   return S;
 }
 
-export function addBuilding(S, type, c, r) {
-  const t = S.tiles[r * N + c];
-  const b = { id: S.nextId++, type, c, r, lvl: 1, dep: t?.dep ?? null, inb: {}, outb: {}, prog: 0, work: 0 };
+export function addBuilding(S, type, c, r, slotId = null) {
+  const b = { id: S.nextId++, type, c, r, slot: slotId, lvl: 1, inb: {}, outb: {}, prog: 0, work: 0, made: 0 };
   S.buildings.push(b);
+  if (slotId) S.slots.find((s) => s.id === slotId).b = b.id;
   return b;
-}
-
-export function newRoute(S, from, to, res, mode, tier, path = null) {
-  return { id: S.nextId++, from, to, res, mode, tier, count: 1, path, pathRev: 0, vehicles: [{ phase: 'load', t: 0, load: 0 }], items: [] };
 }
 
 export function hydrate(saved) {
   if (!saved || saved.v !== SCHEMA) return null;
+  saved.vehicles ??= [];
   return saved;
 }

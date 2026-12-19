@@ -66,8 +66,16 @@ export function setVolume(kind, v) {
 // Progression lente façon « lo-fi » : nappes, arpèges en gamme pentatonique et basse ronde.
 const music = (() => {
   let ctx = null; let out = null; let timer = null; let next = 0; let step = 0;
-  const BPM = 78; const SPB = 60 / BPM / 2; // croches
-  const CHORDS = [[48, 55, 59, 64], [45, 52, 55, 60], [41, 48, 52, 57], [43, 50, 53, 59]]; // Cmaj7 Am7 Fmaj7 G7
+  // Une ambiance par ère : tempo, accords et timbre de la mélodie changent.
+  const STYLES = [
+    { bpm: 78, lead: 'triangle', chords: [[48, 55, 59, 64], [45, 52, 55, 60], [41, 48, 52, 57], [43, 50, 53, 59]] }, // Cmaj7 Am7 Fmaj7 G7 (village)
+    { bpm: 92, lead: 'square', chords: [[45, 52, 57, 60], [43, 50, 55, 59], [41, 48, 53, 57], [40, 47, 52, 56]] }, // Am G F E (industrie)
+    { bpm: 84, lead: 'sine', chords: [[50, 57, 60, 65], [46, 53, 58, 62], [43, 50, 55, 58], [45, 52, 57, 61]] }, // Dm Bb Gm A (atome)
+    { bpm: 72, lead: 'triangle', chords: [[52, 59, 62, 66], [48, 55, 59, 64], [50, 57, 60, 64], [47, 54, 57, 62]] }, // Em C D Bm (recherche)
+    { bpm: 88, lead: 'sawtooth', chords: [[48, 55, 60, 64], [52, 59, 64, 67], [45, 52, 57, 60], [41, 48, 53, 57]] }, // C Em Am F (ITER)
+  ];
+  let style = STYLES[0];
+  let SPB = 60 / style.bpm / 2; let CHORDS = style.chords;
   const PENTA = [0, 2, 4, 7, 9];
   const hz = (m) => 440 * 2 ** ((m - 69) / 12);
   let rnd = 1;
@@ -86,7 +94,7 @@ const music = (() => {
       if (beat === 0 || beat === 5) note(chord[0] - 12, next, SPB * 2.5, { type: 'sine', vol: 0.12, attack: 0.01, release: 0.3 });
       if (bar >= 4 && rand() < (beat % 2 ? 0.35 : 0.6)) {
         const root = chord[0] % 12; const deg = PENTA[Math.floor(rand() * PENTA.length)];
-        note(72 + ((root + deg) % 12), next, SPB * 0.6, { type: 'triangle', vol: 0.045, attack: 0.005, release: 0.5, cutoff: 3200 });
+        note(72 + ((root + deg) % 12), next, SPB * 0.6, { type: style.lead, vol: 0.045, attack: 0.005, release: 0.5, cutoff: 3200 });
       }
       if (beat === 4) note(96, next, 0.01, { type: 'square', vol: 0.006, attack: 0.001, release: 0.04, cutoff: 6000 }); // petit « tic » doux
       next += SPB; step += 1;
@@ -106,5 +114,7 @@ const music = (() => {
     const comp = ctx.createDynamicsCompressor(); out.connect(comp); comp.connect(ctx.destination);
     apply();
   }
-  return { start, apply };
+  function setEra(e) { style = STYLES[Math.max(0, Math.min(STYLES.length - 1, e))]; SPB = 60 / style.bpm / 2; CHORDS = style.chords; }
+  return { start, apply, setEra };
 })();
+export const setMusicEra = (e) => music.setEra(e);

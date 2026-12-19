@@ -5,14 +5,14 @@
 
 import { CAST, avatarHtml } from './story.js';
 
-const DONE_KEY = 'gotc_tuto_done_v3';
+const DONE_KEY = 'gotc_tuto_done_v4';
 
 export function tutorialDone() {
   try { return localStorage.getItem(DONE_KEY) === '1'; } catch { return false; }
 }
 function markDone() { try { localStorage.setItem(DONE_KEY, '1'); } catch { /* ignore */ } }
 
-export function createTutorial({ getS, G, ui, onTap, closeSheet, openSheet, renderer, sfx }) {
+export function createTutorial({ getS, G, ui, onTap, openPanel, closePanel, openTab, renderer, sfx }) {
   const root = document.getElementById('tuto');
   const veil = document.getElementById('tuto-veil');
   const hole = document.getElementById('tuto-hole');
@@ -26,34 +26,30 @@ export function createTutorial({ getS, G, ui, onTap, closeSheet, openSheet, rend
   const q = (sel) => document.querySelector(sel);
   let S = getS();
 
-  const firstMine = () => S.buildings.find((b) => b.type === 'mine');
-  const acierie = () => S.buildings.find((b) => b.type === 'acierie');
-  const tokamak = () => S.buildings.find((b) => b.type === 'tokamak');
-  const tile = (b) => (b ? { tile: [b.c, b.r], size: G.sizeOf(b) } : null);
+  const has = (t) => S.buildings.find((b) => b.type === t);
   const ensure = (n) => { if (S.credits < n) S.credits = n; };
-  const sheetOf = (b) => ui.sheet?.kind === 'building' && ui.sheet.id === b?.id;
-  const lotOf = () => (ui.sheet?.kind === 'lot' ? ui.sheet : null);
-  const firstLot = () => { const l = G.lots(S)[0]; return l ? { tile: [l.c, l.r], size: 2 } : null; };
-  // Avant une action sur la carte : on ferme les fenêtres et on centre la cible.
-  const onMap = (get) => () => { closeSheet(); const t = get(); if (t) renderer.centerOn(t.tile[0] + (t.size - 1) / 2, t.tile[1] + (t.size - 1) / 2, 0.5); };
-
-  const STEPS = [
-    { who: 'camille', text: 'Bienvenue à Cadarache ! Je suis Camille, ingénieure en chef. On va construire ITER, le plus grand réacteur de fusion du monde, en partant d’un terrain vide.', button: 'Suivant' },
-    { who: 'marcel', text: 'Marcel, chef de chantier. Tu vois la mine en bas ? Elle sort du minerai de fer, et un chariot l’emporte au Siège par la route.', button: 'Suivant', enter: onMap(() => tile(firstMine())) },
-    { who: 'marcel', target: () => tile(firstMine()), enter: onMap(() => tile(firstMine())), text: 'Touche la mine pour ouvrir sa fiche.', until: () => sheetOf(firstMine()) },
-    { who: 'marcel', target: () => q('#sheet [data-act=level]'), enter: () => ensure(G.levelCost(firstMine())), text: 'Chaque niveau donne +50 % de production. Touche « Améliorer ».', until: () => firstMine()?.lvl >= 2 || !!firstMine()?.busy },
-    { who: 'marcel', target: () => tile(firstMine()), enter: onMap(() => tile(firstMine())), text: 'Le chantier prend quelques secondes : le compte à rebours s’affiche au-dessus de la mine. Pendant ce temps, on continue.', button: 'Suivant' },
-    { who: 'camille', target: firstLot, enter: onMap(firstLot), text: 'Les parcelles le long des routes sont prêtes à construire. Touche le bouton vert « + ».', until: () => !!lotOf() },
-    { who: 'camille', target: () => q('#sheet [data-type=acierie]'), enter: () => ensure(G.buildCost(S, 'acierie')), text: 'Choisis l’aciérie : 2 minerais de fer donnent 1 acier.', until: () => !!acierie() },
-    { who: 'camille', target: () => tile(firstMine()), enter: onMap(() => tile(firstMine())), text: 'L’aciérie a besoin de fer. Touche de nouveau la mine.', until: () => sheetOf(firstMine()) },
-    { who: 'camille', target: () => q('#sheet [data-act=route-start][data-res=fer]'), text: 'Touche « Envoyer minerai de fer ». Le chariot élévateur est gratuit.', until: () => ui.mode === 'route' },
-    { who: 'camille', target: () => q(`.l3.ici[data-bid="${acierie()?.id}"]`), text: 'Touche la bulle bleue « Ici » au-dessus de l’aciérie.', until: () => S.routes.some((rt) => rt.from === firstMine()?.id && rt.to === acierie()?.id) },
-    { who: 'marcel', target: () => q('#btn-build'), enter: () => closeSheet(), text: 'Les véhicules ne roulent que sur les routes. Pour relier une nouvelle mine, touche « Routes » puis glisse le doigt sur l’herbe.', button: 'Compris' },
-    { who: 'ines', target: () => q('#resbar .res'), enter: () => closeSheet(), text: 'Inès, physicienne. En haut, ce que demande le tokamak. En rouge, ce qui manque : touche une ressource pour voir comment l’obtenir.', button: 'Suivant' },
-    { who: 'ines', target: () => tile(tokamak()), enter: onMap(() => tile(tokamak())), text: 'Voici le terrain du tokamak. Touche-le pour voir ce qu’il faut livrer pour les fondations.', until: () => ui.sheet?.kind === 'tokamak' },
-    { who: 'camille', target: () => q('#q-obj'), enter: () => closeSheet(), text: 'À toi de jouer ! La quête en cours est ici, à gauche. Touche-la si tu ne sais plus quoi faire. Chaque quête rapporte des crédits.', button: "C'est parti !" },
+  const slotOf = (kind) => S.slots.find((s) => !s.b && s.kind === kind && G.zoneOpen(S, s.zone));
+  const plus = (kind) => () => { const s = slotOf(kind); return s ? q(`.l3.plus[data-slot="${s.id}"]`) : null; };
+  const focusSlot = (kind) => () => { const s = slotOf(kind); if (s) renderer.centerOn(s.c + 0.5, s.r + 0.5, 0.42); };
+  const tile = (b) => (b ? { tile: [b.c, b.r], size: G.sizeOf(b) } : null);
+  const onMap = (get) => () => { closePanel(); const t = get(); if (t) renderer.centerOn(t.tile[0] + (t.size - 1) / 2, t.tile[1] + (t.size - 1) / 2, 0.42); };
+  const buildStep = (kind, type, who, say) => [
+    { who, target: plus(kind), enter: () => { ui.mode = 'build'; focusSlot(kind)(); ensure(G.buildCost(S, type)); }, text: say, until: () => ui.panel?.kind === 'slot' || !!has(type) },
+    { who, target: () => q(`#panel [data-type=${type}]`), enter: () => ensure(G.buildCost(S, type)), text: `Choisis : ${G.defOf({ type }).name}.`, until: () => !!has(type) },
   ];
 
+  const STEPS = [
+    { who: 'marcel', target: () => q('#btn-build'), enter: () => { closePanel(); ui.mode = null; }, text: 'Pour construire, touche le marteau.', until: () => ui.mode === 'build' },
+    ...buildStep('river', 'moulin', 'marcel', 'Les + montrent les emplacements libres. Celui-ci est sur la Durance : parfait pour un moulin.'),
+    ...buildStep('sable', 'carriere', 'camille', 'Il faut du sable pour le béton. Touche le + sur le gisement de sable.'),
+    ...buildStep('fer', 'mine_fer', 'camille', 'Et du fer pour la ligne électrique. Touche le + sur le gisement de fer.'),
+    { who: 'marcel', target: () => q('#tabs [data-tab=transport]'), enter: () => { ui.mode = null; closePanel(); }, text: 'Pas besoin de tracer des liaisons : les véhicules partent du dépôt et livrent tout seuls. Ouvre l’onglet Transport.', until: () => ui.tab === 'transport' },
+    { who: 'marcel', target: () => q('#page [data-act=buy-veh][data-id=chariot]'), enter: () => ensure(G.vehicleCost(S, 'chariot')), text: 'Un seul chariot, c’est peu. Achètes-en un deuxième.', until: () => S.fleet.chariot.n >= 2 },
+    { who: 'camille', target: () => q('#tabs [data-tab=map]'), text: 'Retour à la carte.', until: () => ui.tab === 'map' },
+    { who: 'camille', target: () => tile(has('carriere')), enter: onMap(() => tile(has('carriere'))), text: 'Touche la carrière pour ouvrir sa fiche.', until: () => ui.panel?.kind === 'building' && ui.selected === has('carriere')?.id },
+    { who: 'camille', target: () => q('#panel [data-act=level]'), enter: () => ensure(G.upgradeCost(S, has('carriere'), 1)), text: 'Améliore-la : à chaque palier (niveaux 10, 25, 50…), la production double !', until: () => has('carriere')?.lvl >= 2 },
+    { who: 'ines', target: () => q('#questbar'), enter: () => closePanel(), text: 'La quête du moment est toujours ici. Touche « Aller » si tu ne sais plus quoi faire. Bonne construction !', button: "C'est parti !" },
+  ];
   let entered = -1;
   let current = null;
 
@@ -92,7 +88,7 @@ export function createTutorial({ getS, G, ui, onTap, closeSheet, openSheet, rend
 
   function update() {
     S = getS();
-    if (S.tutorial == null || S.phase === 'won') { root.hidden = true; return; }
+    if (S.tutorial == null || !document.getElementById('story').hidden || !document.getElementById('modal').hidden) { root.hidden = true; return; }
     const step = STEPS[S.tutorial];
     if (!step) { finish(); return; }
     if (entered !== S.tutorial) {
@@ -135,6 +131,8 @@ export function createTutorial({ getS, G, ui, onTap, closeSheet, openSheet, rend
     if (e.clientX < left || e.clientX > left + width || e.clientY < top || e.clientY > top + height) return;
     sfx.unlock();
     if (current.tile) onTap(current.tile[0], current.tile[1]);
+    else if (current.el?.dataset.act || current.el?.tagName === 'BUTTON') current.el.click();
+    else if (current.el?.dataset.slot) openPanel({ kind: 'slot', id: Number(current.el.dataset.slot) });
     else if (current.el?.dataset.bid) { const b = G.byId(S, Number(current.el.dataset.bid)); if (b) onTap(b.c, b.r); }
     else if (current.el) current.el.click();
   });
@@ -144,5 +142,5 @@ export function createTutorial({ getS, G, ui, onTap, closeSheet, openSheet, rend
   });
   document.getElementById('tuto-skip').addEventListener('click', finish);
 
-  return { start, update, setState, finish, openSheet, active };
+  return { start, update, setState, finish, active };
 }

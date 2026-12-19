@@ -2,11 +2,16 @@
 <html lang="fr">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
   <title>Guardians of the Core</title>
-  <meta name="claude:search" content="Guardians of the Core est un jeu incrémental de production en vue isométrique façon tycoon mobile : on exploite des gisements autour du site d'ITER, on relie mines et usines par des véhicules puis des convoyeurs, et on livre acier, béton, bobines et combustibles pour assembler le tokamak jusqu'au premier plasma." />
-  <meta name="theme-color" content="#5bb6ea" />
-  <link rel="icon" href="assets/v2/i_energie.webp" />
+  <meta name="claude:search" content="Guardians of the Core est un jeu de gestion incrémental en 3D façon tycoon mobile : on raconte l'histoire de Cadarache, du moulin sur la Durance jusqu'à ITER et DEMO, en construisant mines et usines sur des emplacements fixes, avec une flotte de camions qui livre tout automatiquement, puis des centrales à fusion dans le monde, sur la Lune et sur Mars." />
+  <meta name="theme-color" content="#58c3ff" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="assets/v3/icon-192.png" />
+  <link rel="apple-touch-icon" href="assets/v3/icon-192.png" />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&display=swap" />
   <link rel="stylesheet" href="css/game.css" />
 </head>
@@ -15,38 +20,36 @@
     <div id="stage"></div>
 
     <header id="hud">
-      <button class="pill" id="pill-credits" type="button" data-open="siege"><img src="assets/v2/i_credits.webp" alt="" /><span><b id="v-credits">0</b><small id="v-budget">+0/s</small></span></button>
-      <button class="pill pill-stars" id="pill-stars" type="button" data-open="stars"><span class="star">⭐</span><span><b id="v-stars">0</b><small id="v-boost">Boost</small></span></button>
-      <button class="pill" id="pill-power" type="button" data-open="power"><img src="assets/v2/i_energie.webp" alt="" /><span><b id="v-power">0 / 0 kW</b><small>Énergie</small></span></button>
-      <div id="resbar" aria-label="Ressources de l'étape en cours"></div>
+      <button class="pill" id="pill-credits" type="button" data-tab="upgrade"><img src="assets/v2/i_credits.webp" alt="" /><b id="v-credits">0</b></button>
+      <button class="pill" id="pill-income" type="button" data-tab="upgrade"><span class="pe">📈</span><b id="v-income">+0/s</b></button>
+      <button class="pill pill-stars" id="pill-stars" type="button" data-tab="shop"><span class="pe">⭐</span><b id="v-stars">0</b></button>
+      <button class="roundb small-r" id="btn-full" type="button" aria-label="Plein écran">⛶</button>
+      <button class="roundb small-r" id="btn-settings" type="button" aria-label="Réglages">⚙</button>
     </header>
-    <aside id="quests" aria-label="Quêtes">
-      <button class="quest q-obj" id="q-obj" type="button" aria-label="Objectif"><img src="assets/sprites/mascotte-0.png" alt="" /><i class="qb">!</i></button>
-      <button class="quest q-daily" id="q-daily" type="button" aria-label="Missions du jour"><span class="qe">📅</span><i class="qb" id="qb-daily" hidden></i></button>
-      <button class="quest q-contracts" id="q-contracts" type="button" aria-label="Contrats"><img src="assets/v2/i_credits.webp" alt="" /><i class="qb" id="qb-contracts" hidden></i></button>
-      <button class="quest q-tok" id="q-tok" type="button" aria-label="Tokamak"><span class="ring" id="q-tok-ring"></span></button>
-      <button class="quest q-mgr" id="q-mgr" type="button" aria-label="Managers"><span class="qe">🧑‍🔧</span><i class="qb" id="qb-mgr" hidden></i></button>
-    </aside>
-    <button id="objective" type="button"><span><small>Objectif</small><b id="obj-text"></b><i class="bar"><i id="obj-bar"></i></i></span></button>
-    <div id="camtools"><button class="roundb" id="rot-l" type="button" aria-label="Tourner à gauche">⟲</button><button class="roundb" id="rot-r" type="button" aria-label="Tourner à droite">⟳</button></div>
-    <button class="roundb" id="btn-menu" type="button" aria-label="Menu"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M10 14h28M10 24h28M10 34h28" stroke="#3a2a1a" stroke-width="6" stroke-linecap="round"/></svg></button>
-    <div id="incident" hidden></div>
+
+    <div id="topstack">
+    <button id="questbar" type="button">
+      <span class="qi" id="quest-icon">🎯</span>
+      <span class="qt"><small id="quest-reward">Quête</small><b id="quest-text"></b><i class="bar"><i id="quest-bar"></i></i></span>
+      <span class="go">Aller</span>
+    </button>
+    <div class="toprow"><div id="incident" hidden></div><button id="chantier-pill" type="button"><span id="ch-icon">🏗️</span><span><small id="ch-era"></small><b id="ch-text"></b></span><span class="ring" id="ch-ring"></span></button></div>
+    </div>
     <div id="toasts" aria-live="polite"></div>
 
-    <div id="modebar" hidden><span id="mode-text"></span><button type="button" class="ghost small" id="mode-erase" hidden>Effacer</button><button type="button" class="ghost small" id="mode-cancel">Terminer</button></div>
+    <button id="btn-build" type="button" aria-label="Construire"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M8 40 26 22" stroke="#8a5a32" stroke-width="7" stroke-linecap="round"/><path d="M20 10l10-4 12 12-4 10-6-6-4 2-6-6 2-4z" fill="#6b7280" stroke="#3a2a1a" stroke-width="3" stroke-linejoin="round"/></svg><b>Construire</b></button>
+    <div id="buildbar" hidden><span>Touche un <b>+</b> pour construire</span><button type="button" class="ghost small" id="build-done">Terminé</button></div>
 
-    <nav id="bottom" aria-label="Menu principal">
-      <button class="dock" id="btn-build" type="button"><span class="tile t-road"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M16 44 22 4M32 44 26 4" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/><path d="M24 10v6M24 22v6M24 34v6" stroke="#ffd24a" stroke-width="4" stroke-linecap="round"/></svg></span><b>Routes</b></button>
-      <button class="dock" id="btn-siege" type="button"><span class="tile t-siege"><img src="assets/v2/u_bureau.webp" alt="" /></span><b>Siège</b></button>
-      <button class="dock big" id="btn-construct" type="button"><span class="tile t-build"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M8 40 26 22" stroke="#8a5a32" stroke-width="7" stroke-linecap="round"/><path d="M20 10l10-4 12 12-4 10-6-6-4 2-6-6 2-4z" fill="#6b7280" stroke="#3a2a1a" stroke-width="3" stroke-linejoin="round"/></svg></span><b>Construire</b></button>
-      <button class="dock" id="btn-contracts" type="button"><span class="tile t-contracts"><img src="assets/v2/i_credits.webp" alt="" /></span><b>Contrats</b><i class="badge" id="badge-contracts" hidden></i></button>
-      <button class="dock" id="btn-tok" type="button"><span class="tile t-tok"><img src="assets/v2/k_1_fosse.webp" alt="" /></span><b>Tokamak</b></button>
+    <section id="panel" hidden><button class="close" type="button" data-act="close" aria-label="Fermer">×</button><div id="panel-body"></div></section>
+    <section id="page" hidden><div id="page-body"></div></section>
+
+    <nav id="tabs" aria-label="Menu principal">
+      <button class="tab on" type="button" data-tab="map"><span>🗺️</span><b>Carte</b></button>
+      <button class="tab" type="button" data-tab="transport"><span>🚚</span><b>Transport</b></button>
+      <button class="tab" type="button" data-tab="upgrade"><span>⬆️</span><b>Améliorer</b></button>
+      <button class="tab" type="button" data-tab="missions"><span>📋</span><b>Missions</b><i class="badge" id="badge-missions" hidden></i></button>
+      <button class="tab" type="button" data-tab="shop"><span>⭐</span><b>Boutique</b></button>
     </nav>
-
-    <section id="sheet" hidden>
-      <button class="close" type="button" data-act="close" aria-label="Fermer">×</button>
-      <div id="sheet-body"></div>
-    </section>
 
     <section id="modal" hidden><div id="modal-body"></div></section>
 

@@ -1,0 +1,16 @@
+{
+  "name": "Guardians of the Core",
+  "short_name": "Guardians",
+  "description": "De la Durance à ITER : construis, améliore et livre jusqu'au premier plasma.",
+  "lang": "fr",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "portrait",
+  "background_color": "#58c3ff",
+  "theme_color": "#58c3ff",
+  "icons": [
+    { "src": "assets/v3/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "assets/v3/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

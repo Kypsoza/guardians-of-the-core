@@ -2,7 +2,7 @@
 // boost x2, missions du jour avec coffre, bonus de connexion, succès et managers à collectionner.
 // Ce module ne dépend que des données : sim.js et main.js l'utilisent.
 
-import { BUILDINGS, RES, DEPOSITS } from './data.js';
+import { BUILDINGS, RES } from './data.js';
 
 // --- Managers ----------------------------------------------------------------------------------
 export const RARITY = {
@@ -13,18 +13,18 @@ export const RARITY = {
 };
 // types : bâtiments qu'il peut diriger. Effet : production ×mult (×(1 + 0,1 par niveau en plus)).
 export const MANAGERS = [
-  { id: 'gerard', name: 'Gérard', job: 'Foreur', emoji: '⛏️', rarity: 'commun', types: ['mine'] },
+  { id: 'gerard', name: 'Gérard', job: 'Foreur', emoji: '⛏️', rarity: 'commun', types: ['mine_fer', 'mine_charbon'] },
   { id: 'nadia', name: 'Nadia', job: 'Carrière', emoji: '🪨', rarity: 'commun', types: ['carriere'] },
-  { id: 'loic', name: 'Loïc', job: 'Hydraulicien', emoji: '💧', rarity: 'commun', types: ['pompe'] },
-  { id: 'sun', name: 'Sun-hee', job: 'Électricienne', emoji: '☀️', rarity: 'commun', types: ['solaire'] },
-  { id: 'paulo', name: 'Paulo', job: 'Fondeur', emoji: '🔥', rarity: 'rare', types: ['acierie', 'fonderie'] },
-  { id: 'aiko', name: 'Aiko', job: 'Bétonnière', emoji: '🏗️', rarity: 'rare', types: ['centrale_beton'] },
+  { id: 'loic', name: 'Loïc', job: 'Meunier', emoji: '💧', rarity: 'commun', types: ['moulin', 'barrage'] },
+  { id: 'aiko', name: 'Aiko', job: 'Bétonnière', emoji: '🏗️', rarity: 'commun', types: ['cimenterie'] },
+  { id: 'paulo', name: 'Paulo', job: 'Fondeur', emoji: '🔥', rarity: 'rare', types: ['acierie'] },
+  { id: 'sun', name: 'Sun-hee', job: 'Électricienne', emoji: '⚡', rarity: 'rare', types: ['centrale_charbon', 'centrale_fission', 'barrage'] },
   { id: 'ravi', name: 'Ravi', job: 'Tréfileur', emoji: '🧵', rarity: 'rare', types: ['trefilerie'] },
-  { id: 'olga', name: 'Olga', job: 'Prospectrice', emoji: '🔎', rarity: 'rare', types: ['mine', 'carriere', 'extracteur'] },
+  { id: 'olga', name: 'Olga', job: 'Prospectrice', emoji: '🔎', rarity: 'rare', types: ['mine_fer', 'mine_charbon', 'mine_cuivre', 'mine_uranium', 'carriere'] },
   { id: 'kenji', name: 'Kenji', job: 'Bobineur', emoji: '🧲', rarity: 'epique', types: ['bobinage'] },
-  { id: 'helene', name: 'Hélène', job: 'Métallurgiste', emoji: '⚙️', rarity: 'epique', types: ['acierie', 'fonderie', 'usine_tungstene'] },
-  { id: 'mateo', name: 'Mateo', job: 'Chimiste', emoji: '🧪', rarity: 'epique', types: ['usine_deuterium', 'usine_tritium'] },
-  { id: 'ada', name: 'Ada', job: 'Directrice d’usine', emoji: '👑', rarity: 'legendaire', types: Object.keys(BUILDINGS).filter((t) => ['collector', 'factory', 'power'].includes(BUILDINGS[t].kind)) },
+  { id: 'helene', name: 'Hélène', job: 'Métallurgiste', emoji: '⚙️', rarity: 'epique', types: ['acierie', 'trefilerie', 'cimenterie'] },
+  { id: 'mateo', name: 'Mateo', job: 'Chercheur', emoji: '🧪', rarity: 'epique', types: ['labo', 'usine_deuterium'] },
+  { id: 'ada', name: 'Ada', job: 'Directrice d’usine', emoji: '👑', rarity: 'legendaire', types: Object.keys(BUILDINGS).filter((t) => !BUILDINGS[t].fixed) },
 ];
 export const managerById = (id) => MANAGERS.find((m) => m.id === id);
 export const PACK_COST = 10; // étoiles
@@ -84,22 +84,20 @@ export function dailyMissions(S) {
   const day = today();
   if (S.daily?.day === day) return S.daily;
   const rnd = seeded(day + (S.meta?.cycle || 1));
-  // Seulement des ressources que le joueur sait déjà produire (sinon la mission est impossible).
-  const unl = S.unlocked || ['mine'];
-  const canMake = (r) => r === 'fer' ? unl.includes('mine') : DEPOSITS[r] ? unl.includes(DEPOSITS[r].collector)
-    : Object.entries(BUILDINGS).some(([t, b]) => unl.includes(t) && b.recipe?.out?.[r]);
-  const resPool = ['fer', 'acier', 'beton', 'sable', 'eau', 'lingot', 'fil'].filter((r) => RES[r] && canMake(r));
-  if (!resPool.length) resPool.push('fer');
+  // Seulement des ressources que le joueur produit déjà (sinon la mission est impossible).
+  const made = new Set((S.buildings || []).map((b) => BUILDINGS[b.type]).map((d) => d.res || (d.recipe && Object.keys(d.recipe.out)[0])).filter(Boolean));
+  const resPool = Object.keys(RES).filter((r) => made.has(r));
+  if (!resPool.length) resPool.push('sable');
   const r1 = resPool[Math.floor(rnd() * resPool.length)];
   const base = (k) => (k === 'built' || k === 'upgrades' || k === 'contracts' ? S.stats[k] : S.stats.delivered[k] || 0);
   const mk = (kind, key, target, text, stars, credits) => ({ kind, key, target, text, stars, credits, base: base(key), claimed: false });
-  const scale = 1 + S.stage * 0.8;
+  const scale = (1 + (S.stage || 0) * 0.8) * (1 + (S.era || 0) * 3);
   S.daily = {
     day, chest: false,
     missions: [
-      mk('deliver', r1, Math.round((25 + rnd() * 25) * scale), `Livre ${'{n}'} ${RES[r1].name.toLowerCase()} au Siège ou au tokamak`, 2, 150 * scale),
+      mk('deliver', r1, Math.round((25 + rnd() * 25) * scale), `Livre ${'{n}'} ${RES[r1].name.toLowerCase()} (Siège ou chantier)`, 2, 150 * scale),
       mk('count', 'upgrades', 3 + Math.floor(rnd() * 3), `Fais ${'{n}'} améliorations`, 2, 120 * scale),
-      rnd() < 0.5 && S.stage >= 1 ? mk('count', 'contracts', 1 + Math.floor(rnd() * 2), `Remplis ${'{n}'} contrat(s) des partenaires`, 3, 200 * scale)
+      rnd() < 0.5 && S.era >= 1 ? mk('count', 'contracts', 1 + Math.floor(rnd() * 2), `Remplis ${'{n}'} contrat(s) des partenaires`, 3, 200 * scale)
         : mk('count', 'built', 2 + Math.floor(rnd() * 2), `Construis ${'{n}'} bâtiments`, 3, 200 * scale),
     ],
   };
@@ -135,10 +133,11 @@ export const ACHIEVEMENTS = [
   { id: 'c100', name: 'Bétonneur', desc: 'Livrer 100 bétons', get: delivered('beton'), n: 100, stars: 4 },
   { id: 'k5', name: 'Diplomate', desc: 'Remplir 5 contrats', get: (S) => S.stats.contracts, n: 5, stars: 5 },
   { id: 'k25', name: 'Ami des 7 membres', desc: 'Remplir 25 contrats', get: (S) => S.stats.contracts, n: 25, stars: 12 },
-  { id: 's1', name: 'Fondations', desc: 'Finir l’étape 1 du tokamak', get: (S) => S.stage, n: 1, stars: 5 },
-  { id: 's2', name: 'Cryostat', desc: 'Finir l’étape 2 du tokamak', get: (S) => S.stage, n: 2, stars: 8 },
-  { id: 's3', name: 'Aimants', desc: 'Finir l’étape 3 du tokamak', get: (S) => S.stage, n: 3, stars: 12 },
-  { id: 's4', name: 'Premier plasma', desc: 'Allumer ITER', get: (S) => S.stage, n: 4, stars: 25 },
+  { id: 's1', name: 'Lumière !', desc: 'Électrifier le village', get: (S) => S.era, n: 1, stars: 5 },
+  { id: 's2', name: 'Révolution industrielle', desc: 'Atteindre l’ère de l’atome', get: (S) => S.era, n: 2, stars: 8 },
+  { id: 's3', name: 'Chercheur', desc: 'Atteindre l’ère de la recherche', get: (S) => S.era, n: 3, stars: 12 },
+  { id: 's4', name: 'Bienvenue à ITER', desc: 'Lancer le chantier d’ITER', get: (S) => S.era, n: 4, stars: 20 },
+  { id: 's5', name: 'Premier plasma', desc: 'Allumer ITER', get: (S) => S.era, n: 5, stars: 30 },
   { id: 'm3', name: 'Recruteur', desc: 'Posséder 3 managers', get: (S) => Object.keys(S.managers.owned).length, n: 3, stars: 5 },
   { id: 'm8', name: 'Grande équipe', desc: 'Posséder 8 managers', get: (S) => Object.keys(S.managers.owned).length, n: 8, stars: 12 },
 ];

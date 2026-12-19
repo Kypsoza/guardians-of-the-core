@@ -1,118 +1,183 @@
-// Données du jeu de production ITER : ressources, bâtiments, recettes, transports,
-// jalons du tokamak, partenaires et incidents. Tout l'équilibrage est ici.
+// Données du jeu (v3) : ressources, bâtiments par ère, flotte, ères et étapes du chantier,
+// recherche, sites du monde et imprévus. Tout l'équilibrage est ici.
 
-export const MAP_N = 20; // carte de 20×20 cases
+export const MAP_N = 20;
 
+// 10 ressources. price : prix de vente au Siège (crédits).
 export const RES = {
-  fer: { name: 'Minerai de fer', icon: 'fer', price: 3 },
-  cuivre: { name: 'Minerai de cuivre', icon: 'cuivre', price: 4 },
-  sable: { name: 'Sable et gravier', icon: 'sable', price: 2 },
-  eau: { name: 'Eau', icon: 'eau', price: 1.5 },
-  niobium: { name: 'Niobium-étain', icon: 'niobium', price: 10 },
-  tungstene: { name: 'Tungstène', icon: 'tungstene', price: 12 },
-  lithium: { name: 'Lithium', icon: 'lithium', price: 10 },
-  acier: { name: 'Acier', icon: 'acier', price: 10 },
-  lingot: { name: 'Lingot de cuivre', icon: 'lingot', price: 12 },
-  beton: { name: 'Béton', icon: 'beton', price: 7 },
-  fil: { name: 'Fil supraconducteur', icon: 'fil', price: 40 },
-  bobine: { name: 'Bobine de champ', icon: 'bobine', price: 300 },
-  divertor: { name: 'Module de divertor', icon: 'tungstene', price: 90 },
-  deuterium: { name: 'Deutérium', icon: 'deuterium', price: 25 },
-  tritium: { name: 'Tritium', icon: 'tritium', price: 60 },
+  sable: { name: 'Sable', img: 'assets/v2/i_sable.webp', price: 1, color: 0xf1c75b },
+  fer: { name: 'Minerai de fer', img: 'assets/v2/i_fer.webp', price: 2, color: 0xc0582e },
+  beton: { name: 'Béton', img: 'assets/v2/i_beton.webp', price: 5, color: 0xc9c4bb },
+  charbon: { name: 'Charbon', img: 'assets/v3/i_charbon.svg', price: 2, color: 0x2e2f36 },
+  acier: { name: 'Acier', img: 'assets/v2/i_acier.webp', price: 9, color: 0xa8b4c4 },
+  cuivre: { name: 'Cuivre', img: 'assets/v2/i_cuivre.webp', price: 4, color: 0xe38b3c },
+  uranium: { name: 'Uranium', img: 'assets/v3/i_uranium.svg', price: 12, color: 0x7ad13b },
+  fil: { name: 'Fil supraconducteur', img: 'assets/v2/i_fil.webp', price: 30, color: 0xffd23a },
+  bobine: { name: 'Bobine géante', img: 'assets/v2/i_bobine.webp', price: 260, color: 0xff7a2f },
+  deuterium: { name: 'Deutérium', img: 'assets/v2/i_deuterium.webp', price: 40, color: 0x58a6ff },
 };
 
-// Gisements : ressource récoltée et collecteur compatible.
-export const DEPOSITS = {
-  fer: { sprite: 'g_fer', collector: 'mine' },
-  cuivre: { sprite: 'g_cuivre', collector: 'mine' },
-  niobium: { sprite: 'g_niobium', collector: 'mine' },
-  tungstene: { sprite: 'g_tungstene', collector: 'mine' },
-  sable: { sprite: 'g_sable', collector: 'carriere' },
-  lithium: { sprite: 'g_lithium', collector: 'extracteur' },
-  eau: { sprite: 't_eau', collector: 'pompe' },
-};
+// Paliers : à ces niveaux, la production double (×2 cumulés).
+export const MILESTONES = [10, 25, 50, 100, 150, 200, 300, 400, 500];
+export const TIER_EVERY = 25; // l'apparence du bâtiment change tous les 25 niveaux
 
-// kind : collector | factory | power | storage | hq | tokamak
-// stage : jalon du tokamak à atteindre pour débloquer le bâtiment.
+// kind : collector (récolte un gisement) | factory (recette) | power (énergie) | lab (recherche)
+// slot : type d'emplacement accepté (any, river, ou une ressource de gisement)
+// era : ère où le bâtiment est débloqué (0 = L'électricité)
+// power : production d'énergie (kW, centrales) ; use : consommation (kW, usines)
+// fuel : combustible consommé par seconde au niveau 1 par une centrale
 export const BUILDINGS = {
-  mine: { kind: 'collector', name: 'Mine', sprite: 'c_mine', size: 1, cost: 100, rate: 0.5, stage: 0,
-    desc: 'Extrait le minerai du gisement sur lequel elle est posée (fer, cuivre, niobium ou tungstène).' },
-  carriere: { kind: 'collector', name: 'Carrière', sprite: 'c_carriere', size: 1, cost: 80, rate: 0.6, stage: 0,
-    desc: 'Extrait le sable et le gravier.' },
-  pompe: { kind: 'collector', name: 'Station de pompage', sprite: 'c_pompe', size: 1, cost: 80, rate: 0.8, stage: 0,
-    desc: "Pompe l'eau de la Durance. Se pose sur l'eau." },
-  extracteur: { kind: 'collector', name: 'Extracteur de lithium', sprite: 'c_lithium', size: 1, cost: 600, rate: 0.3, stage: 3,
-    desc: 'Extrait le lithium des bassins de saumure.' },
-  solaire: { kind: 'power', name: 'Ferme solaire', sprite: 'c_solaire', size: 1, cost: 150, power: 8, stage: 0,
-    desc: 'Produit 8 kW par niveau pour alimenter les usines.' },
-  acierie: { kind: 'factory', name: 'Aciérie', sprite: 'u_acierie', size: 2, cost: 400, power: 4, stage: 0,
-    recipe: { in: { fer: 2 }, out: { acier: 1 }, time: 4 }, desc: '2 minerais de fer → 1 acier.' },
-  centrale_beton: { kind: 'factory', name: 'Centrale à béton', sprite: 'u_beton', size: 2, cost: 350, power: 3, stage: 0,
-    recipe: { in: { sable: 2, eau: 1 }, out: { beton: 2 }, time: 5 }, desc: '2 sables + 1 eau → 2 bétons.' },
-  fonderie: { kind: 'factory', name: 'Fonderie de cuivre', sprite: 'u_fonderie', size: 2, cost: 600, power: 4, stage: 1,
-    recipe: { in: { cuivre: 2 }, out: { lingot: 1 }, time: 4 }, desc: '2 minerais de cuivre → 1 lingot.' },
-  trefilerie: { kind: 'factory', name: 'Tréfilerie supraconducteur', sprite: 'u_trefilerie', size: 2, cost: 1500, power: 6, stage: 1,
-    recipe: { in: { niobium: 1, lingot: 1 }, out: { fil: 1 }, time: 6 }, desc: '1 niobium + 1 lingot de cuivre → 1 fil supraconducteur.' },
-  bobinage: { kind: 'factory', name: 'Atelier de bobinage', sprite: 'u_bobinage', size: 2, cost: 2500, power: 8, stage: 1,
-    recipe: { in: { fil: 4, acier: 2 }, out: { bobine: 1 }, time: 12 }, desc: '4 fils + 2 aciers → 1 bobine de champ toroïdal.' },
-  usine_tungstene: { kind: 'factory', name: 'Usine de divertor', sprite: 'u_tungstene', size: 2, cost: 2500, power: 6, stage: 2,
-    recipe: { in: { tungstene: 2, acier: 1 }, out: { divertor: 1 }, time: 8 }, desc: '2 tungstènes + 1 acier → 1 module de divertor.' },
-  usine_deuterium: { kind: 'factory', name: 'Séparation isotopique', sprite: 'u_deuterium', size: 2, cost: 3000, power: 8, stage: 2,
-    recipe: { in: { eau: 4 }, out: { deuterium: 1 }, time: 6 }, desc: '4 eaux → 1 deutérium.' },
-  usine_tritium: { kind: 'factory', name: 'Laboratoire de tritium', sprite: 'u_tritium', size: 2, cost: 4000, power: 10, stage: 3,
-    recipe: { in: { lithium: 2 }, out: { tritium: 1 }, time: 8 }, desc: '2 lithiums → 1 tritium.' },
-  entrepot: { kind: 'storage', name: 'Entrepôt', sprite: 'u_entrepot', size: 2, cost: 800, stage: 1,
-    desc: 'Augmente de 300 la capacité de stockage du Siège pour chaque ressource.' },
-  siege: { kind: 'hq', name: 'Siège du projet', sprite: 'u_bureau', size: 2, fixed: true, power: -10,
-    desc: 'Stock central, marché et contrats des partenaires. Fournit 10 kW.' },
-  tokamak: { kind: 'tokamak', name: 'Tokamak ITER', size: 3, fixed: true,
-    desc: 'Livre-lui les composants de chaque étape pour avancer vers le premier plasma.' },
+  moulin: { kind: 'power', era: 0, slot: 'river', name: 'Moulin électrique', cost: 60, upg: 20, power: 6, use: 0,
+    desc: 'Une roue sur la Durance fait tourner une dynamo. L’énergie la plus simple qui soit.' },
+  carriere: { kind: 'collector', era: 0, slot: 'sable', res: 'sable', name: 'Carrière', cost: 40, upg: 10, rate: 1.2, use: 0,
+    desc: 'Extrait le sable des bords de la Durance.' },
+  mine_fer: { kind: 'collector', era: 0, slot: 'fer', res: 'fer', name: 'Mine de fer', cost: 80, upg: 15, rate: 0.9, use: 0,
+    desc: 'Extrait le minerai de fer.' },
+  cimenterie: { kind: 'factory', era: 0, slot: 'any', name: 'Cimenterie', cost: 200, upg: 40, use: 3,
+    recipe: { in: { sable: 2 }, out: { beton: 1 }, time: 2.5 }, desc: '2 sables → 1 béton.' },
+
+  mine_charbon: { kind: 'collector', era: 1, slot: 'charbon', res: 'charbon', name: 'Mine de charbon', cost: 900, upg: 120, rate: 1, use: 0,
+    desc: 'Extrait le charbon. Indispensable pour l’acier.' },
+  acierie: { kind: 'factory', era: 1, slot: 'any', name: 'Aciérie', cost: 1500, upg: 200, use: 6,
+    recipe: { in: { fer: 2, charbon: 1 }, out: { acier: 1 }, time: 3 }, desc: '2 fers + 1 charbon → 1 acier.' },
+  centrale_charbon: { kind: 'power', era: 1, slot: 'any', name: 'Centrale à charbon', cost: 1200, upg: 160, power: 30, use: 0,
+    fuel: { charbon: 0.25 }, pollution: 1, desc: 'Beaucoup d’énergie, mais elle brûle du charbon et pollue.' },
+  barrage: { kind: 'power', era: 1, slot: 'river', name: 'Barrage', cost: 4000, upg: 500, power: 60, use: 0,
+    desc: 'Le barrage de Cadarache sur la Durance : propre, puissant et gratuit à faire tourner.' },
+
+  mine_cuivre: { kind: 'collector', era: 2, slot: 'cuivre', res: 'cuivre', name: 'Mine de cuivre', cost: 9000, upg: 900, rate: 1, use: 0,
+    desc: 'Extrait le cuivre, pour les fils électriques.' },
+  mine_uranium: { kind: 'collector', era: 2, slot: 'uranium', res: 'uranium', name: 'Mine d’uranium', cost: 15000, upg: 1500, rate: 0.4, use: 0,
+    desc: 'Extrait l’uranium, le combustible des réacteurs de fission.' },
+  centrale_fission: { kind: 'power', era: 2, slot: 'any', name: 'Centrale nucléaire', cost: 30000, upg: 3000, power: 250, use: 0,
+    fuel: { uranium: 0.05 }, desc: 'La fission de l’uranium : énormément d’énergie, sans fumée.' },
+  trefilerie: { kind: 'factory', era: 2, slot: 'any', name: 'Tréfilerie', cost: 20000, upg: 2000, use: 20,
+    recipe: { in: { cuivre: 2, acier: 1 }, out: { fil: 1 }, time: 4 }, desc: '2 cuivres + 1 acier → 1 fil supraconducteur.' },
+
+  labo: { kind: 'lab', era: 3, slot: 'any', name: 'Laboratoire', cost: 80000, upg: 8000, rate: 0.5, use: 40,
+    desc: 'Produit des points de recherche pour découvrir de nouvelles technologies.' },
+  bobinage: { kind: 'factory', era: 3, slot: 'any', name: 'Atelier de bobinage', cost: 120000, upg: 12000, use: 60,
+    recipe: { in: { fil: 4, acier: 2 }, out: { bobine: 1 }, time: 8 }, desc: '4 fils + 2 aciers → 1 bobine géante.' },
+
+  usine_deuterium: { kind: 'collector', era: 4, slot: 'river', res: 'deuterium', name: 'Usine de deutérium', cost: 600000, upg: 50000, rate: 0.3, use: 150,
+    desc: 'Tire le deutérium de l’eau de la Durance. Gourmande en énergie.' },
+
+  // Bâtiments fixes
+  siege: { kind: 'hq', name: 'Siège', fixed: true, desc: 'Reçoit et vend automatiquement ce qu’on lui livre. Garde un stock pour les contrats.' },
+  depot: { kind: 'depot', name: 'Dépôt des véhicules', fixed: true, desc: 'Tous les véhicules partent d’ici. On les gère dans l’onglet Transport.' },
+  chantier: { kind: 'project', name: 'Grand chantier', fixed: true, size: 4, desc: 'Le grand projet de l’ère en cours. Les véhicules y livrent ce qu’il demande.' },
 };
 
-export const BUILD_MENU = ['mine', 'carriere', 'pompe', 'solaire', 'acierie', 'centrale_beton', 'fonderie', 'trefilerie',
-  'bobinage', 'entrepot', 'usine_tungstene', 'usine_deuterium', 'extracteur', 'usine_tritium'];
-
-// Transports. Véhicules : capacité, vitesse (cases/s). Convoyeurs : débit (objets/s).
-export const VEHICLES = [
-  { tier: 1, name: 'Chariot élévateur', sprite: 'chariot', cap: 4, speed: 1.4, cost: 0, stage: 0 },
-  { tier: 2, name: 'Camionnette', sprite: 'camionnette', cap: 10, speed: 2.4, cost: 300, stage: 1 },
-  { tier: 3, name: 'Camion benne', sprite: 'camion', cap: 25, speed: 2.2, cost: 900, stage: 2 },
-];
-export const EXTRA_VEHICLE_COST = [0, 120, 350, 900];
-export const BELTS = [
-  { tier: 1, name: 'Convoyeur', sprite: 'b1', rate: 1.2, speed: 1.2, tileCost: 25, stage: 2 },
-  { tier: 2, name: 'Convoyeur renforcé', sprite: 'b2', rate: 2.5, speed: 2, tileCost: 60, stage: 2 },
-  { tier: 3, name: 'Convoyeur express', sprite: 'b3', rate: 5, speed: 3, tileCost: 150, stage: 3 },
+export const ERAS = [
+  { name: 'L’électricité', years: '1920', icon: '💡', zone: 0, music: 0 },
+  { name: 'L’industrie', years: '1950', icon: '🏭', zone: 1, music: 1 },
+  { name: 'L’atome', years: '1960', icon: '⚛️', zone: 2, music: 2 },
+  { name: 'La recherche', years: '1988', icon: '🔬', zone: 3, music: 3 },
+  { name: 'ITER', years: '2007', icon: '☀️', zone: 4, music: 4 },
+  { name: 'DEMO', years: '2050', icon: '🚀', zone: 4, music: 4 },
 ];
 
-// Jalons d'assemblage du tokamak.
+// Étapes du grand chantier, par ère. Les produits sont livrés directement au chantier.
+// model : apparence du chantier au centre de la carte.
 export const STAGES = [
-  { name: 'Fondations du tokamak', sprite: 'k_1_fosse', need: { beton: 60, acier: 30 }, reward: 1500,
-    unlock: 'Fonderie, tréfilerie, bobinage, entrepôt et camionnettes débloqués.' },
-  { name: 'Base du cryostat', sprite: 'k_2_cryostat', need: { acier: 150, beton: 100 }, reward: 4000,
-    unlock: 'Convoyeurs, camions, usine de divertor et séparation isotopique débloqués.' },
-  { name: 'Bobines de champ toroïdal', sprite: 'k_3_bobines', need: { bobine: 12 }, reward: 12000,
-    unlock: 'Lithium, tritium et convoyeurs express débloqués.' },
-  { name: 'Premier plasma', sprite: 'k_4_complet', need: { divertor: 20, deuterium: 40, tritium: 25 }, reward: 25000,
-    unlock: 'ITER fonctionne ! Tu peux lancer le réacteur suivant, DEMO.' },
+  { era: 0, name: 'Poste électrique du village', need: { beton: 20, fer: 20 }, reward: 300, model: 'poste' },
+  { era: 0, name: 'Ligne vers Saint-Paul', need: { beton: 120, fer: 120 }, reward: 1500, model: 'poste' },
+  { era: 1, name: 'Usine de Cadarache', need: { acier: 80, beton: 200 }, reward: 6000, model: 'usine' },
+  { era: 1, name: 'Canal de la Durance', need: { acier: 500, beton: 1000 }, reward: 20000, model: 'usine' },
+  { era: 2, name: 'Réacteur Rapsodie', need: { acier: 1500, uranium: 200 }, reward: 60000, model: 'rapsodie' },
+  { era: 2, name: 'Centre de recherche', need: { fil: 300, acier: 1500 }, reward: 150000, model: 'rapsodie' },
+  { era: 3, name: 'Tore Supra : les aimants', need: { bobine: 20, fil: 800 }, reward: 400000, model: 'toresupra' },
+  { era: 3, name: 'Tore Supra : plasma record', need: { bobine: 60, acier: 8000 }, reward: 1000000, model: 'toresupra' },
+  { era: 4, name: 'ITER : fondations', need: { beton: 60000, acier: 30000 }, reward: 2500000, model: 'iter0' },
+  { era: 4, name: 'ITER : cryostat', need: { acier: 90000, fil: 9000 }, reward: 5000000, model: 'iter1' },
+  { era: 4, name: 'ITER : aimants', need: { bobine: 600, fil: 18000 }, reward: 10000000, model: 'iter2' },
+  { era: 4, name: 'ITER : premier plasma', need: { deuterium: 4500, bobine: 900 }, reward: 25000000, model: 'iter3' },
+  { era: 5, name: 'DEMO : enceinte', need: { acier: 400000, beton: 600000 }, reward: 60000000, model: 'demo0' },
+  { era: 5, name: 'DEMO : couverture', need: { bobine: 3000, deuterium: 15000 }, reward: 150000000, model: 'demo1' },
+  { era: 5, name: 'DEMO : électricité sur le réseau', need: { deuterium: 40000, fil: 200000 }, reward: 400000000, model: 'demo2' },
 ];
-export const TOKAMAK_START_SPRITE = 'k_1_fosse';
 
-// Budget versé en continu par les membres d'ITER (crédits/s), selon le jalon atteint.
-export const BUDGET = [2, 4, 7, 12, 20];
+// Flotte commune. cap : chargement, speed : cases/s, cost : prix du 1er véhicule.
+export const FLEET = [
+  { id: 'chariot', name: 'Chariot', era: 0, cap: 5, speed: 1.6, cost: 30, model: 'chariot' },
+  { id: 'camionnette', name: 'Camionnette', era: 1, cap: 15, speed: 2.4, cost: 1500, model: 'camionnette' },
+  { id: 'camion', name: 'Camion', era: 2, cap: 40, speed: 2.4, cost: 25000, model: 'camion' },
+  { id: 'semi', name: 'Semi-remorque', era: 4, cap: 150, speed: 2.8, cost: 800000, model: 'semi' },
+];
+export const FLEET_GROWTH = 1.18; // chaque véhicule de plus coûte 18 % de plus
+export const FLEET_LVL_COST = 4; // amélioration du modèle : 4 × prix du véhicule × 1,6^niveau
+export const DEPOT_LVL_COST = 200; // amélioration du dépôt (vitesse +10 %)
+
+// Priorités de livraison : le grand chantier d'abord, puis les bâtiments dans l'ordre de construction.
+export const DEFAULT_PRIO = ['chantier'];
+
+// Recherche (Laboratoire). cost en points de recherche.
+export const TECHS = [
+  { id: 'moteurs', name: 'Moteurs efficaces', icon: '🚚', desc: 'Véhicules +25 % plus rapides.', cost: 50 },
+  { id: 'filtres', name: 'Filtres à fumée', icon: '🌿', desc: 'Pollution des centrales divisée par deux.', cost: 80 },
+  { id: 'silos', name: 'Grands silos', icon: '📦', desc: 'Stock du Siège ×2.', cost: 120 },
+  { id: 'veille', name: 'Équipe de nuit', icon: '🌙', desc: 'Gains hors ligne jusqu’à 4 h.', cost: 200 },
+  { id: 'marche', name: 'Marché européen', icon: '💶', desc: 'Prix de vente +25 %.', cost: 300 },
+  { id: 'niobium', name: 'Niobium-étain', icon: '🧲', desc: 'Tréfilerie et bobinage 2 × plus rapides.', cost: 600 },
+  { id: 'robots', name: 'Robots de chantier', icon: '🤖', desc: 'Toute la production +50 %.', cost: 1500 },
+  { id: 'supra', name: 'Supraconducteurs HTS', icon: '❄️', desc: 'Usines : moitié moins d’énergie.', cost: 4000 },
+];
+
+// Sites. cadarache = l'histoire principale ; les autres s'ouvrent après DEMO (carte du monde).
+// Chaque centrale du monde a sa contrainte. mods : effets permanents sur ce site.
+export const SITES = {
+  cadarache: { name: 'Cadarache', flag: '🇫🇷', ground: 0x58cc32, start: 0, stages: [0, STAGES.length] },
+  japon: { name: 'Japon', flag: '🇯🇵', ground: 0x6bcf5a, region: 'Asie', x: 86, y: 38,
+    constraint: 'Séismes : de temps en temps, un bâtiment s’arrête 20 s.', mods: { quake: true } },
+  inde: { name: 'Inde', flag: '🇮🇳', ground: 0x9ccf4a, region: 'Asie', x: 70, y: 50,
+    constraint: 'Mousson : les mines ralentissent, mais l’eau donne plus d’énergie.', mods: { monsoon: true } },
+  usa: { name: 'États-Unis', flag: '🇺🇸', ground: 0xe3c27a, region: 'Amérique', x: 22, y: 38,
+    constraint: 'Désert : pas de rivière, donc ni moulin, ni barrage, ni deutérium facile.', mods: { noRiver: true } },
+  chine: { name: 'Chine', flag: '🇨🇳', ground: 0x8fc94e, region: 'Asie', x: 78, y: 40,
+    constraint: 'Air pur exigé : centrales à charbon interdites.', mods: { noCoal: true } },
+  russie: { name: 'Russie', flag: '🇷🇺', ground: 0xe8f0f6, region: 'Europe', x: 66, y: 22,
+    constraint: 'Grand froid : véhicules 30 % plus lents.', mods: { cold: true } },
+  coree: { name: 'Corée du Sud', flag: '🇰🇷', ground: 0x7fd36a, region: 'Asie', x: 83, y: 40,
+    constraint: 'Record KSTAR : le plasma demande 2 × plus de deutérium, mais les contrats paient double.', mods: { kstar: true } },
+  europe: { name: 'Allemagne', flag: '🇩🇪', ground: 0x62c84a, region: 'Europe', x: 51, y: 28,
+    constraint: 'Stellarator : 2 × plus de bobines, mais toute la production +20 %.', mods: { stellarator: true } },
+  lune: { name: 'La Lune', flag: '🌕', ground: 0xc9cdd6, space: true,
+    constraint: 'Pas d’air ni de rivière, mais les véhicules vont 50 % plus vite. On y récolte l’hélium-3.', mods: { noRiver: true, lowG: true } },
+  mars: { name: 'Mars', flag: '🔴', ground: 0xd9734a, space: true,
+    constraint: 'Tempêtes de poussière : de temps en temps, tout ralentit.', mods: { dust: true, noRiver: true } },
+};
+export const WORLD_ORDER = ['japon', 'inde', 'usa', 'chine', 'russie', 'coree', 'europe'];
+export const SPACE_ORDER = ['lune', 'mars'];
+
+// Centrale d'un pays : 3 étapes, partent de l'ère L'atome (technologies connues).
+export function plantStages(site) {
+  const m = SITES[site].mods || {};
+  const k = SITES[site].space ? 3 : 1;
+  const deut = (m.kstar ? 2 : 1) * k;
+  const bob = (m.stellarator ? 2 : 1) * k;
+  return [
+    { era: 4, name: `${SITES[site].name} : fondations`, need: { beton: 30000 * k, acier: 20000 * k }, reward: 3000000 * k, model: 'iter0' },
+    { era: 4, name: `${SITES[site].name} : aimants`, need: { bobine: 300 * bob, fil: 10000 * k }, reward: 10000000 * k, model: 'iter2' },
+    { era: 4, name: `${SITES[site].name} : mise en service`, need: { deuterium: (m.noRiver ? 800 : 2500) * deut, bobine: 300 * bob }, reward: 30000000 * k, model: 'iter3' },
+  ];
+}
+
+export const BUDGET = [0.5, 3, 20, 120, 600, 3000]; // subvention (crédits/s) par ère
+export const STOCK_BASE = 100; // stock du Siège par ressource au départ
+export const STOCK_LVL = 1.5; // ×1,5 par niveau du Siège
+export const OFFLINE_BASE = 2 * 3600;
+export const BUILD_TIME = 5; // secondes de chantier pour un nouveau bâtiment
 
 export const PARTNERS = ['Union européenne', 'Chine', 'Inde', 'Japon', 'Corée du Sud', 'Russie', 'États-Unis'];
 
-export const ZONE_COSTS = [1000, 2500, 5000, 9000];
-
-// Incidents aléatoires (touche rogue-lite) : effets temporaires.
+// Imprévus légers et amusants.
 export const INCIDENTS = [
-  { id: 'mistral', name: 'Coup de mistral', desc: 'Les véhicules roulent 2 fois moins vite.', duration: 45, vehicleSpeed: 0.5 },
-  { id: 'crue', name: 'Crue de la Durance', desc: "Les stations de pompage sont à l'arrêt.", duration: 40, pumpsOff: true },
-  { id: 'panne', name: 'Panne du réseau électrique', desc: 'Puissance disponible réduite de moitié.', duration: 30, power: 0.5 },
-  { id: 'inspection', name: 'Inspection de sûreté', desc: 'Les usines tournent à 70 %.', duration: 60, factory: 0.7 },
-  { id: 'aubaine', name: 'Coup de pouce d’un partenaire', desc: 'Un partenaire verse une subvention.', duration: 0, credits: true },
-  { id: 'heatwave', name: 'Canicule provençale', desc: 'Les fermes solaires produisent 50 % de plus.', duration: 60, solar: 1.5 },
+  { id: 'mistral', name: 'Coup de mistral', icon: '🌬️', desc: 'Les véhicules roulent 2 fois moins vite.', duration: 40, vehicleSpeed: 0.5 },
+  { id: 'cigales', name: 'Concert de cigales', icon: '🦗', desc: 'Les ouvriers chantent : production +20 % !', duration: 45, prod: 1.2 },
+  { id: 'sangliers', name: 'Sangliers sur la route', icon: '🐗', desc: 'Les véhicules attendent qu’ils passent.', duration: 20, vehicleSpeed: 0.3 },
+  { id: 'visite', name: 'Visite d’une classe', icon: '🧒', desc: 'Les élèves offrent des étoiles.', duration: 0, stars: 2 },
+  { id: 'subvention', name: 'Coup de pouce d’un partenaire', icon: '🤝', desc: 'Un partenaire verse une subvention.', duration: 0, credits: true },
+  { id: 'canicule', name: 'Canicule provençale', icon: '🥵', desc: 'Les usines tournent à 80 %.', duration: 40, factory: 0.8 },
 ];
 
-export const PRESTIGE_BONUS = 0.15; // +15 % de production et de prix par point de Savoir de fusion
+export const PRESTIGE_BONUS = 0.15; // +15 % de production et de prix par centrale terminée

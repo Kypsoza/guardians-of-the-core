@@ -1,475 +1,583 @@
-// Simulation : collecteurs, usines, énergie, transport (véhicules et convoyeurs), stock du
-// Siège, marché, contrats, jalons du tokamak, incidents et prestige. Aucun accès au DOM :
-// l'interface écoute `bus`.
+// Simulation (v3) : production, énergie, pollution, recherche, flotte commune avec livraisons
+// automatiques par priorités, Siège (vente auto + stock), grand chantier par ères, contrats,
+// imprévus et sites du monde. Aucun accès au DOM : l'interface écoute `bus`.
 
 import {
-  MAP_N, RES, BUILDINGS, VEHICLES, BELTS, EXTRA_VEHICLE_COST, STAGES, PARTNERS, ZONE_COSTS,
-  INCIDENTS, PRESTIGE_BONUS, BUDGET,
+  MAP_N, RES, BUILDINGS, MILESTONES, TIER_EVERY, ERAS, STAGES, FLEET, FLEET_GROWTH, FLEET_LVL_COST,
+  DEPOT_LVL_COST, TECHS, SITES, plantStages, BUDGET, STOCK_BASE, STOCK_LVL, OFFLINE_BASE, BUILD_TIME,
+  PARTNERS, INCIDENTS, PRESTIGE_BONUS,
 } from './data.js';
-import { addBuilding, newRoute, createGame } from './world.js';
+import { addBuilding, createGame } from './world.js';
 import { ensureMeta, managerMult, boostMult } from './meta.js';
 
 const N = MAP_N;
 export const bus = new EventTarget();
 const emit = (type, detail) => bus.dispatchEvent(new CustomEvent(type, { detail }));
-const toast = (t) => emit('toast', t);
+const toast = (t, good = false) => emit('toast', { text: t, good });
 
-// --- Lecture --------------------------------------------------------------------------
+// --- Lecture --------------------------------------------------------------------------------
 
 export const tileAt = (S, c, r) => (c >= 0 && r >= 0 && c < N && r < N ? S.tiles[r * N + c] : null);
+export const isRoad = (S, c, r) => tileAt(S, c, r)?.t === 'route';
 export const byId = (S, id) => S.buildings.find((b) => b.id === id);
 export const defOf = (b) => BUILDINGS[b.type];
-export const sizeOf = (b) => BUILDINGS[b.type].size;
+export const sizeOf = (b) => BUILDINGS[b.type].size || 2;
 export const center = (b) => ({ c: b.c + (sizeOf(b) - 1) / 2, r: b.r + (sizeOf(b) - 1) / 2 });
 export const covers = (b, c, r) => c >= b.c && c < b.c + sizeOf(b) && r >= b.r && r < b.r + sizeOf(b);
 export const buildingAt = (S, c, r) => S.buildings.find((b) => covers(b, c, r));
-export const zoneOpen = (S, c, r) => S.zones[tileAt(S, c, r)?.zone ?? 0];
-export const mult = (S) => 1 + PRESTIGE_BONUS * S.meta.points;
+export const slotAt = (S, c, r) => S.slots.find((s) => c >= s.c && c < s.c + 2 && r >= s.r && r < s.r + 2);
+export const zoneOpen = (S, z) => z === 4 || S.era >= z;
 export const count = (S, type) => S.buildings.filter((b) => b.type === type).length;
+export const find = (S, type) => S.buildings.find((b) => b.type === type);
+export const mods = (S) => SITES[S.site]?.mods || {};
+export const hasTech = (S, id) => S.research.done.includes(id);
+export const stages = (S) => (S.site === 'cadarache' ? STAGES : plantStages(S.site));
+export const curStage = (S) => stages(S)[S.stage] || null;
+export const isBuilding = (b) => b.busy?.kind === 'build';
 
-export function beltTiles(S) {
-  const set = new Map();
-  for (const rt of S.routes) if (rt.mode === 'belt') for (const [c, r] of rt.path) set.set(`${c},${r}`, rt.id);
-  return set;
+/** Multiplicateur de production commun (Savoir de fusion, boost, recherche, imprévus, pollution). */
+export function mult(S) {
+  let m = (1 + PRESTIGE_BONUS * S.meta.points) * boostMult(S);
+  if (hasTech(S, 'robots')) m *= 1.5;
+  if (mods(S).stellarator) m *= 1.2;
+  if (S.incident?.prod) m *= S.incident.prod;
+  if (S.incident?.dust) m *= 0.6;
+  return m * pollutionFactor(S);
+}
+export const pollutionFactor = (S) => (S.pollution > 50 ? 1 - (0.3 * (Math.min(100, S.pollution) - 50)) / 50 : 1);
+export const milestoneMult = (lvl) => 2 ** MILESTONES.filter((m) => lvl >= m).length;
+export const nextMilestone = (lvl) => MILESTONES.find((m) => m > lvl) ?? null;
+export const prevMilestone = (lvl) => [0, ...MILESTONES].filter((m) => m <= lvl).pop();
+export const tierOf = (b) => Math.min(3, Math.floor((b.lvl - 1) / TIER_EVERY));
+const lvlPower = (b) => b.lvl * milestoneMult(b.lvl);
+
+export function unlocked(S, type) {
+  const d = BUILDINGS[type];
+  if (d.fixed || d.era > S.era) return false;
+  const m = mods(S);
+  if (m.noCoal && type === 'centrale_charbon') return false;
+  return true;
+}
+/** Types constructibles sur un emplacement. */
+export function slotOk(S, type, slot) {
+  const want = BUILDINGS[type].slot;
+  if (want === slot.kind) return true;
+  return type === 'usine_deuterium' && mods(S).noRiver && slot.kind === 'any';
+}
+export function typesFor(S, slot) {
+  return Object.keys(BUILDINGS).filter((t) => slotOk(S, t, slot) && unlocked(S, t));
+}
+/** Types qu'on pourra poser là plus tard (pour l'aperçu verrouillé). */
+export function futureTypesFor(S, slot) {
+  return Object.keys(BUILDINGS).filter((t) => slotOk(S, t, slot) && !BUILDINGS[t].fixed && !unlocked(S, t));
 }
 
-export const stockCap = (S) => 200 + 300 * count(S, 'entrepot');
-export const collectorRate = (S, b) => defOf(b).rate * 1.5 ** (b.lvl - 1) * mult(S) * boostMult(S) * managerMult(S, b)
-  * (S.incident?.pumpsOff && b.type === 'pompe' ? 0 : 1);
-export const outCap = (b) => 10 + 10 * b.lvl;
-export const inCap = (b, res) => (defOf(b).recipe?.in[res] ?? 0) * 6;
-export const levelCost = (b) => Math.round((defOf(b).cost || 200) * 0.6 * 1.7 ** b.lvl);
-export const MAX_LVL = 10;
+// --- Production -----------------------------------------------------------------------------
 
 export function power(S) {
-  const inc = S.incident || {};
-  let supply = 10;
-  for (const b of S.buildings) if (b.type === 'solaire' && b.busy?.kind !== 'build') supply += BUILDINGS.solaire.power * b.lvl * (inc.solar ?? 1);
-  supply *= inc.power ?? 1;
-  let demand = 0;
-  for (const b of S.buildings) if (defOf(b).kind === 'factory' && b.busy?.kind !== 'build') demand += defOf(b).power * (1 + 0.25 * (b.lvl - 1));
+  let supply = 0; let demand = 0;
+  const monsoon = S.incident?.monsoon ? 2 : 1;
+  for (const b of S.buildings) {
+    const d = defOf(b);
+    if (isBuilding(b) || b.quake > 0) continue;
+    if (d.kind === 'power') {
+      const fuelOk = !d.fuel || Object.keys(d.fuel).every((k) => (b.inb[k] || 0) > 0);
+      if (fuelOk) supply += d.power * lvlPower(b) * (d.slot === 'river' ? monsoon : 1) * (1 + PRESTIGE_BONUS * S.meta.points);
+    }
+    if (d.use) demand += d.use * (1 + 0.12 * (b.lvl - 1)) * (hasTech(S, 'supra') && d.kind === 'factory' ? 0.5 : 1);
+  }
   return { supply, demand, ratio: demand > 0 ? Math.min(1, supply / demand) : 1 };
 }
 
-export const factorySpeed = (S, b, ratio) => 1.25 ** (b.lvl - 1) * ratio * (S.incident?.factory ?? 1) * mult(S) * boostMult(S) * managerMult(S, b);
+function needsPower(d) { return d.use > 0; }
 
-/** Ressources qu'un bâtiment peut expédier. */
-export function outputsOf(S, b) {
+export function rateOf(S, b, pw = power(S)) {
   const d = defOf(b);
-  if (d.kind === 'collector') return [b.dep];
-  if (d.kind === 'factory') return Object.keys(d.recipe.out);
-  if (d.kind === 'hq') return Object.keys(RES);
-  return [];
+  let r = (d.rate || 1) * lvlPower(b) * mult(S) * managerMult(S, b);
+  if (needsPower(d)) r *= pw.ratio;
+  if (d.kind === 'collector' && S.incident?.monsoon && d.slot !== 'river') r *= 0.5;
+  if (b.type === 'usine_deuterium' && mods(S).noRiver) r *= 0.5;
+  if (d.kind === 'factory') {
+    r = (lvlPower(b) * mult(S) * managerMult(S, b) * pw.ratio * (S.incident?.factory ?? 1)) / d.recipe.time;
+    if (hasTech(S, 'niobium') && ['trefilerie', 'bobinage'].includes(b.type)) r *= 2;
+  }
+  if (b.quake > 0) r = 0;
+  return r; // unités (ou cycles de recette) par seconde
+}
+/** Production d'un bâtiment en unités de sa ressource par seconde (pour l'affichage). */
+export function outputPerSec(S, b, pw) {
+  const d = defOf(b);
+  if (d.kind === 'factory') return rateOf(S, b, pw) * Object.values(d.recipe.out)[0];
+  return rateOf(S, b, pw);
+}
+export const outRes = (b) => { const d = defOf(b); return d.kind === 'collector' ? d.res : d.kind === 'factory' ? Object.keys(d.recipe.out)[0] : null; };
+export const outCap = (S, b) => Math.max(20, Math.ceil(outputPerSec(S, b) * 40));
+const fuelCap = (b) => Math.max(10, Math.ceil(Object.values(defOf(b).fuel)[0] * lvlPower(b) * 60));
+export const inCap = (S, b, res) => {
+  const d = defOf(b);
+  if (d.fuel) return fuelCap(b);
+  return Math.max(d.recipe.in[res] * 4, Math.ceil(rateOf(S, b) * d.recipe.in[res] * 30));
+};
+
+export const stockCap = (S) => Math.round(STOCK_BASE * STOCK_LVL ** (S.siegeLvl - 1) * (hasTech(S, 'silos') ? 2 : 1));
+export const siegeCost = (S) => Math.round(150 * 2.2 ** (S.siegeLvl - 1));
+export const sellPrice = (S, res) => RES[res].price * (1 + PRESTIGE_BONUS * S.meta.points) * (hasTech(S, 'marche') ? 1.25 : 1);
+export const budget = (S) => BUDGET[Math.min(S.era, BUDGET.length - 1)] * (1 + PRESTIGE_BONUS * S.meta.points);
+export const offlineCap = (S) => OFFLINE_BASE * (hasTech(S, 'veille') ? 2 : 1);
+
+function earn(S, amount) { S.credits += amount; S.earned += amount; S.income = (S.income || 0) + amount; }
+function stat(S, res, n) { ensureMeta(S); S.stats.delivered[res] = (S.stats.delivered[res] || 0) + n; }
+
+// --- Améliorations (×1, ×10, Max) -----------------------------------------------------------
+
+const UPG_GROWTH = 1.12;
+/** Coût pour passer `n` niveaux à partir de lvl. */
+export function upgradeCost(S, b, n = 1) {
+  const base = defOf(b).upg;
+  const g = UPG_GROWTH;
+  return Math.round(base * g ** (b.lvl - 1) * ((g ** n - 1) / (g - 1)));
+}
+export function maxAffordable(S, b) {
+  let n = 0;
+  while (n < 1000 && upgradeCost(S, b, n + 1) <= S.credits) n += 1;
+  return n;
+}
+export function levelUp(S, b, n = 1) {
+  if (n <= 0 || isBuilding(b)) { emit('sfx', 'error'); return false; }
+  const cost = upgradeCost(S, b, n);
+  if (S.credits < cost) { emit('sfx', 'error'); return false; }
+  const before = b.lvl;
+  S.credits -= cost; b.lvl += n;
+  ensureMeta(S); S.stats.upgrades += n;
+  emit('sfx', 'build');
+  const hit = MILESTONES.filter((m) => m > before && m <= b.lvl);
+  if (hit.length) { toast(`Palier ${hit[hit.length - 1]} : ${defOf(b).name} produit ×2 !`, true); emit('milestone', b); }
+  if (Math.floor((before - 1) / TIER_EVERY) !== Math.floor((b.lvl - 1) / TIER_EVERY)) emit('tier', b);
+  return true;
 }
 
-/** Ressources qu'un bâtiment accepte. */
-export function acceptsRes(S, b, res) {
-  const d = defOf(b);
-  if (d.kind === 'factory') return res in d.recipe.in;
-  if (d.kind === 'hq') return true;
-  if (d.kind === 'tokamak') return S.stage < STAGES.length && res in STAGES[S.stage].need;
-  return false;
+// --- Construction ---------------------------------------------------------------------------
+
+export const buildCost = (S, type) => Math.round(BUILDINGS[type].cost * 2.5 ** count(S, type));
+export function build(S, type, slotId) {
+  const slot = S.slots.find((s) => s.id === slotId);
+  if (!slot || slot.b || !zoneOpen(S, slot.zone) || !slotOk(S, type, slot) || !unlocked(S, type)) { emit('sfx', 'error'); return null; }
+  const cost = buildCost(S, type);
+  if (S.credits < cost) { toast('Pas assez de crédits.'); emit('sfx', 'error'); return null; }
+  S.credits -= cost;
+  const b = addBuilding(S, type, slot.c, slot.r, slot.id);
+  b.busy = { kind: 'build', left: BUILD_TIME, total: BUILD_TIME };
+  const d = BUILDINGS[type];
+  if ((d.fuel || d.recipe) && !S.prio.includes(type)) S.prio.push(type);
+  emit('sfx', 'build');
+  return b;
+}
+export function speedUpCost(b) { return b.busy ? Math.max(1, Math.ceil(b.busy.left / 20)) : 0; }
+function finishBuild(S, b) {
+  b.busy = null;
+  ensureMeta(S); S.stats.built += 1;
+  toast(`${defOf(b).name} : construction terminée.`, true);
+  emit('sfx', 'done'); emit('built', b);
 }
 
-export const budget = (S) => BUDGET[S.stage] * mult(S);
-export const sellPrice = (S, res) => RES[res].price * mult(S);
+export function upgradeSiege(S) {
+  const cost = siegeCost(S);
+  if (S.credits < cost) { emit('sfx', 'error'); return false; }
+  S.credits -= cost; S.siegeLvl += 1; emit('sfx', 'build'); return true;
+}
 
-// --- Transferts -------------------------------------------------------------------------
+// --- Flotte commune ---------------------------------------------------------------------------
+
+export const fleetModel = (id) => FLEET.find((f) => f.id === id);
+export const fleetUnlocked = (S, f) => f.era <= S.era;
+export const vehicleCost = (S, id) => Math.round(fleetModel(id).cost * FLEET_GROWTH ** S.fleet[id].n);
+export const fleetLvlCost = (S, id) => Math.round(fleetModel(id).cost * FLEET_LVL_COST * 1.6 ** (S.fleet[id].lvl - 1));
+export const depotCost = (S) => Math.round(DEPOT_LVL_COST * 1.9 ** (S.depotLvl - 1));
+export const capOf = (S, id) => Math.round(fleetModel(id).cap * (1 + 0.25 * (S.fleet[id].lvl - 1)));
+export function speedOf(S, id) {
+  let s = fleetModel(id).speed * (1 + 0.1 * (S.depotLvl - 1));
+  if (hasTech(S, 'moteurs')) s *= 1.25;
+  if (mods(S).cold) s *= 0.7;
+  if (mods(S).lowG) s *= 1.5;
+  return s * (S.incident?.vehicleSpeed ?? 1);
+}
+export const fleetCount = (S) => FLEET.reduce((n, f) => n + S.fleet[f.id].n, 0);
+export function buyVehicle(S, id) {
+  const f = fleetModel(id);
+  if (!fleetUnlocked(S, f)) return false;
+  const cost = vehicleCost(S, id);
+  if (S.credits < cost) { emit('sfx', 'error'); return false; }
+  S.credits -= cost; S.fleet[id].n += 1; emit('sfx', 'confirm');
+  return true;
+}
+export function upgradeFleet(S, id) {
+  const cost = fleetLvlCost(S, id);
+  if (S.credits < cost || !S.fleet[id].n) { emit('sfx', 'error'); return false; }
+  S.credits -= cost; S.fleet[id].lvl += 1; emit('sfx', 'build'); return true;
+}
+export function upgradeDepot(S) {
+  const cost = depotCost(S);
+  if (S.credits < cost) { emit('sfx', 'error'); return false; }
+  S.credits -= cost; S.depotLvl += 1; emit('sfx', 'build'); return true;
+}
+export function movePrio(S, type, dir) {
+  const list = consumerTypes(S);
+  const i = list.indexOf(type); const j = i + dir;
+  if (i < 0 || j < 0 || j >= list.length) return;
+  const a = S.prio.indexOf(list[i]); const b = S.prio.indexOf(list[j]);
+  [S.prio[a], S.prio[b]] = [S.prio[b], S.prio[a]];
+}
+
+// --- Routes : chemins sur la voirie -------------------------------------------------------------
+
+export function accessTiles(S, b) {
+  const size = sizeOf(b); const out = [];
+  for (let i = 0; i < size; i += 1) {
+    for (const [c, r] of [[b.c + i, b.r + size], [b.c + size, b.r + i], [b.c + i, b.r - 1], [b.c - 1, b.r + i]]) if (isRoad(S, c, r)) out.push([c, r]);
+  }
+  return out;
+}
+const pathCache = new Map();
+/** Plus court chemin sur la route entre deux cases de route (liste de cases). */
+export function roadPath(S, from, to) {
+  const key = `${from[0]},${from[1]}>${to[0]},${to[1]}|${S.site}`;
+  if (pathCache.has(key)) return pathCache.get(key);
+  const prev = new Map([[`${from[0]},${from[1]}`, null]]); const q = [from];
+  let found = null;
+  while (q.length) {
+    const [c, r] = q.shift();
+    if (c === to[0] && r === to[1]) { found = `${c},${r}`; break; }
+    for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const k = `${c + dc},${r + dr}`;
+      if (!prev.has(k) && isRoad(S, c + dc, r + dr)) { prev.set(k, `${c},${r}`); q.push([c + dc, r + dr]); }
+    }
+  }
+  let path = null;
+  if (found) { path = []; let k = found; while (k) { path.unshift(k.split(',').map(Number)); k = prev.get(k); } }
+  pathCache.set(key, path);
+  return path;
+}
+const doorOf = (S, b) => (b._door ??= accessTiles(S, b)[0]);
+const dist = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]);
+
+// --- Livraisons automatiques ------------------------------------------------------------------
 
 function available(S, b, res) {
-  return defOf(b).kind === 'hq' ? Math.floor(S.stock[res] || 0) : Math.floor(b.outb[res] || 0);
+  if (defOf(b).kind === 'hq') return Math.floor(S.stock[res] || 0);
+  return Math.floor(b.outb[res] || 0);
 }
 function take(S, b, res, n) {
   const got = Math.min(n, available(S, b, res));
   if (defOf(b).kind === 'hq') S.stock[res] -= got; else b.outb[res] -= got;
   return got;
 }
-/** Livre `n` unités, retourne la quantité acceptée. */
+/** Livre n unités ; renvoie la quantité acceptée (le reste est vendu au Siège). */
 function deliver(S, b, res, n) {
   const d = defOf(b);
-  if (d.kind === 'factory') {
-    const room = Math.max(0, inCap(b, res) - (b.inb[res] || 0));
-    const k = Math.min(n, room); b.inb[res] = (b.inb[res] || 0) + k; return k;
+  if (d.kind === 'factory' || d.kind === 'power') { b.inb[res] = (b.inb[res] || 0) + n; return n; }
+  if (d.kind === 'project') {
+    const st = curStage(S);
+    const need = st?.need[res] ?? 0;
+    const k = Math.min(n, Math.max(0, need - (S.given[res] || 0)));
+    S.given[res] = (S.given[res] || 0) + k;
+    if (k) { stat(S, res, k); checkStage(S); }
+    if (n - k > 0) sellOrStock(S, res, n - k);
+    return n;
   }
-  if (d.kind === 'hq') {
-    const room = Math.max(0, stockCap(S) - S.stock[res]);
-    const k = Math.min(n, room); S.stock[res] += k;
-    stat(S, res, n);
-    if (k < n && S.autoSell[res]) { earn(S, (n - k) * sellPrice(S, res)); return n; }
-    return k;
-  }
-  if (d.kind === 'tokamak') {
-    const need = STAGES[S.stage]?.need[res] ?? 0;
-    const k = Math.min(n, Math.max(0, need - (S.stageGiven[res] || 0)));
-    S.stageGiven[res] = (S.stageGiven[res] || 0) + k;
-    if (k && b.type === 'tokamak' && !S._feeding) stat(S, res, k);
-    if (k) checkStage(S);
-    return k;
-  }
+  if (d.kind === 'hq') { stat(S, res, n); sellOrStock(S, res, n); return n; }
   return 0;
 }
-
-function stat(S, res, n) { ensureMeta(S); S.stats.delivered[res] = (S.stats.delivered[res] || 0) + n; }
-
-function earn(S, amount) { S.credits += amount; S.earned += amount; }
-
-// --- Routes ----------------------------------------------------------------------------------
-
-export function routeDistance(S, rt) {
-  const a = byId(S, rt.from); const b = byId(S, rt.to);
-  if (rt.mode === 'belt' || rt.path) return rt.path.length + 1;
-  const ca = center(a); const cb = center(b);
-  return Math.max(1, Math.abs(ca.c - cb.c) + Math.abs(ca.r - cb.r));
+function sellOrStock(S, res, n) {
+  const room = Math.max(0, stockCap(S) - (S.stock[res] || 0));
+  const k = Math.min(n, room);
+  S.stock[res] += k;
+  if (n - k > 0) earn(S, (n - k) * sellPrice(S, res));
 }
 
-/** Débit théorique d'une route (objets/s). */
-export function routeRate(S, rt) {
-  if (rt.mode === 'belt') return BELTS[rt.tier - 1].rate;
-  const v = VEHICLES[rt.tier - 1];
-  const d = routeDistance(S, rt);
-  return (v.cap * rt.count) / ((2 * d) / (v.speed * (S.incident?.vehicleSpeed ?? 1)) + 2);
+/** Demandes en cours, dans l'ordre de priorité du joueur (par type de bâtiment), puis le Siège. */
+export const consumerTypes = (S) => S.prio.filter((t) => t === 'chantier' || S.buildings.some((b) => b.type === t));
+function demands(S, incoming) {
+  const out = [];
+  const inc = (b, res) => incoming.get(`${b.id}:${res}`) || 0;
+  for (const type of S.prio) {
+    if (type === 'chantier') {
+      const st = curStage(S); const ch = find(S, 'chantier');
+      if (st) for (const [res, n] of Object.entries(st.need)) out.push({ b: ch, res, deficit: n - (S.given[res] || 0) - inc(ch, res), kind: 'chantier' });
+      continue;
+    }
+    for (const b of S.buildings) {
+      if (b.type !== type || isBuilding(b)) continue;
+      const d = defOf(b);
+      const ins = d.fuel || d.recipe?.in;
+      if (!ins) continue;
+      for (const res of Object.keys(ins)) out.push({ b, res, deficit: inCap(S, b, res) - (b.inb[res] || 0) - inc(b, res), kind: d.kind });
+    }
+  }
+  out.push({ kind: 'siege' });
+  return out;
 }
 
-function tickVehicles(S, rt, dt) {
-  const a = byId(S, rt.from); const b = byId(S, rt.to);
-  const v = VEHICLES[rt.tier - 1];
-  if (rt.pathRev !== S.roadRev) { rt.path = roadPath(S, a, b); rt.pathRev = S.roadRev; }
-  const d = routeDistance(S, rt);
-  const travel = d / (v.speed * (S.incident?.vehicleSpeed ?? 1));
-  for (const veh of rt.vehicles) {
-    veh.t += dt;
-    if (veh.phase === 'load' && !rt.path) { veh.t = 0; continue; } // pas de route : les véhicules attendent
-    if (veh.phase === 'load') {
-      veh.load += take(S, a, rt.res, v.cap - veh.load);
-      if (veh.load >= v.cap || (veh.load > 0 && veh.t > 3)) { veh.phase = 'go'; veh.t = 0; }
-    } else if (veh.phase === 'go') {
-      if (veh.t >= travel) { veh.phase = 'unload'; veh.t = 0; }
-    } else if (veh.phase === 'unload') {
-      veh.load -= deliver(S, b, rt.res, veh.load);
-      if (veh.load <= 0) { veh.load = 0; veh.phase = 'back'; veh.t = 0; }
-    } else if (veh.phase === 'back') {
-      if (veh.t >= travel) { veh.phase = 'load'; veh.t = 0; }
+function producers(S, res) {
+  return S.buildings.filter((b) => outRes(b) === res && !isBuilding(b));
+}
+
+function dispatch(S) {
+  const idle = S.vehicles.filter((v) => !v.job);
+  if (!idle.length) return;
+  const incoming = new Map(); const reserved = new Map();
+  for (const v of S.vehicles) {
+    if (!v.job) continue;
+    const k = `${v.job.dst}:${v.job.res}`; incoming.set(k, (incoming.get(k) || 0) + (v.job.qty));
+    if (v.job.stage === 'toSrc') { const s = `${v.job.src}:${v.job.res}`; reserved.set(s, (reserved.get(s) || 0) + v.job.qty); }
+  }
+  const avail = (b, res) => available(S, b, res) - (reserved.get(`${b.id}:${res}`) || 0);
+  const siege = find(S, 'siege');
+  const assign = (v, src, dst, res, qty) => {
+    v.job = { src: src.id, dst: dst.id, res, qty, stage: 'toSrc' };
+    v.path = roadPath(S, v.at, doorOf(S, src)) || [v.at]; v.pi = 0; v.f = 0; v.idleT = 0;
+    reserved.set(`${src.id}:${res}`, (reserved.get(`${src.id}:${res}`) || 0) + qty);
+    incoming.set(`${dst.id}:${res}`, (incoming.get(`${dst.id}:${res}`) || 0) + qty);
+    idle.splice(idle.indexOf(v), 1);
+  };
+  const nearestIdle = (src) => { let best = null; let bd = 1e9; for (const v of idle) { const dd = dist(v.at, doorOf(S, src)) - v.cap * 0.01; if (dd < bd) { bd = dd; best = v; } } return best; };
+  for (const dm of demands(S, incoming)) {
+    if (!idle.length) return;
+    if (dm.kind === 'siege') {
+      // Tout ce qui s'accumule part au Siège pour être vendu.
+      const list = S.buildings.filter((b) => outRes(b) && !isBuilding(b))
+        .map((b) => ({ b, res: outRes(b), a: avail(b, outRes(b)) }))
+        .filter((x) => x.a >= Math.min(5, outCap(S, x.b) * 0.5)).sort((x, y) => y.a / outCap(S, y.b) - x.a / outCap(S, x.b));
+      for (const x of list) {
+        if (!idle.length) return;
+        const v = nearestIdle(x.b);
+        assign(v, x.b, siege, x.res, Math.min(v.cap, x.a));
+      }
+      continue;
+    }
+    let deficit = Math.floor(dm.deficit);
+    let guard = 0;
+    while (deficit >= 1 && idle.length && guard < 8) {
+      guard += 1;
+      const srcs = producers(S, dm.res).filter((b) => b !== dm.b);
+      srcs.push(siege);
+      let best = null; let ba = 0;
+      for (const s of srcs) { const a = avail(s, dm.res); if (a > ba) { ba = a; best = s; } }
+      if (!best || ba < 1) break;
+      const v = nearestIdle(best);
+      const qty = Math.min(v.cap, ba, deficit);
+      if (qty < Math.min(Math.ceil(v.cap * 0.3), deficit) && best !== siege && !(best.outb[dm.res] >= outCap(S, best))) break;
+      assign(v, best, dm.b, dm.res, qty);
+      deficit -= qty;
     }
   }
 }
 
-function tickBelt(S, rt, dt) {
-  const a = byId(S, rt.from); const b = byId(S, rt.to);
-  const belt = BELTS[rt.tier - 1];
-  const L = rt.path.length + 1;
-  const gap = belt.speed / belt.rate;
-  const items = rt.items; // positions croissantes vers la destination ; items[0] = tête
-  if (items.length && items[0] >= L - 1e-6) {
-    if (deliver(S, b, rt.res, 1)) items.shift();
+/** Fait correspondre les véhicules achetés et les véhicules sur la carte. */
+function syncVehicles(S) {
+  const depot = find(S, 'depot'); const door = doorOf(S, depot);
+  for (const f of FLEET) {
+    const mine = S.vehicles.filter((v) => v.model === f.id);
+    for (let i = mine.length; i < S.fleet[f.id].n; i += 1) S.vehicles.push({ id: S.nextId++, model: f.id, at: [...door], path: null, pi: 0, f: 0, job: null, load: 0, cap: capOf(S, f.id), idleT: 0 });
   }
-  for (let i = 0; i < items.length; i += 1) {
-    const limit = i === 0 ? L : items[i - 1] - gap;
-    items[i] = Math.min(limit, items[i] + belt.speed * dt);
-  }
-  const last = items[items.length - 1];
-  if ((last === undefined || last >= gap) && take(S, a, rt.res, 1)) items.push(0);
+  for (const v of S.vehicles) v.cap = capOf(S, v.model);
 }
 
-// --- Jalons, contrats, incidents ------------------------------------------------------------
+function moveVehicle(S, v, dt) {
+  if (!v.path) { v.idleT += dt; if (!v.job && v.idleT > 10) { const depot = find(S, 'depot'); const d = doorOf(S, depot); if (dist(v.at, d) > 0) { v.path = roadPath(S, v.at, d); v.pi = 0; v.f = 0; v.home = true; } } return; }
+  let step = speedOf(S, v.model) * dt;
+  while (step > 0 && v.path) {
+    if (v.pi >= v.path.length - 1) { arrive(S, v); break; }
+    const k = Math.min(step, 1 - v.f); v.f += k; step -= k;
+    if (v.f >= 1 - 1e-9) { v.pi += 1; v.f = 0; v.at = [...v.path[v.pi]]; }
+  }
+}
+function arrive(S, v) {
+  v.path = null; v.pi = 0; v.f = 0;
+  if (v.home) { v.home = false; return; }
+  const j = v.job;
+  if (!j) return;
+  const src = byId(S, j.src); const dst = byId(S, j.dst);
+  if (!src || !dst) { v.job = null; v.load = 0; return; }
+  if (j.stage === 'toSrc') {
+    v.load = take(S, src, j.res, j.qty);
+    if (v.load <= 0) { v.job = null; return; }
+    j.qty = v.load; j.stage = 'toDst';
+    v.path = roadPath(S, v.at, doorOf(S, dst)) || null;
+    v.wait = 0.6;
+    if (!v.path) { deliver(S, find(S, 'siege'), j.res, v.load); v.load = 0; v.job = null; }
+  } else {
+    deliver(S, dst, j.res, v.load);
+    if (dst.type === 'chantier') emit('delivered', { res: j.res, n: v.load });
+    v.load = 0; v.job = null; v.idleT = 0; v.wait = 0.6;
+  }
+}
 
+// --- Grand chantier -----------------------------------------------------------------------------
+
+export function stageProgress(S) {
+  const st = curStage(S);
+  if (!st) return 1;
+  const total = Object.values(st.need).reduce((a, b) => a + b, 0);
+  const got = Object.entries(st.need).reduce((a, [k, n]) => a + Math.min(n, S.given[k] || 0), 0);
+  return got / total;
+}
 function checkStage(S) {
-  const st = STAGES[S.stage];
-  if (!st) return;
-  if (Object.entries(st.need).every(([k, n]) => (S.stageGiven[k] || 0) >= n)) {
-    earn(S, st.reward * mult(S));
-    S.stage += 1; S.stageGiven = {};
-    // Les routes vers le tokamak qui ne servent plus sont vidées
-    if (S.stage >= STAGES.length) S.phase = 'won';
-    emit('stage', { stage: S.stage, name: st.name, unlock: st.unlock, reward: st.reward * mult(S) });
-  }
+  const st = curStage(S);
+  if (!st || !Object.entries(st.need).every(([k, n]) => (S.given[k] || 0) >= n)) return;
+  earn(S, st.reward * (1 + PRESTIGE_BONUS * S.meta.points));
+  const prevEra = S.era;
+  S.stage += 1; S.given = {};
+  const next = curStage(S);
+  if (S.site === 'cadarache' && next && next.era > S.era) S.era = next.era;
+  const finished = !next;
+  emit('stage', { stage: S.stage, name: st.name, reward: st.reward, era: S.era, newEra: S.era !== prevEra, finished });
 }
 
-function contractPool(S) {
-  const pool = ['fer', 'sable', 'acier', 'beton', 'eau'];
-  if (S.stage >= 1) pool.push('lingot', 'fil', 'cuivre');
-  if (S.stage >= 2) pool.push('bobine', 'deuterium', 'niobium');
-  if (S.stage >= 3) pool.push('divertor', 'tritium');
-  return pool;
-}
+// --- Contrats, imprévus --------------------------------------------------------------------------
 
 function newContract(S) {
-  const pool = contractPool(S);
+  const pool = Object.keys(RES).filter((r) => producers(S, r).length);
+  if (!pool.length) return null;
   const res = pool[Math.floor(Math.random() * pool.length)];
-  const scale = 1 + S.stage * 0.8;
-  const qty = Math.max(2, Math.round(((40 * scale) / Math.sqrt(RES[res].price)) / 5) * 5);
+  const rate = producers(S, res).reduce((a, b) => a + outputPerSec(S, b), 0);
+  const qty = Math.max(5, Math.min(stockCap(S), Math.round((rate * 60) / 5) * 5));
+  const k = mods(S).kstar ? 2 : 1;
   return {
     id: S.nextId++, partner: PARTNERS[Math.floor(Math.random() * PARTNERS.length)], res, qty,
-    reward: Math.round(qty * RES[res].price * 2.5 * mult(S) + 50), time: 300,
+    reward: Math.round(qty * sellPrice(S, res) * 3 * k * (S.weekend ? 2 : 1) + 20), stars: Math.random() < 0.3 ? 1 : 0, time: 600,
   };
 }
-
 export function deliverContract(S, id) {
   const k = S.contracts.find((x) => x.id === id);
   if (!k || S.stock[k.res] < k.qty) return false;
   S.stock[k.res] -= k.qty; earn(S, k.reward);
+  ensureMeta(S); S.stats.contracts += 1; S.stars += k.stars;
   S.contracts = S.contracts.filter((x) => x !== k);
-  ensureMeta(S); S.stats.contracts += 1;
-  toast(`Contrat rempli pour ${k.partner} : +${Math.round(k.reward)} crédits.`);
-  emit('sfx', 'confirm');
+  toast(`Contrat rempli : +${Math.round(k.reward)} crédits${k.stars ? ' et 1 ⭐' : ''}.`, true);
+  emit('sfx', 'coin');
   return true;
 }
 
 function tickIncidents(S, dt) {
+  const m = mods(S);
   if (S.incident) {
     S.incident.left -= dt;
-    if (S.incident.left <= 0) { toast(`Fin de l'incident : ${S.incident.name}.`); S.incident = null; }
+    if (S.incident.left <= 0) S.incident = null;
     return;
   }
   S.nextIncident -= dt;
-  if (S.nextIncident > 0) return;
-  S.nextIncident = 150 + Math.random() * 120;
-  const inc = INCIDENTS[Math.floor(Math.random() * INCIDENTS.length)];
-  if (inc.credits) {
-    const gain = Math.round(150 * (S.stage + 1) * mult(S));
-    earn(S, gain); toast(`${inc.name} : +${gain} crédits.`); emit('sfx', 'done');
+  if (S.nextIncident > 0 || S.era < 1 && S.time < 600) return;
+  S.nextIncident = 200 + Math.random() * 200;
+  let inc = INCIDENTS[Math.floor(Math.random() * INCIDENTS.length)];
+  if (m.quake && Math.random() < 0.5) inc = { id: 'seisme', name: 'Petit séisme', icon: '🫨', desc: 'Un bâtiment s’arrête 20 s pour vérification.', duration: 0, quake: true };
+  if (m.monsoon && Math.random() < 0.5) inc = { id: 'mousson', name: 'Mousson', icon: '🌧️', desc: 'Les mines ralentissent, l’eau double l’énergie.', duration: 50, monsoon: true };
+  if (m.dust && Math.random() < 0.5) inc = { id: 'poussiere', name: 'Tempête de poussière', icon: '🌪️', desc: 'Toute la production ralentit.', duration: 40, dust: true };
+  if (inc.credits) { const g = Math.round(budget(S) * 60 + 50); earn(S, g); toast(`${inc.icon} ${inc.name} : +${g} crédits.`, true); return; }
+  if (inc.stars) { S.stars = (S.stars || 0) + inc.stars; toast(`${inc.icon} ${inc.name} : +${inc.stars} ⭐`, true); return; }
+  if (inc.quake) {
+    const list = S.buildings.filter((b) => ['collector', 'factory', 'power'].includes(defOf(b).kind));
+    const b = list[Math.floor(Math.random() * list.length)];
+    if (b) { b.quake = 20; toast(`${inc.icon} ${inc.name} : ${defOf(b).name} vérifiée pendant 20 s.`); }
     return;
   }
   S.incident = { ...inc, left: inc.duration };
-  emit('incident', S.incident); emit('sfx', 'alert');
+  emit('incident', S.incident);
 }
 
-// --- Tick --------------------------------------------------------------------------------
+// --- Recherche --------------------------------------------------------------------------------
 
+export function buyTech(S, id) {
+  const t = TECHS.find((x) => x.id === id);
+  if (!t || hasTech(S, id) || S.research.pts < t.cost) { emit('sfx', 'error'); return false; }
+  S.research.pts -= t.cost; S.research.done.push(id); emit('sfx', 'done');
+  toast(`Découverte : ${t.name} !`, true);
+  return true;
+}
+
+// --- Tick --------------------------------------------------------------------------------------
+
+let dispatchClock = 0;
 export function tick(S, dt, { offline = false } = {}) {
-  if (S.phase === 'won') return;
   S.time += dt;
   if (S.boostLeft > 0) S.boostLeft = Math.max(0, S.boostLeft - dt);
   earn(S, budget(S) * dt);
   const pw = power(S);
+  S._pw = pw;
+  let smoke = 0;
   for (const b of S.buildings) {
-    if (b.busy) { b.busy.left -= dt; if (b.busy.left <= 0) finishWork(S, b); }
-    if (isBuilding(b)) continue;
+    if (b.busy) { b.busy.left -= dt; if (b.busy.left <= 0) finishBuild(S, b); continue; }
+    if (b.quake > 0) { b.quake -= dt; continue; }
     const d = defOf(b);
+    // Minuteries d'alerte : une bulle n'apparaît que si le souci dure.
+    const or = outRes(b);
+    b.fullT = or && (b.outb[or] || 0) >= outCap(S, b) ? (b.fullT || 0) + dt : 0;
+    if (d.fuel) b.fuelT = Object.keys(d.fuel).some((k) => (b.inb[k] || 0) <= 0) ? (b.fuelT || 0) + dt : 0;
     if (d.kind === 'collector') {
-      const cap = outCap(b); const cur = b.outb[b.dep] || 0;
+      const cap = outCap(S, b); const cur = b.outb[d.res] || 0;
       if (cur < cap) {
-        b.work += collectorRate(S, b) * dt;
+        b.work += rateOf(S, b, pw) * dt;
         const whole = Math.floor(b.work);
-        if (whole > 0) { b.outb[b.dep] = Math.min(cap, cur + whole); b.work -= whole; if (!offline) b.made = (b.made || 0) + whole; }
+        if (whole > 0) { b.outb[d.res] = Math.min(cap, cur + whole); b.work -= whole; if (!offline) b.made += whole; }
       }
     } else if (d.kind === 'factory') {
-      const rec = d.recipe;
-      if (b.prog === 0) {
-        const ok = Object.entries(rec.in).every(([k, n]) => (b.inb[k] || 0) >= n);
-        if (ok) { for (const [k, n] of Object.entries(rec.in)) b.inb[k] -= n; b.prog = 1e-6; }
+      const rec = d.recipe; const res = Object.keys(rec.out)[0];
+      if ((b.outb[res] || 0) >= outCap(S, b)) continue;
+      // Travail continu : la recette consomme à la volée ce qui est disponible.
+      const want = rateOf(S, b, pw) * dt + b.work;
+      const can = Math.min(want, ...Object.entries(rec.in).map(([k, n]) => (b.inb[k] || 0) / n));
+      if (can <= 0) { b.starved = true; b.starveT = (b.starveT || 0) + dt; continue; }
+      b.starved = can < want * 0.5;
+      b.starveT = b.starved ? (b.starveT || 0) + dt : 0;
+      for (const [k, n] of Object.entries(rec.in)) b.inb[k] -= can * n;
+      const made = can * rec.out[res];
+      b.work = 0; b.prog = (b.prog || 0) + made;
+      const whole = Math.floor(b.prog);
+      if (whole > 0) { b.outb[res] = (b.outb[res] || 0) + whole; b.prog -= whole; if (!offline) b.made += whole; }
+    } else if (d.kind === 'power' && d.fuel) {
+      for (const [k, n] of Object.entries(d.fuel)) {
+        if ((b.inb[k] || 0) > 0) { b.inb[k] = Math.max(0, b.inb[k] - n * lvlPower(b) * dt); if (d.pollution) smoke += d.pollution * lvlPower(b); }
       }
-      if (b.prog > 0 && b.prog < 1) b.prog = Math.min(1, b.prog + (dt * factorySpeed(S, b, pw.ratio)) / rec.time);
-      if (b.prog >= 1) {
-        const room = Object.entries(rec.out).every(([k, n]) => (b.outb[k] || 0) + n <= 20 + 10 * b.lvl);
-        if (room) { for (const [k, n] of Object.entries(rec.out)) b.outb[k] = (b.outb[k] || 0) + n; b.prog = 0; if (!offline) b.made = (b.made || 0) + 1; }
-      }
+    } else if (d.kind === 'lab') {
+      S.research.pts += rateOf(S, b, pw) * 0.1 * dt;
     }
   }
-  for (const rt of S.routes) {
-    if (rt.mode === 'belt') tickBelt(S, rt, dt); else tickVehicles(S, rt, dt);
+  // Pollution douce : monte avec les centrales à charbon, redescend toute seule.
+  S.pollution = Math.max(0, Math.min(100, S.pollution + (smoke * 0.03 * (hasTech(S, 'filtres') ? 0.5 : 1) - S.pollution * 0.01) * dt));
+  syncVehicles(S);
+  dispatchClock -= dt;
+  if (dispatchClock <= 0) { dispatch(S); dispatchClock = 0.5; }
+  for (const v of S.vehicles) {
+    if (v.wait > 0) { v.wait -= dt; continue; }
+    moveVehicle(S, v, dt);
   }
   // Contrats des partenaires
   for (const k of S.contracts) k.time -= dt;
   S.contracts = S.contracts.filter((k) => k.time > 0);
   S.contractClock -= dt;
-  if (S.contracts.length < 3 && S.contractClock <= 0) { S.contracts.push(newContract(S)); S.contractClock = 20; }
+  if (S.contracts.length < 3 && S.contractClock <= 0 && S.era >= 1) { const k = newContract(S); if (k) S.contracts.push(k); S.contractClock = 90; }
   if (!offline) tickIncidents(S, dt);
 }
 
-// --- Actions du joueur -------------------------------------------------------------------------
-
-export function buildCost(S, type) {
-  return Math.round(BUILDINGS[type].cost * 1.15 ** count(S, type));
+/** Gains hors ligne : la simulation tourne normalement pendant l'absence (2 h par défaut). */
+export function catchUp(S, seconds) {
+  const sec = Math.min(offlineCap(S), seconds);
+  const before = S.earned; const stock = { ...S.stock };
+  const step = sec > 3600 ? 2 : 1;
+  for (let t = 0; t < sec; t += step) tick(S, step, { offline: true });
+  return { seconds: sec, earned: S.earned - before, stock: Object.fromEntries(Object.entries(S.stock).map(([k, v]) => [k, v - (stock[k] || 0)])) };
 }
 
-export function buildable(S, type) {
-  return BUILDINGS[type].stage <= S.stage && (!S.unlocked || S.unlocked.includes(type));
-}
+// --- Fin de site, monde ----------------------------------------------------------------------------
 
-/** Peut-on poser `type` avec son coin en (c, r) ? Retourne null si oui, sinon la raison. */
-export function placeError(S, type, c, r) {
-  const d = BUILDINGS[type];
-  const belts = beltTiles(S);
-  for (let dc = 0; dc < d.size; dc += 1) {
-    for (let dr = 0; dr < d.size; dr += 1) {
-      const t = tileAt(S, c + dc, r + dr);
-      if (!t) return 'Hors de la carte.';
-      if (!S.zones[t.zone]) return 'Zone non achetée.';
-      if (buildingAt(S, c + dc, r + dr)) return 'Case occupée.';
-      if (belts.has(`${c + dc},${r + dr}`)) return 'Un convoyeur passe ici.';
-      if (d.kind === 'collector') {
-        const want = Object.entries({ mine: ['fer', 'cuivre', 'niobium', 'tungstene'], carriere: ['sable'], pompe: ['eau'], extracteur: ['lithium'] })
-          .find(([k]) => k === type)[1];
-        if (!want.includes(t.dep)) return 'Il faut poser ce collecteur sur un gisement compatible.';
-      } else if (t.t !== 'herbe' || t.dep) {
-        return t.t === 'foret' ? 'Défriche la forêt d’abord.' : 'Terrain non constructible.';
-      }
-    }
-  }
-  if (d.kind !== 'collector' && !accessTiles(S, { c, r, size: d.size }).length) return 'Il faut une route juste à côté.';
-  return null;
-}
-
-export function build(S, type, c, r) {
-  const err = placeError(S, type, c, r);
-  const cost = buildCost(S, type);
-  if (err) { toast(err); emit('sfx', 'error'); return null; }
-  if (S.credits < cost) { toast('Pas assez de crédits.'); emit('sfx', 'error'); return null; }
-  S.credits -= cost;
-  const b = addBuilding(S, type, c, r);
-  b.busy = { kind: 'build', left: BUILD_TIME, total: BUILD_TIME, cost };
-  // Nouveau collecteur ou usine : une route vers le Siège est créée d'office.
-  const kind = BUILDINGS[type].kind;
-  if (kind === 'collector' || kind === 'factory') {
-    const siege = S.buildings.find((x) => x.type === 'siege');
-    S.routes.push(newRoute(S, b.id, siege.id, outputsOf(S, b)[0], 'vehicle', 1));
-  }
-  emit('sfx', 'build');
-  return b;
-}
-
-// Chantiers : construire et améliorer prend un peu de temps, comme dans les tycoons mobiles.
-export const BUILD_TIME = 6;
-export const upgradeTime = (b) => 4 + 3 * b.lvl;
-export const speedUpCost = (b) => Math.max(10, Math.round((b.busy?.cost || 100) * 0.25 * (b.busy.left / b.busy.total)));
-
-export function levelUp(S, b) {
-  const cost = levelCost(b);
-  if (b.busy || b.lvl >= MAX_LVL || S.credits < cost) { emit('sfx', 'error'); return false; }
-  S.credits -= cost;
-  b.busy = { kind: 'upgrade', left: upgradeTime(b), total: upgradeTime(b), cost };
-  emit('sfx', 'build');
-  return true;
-}
-export function speedUp(S, b) {
-  if (!b.busy) return false;
-  const cost = speedUpCost(b);
-  if (S.credits < cost) { toast('Pas assez de crédits.'); emit('sfx', 'error'); return false; }
-  S.credits -= cost; b.busy.left = 0; finishWork(S, b);
-  return true;
-}
-function finishWork(S, b) {
-  const w = b.busy; b.busy = null;
+/** Démarre un nouveau site (centrale d'un pays, puis l'espace). Garde le méta-jeu. */
+export function startSite(S, site) {
+  const done = [...new Set([...(S.meta.done || []), S.site])];
+  const meta = { points: S.meta.points + 1, cycle: S.meta.cycle + 1, done };
+  const fresh = createGame(meta, site);
   ensureMeta(S);
-  if (w.kind === 'upgrade') S.stats.upgrades += 1; else S.stats.built += 1;
-  if (w.kind === 'upgrade') { b.lvl += 1; toast(`${defOf(b).name} passe au niveau ${b.lvl} !`); }
-  else toast(`${defOf(b).name} : construction terminée.`);
-  emit('sfx', 'done'); emit('built', b);
-}
-export const isBuilding = (b) => b.busy?.kind === 'build';
-
-export function demolish(S, b) {
-  if (defOf(b).fixed) return false;
-  S.routes = S.routes.filter((rt) => rt.from !== b.id && rt.to !== b.id);
-  S.buildings = S.buildings.filter((x) => x !== b);
-  S.credits += Math.round(buildCost(S, b.type) * 0.4);
-  emit('sfx', 'demolish');
-  return true;
-}
-
-export function clearForest(S, c, r) {
-  const t = tileAt(S, c, r);
-  if (t?.t !== 'foret' || !S.zones[t.zone]) return false;
-  if (S.credits < 50) { toast('Il faut 50 crédits pour défricher.'); return false; }
-  S.credits -= 50; t.t = 'herbe'; emit('sfx', 'build');
-  return true;
-}
-
-export const zoneCost = (S) => ZONE_COSTS[S.zones.filter(Boolean).length - 1] ?? Infinity;
-export function buyZone(S, z) {
-  if (S.zones[z]) return false;
-  const cost = zoneCost(S);
-  if (S.credits < cost) { toast('Pas assez de crédits.'); emit('sfx', 'error'); return false; }
-  S.credits -= cost; S.zones[z] = true; emit('sfx', 'confirm');
-  toast('Nouvelle zone ouverte : de nouveaux gisements sont accessibles.');
-  return true;
-}
-
-/** Chemin de convoyeur (cases libres) entre deux bâtiments, ou null. */
-export function findBeltPath(S, a, b) {
-  const belts = beltTiles(S);
-  const passable = (c, r) => {
-    const t = tileAt(S, c, r);
-    return t && S.zones[t.zone] && t.t === 'herbe' && !t.dep && !buildingAt(S, c, r) && !belts.has(`${c},${r}`);
-  };
-  const ring = (x) => {
-    const out = [];
-    for (let i = -1; i <= sizeOf(x); i += 1) {
-      out.push([x.c + i, x.r - 1], [x.c + i, x.r + sizeOf(x)], [x.c - 1, x.r + i], [x.c + sizeOf(x), x.r + i]);
-    }
-    return out.filter(([c, r]) => (c >= x.c && c < x.c + sizeOf(x)) || (r >= x.r && r < x.r + sizeOf(x)));
-  };
-  const goal = new Set(ring(b).map(([c, r]) => `${c},${r}`));
-  const prev = new Map();
-  const queue = [];
-  for (const [c, r] of ring(a)) if (passable(c, r)) { prev.set(`${c},${r}`, null); queue.push([c, r]); }
-  while (queue.length) {
-    const [c, r] = queue.shift();
-    if (goal.has(`${c},${r}`)) {
-      const path = []; let k = `${c},${r}`;
-      while (k) { const [x, y] = k.split(',').map(Number); path.unshift([x, y]); k = prev.get(k); }
-      return path;
-    }
-    for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      const nc = c + dc; const nr = r + dr; const key = `${nc},${nr}`;
-      if (!prev.has(key) && passable(nc, nr)) { prev.set(key, `${c},${r}`); queue.push([nc, nr]); }
-    }
-  }
-  return null;
-}
-
-export function routeCost(S, mode, tier, path) {
-  if (mode === 'belt') return BELTS[tier - 1].tileCost * path.length;
-  return VEHICLES[tier - 1].cost;
-}
-
-export function createRoute(S, fromId, toId, res, mode, tier) {
-  const a = byId(S, fromId); const b = byId(S, toId);
-  if (!a || !b || a === b) return 'Destination invalide.';
-  if (!acceptsRes(S, b, res)) return `${defOf(b).name} n'utilise pas cette ressource.`;
-  let path = null;
-  if (mode === 'vehicle') {
-    path = roadPath(S, a, b);
-    if (!path) return 'Aucune route ne relie ces deux bâtiments : construis-en une avec le bouton Routes.';
-  }
-  if (mode === 'belt') {
-    path = findBeltPath(S, a, b);
-    if (!path) return 'Aucun passage libre pour un convoyeur entre ces deux bâtiments.';
-  }
-  const cost = routeCost(S, mode, tier, path);
-  if (S.credits < cost) return `Il faut ${cost} crédits.`;
-  S.credits -= cost;
-  const rt = newRoute(S, fromId, toId, res, mode, tier, path); rt.pathRev = S.roadRev; S.routes.push(rt);
-  emit('sfx', 'confirm');
-  return null;
-}
-
-export function upgradeCost(S, rt) {
-  const list = rt.mode === 'belt' ? BELTS : VEHICLES;
-  const next = list[rt.tier];
-  if (!next || next.stage > S.stage) return null;
-  return rt.mode === 'belt' ? next.tileCost * rt.path.length : next.cost * rt.count;
-}
-export function upgradeRoute(S, rt) {
-  const cost = upgradeCost(S, rt);
-  if (cost == null || S.credits < cost) { emit('sfx', 'error'); return false; }
-  S.credits -= cost; rt.tier += 1; emit('sfx', 'confirm');
-  return true;
-}
-export const extraVehicleCost = (rt) => (rt.count < 4 ? EXTRA_VEHICLE_COST[rt.count] * rt.tier : null);
-export function addVehicle(S, rt) {
-  const cost = extraVehicleCost(rt);
-  if (cost == null || S.credits < cost) { emit('sfx', 'error'); return false; }
-  S.credits -= cost; rt.count += 1; rt.vehicles.push({ phase: 'load', t: 0, load: 0 }); emit('sfx', 'confirm');
-  return true;
-}
-export function deleteRoute(S, rt) {
-  S.routes = S.routes.filter((x) => x !== rt);
-  const a = byId(S, rt.from);
-  // ce qui était en transit retourne à la source
-  const back = rt.mode === 'belt' ? rt.items.length : rt.vehicles.reduce((n, v) => n + v.load, 0);
-  if (a && back) { if (defOf(a).kind === 'hq') S.stock[rt.res] += back; else a.outb[rt.res] = (a.outb[rt.res] || 0) + back; }
-  emit('sfx', 'demolish');
+  Object.assign(fresh, { stars: S.stars, managers: { owned: S.managers.owned, assign: {} }, ach: S.ach, login: S.login, stats: S.stats, daily: S.daily, story: [], flags: { ...S.flags } });
+  fresh.flags.siteIntro = false;
+  return fresh;
 }
 
 export function sell(S, res, qty) {
@@ -479,123 +587,4 @@ export function sell(S, res, qty) {
   return n;
 }
 
-export function prestigePoints(S) { return 1 + Math.floor(Math.sqrt(S.earned / 5000)); }
-
-export function prestige(S) {
-  const meta = { points: S.meta.points + prestigePoints(S), totalCredits: S.meta.totalCredits + S.earned, cycle: S.meta.cycle + 1 };
-  const fresh = createGame(meta);
-  fresh.tutorial = null; fresh.flags = { ...S.flags };
-  // Ce qui se garde d'un cycle à l'autre : étoiles, managers (sans affectation), succès, connexion, statistiques.
-  ensureMeta(S);
-  Object.assign(fresh, { stars: S.stars, managers: { owned: S.managers.owned, assign: {} }, ach: S.ach, login: S.login, stats: S.stats, daily: S.daily, story: [] });
-  return fresh;
-}
-
-/** Production hors-ligne : la simulation tourne à 50 % pendant l'absence (2 h max). */
-export function catchUp(S, seconds) {
-  const sec = Math.min(7200, seconds);
-  const before = S.earned;
-  const stock = { ...S.stock };
-  for (let i = 0; i < sec; i += 1) tick(S, 0.5, { offline: true });
-  return { seconds: sec, earned: S.earned - before, stock: Object.fromEntries(Object.entries(S.stock).map(([k, v]) => [k, v - stock[k]])) };
-}
-
-/** Livre directement au tokamak ce que le stock du Siège contient pour l'étape en cours. */
-export function feedTokamak(S, quiet = false) {
-  const tok = S.buildings.find((b) => b.type === 'tokamak');
-  const st = STAGES[S.stage];
-  if (!tok || !st) return 0;
-  let n = 0;
-  for (const [res, need] of Object.entries(st.need)) {
-    const k = Math.min(Math.floor(S.stock[res] || 0), Math.max(0, need - (S.stageGiven[res] || 0)));
-    if (k <= 0) continue;
-    S.stock[res] -= k; n += k;
-    S._feeding = true; deliver(S, tok, res, k); S._feeding = false;
-    if (STAGES[S.stage] !== st) break;
-  }
-  if (n) emit('sfx', 'confirm'); else if (!quiet) emit('sfx', 'error');
-  return n;
-}
-
-// --- Routes (voirie) et parcelles ------------------------------------------------------------
-
-export const ROAD_COST = 10;
-export const isRoad = (S, c, r) => tileAt(S, c, r)?.t === 'route';
-
-/** Cases de route qui touchent l'empreinte {c, r, size}. */
-export function accessTiles(S, f) {
-  const size = f.size ?? sizeOf(f);
-  const out = [];
-  for (let i = 0; i < size; i += 1) {
-    for (const [c, r] of [[f.c + i, f.r - 1], [f.c + i, f.r + size], [f.c - 1, f.r + i], [f.c + size, f.r + i]]) if (isRoad(S, c, r)) out.push([c, r]);
-  }
-  return out;
-}
-export const hasAccess = (S, b) => accessTiles(S, b).length > 0;
-
-/** Chemin par la route entre deux bâtiments (liste de cases), ou null. */
-export function roadPath(S, a, b) {
-  const goal = new Set(accessTiles(S, b).map(([c, r]) => `${c},${r}`));
-  if (!goal.size) return null;
-  const prev = new Map(); const queue = [];
-  for (const [c, r] of accessTiles(S, a)) { const k = `${c},${r}`; if (!prev.has(k)) { prev.set(k, null); queue.push([c, r]); } }
-  while (queue.length) {
-    const [c, r] = queue.shift();
-    const key = `${c},${r}`;
-    if (goal.has(key)) {
-      const path = []; let k = key;
-      while (k) { path.unshift(k.split(',').map(Number)); k = prev.get(k); }
-      return path;
-    }
-    for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      const nc = c + dc; const nr = r + dr; const nk = `${nc},${nr}`;
-      if (!prev.has(nk) && isRoad(S, nc, nr)) { prev.set(nk, key); queue.push([nc, nr]); }
-    }
-  }
-  return null;
-}
-
-export function roadError(S, c, r) {
-  const t = tileAt(S, c, r);
-  if (!t) return 'Hors de la carte.';
-  if (!S.zones[t.zone]) return 'Zone non achetée.';
-  if (t.t === 'route') return 'Il y a déjà une route.';
-  if (t.t === 'foret') return 'Défriche la forêt d’abord.';
-  if (t.t !== 'herbe' || t.dep) return 'On ne peut pas construire de route ici.';
-  if (buildingAt(S, c, r) || beltTiles(S).has(`${c},${r}`)) return 'Case occupée.';
-  return null;
-}
-export function placeRoad(S, c, r) {
-  if (roadError(S, c, r)) return false;
-  if (S.credits < ROAD_COST) { toast('Pas assez de crédits.'); emit('sfx', 'error'); return false; }
-  S.credits -= ROAD_COST; tileAt(S, c, r).t = 'route'; S.roadRev += 1;
-  return true;
-}
-export function removeRoad(S, c, r) {
-  const t = tileAt(S, c, r);
-  if (t?.t !== 'route') return false;
-  t.t = 'herbe'; S.roadRev += 1; S.credits += ROAD_COST / 2; emit('sfx', 'demolish');
-  return true;
-}
-
-/** Parcelles 2×2 libres le long des routes (choix glouton sans chevauchement). */
-let lotCache = { key: '', lots: [] };
-export function lots(S) {
-  const key = `${S.roadRev}|${S.buildings.length}|${S.routes.length}|${S.zones.join('')}|${S.tiles.filter((t) => t.t === 'foret').length}`;
-  if (lotCache.key === key && lotCache.S === S) return lotCache.lots;
-  const taken = new Set(); const out = [];
-  const ok = (c, r) => {
-    for (let dc = 0; dc < 2; dc += 1) for (let dr = 0; dr < 2; dr += 1) if (taken.has(`${c + dc},${r + dr}`)) return false;
-    return !placeError(S, 'acierie', c, r);
-  };
-  for (let i = 0; i < S.tiles.length; i += 1) {
-    if (S.tiles[i].t !== 'route') continue;
-    const c = i % N; const r = Math.floor(i / N);
-    for (const [x, y] of [[c + 1, r], [c - 2, r], [c, r + 1], [c, r - 2], [c + 1, r - 1], [c - 2, r - 1], [c - 1, r + 1], [c - 1, r - 2]]) {
-      if (ok(x, y)) { out.push({ c: x, r: y }); for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) taken.add(`${x + a},${y + b}`); }
-    }
-  }
-  lotCache = { key, lots: out, S };
-  return out;
-}
-export const lotAt = (S, c, r) => lots(S).find((l) => c >= l.c && c < l.c + 2 && r >= l.r && r < l.r + 2);
+export { ERAS, TIER_EVERY };

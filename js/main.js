@@ -1,865 +1,582 @@
-// Point d'entrée du jeu de production : boucle de simulation, rendu PixiJS, interface DOM
-// (HUD, feuilles d'actions, modes de placement et de route), son, sauvegarde et tutoriel.
+// Point d'entrée (v3) : boucle, rendu 3D, interface façon tycoon mobile en portrait.
+// Barre du haut (crédits, revenu, étoiles), quête en bandeau, bouton Construire sur la carte,
+// fiche compacte en bas, 5 onglets (Carte, Transport, Améliorer, Missions, Boutique).
 
 import { onAuthChange, signIn, signUp, signOut } from './auth.js';
 import { loadGame, saveGame } from './save.js';
-import { RES, BUILDINGS, BUILD_MENU, VEHICLES, BELTS, STAGES, DEPOSITS } from './game/data.js';
+import { RES, BUILDINGS, ERAS, FLEET, TECHS, SITES, WORLD_ORDER, SPACE_ORDER, MILESTONES } from './game/data.js';
 import { createGame, hydrate } from './game/world.js';
 import * as G from './game/sim.js';
 import { loadAssets, createRenderer } from './game/render.js';
 import * as sfx from './game/audio.js';
 import { createTutorial, tutorialDone } from './game/tutorial.js';
-import { CAST, CHAPTERS, avatarHtml, partnerHtml, PARTNER_CAST } from './game/story.js';
+import { CAST, avatarHtml, partnerHtml, PARTNER_CAST, ERA_STORY, STAGE_LINES, SITE_LINES, FACTS, QUIZ } from './game/story.js';
 import * as M from './game/meta.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (v) => String(v).replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
 
 let S = createGame();
-const ui = { mode: null, routeFrom: null, routeRes: null, routeMode: 'vehicle', routeTier: 1, roadErase: false, selected: null, tile: null, lot: null, sheet: null };
+const ui = { tab: 'map', mode: null, selected: null, slot: null, panel: null, mult: 1 };
 let renderer;
 let tutorial;
 let connected = false;
 
-// --- Formatage ---------------------------------------------------------------------------
+// --- Formatage --------------------------------------------------------------------------------
 
 function fmt(n) {
   const a = Math.abs(n);
   const d = (v, k) => v.toLocaleString('fr-FR', { maximumFractionDigits: k });
+  if (a >= 1e12) return `${d(n / 1e12, 2)} T`;
+  if (a >= 1e9) return `${d(n / 1e9, 2)} G`;
   if (a >= 1e6) return `${d(n / 1e6, 2)} M`;
   if (a >= 1e4) return `${d(n / 1e3, 1)} k`;
   return Math.floor(n).toLocaleString('fr-FR');
 }
-const fmt1 = (n) => n.toLocaleString('fr-FR', { maximumFractionDigits: 1 });
-const ic = (res) => `<img class="ic" src="assets/v2/i_${RES[res].icon}.webp" alt="" />`;
-const credits = (n) => `<span class="cost"><img src="assets/v2/i_credits.webp" alt="" />${fmt(n)}</span>`;
-const spriteOf = (b) => (b.type === 'tokamak' ? STAGES[Math.min(S.stage, 3)].sprite : BUILDINGS[b.type].sprite);
-const imgOf = (name) => `assets/v2/${name}.webp`;
-const duration = (s) => (s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min` : s >= 60 ? `${Math.floor(s / 60)} min` : `${Math.floor(s)} s`);
+const fmtR = (n) => (n < 10 ? n.toLocaleString('fr-FR', { maximumFractionDigits: 1 }) : fmt(n));
+const ic = (res) => `<img class="ic" src="${RES[res].img}" alt="" />`;
+const cr = (n) => `<span class="cost"><img src="assets/v2/i_credits.webp" alt="" />${fmt(n)}</span>`;
+const st = (n) => `<span class="cost stars">⭐${fmt(n)}</span>`;
+const duration = (s) => (s >= 3600 ? `${Math.floor(s / 3600)} h ${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}` : s >= 60 ? `${Math.floor(s / 60)} min` : `${Math.floor(s)} s`);
+const recipeText = (d) => `${Object.entries(d.recipe.in).map(([k, n]) => `${n} ${ic(k)}`).join(' + ')} → ${Object.entries(d.recipe.out).map(([k, n]) => `${n} ${ic(k)}`).join('')}`;
+const pref = (k, def) => { try { const v = localStorage.getItem(k); return v == null ? def : v; } catch { return def; } };
+const setPref = (k, v) => { try { localStorage.setItem(k, v); } catch { /* ignore */ } };
+const vibe = (ms = 12) => { if (pref('gotc_vibe', '1') === '1') navigator.vibrate?.(ms); };
 
-// --- Toasts et événements de la simulation ------------------------------------------------------
+// --- Toasts et événements ------------------------------------------------------------------------
 
 function toast(text, good = false) {
   const el = document.createElement('div');
   el.className = `toast${good ? ' good' : ''}`;
   el.textContent = text;
   $('toasts').prepend(el);
-  while ($('toasts').children.length > 3) $('toasts').lastChild.remove();
-  setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 400); }, 3200);
+  while ($('toasts').children.length > 2) $('toasts').lastChild.remove();
+  setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 400); }, 2600);
+}
+G.bus.addEventListener('toast', (e) => toast(e.detail.text, e.detail.good));
+G.bus.addEventListener('sfx', (e) => sfx.play(e.detail));
+G.bus.addEventListener('milestone', () => vibe(30));
+G.bus.addEventListener('tier', (e) => toast(`${BUILDINGS[e.detail.type].name} change d’apparence !`, true));
+G.bus.addEventListener('incident', (e) => toast(`${e.detail.icon} ${e.detail.name} : ${e.detail.desc}`));
+G.bus.addEventListener('stage', (e) => onStage(e.detail));
+
+function onStage({ stage, name, reward, era, newEra, finished }) {
+  sfx.play('done', 0.8); vibe(60);
+  M.ensureMeta(S);
+  S.facts = [...new Set([...(S.facts || []), Math.min(FACTS.length - 1, stage - 1)])];
+  const line = S.site === 'cadarache' ? STAGE_LINES[stage - 1] : null;
+  const fact = FACTS[(stage - 1) % FACTS.length];
+  showModal(`<div class="celebrate">🎉</div><h2>${esc(name)} : terminé !</h2>
+    <p class="big">+${fmt(reward * (1 + 0.15 * S.meta.points))}</p>
+    ${line ? `<div class="say">${avatarHtml(line[0])}<p><b>${CAST[line[0]].name}</b> ${esc(line[1])}</p></div>` : ''}
+    <div class="fact"><b>Le savais-tu ?</b> ${esc(fact)}</div>
+    <div class="row center"><button class="primary" data-act="${finished ? 'world' : newEra ? 'era-intro' : 'modal-close'}">${finished ? 'Et maintenant ?' : 'Continuer'}</button></div>`);
+  if (newEra) { renderer.resetGround(); sfx.setMusicEra(Math.min(era, 4)); }
+  persist();
 }
 
-G.bus.addEventListener('toast', (e) => toast(e.detail));
-G.bus.addEventListener('sfx', (e) => sfx.play(e.detail));
-G.bus.addEventListener('stage', (e) => {
-  const { stage, name, unlock, reward } = e.detail;
-  sfx.play('done', 0.8);
-  showModal(`
-    <img src="${imgOf(STAGES[Math.min(stage, 4) - 1].sprite)}" alt="" />
-    <h2>${stage >= STAGES.length ? 'Premier plasma !' : `Étape terminée : ${esc(name)}`}</h2>
-    <p class="big">+${fmt(reward)}</p>
-    <p>${esc(unlock)}</p>
-    ${stage >= STAGES.length
-    ? `<p class="muted">Lance le réacteur suivant, DEMO : nouvelle carte, et tu gagnes ${G.prestigePoints(S)} point(s) de Savoir de fusion (+15 % de production et de prix chacun).</p>
-       <div class="row" style="justify-content:center"><button class="primary" data-act="prestige-go">Lancer DEMO</button></div>`
-    : '<div class="row" style="justify-content:center"><button class="primary" data-act="modal-close">Continuer</button></div>'}`);
-  persist();
-});
-G.bus.addEventListener('incident', (e) => toast(`${e.detail.name} : ${e.detail.desc}`));
-
-// --- HUD ---------------------------------------------------------------------------------
+// --- HUD ----------------------------------------------------------------------------------------
 
 function setText(id, text) { const el = $(id); if (el.textContent !== text) el.textContent = text; }
-
-// Barre des ressources : ce que demande l'étape en cours du tokamak (livré / besoin, stock au Siège).
-let resKey = '';
-function updateResbar() {
-  const st = STAGES[S.stage];
-  const items = st ? Object.entries(st.need).map(([k, n]) => {
-    const given = Math.min(n, S.stageGiven[k] || 0);
-    const stock = Math.floor(S.stock[k] || 0);
-    const state = given >= n ? 'done' : stock >= 1 ? 'ok' : 'miss';
-    return { k, n, given, stock, state };
-  }) : [];
-  const key = JSON.stringify(items);
-  if (key === resKey) return;
-  resKey = key;
-  $('resbar').innerHTML = items.map((it) => `<button type="button" class="res ${it.state}" data-res="${it.k}" title="${esc(RES[it.k].name)}">
-    <img src="assets/v2/i_${RES[it.k].icon}.webp" alt="" /><span><b>${fmt(it.given)}<small>/${fmt(it.n)}</small></b><small>${it.state === 'done' ? 'livré' : `stock ${fmt(it.stock)}`}</small></span></button>`).join('')
-    + `<button type="button" class="res more" data-open-stock aria-label="Tout le stock">+</button>`;
+let incomeRate = 0; let incomeClock = 0;
+function trackIncome(dt) {
+  incomeClock += dt;
+  if (incomeClock >= 1) { const r = (S.income || 0) / incomeClock; incomeRate = incomeRate ? incomeRate * 0.7 + r * 0.3 : r; S.income = 0; incomeClock = 0; }
 }
 
 function updateHud() {
   M.ensureMeta(S);
-  metaBadges();
   setText('v-credits', fmt(S.credits));
-  setText('v-budget', `+${fmt1(G.budget(S))}/s`);
-  const pw = G.power(S);
-  setText('v-power', `${fmt(pw.demand)} / ${fmt(pw.supply)} kW`);
-  $('pill-power').classList.toggle('warn', pw.ratio < 1);
-  const st = STAGES[S.stage];
-  if (st) {
-    const total = Object.values(st.need).reduce((a, b) => a + b, 0);
-    const got = Object.entries(st.need).reduce((a, [k, n]) => a + Math.min(n, S.stageGiven[k] || 0), 0);
-    $('q-tok-ring').style.setProperty('--p', Math.round((100 * got) / total));
+  setText('v-income', `+${fmtR(incomeRate)}/s`);
+  setText('v-stars', fmt(S.stars));
+  $('pill-stars').classList.toggle('boost', S.boostLeft > 0);
+  // Quête en bandeau
+  const q = currentQuest();
+  $('questbar').hidden = !q || !!ui.mode || ui.tab !== 'map';
+  if (q) {
+    setText('quest-text', q.text);
+    setText('quest-reward', `Quête · ${q.rewardText}`);
+    $('quest-bar').style.width = `${Math.round((q.progress?.() ?? 0) * 100)}%`;
+    setText('quest-icon', q.icon || '🎯');
   }
-  updateResbar();
+  // Grand chantier
+  const stg = G.curStage(S);
+  $('chantier-pill').hidden = !stg || !!ui.mode || ui.tab !== 'map';
+  if (stg) {
+    setText('ch-era', S.site === 'cadarache' ? `${ERAS[stg.era].icon} ${ERAS[stg.era].name}` : `${SITES[S.site].flag} ${SITES[S.site].name}`);
+    setText('ch-text', stg.name);
+    $('ch-ring').style.setProperty('--p', Math.round(G.stageProgress(S) * 100));
+  }
   const inc = S.incident;
-  $('incident').hidden = !inc;
-  if (inc) setText('incident', `${inc.name} : ${inc.desc} (${Math.ceil(inc.left)} s)`);
-  $('modebar').hidden = !ui.mode;
-  if (ui.mode === 'road') setText('mode-text', ui.roadErase ? 'Touche une route pour l’effacer' : `Touche ou glisse sur l’herbe pour poser une route (${G.ROAD_COST} crédits la case)`);
-  $('mode-erase').hidden = ui.mode !== 'road';
-  $('mode-erase').textContent = ui.roadErase ? 'Poser' : 'Effacer';
-  updateQuests();
-  updateObjective();
-  updateStory();
-  const ready = S.contracts.filter((k) => S.stock[k.res] >= k.qty).length;
-  $('badge-contracts').hidden = !ready; setText('badge-contracts', String(ready));
-  $('qb-contracts').hidden = !ready; setText('qb-contracts', String(ready));
-  $('objective').hidden = !!ui.objHidden || !!ui.mode || !!ui.sheet;
-  for (const [id, kind] of [['btn-siege', 'siege'], ['btn-contracts', 'contracts'], ['btn-tok', 'tokamak'], ['btn-menu', 'menu']]) $(id).classList.toggle('on', ui.sheet?.kind === kind);
-  $('btn-build').classList.toggle('on', ui.mode === 'road');
-  if (ui.mode === 'route') {
-    const from = G.byId(S, ui.routeFrom);
-    setText('mode-text', `Où envoyer : ${RES[ui.routeRes].name.toLowerCase()}${from ? ` (depuis ${BUILDINGS[from.type].name.toLowerCase()})` : ''} ? Touche une bulle « Ici ».`);
+  $('incident').hidden = !inc || ui.tab !== 'map';
+  if (inc) setText('incident', `${inc.icon} ${inc.name} · ${Math.ceil(inc.left)} s`);
+  $('buildbar').hidden = ui.mode !== 'build';
+  $('btn-build').hidden = !!ui.mode || ui.tab !== 'map' || !!ui.panel;
+  const badge = missionBadge();
+  $('badge-missions').hidden = !badge; setText('badge-missions', String(badge));
+  document.querySelectorAll('#tabs .tab').forEach((b) => b.classList.toggle('on', b.dataset.tab === ui.tab));
+  document.body.classList.toggle('panel-open', !!ui.panel);
+}
+function missionBadge() {
+  M.ensureMeta(S);
+  const d = M.dailyMissions(S);
+  let n = d.missions.filter((m) => !m.claimed && M.missionProgress(S, m) >= m.target).length;
+  n += S.contracts.filter((k) => S.stock[k.res] >= k.qty).length;
+  if (S.login.pending) n += 1;
+  if (quizToday() && !quizDone()) n += 1;
+  return n;
+}
+
+// --- Quêtes --------------------------------------------------------------------------------------
+
+const has = (type) => G.find(S, type);
+const lvlOf = (type) => Math.max(0, ...S.buildings.filter((b) => b.type === type).map((b) => b.lvl));
+const qBuild = (type, reward) => ({ text: `Construis : ${BUILDINGS[type].name}`, icon: '🔨', reward, done: () => !!has(type), go: () => goBuild(type) });
+const qLevel = (type, n, reward) => ({ text: `Améliore : ${BUILDINGS[type].name} au niveau ${n}`, icon: '⬆️', reward, done: () => lvlOf(type) >= n, progress: () => lvlOf(type) / n, go: () => goBuilding(type) });
+const qFleet = (id, n, reward) => ({ text: `Achète ${n > 1 ? `${n} ` : 'un '}${FLEET.find((f) => f.id === id).name.toLowerCase()}${n > 1 ? 's' : ''}`, icon: '🚚', reward, done: () => S.fleet[id].n >= n, progress: () => S.fleet[id].n / n, go: () => openTab('transport') });
+const qStage = (k, reward = 0) => ({ text: `Termine : ${G.stages(S)[k]?.name}`, icon: '🏗️', reward, done: () => S.stage > k, progress: () => (S.stage === k ? G.stageProgress(S) : 0), go: () => openPanel({ kind: 'chantier' }) });
+const qTech = (reward) => ({ text: 'Découvre une technologie au laboratoire', icon: '🔬', reward, done: () => S.research.done.length >= 1, go: () => openTab('upgrade') });
+const QUESTS = [
+  [qBuild('moulin', 20), qBuild('carriere', 30), qBuild('mine_fer', 50), qBuild('cimenterie', 80), qFleet('chariot', 3, 60), qLevel('carriere', 10, 150), qStage(0, 100), qLevel('mine_fer', 10, 300), qLevel('moulin', 10, 300), qStage(1)],
+  [qBuild('mine_charbon', 400), qBuild('acierie', 800), qBuild('centrale_charbon', 800), qFleet('camionnette', 1, 600), qLevel('acierie', 10, 2000), qStage(2, 2000), qBuild('barrage', 3000), qLevel('cimenterie', 25, 5000), qStage(3)],
+  [qBuild('mine_cuivre', 8000), qBuild('trefilerie', 15000), qBuild('mine_uranium', 15000), qBuild('centrale_fission', 25000), qFleet('camion', 1, 20000), qStage(4, 30000), qLevel('trefilerie', 25, 50000), qStage(5)],
+  [qBuild('labo', 60000), qTech(80000), qBuild('bobinage', 100000), qStage(6, 200000), qLevel('bobinage', 25, 300000), qStage(7)],
+  [qBuild('usine_deuterium', 500000), qFleet('semi', 1, 500000), qStage(8, 1e6), qStage(9, 2e6), qStage(10, 4e6), qStage(11)],
+  [qStage(12, 2e7), qStage(13, 5e7), qStage(14)],
+];
+function questList() {
+  if (S.site !== 'cadarache') return G.stages(S).map((_, k) => qStage(k, 1e6 * (k + 1)));
+  return QUESTS.flat();
+}
+function currentQuest() {
+  const list = questList();
+  const q = list[S.quest];
+  if (!q) return null;
+  q.rewardText = q.reward ? `+${fmt(q.reward)} crédits${(S.quest % 3) === 2 ? ' et 1 ⭐' : ''}` : 'étape du chantier';
+  return q;
+}
+function updateQuests() {
+  const list = questList();
+  let guard = 0;
+  while (list[S.quest]?.done() && guard < 50) {
+    const q = list[S.quest]; guard += 1;
+    if (q.reward) { S.credits += q.reward; if (S.quest % 3 === 2) S.stars += 1; toast(`Quête réussie : +${fmt(q.reward)} crédits !`, true); sfx.play('coin'); }
+    S.quest += 1;
+    $('questbar').classList.remove('bump'); void $('questbar').offsetWidth; $('questbar').classList.add('bump');
   }
-  $('bottom').hidden = !!ui.mode;
+}
+function goBuild(type) {
+  const slot = S.slots.find((s) => !s.b && G.zoneOpen(S, s.zone) && G.slotOk(S, type, s));
+  if (!slot) { toast('Aucun emplacement libre pour ce bâtiment.'); return; }
+  openTab('map'); ui.mode = 'build';
+  renderer.centerOn(slot.c + 0.5, slot.r + 0.5);
+  openPanel({ kind: 'slot', id: slot.id, hint: type });
+}
+function goBuilding(type) {
+  const b = S.buildings.filter((x) => x.type === type).sort((a, c) => c.lvl - a.lvl)[0];
+  if (!b) { goBuild(type); return; }
+  openTab('map'); selectBuilding(b);
 }
 
-// --- Feuilles d'actions ------------------------------------------------------------------------
+// --- Fiche compacte (en bas) --------------------------------------------------------------------------
 
-function openSheet(sheet) { ui.sheet = sheet; renderSheet(true); sfx.play('click', 0.3); }
-function toggleSheet(kind) { if (ui.sheet?.kind === kind) closeSheet(); else openSheet({ kind }); }
-function closeSheet() { document.body.classList.remove('sheet-open'); ui.confirmReset = false; ui.sheet = null; ui.selected = null; ui.tile = null; ui.lot = null; $('sheet').hidden = true; }
-
-let lastSheetHtml = '';
-let sheetPointer = false;
-function renderSheet(force = false) {
-  if (!ui.sheet) { $('sheet').hidden = true; return; }
-  if (sheetPointer && !force) return;
-  if (!force && ui.sheet.kind === 'menu') return; // le menu ne bouge pas tout seul
-  const html = sheetHtml(ui.sheet);
-  if (html == null) { closeSheet(); return; }
-  $('sheet').hidden = false; document.body.classList.add('sheet-open');
-  if (force || html !== lastSheetHtml) { $('sheet-body').innerHTML = html; lastSheetHtml = html; }
-  if (force) $('sheet-body').scrollTop = 0;
+function openPanel(p) {
+  ui.panel = p; ui.selected = p.kind === 'building' ? p.id : null; ui.slot = p.kind === 'slot' ? p.id : null;
+  lastPanel = ''; renderPanel(); sfx.play('click', 0.3);
 }
-
-function sheetHtml(sh) {
-  switch (sh.kind) {
-    case 'lot': return lotSheet(sh.c, sh.r);
-    case 'building': { const b = G.byId(S, sh.id); return b ? buildingSheet(b) : null; }
-    case 'siege': return siegeSheet();
-    case 'contracts': return contractsSheet();
-    case 'tokamak': return tokamakSheet();
-    case 'power': return powerSheet();
-    case 'tile': return tileSheet(sh.c, sh.r);
-    case 'menu': return menuSheet();
-    case 'chain': return chainSheet(sh.res);
-    case 'stars': return starsSheet();
-    case 'daily': return dailySheet();
-    case 'managers': return managersSheet();
-    default: return null;
-  }
+function closePanel() { ui.panel = null; ui.selected = null; ui.slot = null; $('panel').hidden = true; }
+let lastPanel = '';
+let panelPointer = false;
+function renderPanel() {
+  const p = ui.panel;
+  if (!p) { $('panel').hidden = true; return; }
+  const html = panelHtml(p);
+  if (html == null) { closePanel(); return; }
+  $('panel').hidden = false;
+  if (html !== lastPanel && !panelPointer) { $('panel-body').innerHTML = html; lastPanel = html; }
 }
-
-function lotSheet(c, r) {
-  const sug = ui.suggest;
-  const cards = BUILD_MENU.filter((type) => BUILDINGS[type].kind !== 'collector' && G.buildable(S, type)).sort((a, b) => (b === sug) - (a === sug)).map((type) => {
-    const d = BUILDINGS[type];
-    const cost = G.buildCost(S, type);
-    const locked = !G.buildable(S, type);
-    return `<button class="card${type === sug ? ' suggest' : ''}" data-act="build-lot" data-type="${type}" ${locked || S.credits < cost ? 'disabled' : ''}>
-      <img src="${imgOf(d.sprite)}" alt="" />
-      <b>${esc(d.name)}</b>
-      ${locked ? `<span class="lock">Étape ${d.stage + 1} du tokamak</span>` : credits(cost)}
-      <small>${esc(d.desc)}</small></button>`;
-  }).join('');
-  const q = QUESTS[S.quest ?? 0];
-  return `<h2>Parcelle libre</h2><p class="muted">Choisis ce que tu construis ici. D'autres bâtiments se débloquent avec les quêtes. Les mines, carrières et pompes se posent sur les gisements.</p>${cards ? `<div class="grid">${cards}</div>` : `<p class="alert">Rien à construire ici pour l'instant. Quête en cours : ${esc(q?.text || '')}</p>`}`;
-}
-
-function stockLine(obj) {
-  const keys = Object.keys(obj).filter((k) => obj[k] >= 1);
-  return keys.length ? keys.map((k) => `${ic(k)} ${fmt(obj[k])}`).join(' &nbsp; ') : '<span class="muted">vide</span>';
-}
-
-function transportChoices() {
-  const opts = [];
-  for (const v of VEHICLES) if (v.stage <= S.stage) opts.push({ mode: 'vehicle', tier: v.tier, name: v.name, cost: v.cost, unit: '' });
-  for (const b of BELTS) if (b.stage <= S.stage) opts.push({ mode: 'belt', tier: b.tier, name: b.name, cost: b.tileCost, unit: '/case' });
-  return opts;
-}
-// Bloc « Envoyer » : choix du transport (puces) puis un gros bouton par ressource.
-function sendHtml(resList) {
-  const opts = transportChoices();
-  const cur = ui.send && opts.some((o) => o.mode === ui.send.mode && o.tier === ui.send.tier) ? ui.send : { mode: 'vehicle', tier: 1 };
-  const chips = opts.length > 1 ? `<div class="chips">${opts.map((o) => `<button class="chip ${o.mode === cur.mode && o.tier === cur.tier ? 'on' : ''}" data-act="send-opt" data-mode="${o.mode}" data-tier="${o.tier}">${esc(o.name)} ${o.cost ? `${credits(o.cost)}${o.unit}` : '<small>gratuit</small>'}</button>`).join('')}</div>` : '';
-  return `${chips}<div class="sends">${resList.map((res) => `<button class="primary send" data-act="route-start" data-res="${res}" data-mode="${cur.mode}" data-tier="${cur.tier}">Envoyer ${ic(res)} ${esc(RES[res].name.toLowerCase())} →</button>`).join('')}</div>`;
-}
-
-function routesHtml(b) {
-  const list = S.routes.filter((rt) => rt.from === b.id);
-  const rows = list.map((rt) => {
-    const to = G.byId(S, rt.to);
-    const tierName = (rt.mode === 'belt' ? BELTS : VEHICLES)[rt.tier - 1].name;
-    const up = G.upgradeCost(S, rt);
-    const more = rt.mode === 'vehicle' ? G.extraVehicleCost(rt) : null;
-    return `<div class="item">${ic(rt.res)}<div><b>Envoie vers ${esc(BUILDINGS[to.type].name)}</b>
-      <div class="sub">${esc(tierName)}${rt.mode === 'vehicle' ? ` × ${rt.count}` : ` (${rt.path.length} cases)`} · ${fmt1(G.routeRate(S, rt))}/s max · flèches orange sur la carte${rt.mode === 'vehicle' && !rt.path ? ' · <b style="color:#c2361c">aucune route ne relie</b>' : ''}</div></div>
-      <div class="row">
-        ${up != null ? `<button class="secondary small" data-act="route-up" data-id="${rt.id}" ${S.credits < up ? 'disabled' : ''}>Améliorer ${credits(up)}</button>` : ''}
-        ${more != null ? `<button class="ghost small" data-act="route-add" data-id="${rt.id}" ${S.credits < more ? 'disabled' : ''}>+1 véhicule ${credits(more)}</button>` : ''}
-        <button class="danger small" data-act="route-del" data-id="${rt.id}" aria-label="Supprimer la route">✕</button>
-      </div></div>`;
-  }).join('');
-  const incoming = S.routes.filter((rt) => rt.to === b.id).map((rt) => { const f = G.byId(S, rt.from); return f ? `<div class="item in">${ic(rt.res)}<div><b>Reçoit de ${esc(BUILDINGS[f.type].name)}</b><div class="sub">${fmt1(G.routeRate(S, rt))}/s max · flèches bleues sur la carte</div></div><span></span></div>` : ''; }).join('');
-  return `<h3>Livraisons</h3>${rows ? `<div class="list">${rows}</div>` : '<p class="alert">Aucune livraison : la production s’entasse sur place. Utilise « Envoyer » ci-dessous.</p>'}${incoming ? `<div class="list">${incoming}</div>` : ''}`;
-}
-
-function newRouteHtml(b) {
-  const outs = G.outputsOf(S, b);
-  if (!outs.length) return '';
-  return `<h3>Nouvelle livraison</h3><p class="muted">Touche « Envoyer », puis la bulle « Ici » au-dessus de la destination. Les véhicules roulent sur les routes, les convoyeurs passent sur l’herbe.</p>${sendHtml(outs)}`;
-}
-
-function buildingSheet(b) {
-  const d = BUILDINGS[b.type];
-  if (d.kind === 'hq') return siegeSheet();
-  if (d.kind === 'tokamak') return tokamakSheet();
-  const lvlCost = G.levelCost(b);
-  const canLevel = d.kind !== 'storage';
-  let body = '';
-  if (d.kind === 'collector') {
-    const rate = G.collectorRate(S, b);
-    body = `<div class="kv"><span>Production</span><span>${ic(b.dep)} ${fmt1(rate * 60)} / min</span>
-      <span>Stock sur place</span><span>${fmt(b.outb[b.dep] || 0)} / ${G.outCap(b)}</span>
-      <span>Niveau suivant</span><span>${fmt1(rate * 1.5 * 60)} / min</span></div>`;
-  } else if (d.kind === 'factory') {
-    const rec = d.recipe;
-    const pw = G.power(S);
-    const speed = G.factorySpeed(S, b, pw.ratio);
-    body = `<div class="recipe">${Object.entries(rec.in).map(([k, n]) => `${n} ${ic(k)}`).join(' + ')} → ${Object.entries(rec.out).map(([k, n]) => `${n} ${ic(k)}`).join(' + ')} <span class="muted" style="margin:0">en ${fmt1(rec.time / speed)} s</span></div>
-      <div class="bar"><i style="width:${Math.round(b.prog * 100)}%"></i></div>
-      <div class="kv"><span>Entrées</span><span>${Object.keys(rec.in).map((k) => `${ic(k)} ${fmt(b.inb[k] || 0)}/${G.inCap(b, k)}`).join(' ')}</span>
-      <span>Sorties</span><span>${stockLine(b.outb)}</span>
-      <span>Énergie</span><span>${fmt1(d.power * (1 + 0.25 * (b.lvl - 1)))} kW${pw.ratio < 1 ? ' (manque d’énergie)' : ''}</span></div>
-      ${S.routes.some((rt) => rt.to === b.id) ? '' : '<p class="muted">Aucune liaison n’apporte de matière ici : ouvre une mine ou le Siège et crée une liaison vers cette usine.</p>'}`;
-  } else if (d.kind === 'power') {
-    body = `<div class="kv"><span>Production</span><span>${fmt1(d.power * b.lvl)} kW</span></div>`;
-  } else if (d.kind === 'storage') {
-    body = `<div class="kv"><span>Capacité du Siège</span><span>${G.stockCap(S)} par ressource</span></div>`;
-  }
-  return `<div class="head"><img src="${imgOf(d.sprite)}" alt="" /><div><h2>${esc(d.name)}${canLevel ? ` · Nv ${b.lvl}` : ''}</h2><p class="muted">${esc(d.desc)}${b.dep ? ` Gisement : ${esc(RES[b.dep].name)}.` : ''}</p></div></div>
-    ${b.busy ? `<div class="work"><b>${b.busy.kind === 'build' ? 'Construction' : `Amélioration vers le niveau ${b.lvl + 1}`}</b><span>${Math.ceil(b.busy.left)} s</span>
-      <div class="bar"><i style="width:${Math.round(100 * (1 - b.busy.left / b.busy.total))}%"></i></div>
-      <div class="row"><button class="secondary small" data-act="speed" data-id="${b.id}" ${S.credits < G.speedUpCost(b) ? 'disabled' : ''}>Accélérer ${credits(G.speedUpCost(b))}</button>
-      <button class="secondary small" data-act="speed-star" data-id="${b.id}" ${S.stars < 1 ? 'disabled' : ''}>Terminer ${star(1)}</button></div></div>` : ''}
-    ${(d.kind === 'collector' || d.kind === 'factory') && !G.hasAccess(S, b) ? '<p class="alert">Pas de route devant ce bâtiment : les véhicules ne peuvent pas venir. Touche « Routes » en bas et relie-le au réseau.</p>' : ''}
-    ${body}
-    <div class="row">
-      ${b.busy ? '' : canLevel ? (b.lvl < G.MAX_LVL ? `<button class="primary small" data-act="level" data-id="${b.id}" ${S.credits < lvlCost ? 'disabled' : ''}>Améliorer ${credits(lvlCost)} <span class="dur">${duration(G.upgradeTime(b))}</span></button>` : '<span class="lock">Niveau maximum</span>') : ''}
-      <button class="ghost small" data-act="demolish" data-id="${b.id}">Démolir</button>
-    </div>
-    ${['collector', 'factory', 'power'].includes(d.kind) ? managerSlot(b) : ''}
-    ${d.kind === 'collector' || d.kind === 'factory' ? routesHtml(b) + newRouteHtml(b) : ''}`;
-}
-
-function siegeSheet() {
-  const siege = S.buildings.find((x) => x.type === 'siege');
-  ui.selected = siege.id;
-  const cap = G.stockCap(S);
-  const rows = Object.keys(RES).filter((k) => S.stock[k] >= 1 || ['fer', 'acier', 'beton'].includes(k)).map((k) => `
-    <div class="item">${ic(k)}<div><b>${esc(RES[k].name)}</b><div class="sub">${fmt(S.stock[k])} / ${cap} · ${fmt1(G.sellPrice(S, k))} crédits l'unité</div></div>
-      <div class="row">
-        <label class="toggle"><input type="checkbox" data-act="autosell" data-res="${k}" ${S.autoSell[k] ? 'checked' : ''} />auto</label>
-        <button class="secondary small" data-act="sell" data-res="${k}" ${S.stock[k] < 1 ? 'disabled' : ''}>Vendre</button>
-      </div></div>`).join('');
-  return `<div class="head"><img src="${imgOf('u_bureau')}" alt="" /><div><h2>Siège du projet</h2><p class="muted">Le stock central. Ce qui arrive ici se vend au marché ou part vers les usines et le tokamak. « auto » vend ce qui dépasse la capacité.</p></div></div>
-    <h3>Stock et marché</h3><div class="list">${rows}</div>
-    ${routesHtml(siege)}
-    <h3>Nouvelle liaison depuis le stock</h3><p class="muted">Pour alimenter une usine ou le tokamak avec ce qui est stocké ici.</p>
-    ${(() => { const l = Object.keys(RES).filter((k) => S.stock[k] >= 1); return l.length ? sendHtml(l) : '<p class="muted">Stock vide.</p>'; })()}`;
-}
-
-function contractsSheet() {
-  const contracts = S.contracts.map((k) => `
-    <div class="item">${partnerHtml(k.partner)}<div><b>${esc(PARTNER_CAST[k.partner]?.name || '')} (${esc(k.partner)})</b><div>${k.qty} × ${ic(k.res)} ${esc(RES[k.res].name.toLowerCase())}</div><div class="sub">Récompense ${fmt(k.reward)} crédits · ${duration(k.time)}</div></div>
-      <button class="primary small" data-act="contract" data-id="${k.id}" ${S.stock[k.res] < k.qty ? 'disabled' : ''}>Livrer</button></div>`).join('');
-  return `<h2>Contrats des membres d'ITER</h2><p class="muted">Les 7 membres d'ITER commandent des ressources. Livre depuis le stock du Siège avant la fin du temps pour gagner une prime.</p>
-    ${contracts ? `<div class="list">${contracts}</div>` : '<p class="muted">Les partenaires préparent de nouvelles commandes…</p>'}`;
-}
-
-function tokamakSheet() {
-  const tok = S.buildings.find((x) => x.type === 'tokamak');
-  ui.selected = tok.id;
-  const st = STAGES[S.stage];
-  if (!st) {
-    return `<div class="head"><img src="${imgOf('k_4_complet')}" alt="" /><div><h2>Premier plasma atteint</h2><p class="muted">ITER fonctionne. Lance DEMO pour recommencer sur une nouvelle carte avec ton Savoir de fusion.</p></div></div>
-      <button class="primary" data-act="prestige-go">Lancer DEMO (+${G.prestigePoints(S)} Savoir)</button>`;
-  }
-  const needs = Object.entries(st.need).map(([k, n]) => {
-    const got = Math.min(n, S.stageGiven[k] || 0);
-    return `<div class="need">${ic(k)}<div><div>${esc(RES[k].name)} : ${fmt(got)} / ${n} <span class="muted">(stock ${fmt(S.stock[k])})</span></div><div class="bar"><i style="width:${(100 * got) / n}%"></i></div></div>${got < n ? `<button class="ghost small" data-act="chain" data-res="${k}">Comment ?</button>` : '<span>✓</span>'}</div>`;
-  }).join('');
-  const canFeed = Object.entries(st.need).some(([k, n]) => S.stock[k] >= 1 && (S.stageGiven[k] || 0) < n);
-  return `<div class="head"><img src="${imgOf(st.sprite)}" alt="" /><div><h2>Tokamak · ${esc(st.name)}</h2><p class="muted">Étape ${S.stage + 1} sur ${STAGES.length}. Récompense ${fmt(st.reward * G.mult(S))} crédits. ${esc(st.unlock)}</p></div></div>
-    <div class="list">${needs}</div>
-    <div class="row"><label class="toggle"><input type="checkbox" data-act="autofeed" ${S.autoFeed !== false ? 'checked' : ''} />Livraison automatique depuis le stock du Siège</label>
-      ${S.autoFeed === false ? `<button class="primary small" data-act="feed" ${canFeed ? '' : 'disabled'}>Livrer maintenant</button>` : ''}</div>
-    <p class="muted">Touche « Comment ? » à côté d'une ressource pour voir ce qu'il faut construire.</p>`;
-}
-
-function powerSheet() {
-  const pw = G.power(S);
-  return `<h2>Énergie</h2><p class="muted">Le Siège fournit 10 kW. Les usines consomment de l'énergie : s'il en manque, elles ralentissent toutes. Construis des fermes solaires et améliore-les.</p>
-    <div class="kv"><span>Production</span><span>${fmt1(pw.supply)} kW</span><span>Consommation</span><span>${fmt1(pw.demand)} kW</span><span>Vitesse des usines</span><span>${Math.round(pw.ratio * 100)} %</span></div>
-    <p class="muted">Les fermes solaires se construisent sur une parcelle libre (bulle « + Parcelle »).</p>`;
-}
-
-function tileSheet(c, r) {
-  const t = G.tileAt(S, c, r);
-  if (!t) return null;
-  if (!S.zones[t.zone]) {
-    const cost = G.zoneCost(S);
-    const names = ['', 'nord', 'est', 'sud', 'ouest'];
-    const deps = [...new Set(S.tiles.filter((x) => x.zone === t.zone && x.dep && x.dep !== 'eau').map((x) => x.dep))];
-    return `<div class="head"><img src="${imgOf('t_verrou')}" alt="" /><div><h2>Zone ${names[t.zone]}</h2><p class="muted">Terrain du domaine de Cadarache à acquérir.</p></div></div>
-      <div class="recipe">Gisements : ${deps.map((k) => `${ic(k)} ${esc(RES[k].name)}`).join(', ') || 'aucun'}</div>
-      <button class="primary small" data-act="zone" data-zone="${t.zone}" ${S.credits < cost ? 'disabled' : ''}>Acheter ${credits(cost)}</button>`;
-  }
-  if (t.t === 'foret') {
-    return `<div class="head"><img src="${imgOf('t_foret')}" alt="" /><div><h2>Forêt de Cadarache</h2><p class="muted">Défriche pour libérer la case.</p></div></div>
-      <button class="primary small" data-act="clear" data-c="${c}" data-r="${r}" ${S.credits < 50 ? 'disabled' : ''}>Défricher ${credits(50)}</button>`;
-  }
-  if (t.dep) {
-    const type = DEPOSITS[t.dep].collector;
-    const d = BUILDINGS[type];
-    const cost = G.buildCost(S, type);
-    const ok = G.buildable(S, type);
-    return `<div class="head"><img src="${imgOf(t.t === 'eau' ? 't_eau' : DEPOSITS[t.dep].sprite)}" alt="" /><div><h2>Gisement : ${esc(RES[t.dep].name)}</h2><p class="muted">Pose ici : ${esc(d.name)}.</p></div></div>
-      ${ok ? `<button class="primary small" data-act="build-here" data-type="${type}" data-c="${c}" data-r="${r}" ${S.credits < cost ? 'disabled' : ''}>Construire ${esc(d.name)} ${credits(cost)}</button>` : `<span class="lock">Se débloque avec les quêtes</span>`}`;
-  }
+function panelHtml(p) {
+  if (p.kind === 'building') { const b = G.byId(S, p.id); return b ? buildingPanel(b) : null; }
+  if (p.kind === 'slot') return slotPanel(S.slots.find((s) => s.id === p.id), p.hint);
+  if (p.kind === 'chantier') return chantierPanel();
+  if (p.kind === 'siege') return siegePanel();
   return null;
 }
 
-function dayNightOn() { try { return localStorage.getItem('gotc_daynight') !== '0'; } catch { return true; } }
+function multButtons() {
+  return `<div class="seg">${[[1, '×1'], [10, '×10'], ['max', 'Max']].map(([v, t]) => `<button type="button" class="${ui.mult === v ? 'on' : ''}" data-act="mult" data-v="${v}">${t}</button>`).join('')}</div>`;
+}
+function upgradeN(b) {
+  if (ui.mult === 'max') return Math.max(1, G.maxAffordable(S, b));
+  return ui.mult;
+}
+function buildingPanel(b) {
+  const d = BUILDINGS[b.type];
+  if (d.kind === 'hq') return siegePanel();
+  if (d.kind === 'depot') { setTimeout(() => { closePanel(); openTab('transport'); }); return ''; }
+  if (d.kind === 'project') return chantierPanel();
+  if (G.isBuilding(b)) {
+    return `<div class="ph"><b>${esc(d.name)}</b><small>Construction en cours</small></div>
+      <div class="work"><span>🔨 ${Math.ceil(b.busy.left)} s</span><i class="bar"><i style="width:${Math.round((1 - b.busy.left / b.busy.total) * 100)}%"></i></i></div>
+      <button class="secondary wide" data-act="speedup" data-id="${b.id}">Terminer tout de suite ${st(G.speedUpCost(b))}</button>`;
+  }
+  const pw = G.power(S);
+  let what = '';
+  if (d.kind === 'collector') what = `${ic(d.res)} <b>${fmtR(G.outputPerSec(S, b, pw))} ${esc(RES[d.res].name.toLowerCase())}/s</b>`;
+  else if (d.kind === 'factory') what = `${recipeText(d)} · <b>${fmtR(G.outputPerSec(S, b, pw))}/s</b>`;
+  else if (d.kind === 'power') what = `⚡ <b>${fmt(d.power * b.lvl * G.milestoneMult(b.lvl))} kW</b>${d.fuel ? ` · brûle ${ic(Object.keys(d.fuel)[0])}` : ''}`;
+  else if (d.kind === 'lab') what = `🔬 <b>${fmtR(G.rateOf(S, b, pw) * 0.1 * 60)} points/min</b>`;
+  const nm = G.nextMilestone(b.lvl); const pm = G.prevMilestone(b.lvl);
+  const n = upgradeN(b); const cost = G.upgradeCost(S, b, n);
+  const mid = S.managers.assign[b.id]; const mg = mid && M.managerById(mid);
+  const alerts = [];
+  if (b.quake > 0) alerts.push('🫨 Vérification après le séisme');
+  if (d.use && pw.ratio < 1) alerts.push(`⚡ Pas assez d’énergie (${Math.round(pw.ratio * 100)} %) : améliore une centrale`);
+  if (d.kind === 'power' && d.fuel && Object.keys(d.fuel).some((k) => (b.inb[k] || 0) <= 0)) alerts.push(`${ic(Object.keys(d.fuel)[0])} Plus de combustible`);
+  const res = G.outRes(b);
+  if (res && (b.outb[res] || 0) >= G.outCap(S, b)) alerts.push('📦 Stock plein : achète des véhicules (Transport)');
+  if (d.kind === 'factory' && b.starved) alerts.push(`Manque ${Object.keys(d.recipe.in).filter((r) => (b.inb[r] || 0) < d.recipe.in[r]).map(ic).join(' ')} : améliore la production`);
+  return `<div class="ph"><b>${esc(d.name)} · Nv ${b.lvl}</b><small>${what}</small></div>
+    ${alerts.map((a) => `<div class="alert">${a}</div>`).join('')}
+    ${nm ? `<div class="mile"><span>Prochain palier : Nv ${nm} · production ×2</span><i class="bar"><i style="width:${Math.round(((b.lvl - pm) / (nm - pm)) * 100)}%"></i></i></div>` : ''}
+    <div class="uprow">${multButtons()}<button class="primary grow" data-act="level" data-id="${b.id}" ${S.credits < cost ? 'disabled' : ''}>Améliorer +${n} ${cr(cost)}</button></div>
+    <div class="mgrrow">${mg ? `<span class="mgr-chip" style="--c:${M.RARITY[mg.rarity].color}">${mg.emoji} ${esc(mg.name)} · ${M.RARITY[mg.rarity].name} · ×${fmtR(M.managerMult(S, b))}</span>` : '<span class="muted">Aucun manager</span>'}
+      <button class="ghost small" data-act="mgr-pick" data-id="${b.id}">${mg ? 'Changer' : 'Affecter'}</button></div>`;
+}
+function slotPanel(slot, hint) {
+  if (!slot) return null;
+  if (slot.b) { const b = G.byId(S, slot.b); return b ? buildingPanel(b) : null; }
+  const types = G.typesFor(S, slot);
+  const later = G.futureTypesFor(S, slot).filter((t) => !(G.mods(S).noCoal && t === 'centrale_charbon'));
+  const kindName = slot.kind === 'any' ? 'Emplacement libre' : slot.kind === 'river' ? 'Bord de la Durance' : `Gisement : ${RES[slot.kind].name.toLowerCase()}`;
+  return `<div class="ph"><b>${kindName}</b><small>Choisis ce que tu veux construire</small></div>
+    <div class="cards">${types.map((t) => { const d = BUILDINGS[t]; const c = G.buildCost(S, t); return `<button class="bcard${t === hint ? ' hint' : ''}" data-act="build" data-type="${t}" data-slot="${slot.id}" ${S.credits < c ? 'disabled' : ''}>
+      <b>${esc(d.name)}</b><small>${d.recipe ? recipeText(d) : d.res ? `${ic(d.res)} ${esc(RES[d.res].name)}` : d.power ? `⚡ ${d.power} kW` : '🔬 Recherche'}</small>${cr(c)}</button>`; }).join('')}
+    ${later.map((t) => `<div class="bcard locked"><b>${esc(BUILDINGS[t].name)}</b><small>🔒 Ère ${esc(ERAS[BUILDINGS[t].era].name)}</small></div>`).join('')}</div>
+    ${!types.length && !later.length ? '<p class="muted">Rien à construire ici pour l’instant.</p>' : ''}`;
+}
+function chantierPanel() {
+  const stg = G.curStage(S);
+  const all = G.stages(S);
+  if (!stg) return `<div class="ph"><b>Chantier terminé !</b></div><button class="primary wide" data-act="world">Voir le monde</button>`;
+  const prod = (res) => S.buildings.filter((b) => G.outRes(b) === res).reduce((a, b) => a + G.outputPerSec(S, b), 0);
+  const eraRow = S.site === 'cadarache' ? `<div class="eras">${ERAS.map((e, i) => `<span class="${i < S.era ? 'done' : i === S.era ? 'cur' : ''}" title="${esc(e.name)}">${e.icon}</span>`).join('<i></i>')}</div>` : '';
+  return `<div class="ph"><b>${esc(stg.name)}</b><small>Étape ${S.stage + 1} sur ${all.length} · récompense ${cr(stg.reward)}</small></div>
+    ${eraRow}
+    <div class="needs">${Object.entries(stg.need).map(([k, n]) => { const g = Math.min(n, S.given[k] || 0); const p = prod(k); return `<div class="need">${ic(k)}<span><b>${fmt(g)} / ${fmt(n)}</b> ${esc(RES[k].name.toLowerCase())}<small>${p > 0 ? `production ${fmtR(p)}/s` : '<span class="bad">personne ne le produit</span>'}</small></span><i class="bar"><i style="width:${Math.round((g / n) * 100)}%"></i></i></div>`; }).join('')}</div>
+    <p class="muted">Les véhicules livrent le chantier automatiquement. Change les priorités dans l’onglet Transport.</p>`;
+}
+function siegePanel() {
+  const cap = G.stockCap(S);
+  const items = Object.keys(RES).filter((k) => S.stock[k] >= 1);
+  return `<div class="ph"><b>Siège · Nv ${S.siegeLvl}</b><small>Vend tout ce qu’on lui livre. Garde ${fmt(cap)} de chaque ressource pour les contrats.</small></div>
+    <div class="stock">${items.length ? items.map((k) => `<button class="chip" data-act="sell" data-res="${k}">${ic(k)} ${fmt(S.stock[k])}<small>vendre</small></button>`).join('') : '<span class="muted">Stock vide pour l’instant.</span>'}</div>
+    <button class="primary wide" data-act="siege-up" ${S.credits < G.siegeCost(S) ? 'disabled' : ''}>Agrandir le stock ×1,5 ${cr(G.siegeCost(S))}</button>`;
+}
 
-function menuSheet() {
-  const canPrestige = S.stage >= 2 || S.phase === 'won';
-  return `<h2>Menu</h2>
-    <div class="kv"><span>Cycle</span><span>${S.meta.cycle}</span><span>Savoir de fusion</span><span>${S.meta.points} (+${Math.round(S.meta.points * 15)} %)</span><span>Crédits gagnés ce cycle</span><span>${fmt(S.earned)}</span><span>Temps de jeu</span><span>${duration(S.time)}</span></div>
-    <div class="list">
-      <button class="ghost small" data-act="save">Sauvegarder maintenant</button>
-      <button class="ghost small" data-act="${connected ? 'signout' : 'auth'}">${connected ? 'Se déconnecter' : 'Compte et sauvegarde cloud'}</button>
-      <button class="ghost small" data-act="mute">${sfx.isMuted() ? 'Activer le son' : 'Couper tout le son'}</button>
+// --- Pages des onglets -------------------------------------------------------------------------------
+
+function openTab(tab) {
+  if (tab === ui.tab && tab !== 'map') tab = 'map';
+  ui.tab = tab; closePanel(); ui.mode = null;
+  $('page').hidden = tab === 'map';
+  lastPage = ''; renderPage();
+  sfx.play('click', 0.3);
+}
+let lastPage = '';
+let pagePointer = false;
+function renderPage() {
+  if (ui.tab === 'map') return;
+  const html = { transport: transportPage, upgrade: upgradePage, missions: missionsPage, shop: shopPage }[ui.tab]();
+  if (html !== lastPage && !pagePointer) { $('page-body').innerHTML = html; lastPage = html; }
+}
+
+function transportPage() {
+  const busy = S.vehicles.filter((v) => v.job).length;
+  const types = G.consumerTypes(S);
+  const nameOf = (t) => (t === 'chantier' ? 'Grand chantier' : BUILDINGS[t].name);
+  const recv = (t) => {
+    if (t === 'chantier') return Object.keys(G.curStage(S)?.need || {}).map(ic).join('');
+    const d = BUILDINGS[t]; return Object.keys(d.fuel || d.recipe.in).map(ic).join('');
+  };
+  return `<h2>🚚 Transport</h2>
+    <div class="card depot"><div><b>Dépôt central · Nv ${S.depotLvl}</b><small>${G.fleetCount(S)} véhicules · ${busy} en route · vitesse +${(S.depotLvl - 1) * 10} %</small></div>
+      <button class="primary small" data-act="depot-up" ${S.credits < G.depotCost(S) ? 'disabled' : ''}>+10 % ${cr(G.depotCost(S))}</button></div>
+    <h3>Flotte commune</h3>
+    <div class="list">${FLEET.map((f) => {
+    const F = S.fleet[f.id]; const open = G.fleetUnlocked(S, f);
+    if (!open) return `<div class="item locked"><span class="vi">🔒</span><span><b>${f.name}</b><small>${f.cap} par voyage · ère ${esc(ERAS[f.era].name)}</small></span></div>`;
+    return `<div class="item two"><span class="vi">${{ chariot: '🛺', camionnette: '🚐', camion: '🚚', semi: '🚛' }[f.id]}</span>
+      <span><b>${f.name} ×${F.n}</b><small>Nv ${F.lvl} · ${G.capOf(S, f.id)} par voyage · ${fmtR(G.speedOf(S, f.id))} cases/s</small></span>
+      <span class="row"><button class="secondary small" data-act="buy-veh" data-id="${f.id}" ${S.credits < G.vehicleCost(S, f.id) ? 'disabled' : ''}>+1 ${cr(G.vehicleCost(S, f.id))}</button>
+      ${F.n ? `<button class="ghost small" data-act="up-veh" data-id="${f.id}" ${S.credits < G.fleetLvlCost(S, f.id) ? 'disabled' : ''}>Nv ${F.lvl + 1} ${cr(G.fleetLvlCost(S, f.id))}</button>` : ''}</span></div>`;
+  }).join('')}</div>
+    <h3>Priorités de livraison</h3>
+    <p class="muted">Les véhicules servent d’abord le haut de la liste. Le reste part au Siège pour être vendu.</p>
+    <div class="list prio">${types.map((t, i) => `<div class="item"><span class="num">${i + 1}</span><span><b>${esc(nameOf(t))}</b><small>reçoit ${recv(t)}</small></span>
+      <span class="row"><button class="ghost small" data-act="prio" data-type="${t}" data-dir="-1" ${i === 0 ? 'disabled' : ''}>▲</button><button class="ghost small" data-act="prio" data-type="${t}" data-dir="1" ${i === types.length - 1 ? 'disabled' : ''}>▼</button></span></div>`).join('')}
+      <div class="item last"><span class="num">💰</span><span><b>Siège</b><small>vend tout le reste</small></span></div></div>`;
+}
+
+function upgradePage() {
+  const pw = G.power(S);
+  const list = S.buildings.filter((b) => !BUILDINGS[b.type].fixed && !G.isBuilding(b)).sort((a, b) => G.upgradeCost(S, a, 1) - G.upgradeCost(S, b, 1));
+  const labo = has('labo');
+  return `<h2>⬆️ Améliorer</h2>
+    <div class="gauges">
+      <div class="gauge"><span>⚡ Énergie</span><b class="${pw.ratio < 1 ? 'bad' : ''}">${fmt(pw.demand)} / ${fmt(pw.supply)} kW</b></div>
+      ${S.era >= 1 ? `<div class="gauge"><span>🏭 Pollution</span><i class="bar pol"><i style="width:${Math.round(S.pollution)}%"></i></i><small>${S.pollution > 50 ? `production −${Math.round((1 - G.pollutionFactor(S)) * 100)} %` : 'tout va bien'}</small></div>` : ''}
     </div>
-    <h3>Réglages</h3>
+    <div class="row between"><h3>Bâtiments</h3>${multButtons()}</div>
+    <div class="list">${list.map((b) => { const n = upgradeN(b); const c = G.upgradeCost(S, b, n); const res = G.outRes(b); return `<div class="item"><span class="lv">Nv ${b.lvl}</span>
+      <span><b>${esc(BUILDINGS[b.type].name)}</b><small>${res ? `${ic(res)} ${fmtR(G.outputPerSec(S, b, pw))}/s` : BUILDINGS[b.type].power ? `⚡ ${fmt(BUILDINGS[b.type].power * b.lvl * G.milestoneMult(b.lvl))} kW` : '🔬'} · palier ${G.nextMilestone(b.lvl) ?? '—'}</small></span>
+      <button class="primary small" data-act="level" data-id="${b.id}" ${S.credits < c ? 'disabled' : ''}>+${n} ${cr(c)}</button></div>`; }).join('') || '<p class="muted">Construis ton premier bâtiment avec le bouton Construire.</p>'}</div>
+    ${labo ? `<h3>🔬 Recherche · ${fmt(S.research.pts)} points</h3><div class="list">${TECHS.map((t) => { const done = G.hasTech(S, t.id); return `<div class="item"><span class="vi">${t.icon}</span><span><b>${esc(t.name)}</b><small>${esc(t.desc)}</small></span>
+      ${done ? '<span class="ok">✓</span>' : `<button class="secondary small" data-act="tech" data-id="${t.id}" ${S.research.pts < t.cost ? 'disabled' : ''}>🔬 ${fmt(t.cost)}</button>`}</div>`; }).join('')}</div>` : ''}
+    <h3>Siège</h3>${siegePanel()}`;
+}
+
+const today = () => new Date().toISOString().slice(0, 10);
+const quizToday = () => QUIZ[Math.floor(Date.now() / 864e5) % QUIZ.length];
+const quizDone = () => S.quiz === today();
+function missionsPage() {
+  const q = currentQuest();
+  const d = M.dailyMissions(S);
+  const all = d.missions.every((m) => m.claimed);
+  const qz = quizToday();
+  const weekend = [0, 6].includes(new Date().getDay());
+  return `<h2>📋 Missions</h2>
+    ${weekend ? '<div class="weekend">🎉 Week-end ITER : contrats payés ×2 !</div>' : ''}
+    ${S.login.pending ? `<div class="card login"><b>Bonus de connexion · jour ${S.login.streak}</b><button class="primary small" data-act="login-claim">Prendre ${st(M.LOGIN_STARS[(S.login.streak - 1) % 7])}</button></div>` : ''}
+    ${q ? `<div class="card"><small>Quête en cours</small><b>${esc(q.text)}</b><button class="secondary small" data-act="quest-go">Aller</button></div>` : ''}
+    <h3>Missions du jour</h3>
+    <div class="list">${d.missions.map((m, i) => { const p = M.missionProgress(S, m); const ok = p >= m.target; return `<div class="item"><span class="vi">${ok ? '✅' : '📌'}</span>
+      <span><b>${esc(m.text.replace('{n}', fmt(m.target)))}</b><i class="bar"><i style="width:${Math.round((p / m.target) * 100)}%"></i></i></span>
+      ${m.claimed ? '<span class="ok">✓</span>' : `<button class="primary small" data-act="mission" data-i="${i}" ${ok ? '' : 'disabled'}>${st(m.stars)}</button>`}</div>`; }).join('')}
+      <div class="item chest"><span class="vi">🎁</span><span><b>Coffre du jour</b><small>Termine les 3 missions</small></span>${d.chest ? '<span class="ok">✓</span>' : `<button class="primary small" data-act="chest" ${all ? '' : 'disabled'}>${st(M.CHEST.stars)}</button>`}</div></div>
+    <h3>Quiz du jour</h3>
+    <div class="card quiz"><b>${esc(qz.q)}</b>${quizDone() ? '<small>Reviens demain pour une nouvelle question.</small>' : `<div class="row">${qz.a.map((a, i) => `<button class="ghost small" data-act="quiz" data-i="${i}">${esc(a)}</button>`).join('')}</div>`}</div>
+    ${S.era >= 1 || S.site !== 'cadarache' ? `<h3>Contrats des partenaires</h3>
+    <div class="list">${S.contracts.map((k) => `<div class="item"><span class="vi">${partnerHtml(k.partner)}</span><span><b>${esc(PARTNER_CAST[k.partner]?.name || k.partner)}</b><small>veut ${fmt(k.qty)} ${ic(k.res)} · ${duration(k.time)}</small></span>
+      <button class="primary small" data-act="contract" data-id="${k.id}" ${S.stock[k.res] >= k.qty ? '' : 'disabled'}>${cr(k.reward)}${k.stars ? ' ⭐' : ''}</button></div>`).join('') || '<p class="muted">De nouveaux contrats arrivent bientôt.</p>'}</div>` : ''}
+    <h3>Le savais-tu ? · ${(S.facts || []).length} / ${FACTS.length}</h3>
+    <div class="facts">${(S.facts || []).map((i) => `<div class="fact">${esc(FACTS[i])}</div>`).join('') || '<p class="muted">Termine des étapes du chantier pour débloquer des fiches.</p>'}</div>
+    <h3>Succès</h3>
+    <div class="list">${M.ACHIEVEMENTS.map((a) => { const v = Math.min(a.n, a.get(S)); const got = S.ach.includes(a.id); return `<div class="item ${got ? 'got' : ''}"><span class="vi">${got ? '🏆' : '🎖️'}</span><span><b>${esc(a.name)}</b><small>${esc(a.desc)} · ${fmt(v)}/${fmt(a.n)}</small></span>${got ? '<span class="ok">✓</span>' : st(a.stars)}</div>`; }).join('')}</div>`;
+}
+
+function shopPage() {
+  const owned = Object.entries(S.managers.owned);
+  return `<h2>⭐ Boutique</h2><p class="muted">Les étoiles se gagnent en jouant : quêtes, missions, succès, contrats. Jamais d’achat réel.</p>
+    <div class="list">
+      <div class="item"><span class="vi">⚡</span><span><b>Boost ×2 · 10 min</b><small>${S.boostLeft > 0 ? `actif encore ${duration(S.boostLeft)}` : 'Toute la production double'}</small></span><button class="primary small" data-act="boost" ${S.stars < M.BOOST_COST ? 'disabled' : ''}>${st(M.BOOST_COST)}</button></div>
+      <div class="item"><span class="vi">⏩</span><span><b>Bond dans le temps · 1 h</b><small>Gagne tout de suite 1 h de production</small></span><button class="primary small" data-act="warp" ${S.stars < 20 ? 'disabled' : ''}>${st(20)}</button></div>
+      <div class="item"><span class="vi">🃏</span><span><b>Recruter un manager</b><small>Commun 60 %, rare 28 %, épique 10 %, légendaire 2 %</small></span><button class="primary small" data-act="recruit" ${S.stars < M.PACK_COST ? 'disabled' : ''}>${st(M.PACK_COST)}</button></div>
+    </div>
+    <h3>Mes managers · ${owned.length} / ${M.MANAGERS.length}</h3>
+    <div class="mgrs">${M.MANAGERS.map((m) => { const o = S.managers.owned[m.id]; const where = Object.entries(S.managers.assign).find(([, v]) => v === m.id); const b = where && G.byId(S, Number(where[0]));
+    return `<div class="mcard ${o ? '' : 'off'}" style="--c:${M.RARITY[m.rarity].color}"><span class="me">${o ? m.emoji : '❔'}</span><b>${o ? esc(m.name) : '???'}</b><small>${M.RARITY[m.rarity].name}${o ? ` · Nv ${o.lvl}` : ''}</small><small>${o ? esc(m.job) : ''}</small>${b ? `<small class="at">📍 ${esc(BUILDINGS[b.type].name)}</small>` : ''}</div>`; }).join('')}</div>`;
+}
+
+// --- Fenêtres --------------------------------------------------------------------------------------
+
+function showModal(html, cls = '') { $('modal-body').innerHTML = html; $('modal-body').className = cls; $('modal').hidden = false; }
+function closeModal() { $('modal').hidden = true; }
+
+function managerPicker(bId) {
+  const b = G.byId(S, bId);
+  const list = M.MANAGERS.filter((m) => S.managers.owned[m.id] && m.types.includes(b.type));
+  showModal(`<h2>Manager pour ${esc(BUILDINGS[b.type].name)}</h2>
+    <div class="mgrs">${list.map((m) => `<button class="mcard" style="--c:${M.RARITY[m.rarity].color}" data-act="mgr-set" data-id="${bId}" data-m="${m.id}"><span class="me">${m.emoji}</span><b>${esc(m.name)}</b><small>${M.RARITY[m.rarity].name} · ×${M.RARITY[m.rarity].mult}</small></button>`).join('') || '<p class="muted">Aucun manager compatible. Recrute-en dans la Boutique.</p>'}</div>
+    <div class="row center">${S.managers.assign[bId] ? `<button class="ghost" data-act="mgr-set" data-id="${bId}" data-m="">Retirer</button>` : ''}<button class="primary" data-act="modal-close">Fermer</button></div>`);
+}
+
+function settingsModal() {
+  const v = sfx.volumes();
+  showModal(`<h2>⚙ Réglages</h2>
     <div class="settings">
-      <label>🎵 Musique <input type="range" min="0" max="100" step="5" data-vol="music" value="${Math.round(sfx.volumes().music * 100)}" /></label>
-      <label>🔊 Bruitages <input type="range" min="0" max="100" step="5" data-vol="sfx" value="${Math.round(sfx.volumes().sfx * 100)}" /></label>
-      <label class="check"><input type="checkbox" data-act="daynight" ${dayNightOn() ? 'checked' : ''} /> Cycle jour et nuit</label>
+      <label>🎵 Musique <input type="range" min="0" max="100" value="${Math.round(v.music * 100)}" data-vol="music" /></label>
+      <label>🔊 Bruitages <input type="range" min="0" max="100" value="${Math.round(v.sfx * 100)}" data-vol="sfx" /></label>
+      <label class="check"><input type="checkbox" data-act="vibe" ${pref('gotc_vibe', '1') === '1' ? 'checked' : ''} /> 📳 Vibrations légères</label>
     </div>
-    <div class="list">
-      <button class="ghost small" data-act="tuto">Revoir le tutoriel</button>
-      <button class="danger small" data-act="reset">${ui.confirmReset ? 'Confirmer : effacer la partie et le Savoir de fusion' : 'Nouvelle partie : tout reprendre à zéro'}</button>
-      <button class="secondary small" data-act="prestige" ${canPrestige ? '' : 'disabled'}>Recommencer sur une nouvelle carte (+${G.prestigePoints(S)} Savoir)${canPrestige ? '' : ' · après l’étape 2'}</button>
-    </div>`;
+    <div class="row center">
+      <button class="secondary small" data-act="fullscreen">⛶ Plein écran</button>
+      ${connected ? '<button class="ghost small" data-act="signout">Se déconnecter</button>' : '<button class="ghost small" data-act="signin">☁️ Sauvegarde cloud</button>'}
+      <button class="ghost small" data-act="save">Sauvegarder</button>
+    </div>
+    <p class="muted">Astuce : ajoute le jeu à l’écran d’accueil pour l’avoir comme une appli.</p>
+    <div class="row center"><button class="danger small" data-act="reset">${ui.confirmReset ? 'Vraiment tout effacer ?' : 'Recommencer à zéro'}</button><button class="primary" data-act="modal-close">Fermer</button></div>
+    <p class="muted tiny">Modèles 3D : Kenney et KayKit (CC0). Musique générée en direct.</p>`);
 }
 
-
-// --- Arbre de production : ce qu'il faut pour obtenir une ressource ------------------------------
-
-function producerOf(res) {
-  if (DEPOSITS[res]) return DEPOSITS[res].collector;
-  return Object.keys(BUILDINGS).find((t) => BUILDINGS[t].recipe?.out[res]);
-}
-function producersBuilt(type, res) {
-  return S.buildings.filter((b) => b.type === type && (BUILDINGS[type].kind !== 'collector' || b.dep === res));
-}
-function chainNode(res, consumers, depth = 0) {
-  const type = producerOf(res);
-  const d = BUILDINGS[type];
-  const built = producersBuilt(type, res);
-  const locked = !G.buildable(S, type);
-  const linked = S.routes.some((rt) => rt.res === res && built.some((b) => b.id === rt.from) && consumers.includes(G.byId(S, rt.to)?.type));
-  const ok = built.length > 0 && linked;
-  const consName = BUILDINGS[consumers[0]].name;
-  const step = (done, text, btn) => `<div class="cstep ${done ? 'ok' : 'ko'}"><i>${done ? '✓' : '✗'}</i><span>${text}</span>${done ? '' : btn}</div>`;
-  let html = `<div class="cnode ${ok ? 'ok' : ''}" style="--d:${depth}"><div class="chead">${ic(res)} <b>${esc(RES[res].name)}</b></div>`;
-  if (locked) html += `<div class="cstep lockd"><i>🔒</i><span>${esc(d.name)} : se débloque avec une quête à venir</span></div>`;
-  else {
-    html += step(built.length > 0, `${esc(d.name)}${d.kind === 'collector' ? ` sur un gisement` : ''}`,
-      `<button class="primary small" data-act="chain-build" data-type="${type}" data-res="${res}">Construire</button>`);
-    html += step(linked, `Liaison vers ${esc(consName.toLowerCase())}`,
-      built.length ? `<button class="secondary small" data-act="chain-link" data-type="${type}" data-res="${res}" data-to="${consumers.join(',')}">Relier</button>` : '');
-    if (d.recipe) for (const inRes of Object.keys(d.recipe.in)) html += chainNode(inRes, [type], depth + 1);
-  }
-  return `${html}</div>`;
-}
-function chainSheet(res) {
-  const st = STAGES[S.stage];
-  const n = st?.need[res];
-  return `<h2>${ic(res)} ${esc(RES[res].name)}</h2>
-    <p class="muted">${n ? `Le tokamak en demande ${n} (livré ${fmt(Math.min(n, S.stageGiven[res] || 0))}, stock ${fmt(S.stock[res] || 0)}). ` : ''}Voici la chaîne pour l'obtenir : chaque ligne rouge est à faire, de bas en haut.</p>
-    ${chainNode(res, ['siege', 'tokamak'])}
-    <div class="row" style="margin-top:8px"><button class="ghost small" data-act="open-tok">Voir le tokamak</button></div>`;
-}
-function chainBuild(type, res) {
-  closeSheet();
-  if (BUILDINGS[type].kind === 'collector') {
-    const t = nearestTile((tile, c, r) => tile.dep === res && !G.buildingAt(S, c, r));
-    if (!t) { toast(`Aucun gisement libre de ${RES[res].name.toLowerCase()} : achète une nouvelle zone (panneaux jaunes).`); return; }
-    focusTile(t.c, t.r); onTap(t.c, t.r); return;
-  }
-  const l = G.lots(S)[0];
-  if (!l) { toast('Aucune parcelle libre : prolonge une route pour en créer.'); return; }
-  ui.suggest = type;
-  focusTile(l.c + 0.5, l.r + 0.5); onTap(l.c, l.r);
-}
-function chainLink(type, res, to) {
-  const from = producersBuilt(type, res)[0];
-  if (!from) return;
-  closeSheet();
-  focusTile(from.c, from.r);
-  startRoute(from.id, res, 'vehicle', 1);
-  toast(`Touche maintenant : ${to.split(',').map((t) => BUILDINGS[t].name).join(' ou ')} (contour bleu).`, true);
+// Écran de retour : ce qui a été produit pendant l'absence, à doubler pour 5 étoiles.
+function returnModal(res) {
+  const gains = Object.entries(res.stock).filter(([, v]) => v >= 1);
+  ui.offline = res;
+  showModal(`<div class="celebrate">🌙</div><h2>Bon retour !</h2>
+    <p class="muted">Pendant ${duration(res.seconds)}, le chantier a continué sans toi.</p>
+    <p class="big">+${fmt(res.earned)}</p>
+    ${gains.length ? `<p>${gains.map(([k, n]) => `${ic(k)} +${fmt(n)}`).join(' &nbsp; ')}</p>` : ''}
+    <div class="row center"><button class="secondary" data-act="offline-double" ${S.stars < 5 ? 'disabled' : ''}>Doubler ${st(5)}</button><button class="primary" data-act="modal-close">Récupérer</button></div>`);
 }
 
-
-// --- Étoiles, boost, missions du jour, succès, connexion, managers ------------------------------------
-
-const star = (n) => `<span class="cost stars">⭐${fmt(n)}</span>`;
-function giveStars(n, why) { if (!n) return; S.stars += n; toast(`+${n} ⭐ ${why}`, true); }
-
-function starsSheet() {
-  const b = S.boostLeft > 0;
-  return `<h2>⭐ Étoiles : ${fmt(S.stars)}</h2>
-    <p class="muted">Tu gagnes des étoiles avec les quêtes, les missions du jour, les succès et le bonus de connexion. Elles ne s'achètent pas.</p>
-    <div class="item"><span class="qe big">🚀</span><div><b>Boost de production ×2</b><div class="sub">${b ? `Actif encore ${duration(S.boostLeft)}` : `Double toute la production pendant ${duration(M.BOOST_TIME)}`}</div></div>
-      <div class="row"><button class="primary small" data-act="boost" ${S.stars < M.BOOST_COST ? 'disabled' : ''}>${b ? 'Prolonger' : 'Activer'} ${star(M.BOOST_COST)}</button></div></div>
-    <div class="item"><span class="qe big">🧑‍🔧</span><div><b>Recruter un manager</b><div class="sub">Un manager au hasard (commun 60 %, rare 28 %, épique 10 %, légendaire 2 %)</div></div>
-      <div class="row"><button class="primary small" data-act="recruit" ${S.stars < M.PACK_COST ? 'disabled' : ''}>Recruter ${star(M.PACK_COST)}</button></div></div>
-    <p class="muted">Astuce : un chantier en cours peut aussi se terminer tout de suite pour 1 ⭐.</p>`;
+function worldModal() {
+  const done = new Set([...(S.meta.done || []), ...(G.curStage(S) ? [] : [S.site])]);
+  const worldDone = WORLD_ORDER.every((k) => done.has(k));
+  const pin = (k) => { const s = SITES[k]; const ok = done.has(k); return `<button class="pin ${ok ? 'ok' : ''}" style="left:${s.x}%;top:${s.y}%" data-act="${ok ? '' : 'site'}" data-site="${k}">${s.flag}</button>`; };
+  const card = (k) => { const s = SITES[k]; const ok = done.has(k); return `<button class="site ${ok ? 'ok' : ''}" data-act="${ok ? '' : 'site'}" data-site="${k}" ${ok ? 'disabled' : ''}><span>${s.flag}</span><span><b>${esc(s.name)}${ok ? ' ✓' : ''}</b><small>${esc(s.constraint)}</small></span></button>`; };
+  showModal(`<h2>${worldDone ? '🌐 Réseau mondial puis l’espace' : '🌍 Des centrales dans le monde'}</h2>
+    <p class="muted">${worldDone ? 'Les 7 centrales sont reliées en un super-réseau mondial ! Prochaine frontière : l’hélium-3 de la Lune, puis Mars.' : 'Choisis un pays membre d’ITER. Chaque site a sa contrainte. Tu gardes tes étoiles et tes managers, et chaque centrale finie donne +15 % de production pour toujours.'}</p>
+    ${worldDone ? '' : `<div class="worldmap">${WORLD_ORDER.map(pin).join('')}</div>`}
+    <div class="sites">${(worldDone ? SPACE_ORDER : WORLD_ORDER).map(card).join('')}</div>
+    <div class="row center"><button class="ghost" data-act="modal-close">Plus tard</button></div>`, 'wide');
 }
 
-function dailySheet() {
-  const D = M.dailyMissions(S);
-  const rows = D.missions.map((m, i) => {
-    const p = M.missionProgress(S, m); const ok = p >= m.target;
-    return `<div class="item mission ${m.claimed ? 'claimed' : ''}"><span class="qe big">${m.kind === 'deliver' ? '📦' : m.key === 'upgrades' ? '⬆️' : m.key === 'built' ? '🏗️' : '🤝'}</span>
-      <div><b>${esc(m.text.replace('{n}', m.target))}</b><div class="bar"><i style="width:${(100 * p) / m.target}%"></i></div><div class="sub">${fmt(p)} / ${m.target} · ${star(m.stars)} + ${credits(Math.round(m.credits))}</div></div>
-      <div class="row">${m.claimed ? '<span class="ok">✓</span>' : `<button class="primary small" data-act="claim-mission" data-i="${i}" ${ok ? '' : 'disabled'}>Récupérer</button>`}</div></div>`;
-  }).join('');
-  const all = D.missions.every((m) => m.claimed);
-  const ach = M.ACHIEVEMENTS.map((a) => {
-    const v = Math.min(a.n, a.get(S)); const got = S.ach.includes(a.id);
-    return `<div class="item ach ${got ? 'claimed' : ''}"><span class="qe big">${got ? '🏆' : '🎯'}</span><div><b>${esc(a.name)}</b><div class="sub">${esc(a.desc)} · ${fmt(v)} / ${fmt(a.n)}</div><div class="bar"><i style="width:${(100 * v) / a.n}%"></i></div></div>
-      <div class="row">${got ? '<span class="ok">✓</span>' : `<button class="primary small" data-act="claim-ach" data-id="${a.id}" ${v >= a.n ? '' : 'disabled'}>${star(a.stars)}</button>`}</div></div>`;
-  }).join('');
-  return `<h2>📅 Missions du jour</h2><p class="muted">Trois nouvelles missions chaque jour. Fais-les toutes pour ouvrir le coffre.</p>
-    <div class="list">${rows}</div>
-    <div class="chest ${all && !D.chest ? 'ready' : ''}"><span class="qe big">${D.chest ? '📭' : '🎁'}</span><div><b>Coffre du jour</b><div class="sub">${star(M.CHEST.stars)} + ${credits(M.CHEST.credits)} + 1 manager au hasard</div></div>
-      ${D.chest ? '<span class="ok">Ouvert</span>' : `<button class="primary small" data-act="chest" ${all ? '' : 'disabled'}>Ouvrir</button>`}</div>
-    <h3>🏆 Succès</h3><div class="list">${ach}</div>`;
+// Mini-jeu aux grandes étapes : allumer le plasma au bon moment.
+function miniGame() {
+  let tries = 3; let hits = 0; let pos = 0; let dir = 1; let raf = 0;
+  const zone = [0.4 + Math.random() * 0.2, 0];
+  zone[1] = zone[0] + 0.16;
+  showModal(`<h2>⚡ Allumage !</h2><p class="muted">Touche « Allumer » quand l’aiguille est dans la zone verte. 3 essais, 1 ⭐ par réussite.</p>
+    <div class="gauge-game"><i class="zone" style="left:${zone[0] * 100}%;width:${(zone[1] - zone[0]) * 100}%"></i><i class="needle" id="mg-needle"></i></div>
+    <p id="mg-info">Essais : 3 · Réussites : 0</p>
+    <div class="row center"><button class="primary" id="mg-go" type="button">Allumer !</button></div>`);
+  const needle = $('mg-needle');
+  const loop = () => { pos += dir * 0.012; if (pos > 1 || pos < 0) dir *= -1; pos = Math.max(0, Math.min(1, pos)); needle.style.left = `${pos * 100}%`; raf = requestAnimationFrame(loop); };
+  raf = requestAnimationFrame(loop);
+  $('mg-go').addEventListener('click', () => {
+    tries -= 1; const ok = pos >= zone[0] && pos <= zone[1];
+    if (ok) { hits += 1; sfx.play('done'); vibe(40); } else sfx.play('error');
+    $('mg-info').textContent = `Essais : ${tries} · Réussites : ${hits}`;
+    if (tries <= 0) {
+      cancelAnimationFrame(raf);
+      S.stars += hits;
+      showModal(`<div class="celebrate">${hits ? '✨' : '💨'}</div><h2>${hits ? `+${hits} ⭐` : 'Raté, de peu !'}</h2><p class="muted">${hits === 3 ? 'Allumage parfait !' : 'Le plasma est capricieux.'}</p><div class="row center"><button class="primary" data-act="modal-close">Continuer</button></div>`);
+    }
+  });
 }
 
-function managersSheet() {
-  const owned = S.managers.owned;
-  const cards = M.MANAGERS.map((m) => {
-    const o = owned[m.id]; const r = M.RARITY[m.rarity];
-    const at = Object.entries(S.managers.assign).find(([, v]) => v === m.id);
-    const ab = at ? G.byId(S, Number(at[0])) : null;
-    return `<div class="mcard ${o ? '' : 'unknown'}" style="--rc:${r.color}"><span class="memo">${o ? m.emoji : '❔'}</span><b>${o ? esc(m.name) : '???'}</b>
-      <small>${esc(m.job)} · ${r.name}</small>${o ? `<small>Nv ${o.lvl} · ×${(r.mult * (1 + 0.1 * (o.lvl - 1))).toFixed(2).replace('.', ',')}</small><small>${ab ? `Dirige : ${esc(BUILDINGS[ab.type].name)}` : 'Libre'}</small>` : ''}</div>`;
-  }).join('');
-  return `<h2>🧑‍🔧 Managers</h2><p class="muted">Affecte un manager à un bâtiment depuis sa fiche : il multiplie sa production. Un doublon fait monter le manager de niveau.</p>
-    <div class="row"><button class="primary small" data-act="recruit" ${S.stars < M.PACK_COST ? 'disabled' : ''}>Recruter ${star(M.PACK_COST)}</button><span class="muted" style="margin:0">Tu as ${fmt(S.stars)} ⭐</span></div>
-    <div class="mgrid">${cards}</div>`;
-}
+// --- Histoire -----------------------------------------------------------------------------------------
 
-function managerSlot(b) {
-  const id = S.managers.assign[b.id];
-  const m = id && M.managerById(id);
-  if (m) {
-    const r = M.RARITY[m.rarity];
-    return `<h3>Manager</h3><div class="item"><span class="qe big">${m.emoji}</span><div><b>${esc(m.name)} · ${esc(m.job)}</b><div class="sub">${r.name} · production ×${M.managerMult(S, b).toFixed(2).replace('.', ',')}</div></div>
-      <div class="row"><button class="ghost small" data-act="unassign" data-id="${b.id}">Retirer</button></div></div>`;
-  }
-  const can = M.MANAGERS.filter((x) => S.managers.owned[x.id] && x.types.includes(b.type));
-  return `<h3>Manager</h3>${can.length ? `<div class="chips">${can.map((x) => `<button class="chip" data-act="assign" data-id="${b.id}" data-mgr="${x.id}">${x.emoji} ${esc(x.name)} ×${(M.RARITY[x.rarity].mult * (1 + 0.1 * (S.managers.owned[x.id].lvl - 1))).toFixed(2).replace('.', ',')}</button>`).join('')}</div>`
-    : `<p class="muted">Aucun manager pour ce bâtiment. <button class="ghost small" data-act="open-mgr">Voir les managers</button></p>`}`;
-}
-
-function showRecruit(res) {
-  if (!res) return;
-  const r = M.RARITY[res.m.rarity];
-  sfx.play('done', 0.6);
-  showModal(`<div class="reveal" style="--rc:${r.color}"><span class="memo">${res.m.emoji}</span><b>${esc(res.m.name)}</b><small>${esc(res.m.job)} · ${r.name}</small></div>
-    <h2>${res.dup ? 'Doublon : il progresse !' : 'Nouveau manager !'}</h2>
-    <p class="muted">Peut diriger : ${res.m.types.map((t) => esc(BUILDINGS[t].name)).join(', ')}.</p>
-    <div class="row" style="justify-content:center"><button class="primary" data-act="modal-close">Super !</button></div>`);
-}
-
-function loginModal() {
-  const k = S.login.streak;
-  const days = M.LOGIN_STARS.map((n, i) => `<div class="day ${i + 1 < k ? 'past' : i + 1 === k ? 'today' : ''}"><small>Jour ${i + 1}</small><b>⭐${n}</b></div>`).join('');
-  showModal(`<h2>Bonus de connexion</h2><p class="muted">Reviens chaque jour : le bonus grandit pendant 7 jours.</p><div class="days">${days}</div>
-    <div class="row" style="justify-content:center"><button class="primary" data-act="login-claim">Récupérer ⭐${M.LOGIN_STARS[k - 1]}</button></div>`);
-}
-
-function metaBadges() {
-  const D = M.dailyMissions(S);
-  const ready = D.missions.filter((m) => !m.claimed && M.missionProgress(S, m) >= m.target).length + (D.missions.every((m) => m.claimed) && !D.chest ? 1 : 0)
-    + M.ACHIEVEMENTS.filter((a) => !S.ach.includes(a.id) && a.get(S) >= a.n).length;
-  $('qb-daily').hidden = !ready; setText('qb-daily', String(ready));
-  const free = S.stars >= M.PACK_COST;
-  $('qb-mgr').hidden = !free; setText('qb-mgr', '!');
-  setText('v-stars', fmt(S.stars));
-  setText('v-boost', S.boostLeft > 0 ? `×2 · ${duration(S.boostLeft)}` : 'Étoiles');
-  $('pill-stars').classList.toggle('boosting', S.boostLeft > 0);
-}
-
-// --- Histoire : dialogues des chapitres ------------------------------------------------------------
-
-let storyLines = null;
-let storyIdx = 0;
-function storyKey(stage, part) { return `${stage}-${part}`; }
-function updateStory() {
-  if (storyLines || S.tutorial != null || !$('modal').hidden) return;
-  if (!S.story) { S.story = []; for (let st = 0; st < S.stage; st += 1) S.story.push(storyKey(st, 'intro'), storyKey(st, 'outro')); }
-  // Fin du chapitre précédent, puis début du chapitre en cours.
-  for (let st = 0; st < Math.min(S.stage, CHAPTERS.length); st += 1) {
-    if (!S.story.includes(storyKey(st, 'outro'))) { playStory(st, 'outro'); return; }
-  }
-  const st = S.stage;
-  if (CHAPTERS[st] && !S.story.includes(storyKey(st, 'intro'))) { playStory(st, 'intro'); return; }
-  if (ui.pendingTuto) { ui.pendingTuto = false; tutorial.start(); return; }
-  if (M.checkLogin(S) || S.login.pending) { if (!ui.loginShown) { ui.loginShown = true; loginModal(); } }
-}
-function playStory(st, part) {
-  S.story.push(storyKey(st, part));
-  storyLines = { lines: CHAPTERS[st][part], title: CHAPTERS[st].title + (part === 'outro' ? ' · terminé' : '') };
-  storyIdx = 0;
-  closeSheet();
+let storyLines = null; let storyIdx = 0; let storyThen = null;
+function playStory(title, lines, then) {
+  storyLines = lines; storyIdx = 0; storyThen = then; $('story-title').textContent = title || '';
   showStoryLine();
 }
 function showStoryLine() {
-  const [who, line] = storyLines.lines[storyIdx];
+  const [who, text] = storyLines[storyIdx];
   const c = CAST[who];
-  $('story-avatar').innerHTML = avatarHtml(who, 'big');
+  $('story-avatar').innerHTML = avatarHtml(who);
   $('story-name').textContent = c.name; $('story-role').textContent = c.role;
-  $('story-title').textContent = storyLines.title;
-  $('story-text').textContent = line;
-  $('story-next').textContent = storyIdx === storyLines.lines.length - 1 ? 'Au travail !' : 'Suivant';
+  $('story-text').textContent = text;
+  $('story-next').textContent = storyIdx === storyLines.length - 1 ? 'OK' : 'Suivant';
   $('story').hidden = false;
-  const box = document.querySelector('.story-box'); box.style.animation = 'none'; void box.offsetWidth; box.style.animation = '';
 }
 function nextStory() {
   sfx.unlock(); sfx.play('click', 0.3);
   storyIdx += 1;
-  if (storyIdx >= storyLines.lines.length) { storyLines = null; $('story').hidden = true; persist(); return; }
-  showStoryLine();
+  if (storyIdx < storyLines.length) { showStoryLine(); return; }
+  $('story').hidden = true; storyLines = null;
+  const t = storyThen; storyThen = null; t?.();
+}
+function eraIntro(then) {
+  const key = S.site === 'cadarache' ? `era${S.era}` : `site-${S.site}`;
+  if ((S.story || []).includes(key)) { then?.(); return; }
+  S.story = [...(S.story || []), key];
+  if (S.site === 'cadarache') { const e = ERA_STORY[S.era]; playStory(e.title, e.lines, then); }
+  else { const l = SITE_LINES[S.site]; playStory(`${SITES[S.site].flag} ${SITES[S.site].name}`, [l, ['camille', SITES[S.site].constraint]], then); }
 }
 
-// --- Objectif en cours -------------------------------------------------------------------------
-
-function focusTile(c, r) { renderer.centerOn(c, r); }
-function nearestTile(pred) {
-  let best = null; let bd = Infinity;
-  S.tiles.forEach((t, i) => {
-    const c = i % 20; const r = Math.floor(i / 20);
-    if (!S.zones[t.zone] || !pred(t, c, r)) return;
-    const d = Math.abs(c - 10) + Math.abs(r - 10);
-    if (d < bd) { bd = d; best = { c, r }; }
-  });
-  return best;
-}
-const has = (type) => S.buildings.find((b) => b.type === type);
-const linked = (res, toType) => S.routes.some((rt) => rt.res === res && G.byId(S, rt.to)?.type === toType && G.byId(S, rt.from)?.type !== 'siege');
-
-// Quêtes : une suite de tâches qui débloquent les bâtiments un par un, avec une récompense.
-const anyLinked = (res, toTypes) => S.routes.some((rt) => rt.res === res && toTypes.includes(G.byId(S, rt.to)?.type));
-const TO_HQ = ['siege', 'tokamak'];
-const qBuild = (type, reward, text) => ({ text: text || `Construis : ${BUILDINGS[type].name.toLowerCase()}`, unlock: [type], reward, done: () => !!has(type),
-  go: () => { const res = BUILDINGS[type].recipe ? Object.keys(BUILDINGS[type].recipe.out)[0] : null; chainBuild(type, res || ({ carriere: 'sable', pompe: 'eau', extracteur: 'lithium' })[type]); } });
-const qMine = (res, reward) => ({ text: `Pose une mine sur du ${RES[res].name.toLowerCase()}`, reward, done: () => S.buildings.some((b) => b.type === 'mine' && b.dep === res), go: () => chainBuild('mine', res) });
-const qFeed = (type, reward) => ({ text: `Alimente : ${BUILDINGS[type].name.toLowerCase()} (${Object.keys(BUILDINGS[type].recipe.in).map((k) => RES[k].name.toLowerCase()).join(' + ')})`, reward,
-  done: () => Object.keys(BUILDINGS[type].recipe.in).every((k) => anyLinked(k, [type])),
-  go: () => { const k = Object.keys(BUILDINGS[type].recipe.in).find((x) => !anyLinked(x, [type])); openSheet({ kind: 'chain', res: Object.keys(BUILDINGS[type].recipe.out)[0] }); return k; } });
-const qShip = (res, reward) => ({ text: `Envoie : ${RES[res].name.toLowerCase()} au Siège ou au tokamak`, reward, done: () => anyLinked(res, TO_HQ), go: () => openSheet({ kind: 'chain', res }) });
-const qStage = (n, text) => ({ text, reward: 0, done: () => S.stage >= n, go: () => { const t = has('tokamak'); focusTile(t.c + 1, t.r + 1); openSheet({ kind: 'tokamak' }); } });
-const QUESTS = [
-  qBuild('acierie', 150, 'Construis une aciérie sur une parcelle'),
-  { ...qFeed('acierie', 100), text: 'Envoie le fer de la mine à l’aciérie' },
-  qShip('acier', 100),
-  qBuild('carriere', 100, 'Pose une carrière sur du sable'),
-  qBuild('pompe', 100, 'Pose une pompe sur la rivière'),
-  { text: 'Relie tous tes bâtiments aux routes', reward: 80,
-    done: () => S.buildings.every((b) => !['collector', 'factory'].includes(BUILDINGS[b.type].kind) || G.hasAccess(S, b)),
-    go: () => { const b = S.buildings.find((x) => ['collector', 'factory'].includes(BUILDINGS[x.type].kind) && !G.hasAccess(S, x)); if (b) focusTile(b.c, b.r); startRoad(); } },
-  qBuild('centrale_beton', 200, 'Construis une centrale à béton'),
-  qFeed('centrale_beton', 150),
-  qShip('beton', 100),
-  qBuild('solaire', 150, 'Construis une ferme solaire pour l’énergie'),
-  qStage(1, 'Livre les fondations au tokamak (béton et acier)'),
-  { text: 'Améliore une mine au niveau 3', reward: 300, done: () => S.buildings.some((b) => b.type === 'mine' && b.lvl >= 3), go: () => { const b = has('mine'); if (b) { focusTile(b.c, b.r); selectBuilding(b); } } },
-  qBuild('entrepot', 300, 'Construis un entrepôt pour stocker plus'),
-  qStage(2, 'Livre la base du cryostat (acier et béton)'),
-  qMine('cuivre', 300),
-  qBuild('fonderie', 300), qFeed('fonderie', 200),
-  qMine('niobium', 400),
-  qBuild('trefilerie', 400), qFeed('trefilerie', 300),
-  qBuild('bobinage', 500), qFeed('bobinage', 400), qShip('bobine', 300),
-  qStage(3, 'Livre les 12 bobines de champ au tokamak'),
-  qMine('tungstene', 600), qBuild('usine_tungstene', 600), qFeed('usine_tungstene', 500), qShip('divertor', 400),
-  qBuild('usine_deuterium', 600), qFeed('usine_deuterium', 500), qShip('deuterium', 400),
-  qBuild('extracteur', 600, 'Pose un extracteur sur le lithium'), qBuild('usine_tritium', 700), qFeed('usine_tritium', 500), qShip('tritium', 400),
-  qStage(4, 'Allume le premier plasma !'),
-];
-const BASE_UNLOCK = ['mine'];
-function refreshUnlocked() {
-  const set = new Set(BASE_UNLOCK);
-  for (let i = 0; i <= Math.min(S.quest ?? 0, QUESTS.length - 1); i += 1) for (const t of QUESTS[i].unlock || []) set.add(t);
-  // Ce qui a déjà été construit reste disponible (anciennes parties).
-  for (const b of S.buildings) set.add(b.type);
-  S.unlocked = [...set];
-}
-// Avance dans les quêtes terminées. silent : au chargement d'une partie, sans récompense.
-function updateQuests(silent = false) {
-  if (S.quest == null) { S.quest = 0; silent = true; }
-  let moved = false;
-  while (S.quest < QUESTS.length && QUESTS[S.quest].done()) {
-    const q = QUESTS[S.quest];
-    S.quest += 1; moved = true;
-    if (!silent) celebrate(q);
-  }
-  if (moved || !S.unlocked) refreshUnlocked();
-  if (moved && !silent) {
-    const nq = QUESTS[S.quest];
-    const fresh = (nq?.unlock || []).filter((t) => BUILDINGS[t]);
-    if (fresh.length) toast(`Nouveau bâtiment débloqué : ${fresh.map((t) => BUILDINGS[t].name).join(', ')}.`, true);
-  }
-}
-function celebrate(q) {
-  const amount = Math.round((q.reward || 0) * G.mult(S));
-  if (amount) { S.credits += amount; S.earned += amount; }
-  const stars = q.stars ?? (q.reward ? 1 : 5);
-  S.stars += stars;
-  sfx.play('done', 0.6);
-  if (tutorial?.active?.() || storyLines) { toast(`Quête terminée : ${q.text}${amount ? ` · +${fmt(amount)} crédits` : ''} · +${stars} ⭐`, true); return; }
-  const el = document.createElement('div');
-  el.className = 'reward';
-  el.innerHTML = `<b>Quête terminée !</b><span>${esc(q.text)}</span>${amount ? `<em>+${fmt(amount)} ${'<img src="assets/v2/i_credits.webp" alt="" />'}</em>` : ''}<em>+${stars} ⭐</em>`;
-  $('game').appendChild(el);
-  setTimeout(() => el.remove(), 2600);
-}
-
-function currentObjective() {
-  const q = QUESTS[S.quest ?? 0];
-  if (!q) return { text: 'ITER fonctionne ! Lance DEMO depuis le tokamak.', prog: 1, go: () => openSheet({ kind: 'tokamak' }) };
-  let text = q.text;
-  if (q.reward) text += ` · +${fmt(Math.round(q.reward * G.mult(S)))}`;
-  return { text, prog: (S.quest ?? 0) / QUESTS.length, go: q.go };
-}
-
-let objKey = '';
-function updateObjective() {
-  const o = currentObjective();
-  const key = `${o.text}|${Math.round(o.prog * 100)}`;
-  if (key === objKey) return;
-  objKey = key;
-  setText('obj-text', o.text);
-  $('obj-bar').style.width = `${Math.round(o.prog * 100)}%`;
-  $('objective').classList.remove('bump'); void $('objective').offsetWidth; $('objective').classList.add('bump');
-}
-
-// --- Actions -------------------------------------------------------------------------------
-
-function startRoad() {
-  ui.mode = 'road'; ui.roadErase = false; closeSheet();
-}
-
-function startRoute(fromId, res, mode, tier) {
-  ui.mode = 'route'; ui.routeFrom = fromId; ui.routeRes = res; ui.routeMode = mode; ui.routeTier = tier;
-  $('sheet').hidden = true; ui.sheet = null;
-  const pts = S.buildings.filter((b) => b.id === fromId || G.acceptsRes(S, b, res)).map((b) => G.center(b));
-  renderer.frameTiles(pts);
-}
-
-function cancelMode() {
-  const from = ui.mode === 'route' ? ui.routeFrom : null;
-  ui.mode = null;
-  if (from) selectBuilding(G.byId(S, from));
-}
-
-let lastRoad = null;
-function roadAt(c, r) {
-  const k = `${c},${r}`;
-  if (k === lastRoad) return;
-  lastRoad = k;
-  if (ui.roadErase) { G.removeRoad(S, c, r); return; }
-  const err = G.roadError(S, c, r);
-  if (err) { if (!G.isRoad(S, c, r)) { toast(err); sfx.play('error'); } return; }
-  if (G.placeRoad(S, c, r)) sfx.play('click', 0.35);
-}
+// --- Actions -------------------------------------------------------------------------------------------
 
 function selectBuilding(b) {
-  if (!b) return;
-  ui.selected = b.id; ui.tile = null;
-  if (ui.mode !== 'route') { const sz = G.sizeOf(b); renderer.centerOn(b.c + (sz - 1) / 2, b.r + (sz - 1) / 2, 0.27); }
-  const kind = BUILDINGS[b.type].kind;
-  openSheet(kind === 'hq' ? { kind: 'siege' } : kind === 'tokamak' ? { kind: 'tokamak' } : { kind: 'building', id: b.id });
+  if (BUILDINGS[b.type].kind === 'depot') { openTab('transport'); return; }
+  if (BUILDINGS[b.type].kind === 'project') { openPanel({ kind: 'chantier' }); return; }
+  openPanel({ kind: 'building', id: b.id });
 }
-
-function onTap(c, r) {
-  sfx.unlock();
-  if (ui.mode === 'road') { roadAt(c, r); return; }
-  if (ui.mode === 'route') {
-    const b = G.buildingAt(S, c, r);
-    if (!b) return;
-    if (b.id === ui.routeFrom) { cancelMode(); return; }
-    const err = G.createRoute(S, ui.routeFrom, b.id, ui.routeRes, ui.routeMode, ui.routeTier);
-    if (err) { toast(err); sfx.play('error'); return; }
-    toast(`Liaison créée vers : ${BUILDINGS[b.type].name}.`, true);
-    cancelMode();
-    return;
-  }
-  const b = G.buildingAt(S, c, r);
+function onTap(c, r, bid) {
+  vibe(6);
+  const b = bid ? G.byId(S, bid) : G.buildingAt(S, c, r);
   if (b) { selectBuilding(b); return; }
-  const t = G.tileAt(S, c, r);
-  if (!t) { closeSheet(); return; }
-  const lot = G.lotAt(S, c, r);
-  if (lot && !G.tileAt(S, c, r).dep) { ui.selected = null; ui.tile = null; ui.lot = lot; openSheet({ kind: 'lot', c: lot.c, r: lot.r }); return; }
-  ui.selected = null; ui.lot = null; ui.tile = { c, r };
-  const sh = { kind: 'tile', c, r };
-  if (sheetHtml(sh) == null) { closeSheet(); return; }
-  openSheet(sh);
+  const slot = G.slotAt(S, c, r);
+  if (slot && G.zoneOpen(S, slot.zone)) { openPanel({ kind: 'slot', id: slot.id }); return; }
+  if (slot) { toast(`Zone fermée : elle s’ouvre à l’ère « ${ERAS[slot.zone].name} ».`); return; }
+  closePanel();
 }
 
 function handleAct(el) {
-  const act = el.dataset.act;
-  const id = Number(el.dataset.id);
+  const act = el.dataset.act; const id = Number(el.dataset.id);
   sfx.unlock();
   switch (act) {
-    case 'close': closeSheet(); break;
-    case 'boost': if (M.buyBoost(S)) { sfx.play('done', 0.6); toast('Boost ×2 activé !', true); } break;
-    case 'recruit': { const r = M.recruit(S); if (r) showRecruit(r); break; }
-    case 'claim-mission': {
-      const m = M.dailyMissions(S).missions[Number(el.dataset.i)];
-      if (m && !m.claimed && M.missionProgress(S, m) >= m.target) { m.claimed = true; S.credits += Math.round(m.credits); S.earned += Math.round(m.credits); giveStars(m.stars, 'mission du jour'); sfx.play('coin', 0.6); }
-      break;
-    }
-    case 'chest': {
-      const D = M.dailyMissions(S);
-      if (!D.chest && D.missions.every((m) => m.claimed)) { D.chest = true; S.credits += M.CHEST.credits; giveStars(M.CHEST.stars, 'coffre du jour'); showRecruit(M.grantRandomManager(S)); }
-      break;
-    }
-    case 'claim-ach': {
-      const a = M.ACHIEVEMENTS.find((x) => x.id === el.dataset.id);
-      if (a && !S.ach.includes(a.id) && a.get(S) >= a.n) { S.ach.push(a.id); giveStars(a.stars, `succès « ${a.name} »`); sfx.play('done', 0.6); }
-      break;
-    }
-    case 'assign': M.assignManager(S, el.dataset.mgr, id); sfx.play('confirm', 0.5); break;
-    case 'unassign': M.assignManager(S, null, id); break;
-    case 'open-mgr': openSheet({ kind: 'managers' }); return;
-    case 'login-claim': giveStars(M.LOGIN_STARS[S.login.streak - 1], `bonus du jour ${S.login.streak}`); S.login.pending = false; $('modal').hidden = true; sfx.play('coin', 0.6); persist(); return;
-    case 'speed-star': { const b = G.byId(S, id); if (b?.busy && S.stars >= 1) { S.stars -= 1; b.busy.left = 0.01; } break; }
-    case 'send-opt': ui.send = { mode: el.dataset.mode, tier: Number(el.dataset.tier) }; break;
-    case 'chain-build': chainBuild(el.dataset.type, el.dataset.res); return;
-    case 'chain-link': chainLink(el.dataset.type, el.dataset.res, el.dataset.to); return;
-    case 'chain': openSheet({ kind: 'chain', res: el.dataset.res }); return;
-    case 'open-tok': openSheet({ kind: 'tokamak' }); return;
-    case 'build-lot': {
-      const b = G.build(S, el.dataset.type, ui.sheet.c, ui.sheet.r);
-      if (b) { ui.suggest = null; toast(`Chantier lancé : ${BUILDINGS[b.type].name}.`, true); selectBuilding(b); }
-      break;
-    }
-    case 'level': G.levelUp(S, G.byId(S, id)); break;
-    case 'speed': G.speedUp(S, G.byId(S, id)); break;
-    case 'demolish': {
-      const b = G.byId(S, id);
-      if (el.dataset.confirm !== '1') { el.dataset.confirm = '1'; el.textContent = 'Confirmer la démolition'; return; }
-      G.demolish(S, b); closeSheet(); break;
-    }
-    case 'route-start': {
-      const from = ui.sheet?.kind === 'building' ? ui.sheet.id : S.buildings.find((x) => x.type === 'siege').id;
-      startRoute(from, el.dataset.res, el.dataset.mode, Number(el.dataset.tier)); break;
-    }
-    case 'route-up': G.upgradeRoute(S, S.routes.find((x) => x.id === id)); break;
-    case 'route-add': G.addVehicle(S, S.routes.find((x) => x.id === id)); break;
-    case 'route-del': G.deleteRoute(S, S.routes.find((x) => x.id === id)); break;
+    case 'close': closePanel(); break;
+    case 'modal-close': closeModal(); break;
+    case 'mult': ui.mult = el.dataset.v === 'max' ? 'max' : Number(el.dataset.v); lastPanel = ''; lastPage = ''; break;
+    case 'level': { const b = G.byId(S, id); if (b && G.levelUp(S, b, upgradeN(b))) vibe(8); break; }
+    case 'speedup': { const b = G.byId(S, id); const c = G.speedUpCost(b); if (b?.busy && S.stars >= c) { S.stars -= c; b.busy.left = 0.01; } else sfx.play('error'); break; }
+    case 'build': { const b = G.build(S, el.dataset.type, Number(el.dataset.slot)); if (b) { closePanel(); vibe(20); } break; }
+    case 'mgr-pick': managerPicker(id); break;
+    case 'mgr-set': M.assignManager(S, el.dataset.m || null, id); closeModal(); sfx.play('confirm'); break;
     case 'sell': G.sell(S, el.dataset.res, Infinity); break;
-    case 'autosell': S.autoSell[el.dataset.res] = el.checked; break;
+    case 'siege-up': G.upgradeSiege(S); break;
+    case 'depot-up': G.upgradeDepot(S); break;
+    case 'buy-veh': if (G.buyVehicle(S, el.dataset.id)) vibe(10); break;
+    case 'up-veh': G.upgradeFleet(S, el.dataset.id); break;
+    case 'prio': G.movePrio(S, el.dataset.type, Number(el.dataset.dir)); sfx.play('click', 0.3); break;
+    case 'tech': G.buyTech(S, el.dataset.id); break;
+    case 'quest-go': { const q = currentQuest(); q?.go?.(); break; }
+    case 'mission': { const d = M.dailyMissions(S); const m = d.missions[Number(el.dataset.i)]; if (m && !m.claimed && M.missionProgress(S, m) >= m.target) { m.claimed = true; S.stars += m.stars; S.credits += m.credits; sfx.play('coin'); toast(`+${m.stars} ⭐`, true); } break; }
+    case 'chest': { const d = M.dailyMissions(S); if (!d.chest && d.missions.every((m) => m.claimed)) { d.chest = true; S.stars += M.CHEST.stars; S.credits += M.CHEST.credits; sfx.play('done'); toast(`Coffre : +${M.CHEST.stars} ⭐`, true); } break; }
+    case 'login-claim': { const n = M.LOGIN_STARS[(S.login.streak - 1) % 7]; S.stars += n; S.login.pending = false; sfx.play('coin'); toast(`+${n} ⭐`, true); break; }
+    case 'quiz': { const qz = quizToday(); S.quiz = today(); if (Number(el.dataset.i) === qz.ok) { S.stars += 2; toast('Bonne réponse : +2 ⭐', true); sfx.play('done'); } else { toast(`Raté ! C’était : ${qz.a[qz.ok]}.`); sfx.play('error'); } break; }
     case 'contract': G.deliverContract(S, id); break;
-    case 'feed': G.feedTokamak(S); break;
-    case 'autofeed': S.autoFeed = el.checked; break;
-    case 'zone': G.buyZone(S, Number(el.dataset.zone)); renderer.resetGround(); break;
-    case 'clear': G.clearForest(S, Number(el.dataset.c), Number(el.dataset.r)); closeSheet(); break;
-    case 'build-here': {
-      const b = G.build(S, el.dataset.type, Number(el.dataset.c), Number(el.dataset.r));
-      if (b) { toast(`Chantier lancé : ${BUILDINGS[b.type].name}.`, true); selectBuilding(b); }
-      break;
-    }
+    case 'boost': if (M.buyBoost(S)) { sfx.play('done'); toast('Boost ×2 activé pour 10 min !', true); } break;
+    case 'warp': if (S.stars >= 20) { S.stars -= 20; const r = G.catchUp(S, 3600); toast(`⏩ +${fmt(r.earned)} crédits`, true); sfx.play('done'); } break;
+    case 'recruit': { const r = M.recruit(S); if (r) { sfx.play('done'); vibe(30); showModal(`<div class="mcard big" style="--c:${M.RARITY[r.m.rarity].color}"><span class="me">${r.m.emoji}</span><b>${esc(r.m.name)}</b><small>${M.RARITY[r.m.rarity].name} · ${esc(r.m.job)}</small><small>×${M.RARITY[r.m.rarity].mult} sur ${r.m.types.length > 4 ? 'tous les bâtiments' : r.m.types.map((t) => BUILDINGS[t].name).join(', ')}</small></div>
+      <p>${r.dup ? 'Déjà dans l’équipe : son niveau progresse.' : 'Nouveau manager ! Affecte-le depuis la fiche d’un bâtiment.'}</p><div class="row center"><button class="primary" data-act="modal-close">Super !</button></div>`); } break; }
+    case 'offline-double': if (S.stars >= 5 && ui.offline) { S.stars -= 5; S.credits += ui.offline.earned; S.earned += ui.offline.earned; ui.offline = null; closeModal(); toast('Gains doublés !', true); sfx.play('coin'); } break;
+    case 'era-intro': closeModal(); eraIntro(() => miniGame()); break;
+    case 'world': worldModal(); break;
+    case 'site': { const k = el.dataset.site; if (!SITES[k]) break; S = G.startSite(S, k); renderer.resetGround(); closeModal(); closePanel(); ui.tab = 'map'; $('page').hidden = true; renderer.fit(); centerStart(); sfx.setMusicEra(4); eraIntro(); persist(); break; }
+    case 'fullscreen': toggleFullscreen(); break;
+    case 'vibe': setPref('gotc_vibe', el.checked ? '1' : '0'); break;
     case 'save': persist(true); break;
-    case 'auth': closeSheet(); $('auth-modal').showModal(); break;
-    case 'signout': signOut(); closeSheet(); break;
-    case 'mute': sfx.toggleMute(); break;
-    case 'daynight': { const on = el.checked; try { localStorage.setItem('gotc_daynight', on ? '1' : '0'); } catch { /* ignore */ } renderer.setDayNight(on); return; }
-    case 'tuto': closeSheet(); tutorial.start(); break;
-    case 'prestige':
-      if (el.dataset.confirm !== '1') { el.dataset.confirm = '1'; el.textContent = 'Confirmer : tout recommencer sur une nouvelle carte'; return; }
-      doPrestige(); break;
-    case 'prestige-go': doPrestige(); break;
-    case 'reset':
-      if (!ui.confirmReset) { ui.confirmReset = true; break; }
-      resetAll(); return;
-    case 'modal-close': $('modal').hidden = true; break;
-    default: return;
+    case 'signin': closeModal(); $('auth-modal').showModal(); break;
+    case 'signout': signOut(); connected = false; closeModal(); break;
+    case 'reset': if (!ui.confirmReset) { ui.confirmReset = true; settingsModal(); } else resetAll(); break;
+    default: break;
   }
-  renderSheet(true);
+  lastPanel = ''; lastPage = '';
+  renderPanel(); renderPage();
 }
 
-function doPrestige() {
-  const pts = G.prestigePoints(S);
-  S = G.prestige(S);
-  $('modal').hidden = true;
-  closeSheet(); ui.mode = null;
-  renderer.resetGround(); renderer.fit();
-  tutorial.setState(S);
-  toast(`Nouveau cycle : +${pts} Savoir de fusion. Production et prix +${Math.round(S.meta.points * 15)} %.`, true);
-  persist();
-}
-
-// Efface tout (partie, Savoir de fusion, tutoriel) et recharge le jeu.
 async function resetAll() {
+  try { for (const k of Object.keys(localStorage)) if (k.startsWith('gotc')) localStorage.removeItem(k); } catch { /* ignore */ }
   S = createGame();
-  S.tutorial = 0; // le tutoriel repart au chargement
-  try { localStorage.removeItem('gotc_tuto_done_v3'); } catch { /* ignore */ }
-  saving = false;
   await persist();
   location.reload();
 }
 
-function showModal(html) { $('modal-body').innerHTML = html; $('modal').hidden = false; }
+function toggleFullscreen() {
+  const d = document;
+  if (d.fullscreenElement) d.exitFullscreen?.(); else d.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => toast('Plein écran indisponible ici : ajoute le jeu à l’écran d’accueil.'));
+}
 
-// --- Entrées : tap, glisser, pincer, molette -------------------------------------------------------
+// --- Entrées : tap, glisser, pincer, molette ----------------------------------------------------------
 
 function bindInput() {
   const stage = $('stage');
   const pts = new Map();
-  let moved = 0; let pinch = 0; let downBubble = null;
+  let moved = 0; let pinch = 0; let downEl = null;
   stage.addEventListener('pointerdown', (e) => {
-    downBubble = e.target.closest?.('[data-bid]') || null;
+    downEl = e.target.closest?.('[data-bid],[data-slot]') || null;
     stage.setPointerCapture(e.pointerId);
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (pts.size === 1) { moved = 0; if (ui.mode === 'road') { lastRoad = null; paint(e); } }
+    if (pts.size === 1) moved = 0;
     if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = Math.hypot(a.x - b.x, a.y - b.y); moved = 99; }
   });
   stage.addEventListener('pointermove', (e) => {
     const p = pts.get(e.pointerId);
     if (!p) return;
-    if (pts.size === 1 && ui.mode === 'road') { paint(e); p.x = e.clientX; p.y = e.clientY; moved = 99; return; }
     if (pts.size === 1) {
       const dx = e.clientX - p.x; const dy = e.clientY - p.y;
       moved += Math.abs(dx) + Math.abs(dy);
@@ -873,24 +590,16 @@ function bindInput() {
       pinch = d;
     }
   });
-  function paint(e) {
-    const rect = stage.getBoundingClientRect();
-    const { c, r } = renderer.screenToTile(e.clientX - rect.left, e.clientY - rect.top);
-    roadAt(c, r);
-  }
   const up = (e) => {
     if (!pts.has(e.pointerId)) return;
     pts.delete(e.pointerId);
-    const bubble = downBubble;
-    if (pts.size === 0 && moved <= 8 && e.type === 'pointerup' && bubble) {
-      const b = G.byId(S, Number(bubble.dataset.bid));
-      if (b) { onTap(b.c, b.r); return; }
-    }
-    if (pts.size === 0 && moved <= 8 && e.type === 'pointerup') {
-      const rect = stage.getBoundingClientRect();
-      const { c, r } = renderer.screenToTile(e.clientX - rect.left, e.clientY - rect.top);
-      onTap(c, r);
-    }
+    if (pts.size || moved > 8 || e.type !== 'pointerup') return;
+    sfx.unlock();
+    if (downEl?.dataset.slot) { openPanel({ kind: 'slot', id: Number(downEl.dataset.slot) }); return; }
+    if (downEl?.dataset.bid) { const b = G.byId(S, Number(downEl.dataset.bid)); if (b) { selectBuilding(b); return; } }
+    const rect = stage.getBoundingClientRect();
+    const t = renderer.screenToTile(e.clientX - rect.left, e.clientY - rect.top);
+    onTap(t.c, t.r, t.bid);
   };
   stage.addEventListener('pointerup', up);
   stage.addEventListener('pointercancel', up);
@@ -900,42 +609,24 @@ function bindInput() {
     renderer.zoomAt(e.deltaY < 0 ? 1.1 : 1 / 1.1, e.clientX - rect.left, e.clientY - rect.top);
   }, { passive: false });
 
-  $('sheet').addEventListener('pointerdown', () => { sheetPointer = true; });
-  window.addEventListener('pointerup', () => { setTimeout(() => { sheetPointer = false; }, 0); });
-  $('sheet').addEventListener('click', (e) => { const el = e.target.closest('[data-act]'); if (el && el.type !== 'checkbox') handleAct(el); });
-  $('sheet').addEventListener('change', (e) => { const el = e.target.closest('[data-act]'); if (el) handleAct(el); });
-  $('sheet').addEventListener('input', (e) => { const el = e.target.closest('[data-vol]'); if (el) sfx.setVolume(el.dataset.vol, Number(el.value) / 100); });
-  $('modal').addEventListener('click', (e) => { const el = e.target.closest('[data-act]'); if (el) handleAct(el); });
-  $('btn-build').addEventListener('click', () => { sfx.unlock(); if (ui.mode === 'road') cancelMode(); else startRoad(); });
-  $('mode-erase').addEventListener('click', () => { ui.roadErase = !ui.roadErase; lastRoad = null; });
-  $('objective').addEventListener('click', () => { const o = currentObjective(); sfx.unlock(); if (o?.go) o.go(); });
-  $('btn-menu').addEventListener('click', () => { sfx.unlock(); toggleSheet('menu'); });
-  $('resbar').addEventListener('click', (e) => {
-    sfx.unlock();
-    const el = e.target.closest('button'); if (!el) return;
-    if (el.hasAttribute('data-open-stock')) { toggleSheet('siege'); return; }
-    openSheet({ kind: 'chain', res: el.dataset.res });
-  });
+  for (const id of ['panel', 'page']) {
+    $(id).addEventListener('pointerdown', () => { if (id === 'panel') panelPointer = true; else pagePointer = true; });
+    $(id).addEventListener('click', (e) => { const el = e.target.closest('[data-act]'); if (el && el.type !== 'checkbox' && el.dataset.act) handleAct(el); });
+  }
+  window.addEventListener('pointerup', () => { setTimeout(() => { panelPointer = false; pagePointer = false; }, 0); });
+  $('modal').addEventListener('click', (e) => { const el = e.target.closest('[data-act]'); if (el && el.type !== 'checkbox' && el.dataset.act) handleAct(el); });
+  $('modal').addEventListener('change', (e) => { const el = e.target.closest('[data-act]'); if (el) handleAct(el); });
+  $('modal').addEventListener('input', (e) => { const el = e.target.closest('[data-vol]'); if (el) sfx.setVolume(el.dataset.vol, Number(el.value) / 100); });
+  document.querySelectorAll('#tabs .tab').forEach((b) => b.addEventListener('click', () => { sfx.unlock(); vibe(6); openTab(b.dataset.tab); }));
+  document.querySelectorAll('#hud [data-tab]').forEach((b) => b.addEventListener('click', () => { sfx.unlock(); openTab(b.dataset.tab); }));
+  $('btn-build').addEventListener('click', () => { sfx.unlock(); vibe(8); ui.mode = 'build'; closePanel(); sfx.play('click', 0.3); });
+  $('build-done').addEventListener('click', () => { ui.mode = null; closePanel(); });
+  $('questbar').addEventListener('click', () => { sfx.unlock(); currentQuest()?.go?.(); });
+  $('chantier-pill').addEventListener('click', () => { sfx.unlock(); const ch = has('chantier'); renderer.centerOn(ch.c + 1.5, ch.r + 1.5); openPanel({ kind: 'chantier' }); });
+  $('btn-settings').addEventListener('click', () => { sfx.unlock(); ui.confirmReset = false; settingsModal(); });
+  $('btn-full').addEventListener('click', toggleFullscreen);
   $('story-next').addEventListener('click', nextStory);
-  $('q-daily').addEventListener('click', () => { sfx.unlock(); toggleSheet('daily'); });
-  $('q-mgr').addEventListener('click', () => { sfx.unlock(); toggleSheet('managers'); });
-  $('q-obj').addEventListener('click', () => { sfx.unlock(); ui.objHidden = !ui.objHidden; });
-  $('q-contracts').addEventListener('click', () => { sfx.unlock(); toggleSheet('contracts'); });
-  $('q-tok').addEventListener('click', () => { sfx.unlock(); const t = has('tokamak'); renderer.centerOn(t.c + 1, t.r + 1); toggleSheet('tokamak'); });
-  $('rot-l').addEventListener('click', () => renderer.rotate(-1));
-  $('rot-r').addEventListener('click', () => renderer.rotate(1));
-  $('btn-construct').addEventListener('click', () => {
-    sfx.unlock();
-    const l = G.lots(S)[0];
-    if (!l) { toast('Aucune parcelle libre : prolonge une route pour en créer de nouvelles.'); return; }
-    focusTile(l.c + 0.5, l.r + 0.5); onTap(l.c, l.r);
-  });
-  $('btn-siege').addEventListener('click', () => { sfx.unlock(); toggleSheet('siege'); });
-  $('btn-contracts').addEventListener('click', () => { sfx.unlock(); toggleSheet('contracts'); });
-  $('btn-tok').addEventListener('click', () => { sfx.unlock(); const t = has('tokamak'); renderer.centerOn(t.c + 1, t.r + 1); toggleSheet('tokamak'); });
-  document.querySelectorAll('[data-open]').forEach((el) => el.addEventListener('click', () => { sfx.unlock(); openSheet({ kind: el.dataset.open }); }));
-  $('mode-cancel').addEventListener('click', cancelMode);
-  window.addEventListener('keydown', (e) => { if (e.key === 'Escape') { if (ui.mode) cancelMode(); else closeSheet(); } });
+  window.addEventListener('keydown', (e) => { if (e.key === 'Escape') { if (!$('modal').hidden) closeModal(); else if (ui.mode) { ui.mode = null; closePanel(); } else if (ui.panel) closePanel(); else openTab('map'); } });
 
   $('auth-form').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -951,7 +642,7 @@ function bindInput() {
   document.querySelector('[data-close-auth]').addEventListener('click', () => $('auth-modal').close());
 }
 
-// --- Sauvegarde ----------------------------------------------------------------------------------
+// --- Sauvegarde -------------------------------------------------------------------------------------
 
 let saving = false;
 async function persist(manual = false) {
@@ -959,7 +650,7 @@ async function persist(manual = false) {
   saving = true;
   try {
     S.savedAt = Date.now();
-    await saveGame(JSON.parse(JSON.stringify(S)));
+    await saveGame(JSON.parse(JSON.stringify(S, (k, v) => (k === '_door' || k === '_pw' ? undefined : v))));
     if (manual) toast('Partie sauvegardée.', true);
   } catch (err) {
     if (manual) toast('Sauvegarde impossible pour le moment.');
@@ -970,62 +661,66 @@ async function persist(manual = false) {
 async function restore() {
   let saved = null;
   try { saved = await loadGame(); } catch (err) { console.warn(err); }
-  const st = hydrate(saved?.game_state);
-  if (!st) return false;
-  S = st;
+  const s = hydrate(saved?.game_state);
+  if (!s) return false;
+  S = s;
   const away = (Date.now() - (S.savedAt || Date.now())) / 1000;
-  if (away > 60 && S.phase !== 'won') {
-    const res = G.catchUp(S, away);
-    const gains = Object.entries(res.stock).filter(([, v]) => v >= 1);
-    showModal(`<img src="${imgOf('u_bureau')}" alt="" /><h2>Pendant ton absence</h2>
-      <p class="muted">Le chantier a tourné ${duration(res.seconds)} à mi-régime.</p>
-      <p class="big">+${fmt(res.earned)}</p>
-      ${gains.length ? `<p>${gains.map(([k, v]) => `${ic(k)} +${fmt(v)}`).join(' &nbsp; ')}</p>` : ''}
-      <div class="row" style="justify-content:center"><button class="primary" data-act="modal-close">Super !</button></div>`);
-  }
+  if (away > 60 && G.curStage(S)) ui.pendingReturn = G.catchUp(S, away);
   return true;
 }
 
-// --- Boucle ---------------------------------------------------------------------------------------
+// --- Boucle -----------------------------------------------------------------------------------------
 
 let last = performance.now();
-let acc = 0;
-let sheetClock = 0;
-let feedClock = 0;
+let acc = 0; let uiClock = 0; let metaClock = 0;
 function frame(now) {
   const dt = Math.min(1, (now - last) / 1000);
   last = now;
   acc += dt;
   while (acc >= 0.1) { G.tick(S, 0.1); acc -= 0.1; }
-  feedClock += dt;
-  if (feedClock > 1) { feedClock = 0; if (S.autoFeed !== false) G.feedTokamak(S, true); }
+  trackIncome(dt);
   renderer.sync(S, ui, now);
   updateHud();
-  sheetClock += dt;
-  if (sheetClock > 0.4) { sheetClock = 0; renderSheet(); }
+  uiClock += dt;
+  if (uiClock > 0.35) { uiClock = 0; renderPanel(); renderPage(); updateQuests(); }
+  metaClock += dt;
+  if (metaClock > 5) { metaClock = 0; checkMeta(); }
   tutorial.update();
   requestAnimationFrame(frame);
+}
+function checkMeta() {
+  M.ensureMeta(S);
+  S.weekend = [0, 6].includes(new Date().getDay());
+  for (const a of M.ACHIEVEMENTS) if (!S.ach.includes(a.id) && a.get(S) >= a.n) { S.ach.push(a.id); S.stars += a.stars; toast(`🏆 Succès : ${a.name} (+${a.stars} ⭐)`, true); sfx.play('done'); }
+  if (M.checkLogin(S)) toast('Bonus de connexion disponible dans Missions !', true);
+}
+function centerStart() {
+  const sg = has('siege');
+  if (S.site === 'cadarache' && S.era === 0) renderer.centerOn(sg.c + 1, sg.r + 2);
+  else { const ch = has('chantier'); renderer.centerOn(ch.c + 1.5, ch.r + 1.5); }
 }
 
 async function boot() {
   const assets = await loadAssets((p) => { $('load-pct').textContent = `${Math.round(p * 100)} %`; });
   const hadSave = await restore();
   renderer = await createRenderer($('stage'), assets);
-  tutorial = createTutorial({ getS: () => S, G, ui, onTap, closeSheet, openSheet, renderer, sfx });
+  tutorial = createTutorial({ getS: () => S, G, ui, onTap, openPanel, closePanel, openTab, renderer, sfx });
   bindInput();
   onAuthChange((session) => { connected = !!session; });
   window.addEventListener('resize', () => setTimeout(() => renderer.fit(), 50));
   document.addEventListener('visibilitychange', () => { if (document.hidden) persist(); });
   setInterval(() => persist(), 15000);
+  sfx.setMusicEra(Math.min(4, S.era));
+  centerStart();
   $('loading').classList.add('done');
   setTimeout(() => $('loading').remove(), 600);
-  // Nouvelle partie : Camille raconte d'abord le chapitre 1, puis le tutoriel commence.
-  const freshTuto = (!hadSave && !tutorialDone()) || S.tutorial === 0;
-  if (freshTuto && !(S.story || []).includes(storyKey(0, 'intro'))) { S.tutorial = null; ui.pendingTuto = true; }
-  else if (freshTuto) tutorial.start();
+  M.ensureMeta(S); checkMeta();
+  // Nouvelle partie : l'histoire de l'ère 1, puis le tutoriel.
+  if (!hadSave) eraIntro(() => { if (!tutorialDone()) tutorial.start(); });
+  else if (ui.pendingReturn) returnModal(ui.pendingReturn);
   else if (S.tutorial != null) tutorial.start(S.tutorial);
-  renderer.setDayNight(dayNightOn());
-  if (new URLSearchParams(location.search).has('debug')) window.__gotc = { get S() { return S; }, G, ui, renderer, onTap, tutorial };
+  if ('serviceWorker' in navigator && location.protocol === 'https:' && !location.hostname.endsWith('claudeusercontent.com')) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if (new URLSearchParams(location.search).has('debug')) window.__gotc = { get S() { return S; }, set S(v) { S = v; }, G, ui, renderer, onTap, tutorial, handleAct, openTab, openPanel, closePanel, miniGame, worldModal, returnModal };
   requestAnimationFrame(frame);
 }
 

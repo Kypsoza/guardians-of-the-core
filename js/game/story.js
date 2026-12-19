@@ -42,51 +42,91 @@ export function partnerHtml(partner) {
   return p ? `<span class="avatar flag">${p.flag}</span>` : '';
 }
 
-// Chapitres : un dialogue au début de chaque étape du tokamak, un autre quand elle est finie.
-// Les faits cités sont ceux du vrai projet (site de Cadarache, cryostat indien, aimants japonais et européens…).
-export const CHAPTERS = [
-  {
-    title: 'Chapitre 1 · Le terrain vide',
-    intro: [
-      ['camille', 'Un mot sur le projet : ici, en Provence, 35 pays construisent ensemble ITER. Le but : prouver qu’on peut produire de l’énergie comme le Soleil, par la fusion.'],
-      ['marcel', 'Pour l’instant, c’est surtout des cailloux et des cigales. Il faut d’abord couler les fondations : du béton et de l’acier, beaucoup.'],
-      ['ines', 'Et ne lésinez pas : le tokamak final pèsera environ 23 000 tonnes, autant que trois tours Eiffel.'],
-    ],
-    outro: [
-      ['marcel', 'Fondations coulées ! Le vrai chantier a dû aplanir une plateforme de 42 hectares, on n’a pas chômé non plus.'],
-      ['camille', 'Les membres d’ITER sont ravis. De nouveaux bâtiments sont prêts à être débloqués.'],
-    ],
-  },
-  {
-    title: 'Chapitre 2 · Le cryostat',
-    intro: [
-      ['ines', 'Le cryostat, c’est le thermos géant qui entoure le réacteur. Il garde les aimants à −269 °C.'],
-      ['marcel', 'Dans la réalité, c’est l’Inde qui l’a fabriqué, en morceaux soudés sur place. Nous, on commence par sa base : acier et béton.'],
-    ],
-    outro: [
-      ['ines', 'La base du cryostat est posée. Maintenant, place aux aimants supraconducteurs !'],
-    ],
-  },
-  {
-    title: 'Chapitre 3 · Les aimants géants',
-    intro: [
-      ['ines', 'Il faut 18 bobines de champ toroïdal pour confiner le plasma. Dans le vrai projet, le Japon et l’Europe les ont fabriquées.'],
-      ['camille', 'Il nous faut du cuivre, du niobium-étain pour le fil supraconducteur, et de l’acier pour les boîtiers. Une vraie chaîne de production !'],
-      ['marcel', 'Et des camions. Beaucoup de camions.'],
-    ],
-    outro: [
-      ['ines', 'Les bobines sont en place. Il ne manque plus que le combustible : deutérium et tritium.'],
-    ],
-  },
-  {
-    title: 'Chapitre 4 · Le premier plasma',
-    intro: [
-      ['ines', 'Le deutérium se tire de l’eau, le tritium se fabrique à partir de lithium. Et le divertor, en tungstène, encaisse la chaleur du plasma.'],
-      ['camille', 'C’est la dernière ligne droite. Tout le monde compte sur nous !'],
-    ],
-    outro: [
-      ['ines', 'Premier plasma ! 150 millions de degrés, dix fois plus chaud que le cœur du Soleil.'],
-      ['marcel', 'Bon. Et maintenant, on construit DEMO ?'],
-    ],
-  },
+// Histoire courte : quelques répliques au début de chaque ère, et une à chaque étape finie.
+// Humour léger, mais les faits cités sont vrais (Cadarache, Rapsodie, Tore Supra, ITER).
+export const ERA_STORY = [
+  { title: 'Ère 1 · L’électricité', lines: [
+    ['camille', 'Bienvenue à Cadarache ! Avant ITER, il y a eu un village au bord de la Durance. On commence par lui apporter l’électricité.'],
+    ['marcel', 'Un moulin, une carrière, une mine. Les chariots livrent tout seuls depuis le dépôt. Toi, tu construis et tu améliores.'],
+  ] },
+  { title: 'Ère 2 · L’industrie', lines: [
+    ['marcel', 'Le village tourne. Place aux usines : charbon, acier, et un vrai barrage sur la Durance.'],
+    ['ines', 'Attention à la fumée des centrales à charbon. Trop de pollution, et tout le monde ralentit.'],
+  ] },
+  { title: 'Ère 3 · L’atome', lines: [
+    ['ines', 'En 1959, le CEA s’installe à Cadarache. Son réacteur Rapsodie démarre en 1967.'],
+    ['camille', 'La fission de l’uranium donne énormément d’énergie. Il nous faudra aussi du cuivre pour les fils.'],
+  ] },
+  { title: 'Ère 4 · La recherche', lines: [
+    ['ines', 'En 1988, Tore Supra s’allume ici : un tokamak aux aimants supraconducteurs. Le premier du genre !'],
+    ['camille', 'Construis un laboratoire : la recherche débloque des technologies bien utiles.'],
+  ] },
+  { title: 'Ère 5 · ITER', lines: [
+    ['camille', 'Le grand jour : 35 pays choisissent Cadarache pour construire ITER, le plus grand tokamak du monde.'],
+    ['marcel', 'Il pèsera 23 000 tonnes. Autant que trois tours Eiffel. Bon courage aux chariots.'],
+  ] },
+  { title: 'Ère 6 · DEMO', lines: [
+    ['ines', 'ITER prouve que la fusion marche. DEMO doit maintenant envoyer de l’électricité sur le réseau.'],
+  ] },
+];
+export const STAGE_LINES = [
+  ['camille', 'Le poste électrique est branché : la première ampoule du village s’allume !'],
+  ['marcel', 'La ligne file vers Saint-Paul. Les voisins nous adorent.'],
+  ['marcel', 'L’usine de Cadarache sort ses premières poutres d’acier.'],
+  ['camille', 'Le canal de la Durance est creusé. EDF l’a vraiment fait, dans les années 1950 à 1960.'],
+  ['ines', 'Rapsodie diverge ! C’était le premier réacteur à neutrons rapides de France.'],
+  ['ines', 'Le centre de recherche ouvre ses portes. Café gratuit pour les physiciens.'],
+  ['ines', 'Les aimants de Tore Supra sont refroidis à −271 °C. Plus froid que l’espace.'],
+  ['ines', 'Record ! En 2003, Tore Supra a tenu un plasma 6 minutes et demie.'],
+  ['marcel', 'Les fondations d’ITER sont coulées : 493 piliers parasismiques. Ça ne bougera pas.'],
+  ['ines', 'Le cryostat est fermé. C’est l’Inde qui l’a fabriqué, en morceaux soudés sur place.'],
+  ['ines', 'Les bobines géantes sont en place. Chacune pèse 360 tonnes.'],
+  ['camille', 'Premier plasma ! 150 millions de degrés, dix fois plus chaud que le cœur du Soleil.'],
+  ['marcel', 'L’enceinte de DEMO est montée. Elle est encore plus grande, évidemment.'],
+  ['ines', 'La couverture fabrique son propre tritium à partir de lithium. Malin.'],
+  ['camille', 'DEMO envoie son électricité sur le réseau. La fusion est une réalité !'],
+];
+export const SITE_LINES = {
+  japon: ['ines', 'Au Japon, le tokamak JT-60SA existe vraiment, à Naka. Gare aux séismes : on vérifie tout.'],
+  inde: ['camille', 'En Inde, la mousson remplit les rivières. Les mines pataugent, mais les barrages adorent.'],
+  usa: ['marcel', 'Le désert américain : pas une goutte d’eau. Le deutérium sera plus difficile à obtenir.'],
+  chine: ['ines', 'La Chine a son tokamak EAST, champion des longues durées. Ici, l’air doit rester pur : pas de charbon.'],
+  russie: ['marcel', 'Le mot « tokamak » est russe ! Par contre, il fait −30 °C. Les camions grelottent.'],
+  coree: ['ines', 'En Corée, KSTAR bat des records de plasma à 100 millions de degrés. Il faudra du deutérium en masse.'],
+  europe: ['ines', 'En Allemagne, Wendelstein 7-X est un stellarator : des bobines tordues dans tous les sens. Il en faut deux fois plus.'],
+  lune: ['camille', 'Sur la Lune, il y a de l’hélium-3, un combustible de fusion rêvé. Et les camions sautent très loin.'],
+  mars: ['marcel', 'Mars ! Le sable rouge s’infiltre partout. On ferme bien les portes.'],
+};
+
+// Fiches « Le savais-tu ? » : une se débloque à chaque étape finie.
+export const FACTS = [
+  'La fusion assemble des noyaux légers (deutérium et tritium) : c’est ce qui fait briller le Soleil.',
+  'Un gramme de combustible de fusion donne autant d’énergie que 8 tonnes de pétrole.',
+  'ITER réunit 35 pays : l’Union européenne, la Chine, l’Inde, le Japon, la Corée du Sud, la Russie et les États-Unis.',
+  'Le mot « tokamak » vient du russe : chambre toroïdale à bobines magnétiques.',
+  'Le plasma d’ITER doit atteindre 150 millions de degrés.',
+  'Les aimants d’ITER sont refroidis à −269 °C par de l’hélium liquide.',
+  'ITER doit produire 10 fois plus d’énergie qu’il n’en reçoit pour chauffer le plasma.',
+  'Le deutérium se trouve dans l’eau de mer : environ 33 grammes par mètre cube.',
+  'Le tritium est rare : les réacteurs de fusion le fabriqueront à partir de lithium.',
+  'Tore Supra, à Cadarache, a tenu un plasma 6 minutes 30 en 2003. Rebaptisé WEST, il teste aujourd’hui des pièces d’ITER.',
+  'Le chantier d’ITER occupe une plateforme de 42 hectares, soit environ 60 terrains de football.',
+  'La fusion ne produit pas de déchets à vie longue comme la fission, et la réaction s’arrête toute seule en cas de problème.',
+  'Le câble supraconducteur des aimants d’ITER mesure plus de 100 000 km au total.',
+  'Le cryostat d’ITER fait près de 30 mètres de haut et de large.',
+  'DEMO est le nom du futur réacteur qui doit, après ITER, produire de l’électricité pour le réseau.',
+];
+
+// Quiz du jour (une question par jour, 2 étoiles pour une bonne réponse).
+export const QUIZ = [
+  { q: 'Quelle réaction fait briller le Soleil ?', a: ['La fusion', 'La fission', 'La combustion'], ok: 0 },
+  { q: 'Où est construit ITER ?', a: ['À Cadarache', 'À Paris', 'À Genève'], ok: 0 },
+  { q: 'Combien de pays participent à ITER ?', a: ['7', '35', '120'], ok: 1 },
+  { q: 'Que veut dire « tokamak » ?', a: ['Une chambre toroïdale à bobines', 'Un four solaire', 'Un réacteur à eau'], ok: 0 },
+  { q: 'Où trouve-t-on du deutérium ?', a: ['Dans l’eau', 'Dans le charbon', 'Dans le sable'], ok: 0 },
+  { q: 'Quelle température vise le plasma d’ITER ?', a: ['1 500 °C', '15 millions °C', '150 millions °C'], ok: 2 },
+  { q: 'À quoi servent les aimants d’un tokamak ?', a: ['À confiner le plasma', 'À attirer le fer', 'À faire tourner une roue'], ok: 0 },
+  { q: 'Quel tokamak a battu un record de durée à Cadarache ?', a: ['Tore Supra', 'JET', 'Rapsodie'], ok: 0 },
+  { q: 'Avec quoi fabrique-t-on le tritium ?', a: ['Du lithium', 'Du cuivre', 'Du sel'], ok: 0 },
+  { q: 'Comment s’appellera le réacteur après ITER ?', a: ['DEMO', 'MEGA', 'SOLEIL'], ok: 0 },
 ];
