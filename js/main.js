@@ -10,6 +10,7 @@ import { loadAssets, createRenderer } from './game/render.js';
 import * as sfx from './game/audio.js';
 import { createTutorial, tutorialDone } from './game/tutorial.js';
 import { CAST, CHAPTERS, avatarHtml, partnerHtml, PARTNER_CAST } from './game/story.js';
+import * as M from './game/meta.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (v) => String(v).replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
@@ -88,6 +89,8 @@ function updateResbar() {
 }
 
 function updateHud() {
+  M.ensureMeta(S);
+  metaBadges();
   setText('v-credits', fmt(S.credits));
   setText('v-budget', `+${fmt1(G.budget(S))}/s`);
   const pw = G.power(S);
@@ -127,7 +130,7 @@ function updateHud() {
 
 function openSheet(sheet) { ui.sheet = sheet; renderSheet(true); sfx.play('click', 0.3); }
 function toggleSheet(kind) { if (ui.sheet?.kind === kind) closeSheet(); else openSheet({ kind }); }
-function closeSheet() { ui.confirmReset = false; ui.sheet = null; ui.selected = null; ui.tile = null; ui.lot = null; $('sheet').hidden = true; }
+function closeSheet() { document.body.classList.remove('sheet-open'); ui.confirmReset = false; ui.sheet = null; ui.selected = null; ui.tile = null; ui.lot = null; $('sheet').hidden = true; }
 
 let lastSheetHtml = '';
 let sheetPointer = false;
@@ -137,7 +140,7 @@ function renderSheet(force = false) {
   if (!force && ui.sheet.kind === 'menu') return; // le menu ne bouge pas tout seul
   const html = sheetHtml(ui.sheet);
   if (html == null) { closeSheet(); return; }
-  $('sheet').hidden = false;
+  $('sheet').hidden = false; document.body.classList.add('sheet-open');
   if (force || html !== lastSheetHtml) { $('sheet-body').innerHTML = html; lastSheetHtml = html; }
   if (force) $('sheet-body').scrollTop = 0;
 }
@@ -153,6 +156,9 @@ function sheetHtml(sh) {
     case 'tile': return tileSheet(sh.c, sh.r);
     case 'menu': return menuSheet();
     case 'chain': return chainSheet(sh.res);
+    case 'stars': return starsSheet();
+    case 'daily': return dailySheet();
+    case 'managers': return managersSheet();
     default: return null;
   }
 }
@@ -247,13 +253,15 @@ function buildingSheet(b) {
   return `<div class="head"><img src="${imgOf(d.sprite)}" alt="" /><div><h2>${esc(d.name)}${canLevel ? ` · Nv ${b.lvl}` : ''}</h2><p class="muted">${esc(d.desc)}${b.dep ? ` Gisement : ${esc(RES[b.dep].name)}.` : ''}</p></div></div>
     ${b.busy ? `<div class="work"><b>${b.busy.kind === 'build' ? 'Construction' : `Amélioration vers le niveau ${b.lvl + 1}`}</b><span>${Math.ceil(b.busy.left)} s</span>
       <div class="bar"><i style="width:${Math.round(100 * (1 - b.busy.left / b.busy.total))}%"></i></div>
-      <button class="secondary small" data-act="speed" data-id="${b.id}" ${S.credits < G.speedUpCost(b) ? 'disabled' : ''}>Accélérer ${credits(G.speedUpCost(b))}</button></div>` : ''}
+      <div class="row"><button class="secondary small" data-act="speed" data-id="${b.id}" ${S.credits < G.speedUpCost(b) ? 'disabled' : ''}>Accélérer ${credits(G.speedUpCost(b))}</button>
+      <button class="secondary small" data-act="speed-star" data-id="${b.id}" ${S.stars < 1 ? 'disabled' : ''}>Terminer ${star(1)}</button></div></div>` : ''}
     ${(d.kind === 'collector' || d.kind === 'factory') && !G.hasAccess(S, b) ? '<p class="alert">Pas de route devant ce bâtiment : les véhicules ne peuvent pas venir. Touche « Routes » en bas et relie-le au réseau.</p>' : ''}
     ${body}
     <div class="row">
       ${b.busy ? '' : canLevel ? (b.lvl < G.MAX_LVL ? `<button class="primary small" data-act="level" data-id="${b.id}" ${S.credits < lvlCost ? 'disabled' : ''}>Améliorer ${credits(lvlCost)} <span class="dur">${duration(G.upgradeTime(b))}</span></button>` : '<span class="lock">Niveau maximum</span>') : ''}
       <button class="ghost small" data-act="demolish" data-id="${b.id}">Démolir</button>
     </div>
+    ${['collector', 'factory', 'power'].includes(d.kind) ? managerSlot(b) : ''}
     ${d.kind === 'collector' || d.kind === 'factory' ? routesHtml(b) + newRouteHtml(b) : ''}`;
 }
 
@@ -408,6 +416,100 @@ function chainLink(type, res, to) {
   toast(`Touche maintenant : ${to.split(',').map((t) => BUILDINGS[t].name).join(' ou ')} (contour bleu).`, true);
 }
 
+
+// --- Étoiles, boost, missions du jour, succès, connexion, managers ------------------------------------
+
+const star = (n) => `<span class="cost stars">⭐${fmt(n)}</span>`;
+function giveStars(n, why) { if (!n) return; S.stars += n; toast(`+${n} ⭐ ${why}`, true); }
+
+function starsSheet() {
+  const b = S.boostLeft > 0;
+  return `<h2>⭐ Étoiles : ${fmt(S.stars)}</h2>
+    <p class="muted">Tu gagnes des étoiles avec les quêtes, les missions du jour, les succès et le bonus de connexion. Elles ne s'achètent pas.</p>
+    <div class="item"><span class="qe big">🚀</span><div><b>Boost de production ×2</b><div class="sub">${b ? `Actif encore ${duration(S.boostLeft)}` : `Double toute la production pendant ${duration(M.BOOST_TIME)}`}</div></div>
+      <div class="row"><button class="primary small" data-act="boost" ${S.stars < M.BOOST_COST ? 'disabled' : ''}>${b ? 'Prolonger' : 'Activer'} ${star(M.BOOST_COST)}</button></div></div>
+    <div class="item"><span class="qe big">🧑‍🔧</span><div><b>Recruter un manager</b><div class="sub">Un manager au hasard (commun 60 %, rare 28 %, épique 10 %, légendaire 2 %)</div></div>
+      <div class="row"><button class="primary small" data-act="recruit" ${S.stars < M.PACK_COST ? 'disabled' : ''}>Recruter ${star(M.PACK_COST)}</button></div></div>
+    <p class="muted">Astuce : un chantier en cours peut aussi se terminer tout de suite pour 1 ⭐.</p>`;
+}
+
+function dailySheet() {
+  const D = M.dailyMissions(S);
+  const rows = D.missions.map((m, i) => {
+    const p = M.missionProgress(S, m); const ok = p >= m.target;
+    return `<div class="item mission ${m.claimed ? 'claimed' : ''}"><span class="qe big">${m.kind === 'deliver' ? '📦' : m.key === 'upgrades' ? '⬆️' : m.key === 'built' ? '🏗️' : '🤝'}</span>
+      <div><b>${esc(m.text.replace('{n}', m.target))}</b><div class="bar"><i style="width:${(100 * p) / m.target}%"></i></div><div class="sub">${fmt(p)} / ${m.target} · ${star(m.stars)} + ${credits(Math.round(m.credits))}</div></div>
+      <div class="row">${m.claimed ? '<span class="ok">✓</span>' : `<button class="primary small" data-act="claim-mission" data-i="${i}" ${ok ? '' : 'disabled'}>Récupérer</button>`}</div></div>`;
+  }).join('');
+  const all = D.missions.every((m) => m.claimed);
+  const ach = M.ACHIEVEMENTS.map((a) => {
+    const v = Math.min(a.n, a.get(S)); const got = S.ach.includes(a.id);
+    return `<div class="item ach ${got ? 'claimed' : ''}"><span class="qe big">${got ? '🏆' : '🎯'}</span><div><b>${esc(a.name)}</b><div class="sub">${esc(a.desc)} · ${fmt(v)} / ${fmt(a.n)}</div><div class="bar"><i style="width:${(100 * v) / a.n}%"></i></div></div>
+      <div class="row">${got ? '<span class="ok">✓</span>' : `<button class="primary small" data-act="claim-ach" data-id="${a.id}" ${v >= a.n ? '' : 'disabled'}>${star(a.stars)}</button>`}</div></div>`;
+  }).join('');
+  return `<h2>📅 Missions du jour</h2><p class="muted">Trois nouvelles missions chaque jour. Fais-les toutes pour ouvrir le coffre.</p>
+    <div class="list">${rows}</div>
+    <div class="chest ${all && !D.chest ? 'ready' : ''}"><span class="qe big">${D.chest ? '📭' : '🎁'}</span><div><b>Coffre du jour</b><div class="sub">${star(M.CHEST.stars)} + ${credits(M.CHEST.credits)} + 1 manager au hasard</div></div>
+      ${D.chest ? '<span class="ok">Ouvert</span>' : `<button class="primary small" data-act="chest" ${all ? '' : 'disabled'}>Ouvrir</button>`}</div>
+    <h3>🏆 Succès</h3><div class="list">${ach}</div>`;
+}
+
+function managersSheet() {
+  const owned = S.managers.owned;
+  const cards = M.MANAGERS.map((m) => {
+    const o = owned[m.id]; const r = M.RARITY[m.rarity];
+    const at = Object.entries(S.managers.assign).find(([, v]) => v === m.id);
+    const ab = at ? G.byId(S, Number(at[0])) : null;
+    return `<div class="mcard ${o ? '' : 'unknown'}" style="--rc:${r.color}"><span class="memo">${o ? m.emoji : '❔'}</span><b>${o ? esc(m.name) : '???'}</b>
+      <small>${esc(m.job)} · ${r.name}</small>${o ? `<small>Nv ${o.lvl} · ×${(r.mult * (1 + 0.1 * (o.lvl - 1))).toFixed(2).replace('.', ',')}</small><small>${ab ? `Dirige : ${esc(BUILDINGS[ab.type].name)}` : 'Libre'}</small>` : ''}</div>`;
+  }).join('');
+  return `<h2>🧑‍🔧 Managers</h2><p class="muted">Affecte un manager à un bâtiment depuis sa fiche : il multiplie sa production. Un doublon fait monter le manager de niveau.</p>
+    <div class="row"><button class="primary small" data-act="recruit" ${S.stars < M.PACK_COST ? 'disabled' : ''}>Recruter ${star(M.PACK_COST)}</button><span class="muted" style="margin:0">Tu as ${fmt(S.stars)} ⭐</span></div>
+    <div class="mgrid">${cards}</div>`;
+}
+
+function managerSlot(b) {
+  const id = S.managers.assign[b.id];
+  const m = id && M.managerById(id);
+  if (m) {
+    const r = M.RARITY[m.rarity];
+    return `<h3>Manager</h3><div class="item"><span class="qe big">${m.emoji}</span><div><b>${esc(m.name)} · ${esc(m.job)}</b><div class="sub">${r.name} · production ×${M.managerMult(S, b).toFixed(2).replace('.', ',')}</div></div>
+      <div class="row"><button class="ghost small" data-act="unassign" data-id="${b.id}">Retirer</button></div></div>`;
+  }
+  const can = M.MANAGERS.filter((x) => S.managers.owned[x.id] && x.types.includes(b.type));
+  return `<h3>Manager</h3>${can.length ? `<div class="chips">${can.map((x) => `<button class="chip" data-act="assign" data-id="${b.id}" data-mgr="${x.id}">${x.emoji} ${esc(x.name)} ×${(M.RARITY[x.rarity].mult * (1 + 0.1 * (S.managers.owned[x.id].lvl - 1))).toFixed(2).replace('.', ',')}</button>`).join('')}</div>`
+    : `<p class="muted">Aucun manager pour ce bâtiment. <button class="ghost small" data-act="open-mgr">Voir les managers</button></p>`}`;
+}
+
+function showRecruit(res) {
+  if (!res) return;
+  const r = M.RARITY[res.m.rarity];
+  sfx.play('done', 0.6);
+  showModal(`<div class="reveal" style="--rc:${r.color}"><span class="memo">${res.m.emoji}</span><b>${esc(res.m.name)}</b><small>${esc(res.m.job)} · ${r.name}</small></div>
+    <h2>${res.dup ? 'Doublon : il progresse !' : 'Nouveau manager !'}</h2>
+    <p class="muted">Peut diriger : ${res.m.types.map((t) => esc(BUILDINGS[t].name)).join(', ')}.</p>
+    <div class="row" style="justify-content:center"><button class="primary" data-act="modal-close">Super !</button></div>`);
+}
+
+function loginModal() {
+  const k = S.login.streak;
+  const days = M.LOGIN_STARS.map((n, i) => `<div class="day ${i + 1 < k ? 'past' : i + 1 === k ? 'today' : ''}"><small>Jour ${i + 1}</small><b>⭐${n}</b></div>`).join('');
+  showModal(`<h2>Bonus de connexion</h2><p class="muted">Reviens chaque jour : le bonus grandit pendant 7 jours.</p><div class="days">${days}</div>
+    <div class="row" style="justify-content:center"><button class="primary" data-act="login-claim">Récupérer ⭐${M.LOGIN_STARS[k - 1]}</button></div>`);
+}
+
+function metaBadges() {
+  const D = M.dailyMissions(S);
+  const ready = D.missions.filter((m) => !m.claimed && M.missionProgress(S, m) >= m.target).length + (D.missions.every((m) => m.claimed) && !D.chest ? 1 : 0)
+    + M.ACHIEVEMENTS.filter((a) => !S.ach.includes(a.id) && a.get(S) >= a.n).length;
+  $('qb-daily').hidden = !ready; setText('qb-daily', String(ready));
+  const free = S.stars >= M.PACK_COST;
+  $('qb-mgr').hidden = !free; setText('qb-mgr', '!');
+  setText('v-stars', fmt(S.stars));
+  setText('v-boost', S.boostLeft > 0 ? `×2 · ${duration(S.boostLeft)}` : 'Étoiles');
+  $('pill-stars').classList.toggle('boosting', S.boostLeft > 0);
+}
+
 // --- Histoire : dialogues des chapitres ------------------------------------------------------------
 
 let storyLines = null;
@@ -421,7 +523,8 @@ function updateStory() {
     if (!S.story.includes(storyKey(st, 'outro'))) { playStory(st, 'outro'); return; }
   }
   const st = S.stage;
-  if (CHAPTERS[st] && !S.story.includes(storyKey(st, 'intro'))) playStory(st, 'intro');
+  if (CHAPTERS[st] && !S.story.includes(storyKey(st, 'intro'))) { playStory(st, 'intro'); return; }
+  if (M.checkLogin(S) || S.login.pending) { if (!ui.loginShown) { ui.loginShown = true; loginModal(); } }
 }
 function playStory(st, part) {
   S.story.push(storyKey(st, part));
@@ -530,11 +633,13 @@ function updateQuests(silent = false) {
 function celebrate(q) {
   const amount = Math.round((q.reward || 0) * G.mult(S));
   if (amount) { S.credits += amount; S.earned += amount; }
+  const stars = q.stars ?? (q.reward ? 1 : 5);
+  S.stars += stars;
   sfx.play('done', 0.6);
-  if (tutorial?.active?.() || storyLines) { toast(`Quête terminée : ${q.text}${amount ? ` · +${fmt(amount)} crédits` : ''}`, true); return; }
+  if (tutorial?.active?.() || storyLines) { toast(`Quête terminée : ${q.text}${amount ? ` · +${fmt(amount)} crédits` : ''} · +${stars} ⭐`, true); return; }
   const el = document.createElement('div');
   el.className = 'reward';
-  el.innerHTML = `<b>Quête terminée !</b><span>${esc(q.text)}</span>${amount ? `<em>+${fmt(amount)} ${'<img src="assets/v2/i_credits.webp" alt="" />'}</em>` : ''}`;
+  el.innerHTML = `<b>Quête terminée !</b><span>${esc(q.text)}</span>${amount ? `<em>+${fmt(amount)} ${'<img src="assets/v2/i_credits.webp" alt="" />'}</em>` : ''}<em>+${stars} ⭐</em>`;
   $('game').appendChild(el);
   setTimeout(() => el.remove(), 2600);
 }
@@ -627,6 +732,28 @@ function handleAct(el) {
   sfx.unlock();
   switch (act) {
     case 'close': closeSheet(); break;
+    case 'boost': if (M.buyBoost(S)) { sfx.play('done', 0.6); toast('Boost ×2 activé !', true); } break;
+    case 'recruit': { const r = M.recruit(S); if (r) showRecruit(r); break; }
+    case 'claim-mission': {
+      const m = M.dailyMissions(S).missions[Number(el.dataset.i)];
+      if (m && !m.claimed && M.missionProgress(S, m) >= m.target) { m.claimed = true; S.credits += Math.round(m.credits); S.earned += Math.round(m.credits); giveStars(m.stars, 'mission du jour'); sfx.play('coin', 0.6); }
+      break;
+    }
+    case 'chest': {
+      const D = M.dailyMissions(S);
+      if (!D.chest && D.missions.every((m) => m.claimed)) { D.chest = true; S.credits += M.CHEST.credits; giveStars(M.CHEST.stars, 'coffre du jour'); showRecruit(M.grantRandomManager(S)); }
+      break;
+    }
+    case 'claim-ach': {
+      const a = M.ACHIEVEMENTS.find((x) => x.id === el.dataset.id);
+      if (a && !S.ach.includes(a.id) && a.get(S) >= a.n) { S.ach.push(a.id); giveStars(a.stars, `succès « ${a.name} »`); sfx.play('done', 0.6); }
+      break;
+    }
+    case 'assign': M.assignManager(S, el.dataset.mgr, id); sfx.play('confirm', 0.5); break;
+    case 'unassign': M.assignManager(S, null, id); break;
+    case 'open-mgr': openSheet({ kind: 'managers' }); return;
+    case 'login-claim': giveStars(M.LOGIN_STARS[S.login.streak - 1], `bonus du jour ${S.login.streak}`); S.login.pending = false; $('modal').hidden = true; sfx.play('coin', 0.6); persist(); return;
+    case 'speed-star': { const b = G.byId(S, id); if (b?.busy && S.stars >= 1) { S.stars -= 1; b.busy.left = 0.01; } break; }
     case 'send-opt': ui.send = { mode: el.dataset.mode, tier: Number(el.dataset.tier) }; break;
     case 'chain-build': chainBuild(el.dataset.type, el.dataset.res); return;
     case 'chain-link': chainLink(el.dataset.type, el.dataset.res, el.dataset.to); return;
@@ -777,6 +904,8 @@ function bindInput() {
     openSheet({ kind: 'chain', res: el.dataset.res });
   });
   $('story-next').addEventListener('click', nextStory);
+  $('q-daily').addEventListener('click', () => { sfx.unlock(); toggleSheet('daily'); });
+  $('q-mgr').addEventListener('click', () => { sfx.unlock(); toggleSheet('managers'); });
   $('q-obj').addEventListener('click', () => { sfx.unlock(); ui.objHidden = !ui.objHidden; });
   $('q-contracts').addEventListener('click', () => { sfx.unlock(); toggleSheet('contracts'); });
   $('q-tok').addEventListener('click', () => { sfx.unlock(); const t = has('tokamak'); renderer.centerOn(t.c + 1, t.r + 1); toggleSheet('tokamak'); });

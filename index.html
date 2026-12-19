@@ -16,13 +16,16 @@
 
     <header id="hud">
       <button class="pill" id="pill-credits" type="button" data-open="siege"><img src="assets/v2/i_credits.webp" alt="" /><span><b id="v-credits">0</b><small id="v-budget">+0/s</small></span></button>
+      <button class="pill pill-stars" id="pill-stars" type="button" data-open="stars"><span class="star">⭐</span><span><b id="v-stars">0</b><small id="v-boost">Boost</small></span></button>
       <button class="pill" id="pill-power" type="button" data-open="power"><img src="assets/v2/i_energie.webp" alt="" /><span><b id="v-power">0 / 0 kW</b><small>Énergie</small></span></button>
       <div id="resbar" aria-label="Ressources de l'étape en cours"></div>
     </header>
     <aside id="quests" aria-label="Quêtes">
       <button class="quest q-obj" id="q-obj" type="button" aria-label="Objectif"><img src="assets/sprites/mascotte-0.png" alt="" /><i class="qb">!</i></button>
+      <button class="quest q-daily" id="q-daily" type="button" aria-label="Missions du jour"><span class="qe">📅</span><i class="qb" id="qb-daily" hidden></i></button>
       <button class="quest q-contracts" id="q-contracts" type="button" aria-label="Contrats"><img src="assets/v2/i_credits.webp" alt="" /><i class="qb" id="qb-contracts" hidden></i></button>
       <button class="quest q-tok" id="q-tok" type="button" aria-label="Tokamak"><span class="ring" id="q-tok-ring"></span></button>
+      <button class="quest q-mgr" id="q-mgr" type="button" aria-label="Managers"><span class="qe">🧑‍🔧</span><i class="qb" id="qb-mgr" hidden></i></button>
     </aside>
     <button id="objective" type="button"><span><small>Objectif</small><b id="obj-text"></b><i class="bar"><i id="obj-bar"></i></i></span></button>
     <div id="camtools"><button class="roundb" id="rot-l" type="button" aria-label="Tourner à gauche">⟲</button><button class="roundb" id="rot-r" type="button" aria-label="Tourner à droite">⟳</button></div>

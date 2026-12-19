@@ -7,6 +7,7 @@ import {
   INCIDENTS, PRESTIGE_BONUS, BUDGET,
 } from './data.js';
 import { addBuilding, newRoute, createGame } from './world.js';
+import { ensureMeta, managerMult, boostMult } from './meta.js';
 
 const N = MAP_N;
 export const bus = new EventTarget();
@@ -33,7 +34,7 @@ export function beltTiles(S) {
 }
 
 export const stockCap = (S) => 200 + 300 * count(S, 'entrepot');
-export const collectorRate = (S, b) => defOf(b).rate * 1.5 ** (b.lvl - 1) * mult(S)
+export const collectorRate = (S, b) => defOf(b).rate * 1.5 ** (b.lvl - 1) * mult(S) * boostMult(S) * managerMult(S, b)
   * (S.incident?.pumpsOff && b.type === 'pompe' ? 0 : 1);
 export const outCap = (b) => 10 + 10 * b.lvl;
 export const inCap = (b, res) => (defOf(b).recipe?.in[res] ?? 0) * 6;
@@ -50,7 +51,7 @@ export function power(S) {
   return { supply, demand, ratio: demand > 0 ? Math.min(1, supply / demand) : 1 };
 }
 
-export const factorySpeed = (S, b, ratio) => 1.25 ** (b.lvl - 1) * ratio * (S.incident?.factory ?? 1) * mult(S);
+export const factorySpeed = (S, b, ratio) => 1.25 ** (b.lvl - 1) * ratio * (S.incident?.factory ?? 1) * mult(S) * boostMult(S) * managerMult(S, b);
 
 /** Ressources qu'un bâtiment peut expédier. */
 export function outputsOf(S, b) {
@@ -93,6 +94,7 @@ function deliver(S, b, res, n) {
   if (d.kind === 'hq') {
     const room = Math.max(0, stockCap(S) - S.stock[res]);
     const k = Math.min(n, room); S.stock[res] += k;
+    stat(S, res, n);
     if (k < n && S.autoSell[res]) { earn(S, (n - k) * sellPrice(S, res)); return n; }
     return k;
   }
@@ -100,11 +102,14 @@ function deliver(S, b, res, n) {
     const need = STAGES[S.stage]?.need[res] ?? 0;
     const k = Math.min(n, Math.max(0, need - (S.stageGiven[res] || 0)));
     S.stageGiven[res] = (S.stageGiven[res] || 0) + k;
+    if (k && b.type === 'tokamak' && !S._feeding) stat(S, res, k);
     if (k) checkStage(S);
     return k;
   }
   return 0;
 }
+
+function stat(S, res, n) { ensureMeta(S); S.stats.delivered[res] = (S.stats.delivered[res] || 0) + n; }
 
 function earn(S, amount) { S.credits += amount; S.earned += amount; }
 
@@ -203,6 +208,7 @@ export function deliverContract(S, id) {
   if (!k || S.stock[k.res] < k.qty) return false;
   S.stock[k.res] -= k.qty; earn(S, k.reward);
   S.contracts = S.contracts.filter((x) => x !== k);
+  ensureMeta(S); S.stats.contracts += 1;
   toast(`Contrat rempli pour ${k.partner} : +${Math.round(k.reward)} crédits.`);
   emit('sfx', 'confirm');
   return true;
@@ -232,6 +238,7 @@ function tickIncidents(S, dt) {
 export function tick(S, dt, { offline = false } = {}) {
   if (S.phase === 'won') return;
   S.time += dt;
+  if (S.boostLeft > 0) S.boostLeft = Math.max(0, S.boostLeft - dt);
   earn(S, budget(S) * dt);
   const pw = power(S);
   for (const b of S.buildings) {
@@ -343,6 +350,8 @@ export function speedUp(S, b) {
 }
 function finishWork(S, b) {
   const w = b.busy; b.busy = null;
+  ensureMeta(S);
+  if (w.kind === 'upgrade') S.stats.upgrades += 1; else S.stats.built += 1;
   if (w.kind === 'upgrade') { b.lvl += 1; toast(`${defOf(b).name} passe au niveau ${b.lvl} !`); }
   else toast(`${defOf(b).name} : construction terminée.`);
   emit('sfx', 'done'); emit('built', b);
@@ -476,6 +485,9 @@ export function prestige(S) {
   const meta = { points: S.meta.points + prestigePoints(S), totalCredits: S.meta.totalCredits + S.earned, cycle: S.meta.cycle + 1 };
   const fresh = createGame(meta);
   fresh.tutorial = null; fresh.flags = { ...S.flags };
+  // Ce qui se garde d'un cycle à l'autre : étoiles, managers (sans affectation), succès, connexion, statistiques.
+  ensureMeta(S);
+  Object.assign(fresh, { stars: S.stars, managers: { owned: S.managers.owned, assign: {} }, ach: S.ach, login: S.login, stats: S.stats, daily: S.daily, story: [] });
   return fresh;
 }
 
@@ -498,7 +510,7 @@ export function feedTokamak(S, quiet = false) {
     const k = Math.min(Math.floor(S.stock[res] || 0), Math.max(0, need - (S.stageGiven[res] || 0)));
     if (k <= 0) continue;
     S.stock[res] -= k; n += k;
-    deliver(S, tok, res, k);
+    S._feeding = true; deliver(S, tok, res, k); S._feeding = false;
     if (STAGES[S.stage] !== st) break;
   }
   if (n) emit('sfx', 'confirm'); else if (!quiet) emit('sfx', 'error');

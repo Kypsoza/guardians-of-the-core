@@ -349,3 +349,31 @@ body { background: linear-gradient(180deg, #58c3ff 0%, #a8e3ff 60%, #d6f3ff 100%
 #story-title { display: block; margin-top: 6px; font-weight: 800; color: #e0861a; font-size: 12.5px; text-transform: uppercase; letter-spacing: .04em; }
 #story-text { margin: 4px 0 8px; font-size: 16px; font-weight: 700; color: var(--trait); line-height: 1.35; }
 .story-box .row { justify-content: flex-end; }
+
+/* Étoiles, missions, managers */
+.pill-stars .star { width: 38px; height: 38px; display: grid; place-items: center; font-size: 26px; }
+.pill-stars.boosting { background: linear-gradient(#fff6c2, #ffe066); animation: pulse .8s infinite alternate; }
+.cost.stars { color: #b07800; }
+.qe { font-size: 28px; line-height: 1; }
+.qe.big { font-size: 30px; width: 40px; text-align: center; }
+.q-daily { background: #c9f0ff; } .q-mgr { background: #ffd0e6; }
+.item.claimed { opacity: .6; }
+.item .ok { font-weight: 900; color: #23803a; font-size: 20px; }
+.item .bar { margin: 4px 0 2px; height: 8px; }
+.chest { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; margin: 10px 0; padding: 8px 10px; border: 3px dashed #e0b35a; border-radius: 16px; background: #fff8e6; }
+.chest.ready { border-style: solid; border-color: var(--trait); background: #fff1b8; animation: pulse .7s infinite alternate; }
+.mgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; margin-top: 10px; }
+.mcard { border: 3px solid var(--trait); border-radius: 16px; background: #fff; box-shadow: inset 0 -6px 0 var(--rc), 0 3px 0 var(--trait); padding: 8px 6px 12px; display: grid; justify-items: center; text-align: center; gap: 1px; }
+.mcard.unknown { filter: grayscale(1); opacity: .55; }
+.mcard .memo { font-size: 34px; }
+.mcard b { font-size: 14px; } .mcard small { font-size: 11px; color: var(--muted); line-height: 1.2; }
+.reveal { margin: 0 auto 10px; width: 150px; border: 4px solid var(--trait); border-radius: 22px; background: radial-gradient(circle, #fff 30%, var(--rc)); box-shadow: 0 0 30px var(--rc), 0 5px 0 var(--trait); padding: 16px 8px; display: grid; justify-items: center; animation: reveal .6s ease-out; }
+.reveal .memo { font-size: 60px; } .reveal b { font-size: 20px; } .reveal small { font-weight: 700; color: var(--trait); }
+@keyframes reveal { 0% { transform: rotateY(90deg) scale(.6); } 60% { transform: rotateY(-10deg) scale(1.08); } 100% { transform: none; } }
+.days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin: 10px 0 14px; }
+.day { border: 3px solid var(--trait); border-radius: 12px; padding: 4px 2px; background: #fff; display: grid; justify-items: center; }
+.day small { font-size: 10px; color: var(--muted); font-weight: 700; } .day b { font-size: 13px; }
+.day.past { opacity: .5; } .day.today { background: #ffe25a; box-shadow: 0 3px 0 var(--trait); transform: scale(1.08); }
+@media (max-width: 520px) { #hud .pill small { display: none; } .pill { min-height: 38px; padding-right: 8px; } .pill img, .pill-stars .star { width: 28px; height: 28px; font-size: 20px; } }
+/* Téléphone : quand une fiche est ouverte, la colonne de quêtes ne dépasse pas sous la fiche. */
+@media (max-width: 600px) { body.sheet-open #quests .quest:nth-child(n+4) { opacity: 0; pointer-events: none; } }
