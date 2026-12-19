@@ -974,20 +974,26 @@ export async function createRenderer(host, assets) {
     return ray.ray.intersectPlane(plane, hit) ? hit.clone() : new THREE.Vector3(cam.tx, 0, cam.tz);
   }
   const clampT = () => { const m = (N / 2) * T; cam.tx = Math.max(-m, Math.min(m, cam.tx)); cam.tz = Math.max(-m, Math.min(m, cam.tz)); };
+  let fitted = false;
   function fit() {
     resize();
+    const ratio = fitted ? cam.half / cam.base : 1;
     // Portrait : environ 3 parcelles en largeur ; paysage : environ 6.
     const across = W / H < 1 ? 6.5 : 12;
     cam.base = Math.max(5, (across * T * 1.15) / 2 / (W / H));
     cam.min = cam.base * 0.55; cam.max = Math.min(cam.base * 2.6, (N * T * 0.62) / Math.min(1, W / H));
-    cam.half = cam.base;
+    // Au redimensionnement (barre du navigateur, rotation), on garde le zoom et la position.
+    cam.half = Math.max(cam.min, Math.min(cam.max, cam.base * ratio)); fitted = true;
     applyCamera();
   }
+  let glide = null;
   function pan(dx, dy) {
+    glide = null;
     const a = groundAt(W / 2, H / 2); const b = groundAt(W / 2 + dx, H / 2 + dy);
     cam.tx -= b.x - a.x; cam.tz -= b.z - a.z; clampT(); applyCamera();
   }
   function zoomAt(f, sx, sy) {
+    glide = null;
     const a = groundAt(sx, sy);
     cam.half = Math.max(cam.min, Math.min(cam.max, cam.half / f)); applyCamera();
     const b = groundAt(sx, sy);
@@ -997,6 +1003,20 @@ export async function createRenderer(host, assets) {
     const [x, z] = cell(c, r); cam.tx = x; cam.tz = z; applyCamera();
     pan(0, -H * (0.5 - fy));
   }
+  /** Glisse en douceur la caméra pour mettre la case (c, r) à la hauteur fy de l'écran. */
+  function glideTo(c, r, fy = 0.45) {
+    const fx = cam.tx; const fz = cam.tz;
+    centerOn(c, r, fy); const tx = cam.tx; const tz = cam.tz;
+    cam.tx = fx; cam.tz = fz; applyCamera();
+    glide = { fx, fz, tx, tz, t0: performance.now() };
+  }
+  function stepGlide(now) {
+    if (!glide) return;
+    const k = Math.min(1, (now - glide.t0) / 380); const e = ease(k);
+    cam.tx = glide.fx + (glide.tx - glide.fx) * e; cam.tz = glide.fz + (glide.tz - glide.fz) * e; applyCamera();
+    if (k >= 1) glide = null;
+  }
+  function screenToGround(sx, sy) { const p = groundAt(sx, sy); return { c: p.x / T + N / 2 - 0.5, r: p.z / T + N / 2 - 0.5 }; }
   const pickables = () => objG.children.filter((o) => o.userData.bid != null);
   function screenToTile(sx, sy) {
     ndc.set((sx / W) * 2 - 1, -(sy / H) * 2 + 1);
@@ -1018,12 +1038,39 @@ export async function createRenderer(host, assets) {
   resize(); fit();
 
   let last = 0;
+  // --- Aperçu du bâtiment à poser : modèle transparent sur sa parcelle, cases vertes ou rouges ----------
+  const ghostOk = new THREE.MeshBasicMaterial({ color: 0x5fe34a, transparent: true, opacity: 0.6, depthWrite: false });
+  const ghostBad = new THREE.MeshBasicMaterial({ color: 0xff5a4a, transparent: true, opacity: 0.6, depthWrite: false });
+  function drawGhost(S, ui, now) {
+    if (!ui.place || ui.place === 'route' || !ui.ghost) return;
+    const type = ui.place; const s = G.sizeOfType(type); const [gc, gr] = ui.ghost;
+    const ok = !G.placeError(S, type, gc, gr);
+    const o = get(`ghost:${type}`, () => {
+      const g = new THREE.Group();
+      const m = buildingModel(S, { id: -1, type, c: gc, r: gr, lvl: 1, busy: null, made: 0 });
+      m.traverse((k) => { if (k.isMesh) { k.material = k.material.clone(); k.material.transparent = true; k.material.opacity = 0.78; k.castShadow = false; } });
+      g.add(m); g.userData.h = m.userData.h || 2; return g;
+    });
+    const [x, z] = cell(gc + (s - 1) / 2, gr + (s - 1) / 2);
+    o.position.set(x, 0.12 + Math.abs(Math.sin(now / 260)) * 0.25, z);
+    const f = get(`ghostTiles:${s}:${ok}`, () => {
+      const g = new THREE.Group(); const q = geo('ghq', () => new THREE.BoxGeometry(T * 0.96, 0.05, T * 0.96));
+      for (let dr = 0; dr < s; dr += 1) for (let dc = 0; dc < s; dc += 1) { const m = new THREE.Mesh(q, ok ? ghostOk : ghostBad); m.position.set((dc - (s - 1) / 2) * T, 0.09, (dr - (s - 1) / 2) * T); m.renderOrder = 3; g.add(m); }
+      return g;
+    });
+    f.position.set(x, 0, z);
+    (ok ? ghostOk : ghostBad).opacity = 0.45 + Math.sin(now / 220) * 0.15;
+    place(label('ghostArrow', 'hint ghost', ok ? '✥' : '✖'), x, (o.userData.h || 2) + 1.0, z);
+  }
+
   function sync(S, ui, now = performance.now()) {
     if (resize()) fit();
+    stepGlide(now);
     buildGround(S);
     drawRoads(S);
     for (const b of S.buildings) buildingSprite(S, b, ui, now);
     overlays(S, ui, now);
+    drawGhost(S, ui, now);
     if (ui.tile) frame('sel', ui.tile[0], ui.tile[1], 1, 0xffffff);
     if (ui.hint && now < ui.hint.until) {
       const h = ui.hint; const [x, z] = cell(h.c + (h.size - 1) / 2, h.r + (h.size - 1) / 2);
@@ -1042,7 +1089,7 @@ export async function createRenderer(host, assets) {
   }
 
   return {
-    canvas: gl.domElement, sync, fit, pan, zoomAt, screenToTile, tileToScreen, centerOn, popAt,
+    canvas: gl.domElement, sync, fit, pan, zoomAt, screenToTile, screenToGround, tileToScreen, centerOn, glideTo, popAt,
     resetGround: () => { groundKey = ''; overlayKey = ''; for (const [k, o] of pool) { objG.remove(o); pool.delete(k); } },
     get lod() { return lod; },
   };

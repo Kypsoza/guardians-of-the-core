@@ -158,16 +158,23 @@ function renderQuests() {
   const show = !ui.place && !ui.tab;
   $('quests').hidden = !show;
   if (!show) return;
-  const html = Q.activeQuests(S).map((q) => {
+  const list = Q.activeQuests(S);
+  const ids = list.map((q) => q.id).join('|');
+  const root = $('quests');
+  // La liste change : on refait les cartes (avec leur petite animation d'arrivée).
+  if (ids !== lastQuests) { root.innerHTML = list.map((q) => `<div class="qcard" data-act="quest-hint" data-q="${q.id}"></div>`).join(''); lastQuests = ids; }
+  // Sinon on ne touche qu'au contenu de chaque carte : pas de clignotement.
+  list.forEach((q, i) => {
+    const el = root.children[i]; if (!el) return;
     const ready = Q.questReady(S, q); const p = Math.round(q.progress(S) * 100);
     const rew = Object.entries(q.reward || {}).map(([r, n]) => `${ic(r)}${fmt(n)}`).join(' ');
-    return `<div class="qcard${ready ? ' ready' : ''}" data-act="quest-hint" data-q="${q.id}">
-      <span class="qi">${q.icon}</span><span class="qb"><b>${esc(q.text)}</b>
+    const html = `<span class="qi">${q.icon}</span><span class="qb"><b>${esc(q.text)}</b>
       ${q.deliver ? `<small>${costHtml(q.deliver)}</small>` : `<i class="bar"><i style="width:${p}%"></i></i>`}
       <small class="rw">${rew}${q.extraText ? ` ${esc(q.extraText)}` : ''}</small></span>
-      ${ready ? `<button class="claim" type="button" data-act="quest-claim" data-q="${q.id}">${q.deliver ? 'Livrer' : 'Récupérer'}</button>` : ''}</div>`;
-  }).join('');
-  if (html !== lastQuests) { $('quests').innerHTML = html; lastQuests = html; }
+      ${ready ? `<button class="claim" type="button" data-act="quest-claim" data-q="${q.id}">${q.deliver ? 'Livrer' : 'Récupérer'}</button>` : ''}`;
+    el.classList.toggle('ready', ready);
+    if (el._h !== html) { el.innerHTML = html; el._h = html; }
+  });
 }
 function claimQuest(id) {
   const q = Q.questList(S).find((x) => x.id === id);
@@ -350,9 +357,25 @@ function startPlace(type) {
     sfx.play('error'); return;
   }
   ui.place = type; ui.erase = false; closePanel(); ui.tab = null;
+  ui.ghost = null;
+  if (type !== 'route') {
+    // Emplacement proposé : le plus proche du centre de l'écran.
+    const H = $('stage').clientHeight; const W = $('stage').clientWidth;
+    const mid = renderer.screenToTile(W / 2, H * 0.45);
+    v.sort((a, b) => Math.hypot(a[0] - mid.c, a[1] - mid.r) - Math.hypot(b[0] - mid.c, b[1] - mid.r));
+    ui.ghost = [v[0][0], v[0][1]];
+    const s = G.sizeOfType(type);
+    renderer.glideTo(v[0][0] + (s - 1) / 2, v[0][1] + (s - 1) / 2, 0.45);
+  }
   sfx.play('click', 0.3);
 }
-function stopPlace() { ui.place = null; ui.erase = false; }
+function stopPlace() { ui.place = null; ui.erase = false; ui.ghost = null; }
+function confirmPlace() {
+  if (!ui.place || !ui.ghost) return;
+  const type = ui.place;
+  const b = G.build(S, type, ui.ghost[0], ui.ghost[1]);
+  if (b) { vibe(20); stopPlace(); }
+}
 function renderPlacebar() {
   const show = !!ui.place;
   $('placebar').hidden = !show;
@@ -360,7 +383,14 @@ function renderPlacebar() {
   const d = BUILDINGS[ui.place];
   const html = ui.place === 'route'
     ? `<span><b>🛣️ Routes</b><small>${ui.erase ? 'Touche une route pour l’enlever' : 'Glisse le doigt pour tracer. Gratuit !'}</small></span><button class="ghost small" data-act="erase">${ui.erase ? '✏️ Tracer' : '🧽 Gomme'}</button><button class="primary small" data-act="place-done">Terminé</button>`
-    : `<span><b>${BICON[ui.place] || ''} ${esc(d.name)}</b><small>Touche une case verte · ${S.free[ui.place] ? '🎁 offert' : costHtml(G.buildCost(S, ui.place))}</small></span><button class="ghost small" data-act="place-done">Annuler</button>`;
+    : (() => {
+      const err = ui.ghost ? G.placeError(S, ui.place, ui.ghost[0], ui.ghost[1]) : 'choisis un emplacement';
+      const cost = G.buildCost(S, ui.place); const rich = G.canAfford(S, cost);
+      const why = err ? `<em class="bad">❌ ${esc(err)}</em>` : !rich ? `<em class="bad">Il manque : ${G.missing(S, cost).map((r) => esc(RES[r].name.toLowerCase())).join(', ')}</em>` : 'Glisse-le ou touche la carte pour le déplacer';
+      return `<span><b>${BICON[ui.place] || ''} ${esc(d.name)}</b><small>${S.free[ui.place] ? '🎁 offert' : costHtml(cost)}</small><small>${why}</small></span>
+        <button class="ghost small round" data-act="place-done" aria-label="Annuler">✖</button>
+        <button class="primary small round ok" data-act="place-ok" aria-label="Construire" ${err || !rich ? 'disabled' : ''}>✔</button>`;
+    })();
   if ($('placebar')._h !== html) { $('placebar').innerHTML = html; $('placebar')._h = html; }
 }
 
@@ -474,8 +504,15 @@ function eraIntro(then) {
 
 function selectBuilding(b) {
   if (b.type === 'chantier') { openTab('chantier'); return; }
-  const ctr = G.center(b); renderer.centerOn(ctr.c, ctr.r, 0.24);
   openPanel({ kind: 'building', id: b.id });
+  focusBuilding(b);
+}
+/** Garde le bâtiment choisi au milieu de la carte encore visible (au-dessus de la fiche). */
+function focusBuilding(b) {
+  const ctr = G.center(b); const H = $('stage').clientHeight || window.innerHeight;
+  const top = $('panel').hidden ? H : $('panel').getBoundingClientRect().top - $('stage').getBoundingClientRect().top;
+  const fy = Math.max(0.18, Math.min(0.5, (top / 2 + 20) / H));
+  renderer.glideTo(ctr.c, ctr.r, fy);
 }
 function onTap(c, r, bid) {
   vibe(6);
@@ -483,8 +520,9 @@ function onTap(c, r, bid) {
     if (ui.place === 'route') { if (ui.erase) G.removeRoad(S, c, r); else G.build(S, 'route', c, r); return; }
     const type = ui.place;
     const [ac, ar] = G.anchorFor(S, type, c, r);
-    const b = G.build(S, type, ac, ar);
-    if (b) { vibe(20); stopPlace(); if (BUILDINGS[type].kind === 'warehouse' || BUILDINGS[type].kind === 'pylon') {} }
+    // Pendant le tutoriel, toucher la forêt construit tout de suite ; sinon on déplace l'aperçu.
+    if (tutorial.active()) { ui.ghost = [ac, ar]; confirmPlace(); return; }
+    ui.ghost = [ac, ar]; sfx.play('click', 0.25);
     return;
   }
   const b = bid ? G.byId(S, bid) : G.buildingAt(S, c, r);
@@ -508,6 +546,7 @@ function handleAct(el) {
     case 'cat': ui.cat = el.dataset.cat; break;
     case 'place': startPlace(el.dataset.type); break;
     case 'place-done': stopPlace(); break;
+    case 'place-ok': confirmPlace(); break;
     case 'erase': ui.erase = !ui.erase; break;
     case 'upgrade': { const b = G.byId(S, id); if (b && G.upgrade(S, b)) vibe(10); break; }
     case 'downgrade': { const b = G.byId(S, id); if (b) G.downgrade(S, b); break; }
@@ -515,7 +554,7 @@ function handleAct(el) {
     case 'bonus-up': G.buyBonus(S, el.dataset.type); break;
     case 'res': if (ui.panel?.kind === 'res' && ui.panel.res === el.dataset.res && el.closest('#resbar')) closePanel(); else { stopPlace(); openPanel({ kind: 'res', res: el.dataset.res }); } break;
     case 'chain': openPanel({ kind: 'chain', res: el.dataset.res }); break;
-    case 'goto': { const b = G.byId(S, id); if (b) { renderer.centerOn(G.center(b).c, G.center(b).r); selectBuilding(b); } break; }
+    case 'goto': { const b = G.byId(S, id); if (b) selectBuilding(b); break; }
     case 'zone': { const z = Number(el.dataset.z); renderer.centerOn(...ZONE_CENTER(z)); openPanel({ kind: 'zone', z }); break; }
     case 'buy-zone': if (G.buyZone(S, Number(el.dataset.z))) closePanel(); break;
     case 'clear': if (G.clearObstacle(S, Number(el.dataset.c), Number(el.dataset.r))) closePanel(); break;
@@ -571,14 +610,21 @@ function toggleFullscreen() {
 function bindInput() {
   const stage = $('stage');
   const pts = new Map();
-  let moved = 0; let pinch = 0; let downEl = null; let painting = false; let lastPaint = '';
+  let moved = 0; let pinch = 0; let downEl = null; let painting = false; let lastPaint = ''; let dragGhost = false;
   const tileOf = (e) => { const rect = stage.getBoundingClientRect(); return renderer.screenToTile(e.clientX - rect.left, e.clientY - rect.top); };
   const paint = (e) => { const t = tileOf(e); const k = `${t.c},${t.r}`; if (k === lastPaint) return; lastPaint = k; if (ui.erase) G.removeRoad(S, t.c, t.r); else if (!G.placeError(S, 'route', t.c, t.r)) G.build(S, 'route', t.c, t.r); };
   stage.addEventListener('pointerdown', (e) => {
     downEl = e.target.closest?.('[data-bid],[data-zone],[data-bonus]') || null;
     stage.setPointerCapture(e.pointerId);
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (pts.size === 1) { moved = 0; painting = ui.place === 'route' && !downEl; lastPaint = ''; if (painting) { sfx.unlock(); paint(e); } }
+    if (pts.size === 1) {
+      moved = 0; painting = ui.place === 'route' && !downEl; lastPaint = ''; if (painting) { sfx.unlock(); paint(e); }
+      dragGhost = false;
+      if (ui.place && ui.place !== 'route' && ui.ghost) {
+        const t = tileOf(e); const s = G.sizeOfType(ui.place);
+        dragGhost = t.c >= ui.ghost[0] - 1 && t.c < ui.ghost[0] + s + 1 && t.r >= ui.ghost[1] - 1 && t.r < ui.ghost[1] + s + 1;
+      }
+    }
     if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = Math.hypot(a.x - b.x, a.y - b.y); moved = 99; painting = false; }
   });
   stage.addEventListener('pointermove', (e) => {
@@ -588,6 +634,7 @@ function bindInput() {
       const dx = e.clientX - p.x; const dy = e.clientY - p.y;
       moved += Math.abs(dx) + Math.abs(dy);
       if (painting) paint(e);
+      else if (dragGhost) { if (moved > 4) { const rect = stage.getBoundingClientRect(); const g = renderer.screenToGround(e.clientX - rect.left, e.clientY - rect.top); const s = G.sizeOfType(ui.place); const nc = Math.round(g.c - (s - 1) / 2); const nr = Math.round(g.r - (s - 1) / 2); if (!ui.ghost || nc !== ui.ghost[0] || nr !== ui.ghost[1]) { ui.ghost = [nc, nr]; vibe(4); } } }
       else if (moved > 8) renderer.pan(dx, dy);
     }
     p.x = e.clientX; p.y = e.clientY;
@@ -602,6 +649,7 @@ function bindInput() {
     if (!pts.has(e.pointerId)) return;
     pts.delete(e.pointerId);
     if (painting) { painting = false; return; }
+    if (dragGhost && moved > 4) { dragGhost = false; return; }
     if (pts.size || moved > 8 || e.type !== 'pointerup') return;
     sfx.unlock();
     if (downEl?.dataset.bonus) { handleAct({ dataset: { act: 'bonus' } }); return; }

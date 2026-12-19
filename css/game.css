@@ -414,3 +414,9 @@ body:has(#panel:not([hidden])) #tip { bottom: auto; top: calc(var(--top) + 52px)
 .l3.pop { display: flex; align-items: center; gap: 3px; padding: 2px 8px 2px 3px; background: #fff; border-radius: 14px; border: 2.5px solid var(--trait); box-shadow: 0 2px 0 var(--trait); color: #2a7a1f; font-size: 15px; text-shadow: none; }
 .l3.pop b { font-weight: 900; }
 .l3.pop img { width: 22px; height: 22px; }
+/* v4.1 : aperçu de placement */
+#placebar small em { font-style: normal; }
+#placebar small em.bad { color: #d23b2c; }
+#placebar .round { width: 46px; height: 46px; border-radius: 50%; padding: 0; font-size: 22px; flex: 0 0 auto; display: grid; place-items: center; }
+#placebar .round.ok:disabled { filter: grayscale(1); opacity: .5; }
+.l3.hint.ghost { font-size: 20px; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: #fff; color: var(--trait); border: 3px solid var(--trait); box-shadow: 0 3px 0 var(--trait); filter: none; }
