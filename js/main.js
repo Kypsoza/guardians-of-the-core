@@ -403,6 +403,7 @@ function settingsModal() {
       <button class="secondary small" data-act="fullscreen">⛶ Plein écran</button>
       ${connected ? '<button class="ghost small" data-act="signout">Se déconnecter</button>' : '<button class="ghost small" data-act="signin">☁️ Sauvegarde cloud</button>'}
       <button class="ghost small" data-act="save">Sauvegarder</button>
+      <button class="ghost small" data-act="tuto-replay">👷 Revoir le tutoriel</button>
     </div>
     <p class="muted">Astuce : ajoute le jeu à l’écran d’accueil pour l’avoir comme une appli.</p>
     <div class="row center"><button class="danger small" data-act="reset">${ui.confirmReset ? 'Vraiment tout effacer ?' : 'Recommencer à zéro'}</button><button class="primary" data-act="modal-close">Fermer</button></div>
@@ -538,6 +539,9 @@ function handleAct(el) {
     case 'world': worldModal(); break;
     case 'site': { const k = el.dataset.site; if (!SITES[k]) break; S = G.startSite(S, k); renderer.resetGround(); closeModal(); closePanel(); ui.tab = 'map'; $('page').hidden = true; renderer.fit(); centerStart(); sfx.setMusicEra(4); eraIntro(); persist(); break; }
     case 'fullscreen': toggleFullscreen(); break;
+    case 'tuto-start': closeModal(); ui.mode = null; openTab('map'); tutorial.start(0); break;
+    case 'tuto-skip': closeModal(); tutorial.finish(); break;
+    case 'tuto-replay': closeModal(); ui.mode = null; openTab('map'); tutorial.start(0); break;
     case 'vibe': setPref('gotc_vibe', el.checked ? '1' : '0'); break;
     case 'save': persist(true); break;
     case 'signin': closeModal(); $('auth-modal').showModal(); break;
@@ -552,6 +556,7 @@ function handleAct(el) {
 async function resetAll() {
   try { for (const k of Object.keys(localStorage)) if (k.startsWith('gotc')) localStorage.removeItem(k); } catch { /* ignore */ }
   S = createGame();
+  S.tutorial = 0; S.freshStart = true;
   await persist();
   location.reload();
 }
@@ -694,6 +699,11 @@ function checkMeta() {
   for (const a of M.ACHIEVEMENTS) if (!S.ach.includes(a.id) && a.get(S) >= a.n) { S.ach.push(a.id); S.stars += a.stars; toast(`🏆 Succès : ${a.name} (+${a.stars} ⭐)`, true); sfx.play('done'); }
   if (M.checkLogin(S)) toast('Bonus de connexion disponible dans Missions !', true);
 }
+// Au début d'une partie : proposer le tutoriel ou le passer.
+function askTutorial() {
+  showModal(`<div class="celebrate">👷</div><h2>Tutoriel</h2><p class="muted">Marcel et Camille te montrent les bases en 2 minutes.</p>
+    <div class="row center"><button class="ghost" data-act="tuto-skip">Passer</button><button class="primary" data-act="tuto-start">C’est parti</button></div>`);
+}
 function centerStart() {
   const sg = has('siege');
   if (S.site === 'cadarache' && S.era === 0) renderer.centerOn(sg.c + 1, sg.r + 2);
@@ -716,7 +726,7 @@ async function boot() {
   setTimeout(() => $('loading').remove(), 600);
   M.ensureMeta(S); checkMeta();
   // Nouvelle partie : l'histoire de l'ère 1, puis le tutoriel.
-  if (!hadSave) eraIntro(() => { if (!tutorialDone()) tutorial.start(); });
+  if (!hadSave || S.freshStart) { S.freshStart = false; S.tutorial = null; eraIntro(() => askTutorial()); }
   else if (ui.pendingReturn) returnModal(ui.pendingReturn);
   else if (S.tutorial != null) tutorial.start(S.tutorial);
   if ('serviceWorker' in navigator && location.protocol === 'https:' && !location.hostname.endsWith('claudeusercontent.com')) navigator.serviceWorker.register('sw.js').catch(() => {});
