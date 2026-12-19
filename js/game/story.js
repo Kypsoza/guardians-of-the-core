@@ -47,7 +47,7 @@ export function partnerHtml(partner) {
 export const ERA_STORY = [
   { title: 'Ère 1 · L’électricité', lines: [
     ['camille', 'Bienvenue à Cadarache ! Avant ITER, il y a eu un village au bord de la Durance. On commence par lui apporter l’électricité.'],
-    ['marcel', 'Un moulin, une carrière, une mine. Mais c’est toi qui organises tout : qui travaille où, et quel chariot emporte quoi.'],
+    ['marcel', 'Ici, pas d’argent : on paie avec ce qu’on produit. Du bois, de la pierre, et tout ce que tu fabriqueras avec.'],
   ] },
   { title: 'Ère 2 · L’industrie', lines: [
     ['marcel', 'Le village tourne. Place aux usines : charbon, acier, et un vrai barrage sur la Durance.'],
@@ -59,7 +59,7 @@ export const ERA_STORY = [
   ] },
   { title: 'Ère 4 · La recherche', lines: [
     ['ines', 'En 1988, Tore Supra s’allume ici : un tokamak aux aimants supraconducteurs. Le premier du genre !'],
-    ['camille', 'Construis un laboratoire : la recherche débloque des technologies bien utiles.'],
+    ['camille', 'Il nous faut de l’électronique et du câble supraconducteur. Les chaînes vont s’allonger !'],
   ] },
   { title: 'Ère 5 · ITER', lines: [
     ['camille', 'Le grand jour : 35 pays choisissent Cadarache pour construire ITER, le plus grand tokamak du monde.'],

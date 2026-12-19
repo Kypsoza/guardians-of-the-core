@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
   <title>Guardians of the Core</title>
-  <meta name="claude:search" content="Guardians of the Core est un jeu de gestion incrémental en 3D façon tycoon mobile : on raconte l'histoire de Cadarache, du moulin sur la Durance jusqu'à ITER et DEMO, en construisant mines et usines sur des emplacements fixes, avec des ouvriers à répartir, de l'énergie à produire et des lignes de camions à organiser, puis des centrales à fusion dans le monde, sur la Lune et sur Mars." />
+  <meta name="claude:search" content="Guardians of the Core est un jeu de chaînes de production en 3D façon Production Chain Tycoon : les ressources servent de monnaie. On raconte l'histoire de Cadarache, du moulin sur la Durance jusqu'à ITER et DEMO, en posant scieries, mines et usines sur leur terrain, reliées par la route à un entrepôt, avec du courant à distribuer et des zones à acheter, puis des centrales à fusion dans le monde." />
   <meta name="theme-color" content="#58c3ff" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -20,38 +20,23 @@
     <div id="stage"></div>
 
     <header id="hud">
-      <button class="pill" id="pill-credits" type="button" data-tab="upgrade"><img src="assets/v2/i_credits.webp" alt="" /><b id="v-credits">0</b></button>
-      <button class="pill" id="pill-income" type="button" data-tab="upgrade"><span class="pe">📈</span><b id="v-income">+0/s</b></button>
-      <button class="pill pill-stars" id="pill-stars" type="button" data-tab="shop"><span class="pe">⭐</span><b id="v-stars">0</b></button>
+      <div id="resbar" role="list" aria-label="Ressources"></div>
       <button class="roundb small-r" id="btn-full" type="button" aria-label="Plein écran">⛶</button>
       <button class="roundb small-r" id="btn-settings" type="button" aria-label="Réglages">⚙</button>
     </header>
-
-    <div id="topstack">
-    <div id="resbar" role="list" aria-label="Ressources"></div>
-    <button id="questbar" type="button" aria-label="Quête : toucher pour un indice">
-      <span class="qi" id="quest-icon">🎯</span>
-      <span class="qt"><small id="quest-reward">Quête</small><b id="quest-text"></b><i class="bar"><i id="quest-bar"></i></i></span>
-      <span class="help" id="quest-help">?</span>
-    </button>
-    <div id="hintbox" hidden></div>
-    <div class="toprow"><div id="incident" hidden></div><button id="chantier-pill" type="button"><span id="ch-icon">🏗️</span><span><small id="ch-era"></small><b id="ch-text"></b></span><span class="ring" id="ch-ring"></span></button></div>
-    </div>
+    <div id="quests" aria-label="Quêtes"></div>
     <div id="toasts" aria-live="polite"></div>
-
-    <button id="btn-build" type="button" aria-label="Construire"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M8 40 26 22" stroke="#8a5a32" stroke-width="7" stroke-linecap="round"/><path d="M20 10l10-4 12 12-4 10-6-6-4 2-6-6 2-4z" fill="#6b7280" stroke="#3a2a1a" stroke-width="3" stroke-linejoin="round"/></svg><b>Construire</b></button>
-    <div id="buildbar" hidden><span>Touche un <b>+</b> pour construire</span><button type="button" class="ghost small" id="build-done">Terminé</button></div>
+    <div id="placebar" hidden></div>
 
     <section id="panel" hidden><button class="close" type="button" data-act="close" aria-label="Fermer">✕</button><div id="panel-body"></div></section>
-    <section id="page" hidden><button class="xbtn" type="button" data-act="close-page" aria-label="Fermer">✕</button><div id="page-body"></div></section>
 
     <nav id="tabs" aria-label="Menu principal">
-      <button class="tab on" type="button" data-tab="map"><span>🗺️</span><b>Carte</b></button>
-      <button class="tab" type="button" data-tab="transport"><span>🚚</span><b>Transport</b></button>
-      <button class="tab" type="button" data-tab="upgrade"><span>⬆️</span><b>Améliorer</b></button>
-      <button class="tab" type="button" data-tab="missions"><span>📋</span><b>Missions</b><i class="badge" id="badge-missions" hidden></i></button>
-      <button class="tab" type="button" data-tab="shop"><span>⭐</span><b>Boutique</b></button>
+      <button class="tab" type="button" data-tab="build"><span>🔨</span><b>Construire</b></button>
+      <button class="tab" type="button" data-tab="quests"><span>📜</span><b>Quêtes</b><i class="badge" id="badge-quests" hidden></i></button>
+      <button class="tab" type="button" data-tab="chantier"><span>🏗️</span><b>Chantier</b><i class="badge" id="badge-chantier" hidden>!</i></button>
     </nav>
+
+    <div id="tip" hidden><span id="tip-avatar"></span><p id="tip-text"></p><button id="tip-ok" class="primary small" type="button">OK</button></div>
 
     <section id="modal" hidden><div class="mwrap"><button class="xbtn" id="modal-x" type="button" data-act="modal-close" aria-label="Fermer">✕</button><div id="modal-body"></div></div></section>
 

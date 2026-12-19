@@ -1,118 +1,134 @@
-// Création d'une partie (v3) : carte fixe inspirée du plan de Cadarache. La Durance au nord,
-// les routes déjà tracées, des emplacements fixes pour chaque bâtiment, le grand chantier au
-// centre. Les zones s'ouvrent avec les ères de l'histoire.
+// Création d'une partie (v4, façon Production Chain Tycoon). Carte de 30 × 30 cases en 3 × 3 zones :
+// Cadarache au centre (offerte), les autres zones s'achètent avec des ressources quand l'ère les ouvre.
+// La Durance traverse la carte d'ouest en est. Forêts, collines, bancs de sable et gisements sont des
+// terrains : les bâtiments de récolte se posent dessus. Les villages sont du décor (et des quêtes).
 
-import { MAP_N, RES, SITES, FLEET, DEFAULT_PRIO, BUILDINGS, STAFF_MAX, SIEGE_WORKERS } from './data.js';
+import { MAP_N, ZONE, RES, SITES, START_STOCK, START_ZONE } from './data.js';
 
-export const SCHEMA = 6;
+export const SCHEMA = 7;
 const N = MAP_N;
 
-/** Zone d'une case : 0 nord-ouest (ère 1), 1 nord-est (ère 2), 2 sud-ouest (ère 3), 3 sud-est (ère 4), 4 centre. */
-export function zoneOf(c, r) {
-  if (c >= 7 && c <= 12 && r >= 7 && r <= 12) return 4;
-  if (r <= 9 && c <= 12 && (r <= 6 || c <= 6)) return 0;
-  if (r <= 9) return 1;
-  if (c <= 6 || (c <= 9 && r >= 13)) return 2;
-  return 3;
+export const zoneOf = (c, r) => Math.floor(r / ZONE) * 3 + Math.floor(c / ZONE);
+export const ZONE_CENTER = (z) => [(z % 3) * ZONE + ZONE / 2 - 0.5, Math.floor(z / 3) * ZONE + ZONE / 2 - 0.5];
+
+// Villages (décor + quêtes de livraison) : coin haut-gauche d'un bloc 3 × 3.
+export const TOWNS = [
+  { id: 'saintpaul', name: 'Saint-Paul', c: 14, r: 2 },
+  { id: 'manosque', name: 'Manosque', c: 3, r: 3 },
+  { id: 'vinon', name: 'Vinon', c: 14, r: 25 },
+  { id: 'aix', name: 'Aix', c: 25, r: 25 },
+];
+export const ENTREPOT_AT = { c: 13, r: 16 };
+export const CHANTIER_AT = { c: 15, r: 15 };
+
+function rng(seed) {
+  let a = seed >>> 0;
+  return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
-
-const line = (c0, c1, r0, r1) => { const out = []; for (let c = c0; c <= c1; c += 1) for (let r = r0; r <= r1; r += 1) out.push([c, r]); return out; };
-export const ROADS = [
-  ...line(0, 19, 3, 3), ...line(10, 10, 4, 6),
-  ...line(7, 12, 7, 7), ...line(7, 12, 12, 12), ...line(7, 7, 8, 11), ...line(12, 12, 8, 11),
-  ...line(0, 6, 10, 10), ...line(13, 19, 10, 10),
-  ...line(10, 10, 13, 19), ...line(0, 19, 16, 16),
-  ...line(4, 4, 4, 15), ...line(15, 15, 4, 15),
-];
-
-// Emplacements fixes (coin haut-gauche, 2×2). kind : any, river, ou ressource du gisement.
-export const SLOTS = [
-  // Ère 1 : le village au bord de la Durance
-  [1, 1, 'river'], [4, 1, 'river'], [7, 1, 'river'], [10, 1, 'river'],
-  [2, 4, 'sable'], [2, 8, 'sable'], [2, 6, 'fer'], [0, 8, 'fer'],
-  [0, 4, 'any'], [5, 6, 'any'], [5, 8, 'any'], [8, 4, 'any'],
-  // Ère 2 : l'industrie
-  [14, 1, 'river'], [17, 1, 'river'],
-  [16, 4, 'charbon'], [18, 4, 'charbon'], [18, 8, 'charbon'],
-  [13, 4, 'any'], [13, 6, 'any'], [13, 8, 'any'], [16, 6, 'any'], [16, 8, 'any'],
-  // Ère 3 : l'atome
-  [0, 11, 'cuivre'], [0, 14, 'cuivre'], [0, 17, 'uranium'], [2, 17, 'uranium'],
-  [2, 11, 'any'], [2, 14, 'any'], [5, 11, 'any'], [5, 14, 'any'], [8, 13, 'any'], [5, 17, 'any'], [8, 17, 'any'],
-  // Ère 4 : la recherche
-  [16, 17, 'cuivre'], [18, 17, 'uranium'],
-  [13, 11, 'any'], [13, 14, 'any'], [16, 11, 'any'], [18, 11, 'any'], [16, 14, 'any'], [18, 14, 'any'],
-  [11, 13, 'any'], [11, 17, 'any'], [13, 17, 'any'],
-];
-export const SIEGE_AT = { c: 5, r: 4 };
-export const DEPOT_AT = { c: 11, r: 4 };
-export const CHANTIER_AT = { c: 8, r: 8 };
+const seedOf = (s) => [...s].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7);
+export const riverRow = (c) => 12 + Math.round(1.2 * Math.sin(c * 0.33 + 2.0));
 
 function makeTiles(site) {
   const mods = SITES[site]?.mods || {};
-  const roads = new Set(ROADS.map(([c, r]) => `${c},${r}`));
+  const rand = rng(seedOf(site));
   const tiles = [];
-  for (let r = 0; r < N; r += 1) {
-    for (let c = 0; c < N; c += 1) {
-      let t = 'herbe';
-      if (r <= 2) t = mods.noRiver ? 'sable' : 'eau';
-      if (roads.has(`${c},${r}`)) t = 'route';
-      tiles.push({ t, zone: zoneOf(c, r) });
+  for (let r = 0; r < N; r += 1) for (let c = 0; c < N; c += 1) tiles.push({ t: 'herbe', z: zoneOf(c, r), road: false, obs: null });
+  const T = (c, r) => (c >= 0 && r >= 0 && c < N && r < N ? tiles[r * N + c] : null);
+  const set = (c, r, t, onlyGrass = true) => { const x = T(c, r); if (x && (!onlyGrass || x.t === 'herbe')) x.t = t; };
+  const blob = (cx, cr, rad, t, dens = 0.85) => {
+    for (let r = Math.floor(cr - rad); r <= Math.ceil(cr + rad); r += 1) for (let c = Math.floor(cx - rad); c <= Math.ceil(cx + rad); c += 1) {
+      const d = Math.hypot(c - cx, r - cr);
+      if (d <= rad && rand() < dens * (1 - (d / (rad + 0.5)) ** 3)) set(c, r, t);
+    }
+  };
+
+  // La Durance (2 cases de large) et ses bancs de sable.
+  for (let c = 0; c < N; c += 1) {
+    const r0 = riverRow(c); const prev = c > 0 ? riverRow(c - 1) : r0;
+    for (let r = Math.min(r0, prev); r <= Math.max(r0, prev) + 1; r += 1) set(c, r, mods.noRiver ? 'sable' : 'eau', false);
+  }
+  for (let c = 0; c < N; c += 1) {
+    const r0 = riverRow(c);
+    if (rand() < 0.3) set(c, r0 - 1, 'sable');
+    if (rand() < 0.3) set(c, r0 + 2, 'sable');
+  }
+
+  // Cadarache (zone de départ) : posé à la main pour que le début soit toujours jouable.
+  for (let r = 15; r <= 18; r += 1) for (let c = 10; c <= 12; c += 1) if (!(c === 12 && r === 18)) set(c, r, 'foret');
+  set(11, 19, 'foret');
+  for (const [c, r] of [[13, 17], [13, 18], [14, 18], [12, 19], [13, 19], [14, 19]]) set(c, r, 'colline');
+  for (const [c, r] of [[18, 18], [19, 18], [19, 19], [18, 19]]) set(c, r, 'colline');
+  for (const [c, r] of [[16, 15], [11, 13], [18, 15]]) { const x = T(c, r); if (x && x.t === 'herbe') x.t = 'sable'; }
+  for (const [c, r] of [[19, 15], [11, 14]]) T(c, r).obs = 'buisson';
+  T(18, 16).obs = 'rocher';
+
+  // Les autres zones : forêts, collines et gisements selon l'ère qui les ouvre.
+  const feats = {
+    0: [['colline', 2.5, 2], ['cuivre', 1.6, 1], ['uranium', 1.2, 1], ['foret', 2, 1]],
+    1: [['foret', 2.4, 2], ['colline', 2, 1]],
+    2: [['niobium', 1.5, 1], ['colline', 2.2, 1], ['foret', 2, 1], ['lithium', 1, 1]],
+    3: [['fer', 1.8, 1], ['foret', 2.2, 2], ['colline', 1.6, 1]],
+    5: [['charbon', 1.8, 1], ['fer', 1.3, 1], ['colline', 1.8, 1]],
+    6: [['niobium', 1.3, 1], ['foret', 2.6, 2], ['cuivre', 1.2, 1]],
+    7: [['uranium', 1.6, 1], ['cuivre', 1.2, 1], ['foret', 1.8, 1]],
+    8: [['lithium', 1.8, 1], ['colline', 2, 1], ['charbon', 1.2, 1]],
+  };
+  for (const [z, list] of Object.entries(feats)) {
+    const zc = (Number(z) % 3) * ZONE; const zr = Math.floor(Number(z) / 3) * ZONE;
+    for (const [t, rad, n] of list) {
+      for (let k = 0; k < n; k += 1) {
+        let cx; let cr; let tries = 0;
+        do { cx = zc + 2 + rand() * (ZONE - 4); cr = zr + 2 + rand() * (ZONE - 4); tries += 1; }
+        while (tries < 30 && (T(Math.round(cx), Math.round(cr)).t !== 'herbe' || Math.abs(cr - riverRow(Math.round(cx))) < 2.5));
+        blob(cx, cr, rad, t, ['foret', 'colline'].includes(t) ? 0.85 : 0.95);
+      }
     }
   }
+  if (mods.crowded) for (let i = 0; i < 8; i += 1) blob(rand() * N, rand() * N, 1.6, 'colline');
+
+  // Villages
+  for (const tw of TOWNS) for (let r = tw.r; r < tw.r + 3; r += 1) for (let c = tw.c; c < tw.c + 3; c += 1) set(c, r, 'ville', false);
+
+  // Obstacles sur une partie des prairies (hors Cadarache), nettoyables contre des ressources.
+  const OBS = ['rocher', 'buisson', 'souche'];
+  for (const x of tiles) if (x.t === 'herbe' && x.z !== START_ZONE && rand() < (mods.crowded ? 0.22 : 0.13)) x.obs = OBS[Math.floor(rand() * 3)];
+  // Le chantier et l'entrepôt de départ sont sur de la prairie dégagée.
+  for (let r = CHANTIER_AT.r; r < CHANTIER_AT.r + 3; r += 1) for (let c = CHANTIER_AT.c; c < CHANTIER_AT.c + 3; c += 1) Object.assign(T(c, r), { t: 'herbe', obs: null });
+  Object.assign(T(ENTREPOT_AT.c, ENTREPOT_AT.r), { t: 'herbe', obs: null });
   return tiles;
 }
 
-export function createGame(meta = { points: 0, cycle: 1, done: [] }, site = 'cadarache') {
-  const mods = SITES[site]?.mods || {};
+export function createGame(meta = { points: 0, done: [] }, site = 'cadarache') {
   const S = {
-    v: SCHEMA, site, meta: { points: 0, cycle: 1, done: [], ...meta },
-    credits: site === 'cadarache' ? 250 : 5e5, earned: 0, time: 0,
-    era: SITES[site]?.start ?? 2, stage: 0, given: {},
-    tiles: makeTiles(site), slots: [], buildings: [], nextId: 1,
-    fleet: {}, depotLvl: 1, siegeLvl: 1, vehicles: [], lines: [], extraWorkers: 0, prio: [...DEFAULT_PRIO],
-    stock: {}, research: { pts: 0, done: [] }, pollution: 0,
-    contracts: [], contractClock: 30, incident: null, nextIncident: 240,
-    quest: 0, story: [], flags: {}, savedAt: null,
+    v: SCHEMA, site, meta: { points: 0, done: [], ...meta }, time: 0,
+    stage: 0, stageBusy: null, stock: {}, known: [],
+    tiles: makeTiles(site), buildings: [], nextId: 1, zones: [START_ZONE],
+    bonusUp: {}, free: {}, pollution: 0, boostLeft: 0,
+    bonus: { next: 240, active: null },
+    quests: { done: [], claimed: [] }, deliveries: {}, stats: { made: {}, harvest: 0, built: {} },
+    seen: {}, story: [], tutorial: null, savedAt: null, rev: 1,
   };
-  if (site !== 'cadarache') S.era = 4;
   for (const k of Object.keys(RES)) S.stock[k] = 0;
-  for (const f of FLEET) S.fleet[f.id] = { n: 0, lvl: 1 };
-  SLOTS.forEach(([c, r, kind], i) => {
-    const k = kind === 'river' && mods.noRiver ? 'any' : kind;
-    S.slots.push({ id: i + 1, c, r, kind: k, zone: zoneOf(c, r), b: null });
-  });
-  addBuilding(S, 'siege', SIEGE_AT.c, SIEGE_AT.r);
-  addBuilding(S, 'depot', DEPOT_AT.c, DEPOT_AT.r);
+  const start = site === 'cadarache' ? START_STOCK : { bois: 3000, pierre: 3000, planches: 3000, beton: 5000, acier: 5000, pain: 500 };
+  for (const [k, n] of Object.entries(start)) { S.stock[k] = n; S.known.push(k); }
+  if (site !== 'cadarache') S.zones = [0, 1, 2, 3, 4, 5, 6, 7, 8].filter((z) => z === START_ZONE);
   addBuilding(S, 'chantier', CHANTIER_AT.c, CHANTIER_AT.r);
-  S.fleet.chariot.n = 1;
-  if (site !== 'cadarache') { S.fleet.chariot.n = 4; S.fleet.camionnette.n = 3; S.fleet.camion.n = 2; }
+  addBuilding(S, 'entrepot', ENTREPOT_AT.c, ENTREPOT_AT.r);
   return S;
 }
 
-export function addBuilding(S, type, c, r, slotId = null) {
-  const b = { id: S.nextId++, type, c, r, slot: slotId, lvl: 1, inb: {}, outb: {}, prog: 0, work: 0, made: 0, staff: 0 };
+export function addBuilding(S, type, c, r) {
+  const b = { id: S.nextId++, type, c, r, lvl: 1, busy: null, spent: {}, made: 0, e: 0 };
   S.buildings.push(b);
-  if (slotId) S.slots.find((s) => s.id === slotId).b = b.id;
+  S.rev += 1;
   return b;
 }
 
 export function hydrate(saved) {
-  if (saved?.v === 5) migrate5(saved);
   if (!saved || saved.v !== SCHEMA) return null;
-  saved.vehicles ??= [];
-  saved.lines ??= [];
+  saved.rev = (saved.rev || 0) + 1;
+  saved.seen ??= {};
+  saved.free ??= {};
+  saved.bonusUp ??= {};
   return saved;
-}
-
-// Parties v3.2 (livraisons auto) : bâtiments déjà pourvus en ouvriers, véhicules libres, pas de ligne.
-function migrate5(S) {
-  S.v = SCHEMA; S.lines = [];
-  let used = 0;
-  for (const b of S.buildings) {
-    const k = BUILDINGS[b.type]?.kind;
-    b.staff = ['collector', 'factory', 'lab'].includes(k) ? STAFF_MAX : 0;
-    used += b.staff;
-  }
-  S.extraWorkers = Math.max(0, used - (S.site === 'cadarache' ? SIEGE_WORKERS : 30));
-  for (const v of S.vehicles || []) { v.job = null; v.line = null; v.load = 0; v.path = null; }
 }

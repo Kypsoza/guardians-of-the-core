@@ -13,6 +13,7 @@ const FILES = {
   overclock: 'scifi/thrusterFire_000.ogg',
   shield: 'scifi/forceField_000.ogg',
   coin: 'interface/drop_002.ogg',
+  upgrade: 'interface/confirmation_002.ogg',
 };
 
 const cache = {};

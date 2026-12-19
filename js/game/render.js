@@ -1,16 +1,16 @@
-// Rendu 3D (Three.js) v3 : carte fixe vue de 3/4 (caméra fixe, zoom limité), routes déjà
-// tracées, emplacements fixes, bâtiments bas poly (Kenney City Kit Industrial + KayKit, CC0)
-// dont l'apparence change tous les 25 niveaux, grand chantier au centre, flotte commune avec
-// chargement visible, ouvriers, nuages. Les étiquettes HTML suivent le niveau de zoom :
-// de loin seulement les alertes, de près les badges de niveau.
+// Rendu 3D (Three.js) v4 : carte de 30 × 30 cases vue de 3/4 (caméra fixe, zoom limité). Terrains
+// (forêts, collines, sable, Durance, gisements), décor instancié, zones à acheter dans le brouillard,
+// routes posées par le joueur, bâtiments bas poly (Kenney City Kit Industrial + KayKit, CC0) qui
+// changent d'apparence avec le niveau, calques de placement et de courant, camions décoratifs.
 
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { MAP_N, BUILDINGS, RES, SITES } from './data.js';
+import { MAP_N, BUILDINGS, RES, SITES, TERRAIN, ZONES, ERAS, BONUSES } from './data.js';
+import { TOWNS, ZONE_CENTER } from './world.js';
 import * as G from './sim.js';
-import { managerById } from './meta.js';
 
+const esc = (v) => String(v).replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
 export const TW = 128;
 const N = MAP_N;
 const T = 2;
@@ -56,18 +56,6 @@ function mesh(g, m, x = 0, y = 0, z = 0) { const o = new THREE.Mesh(g, m); o.pos
 function at(o, x, y, z) { o.position.set(x, y, z); return o; }
 function shadows(o) { o.traverse((k) => { if (k.isMesh) { k.castShadow = true; k.receiveShadow = true; } }); return o; }
 const hash = (a, b) => { let h = (a * 374761393 + b * 668265263) >>> 0; h = ((h ^ (h >>> 13)) * 1274126177) >>> 0; return (h ^ (h >>> 16)) / 4294967296; };
-
-// Apparence par palier de 25 niveaux : modèle principal et accessoires.
-const TIERS = {
-  cimenterie: ['building-j', 'building-c', 'building-l', 'building-n'],
-  acierie: ['building-e', 'building-b', 'building-f', 'building-r'],
-  centrale_charbon: ['building-m', 'building-m', 'building-f', 'building-f'],
-  trefilerie: ['building-i', 'building-h', 'building-k', 'building-t'],
-  labo: ['building-t', 'building-o', 'building-g', 'building-d'],
-  bobinage: ['building-s', 'building-k', 'building-h', 'building-d'],
-  usine_deuterium: ['building-q', 'building-q', 'building-l', 'building-l'],
-  centrale_fission: ['building-g', 'building-g', 'building-o', 'building-d'],
-};
 
 export async function createRenderer(host, assets) {
   const { models } = assets;
@@ -222,7 +210,63 @@ export async function createRenderer(host, assets) {
   }
 
   function depositRocks(res, i) { return model(i % 2 ? 'rocks_A' : 'rocks_B', 1.7, { tint: RES[res]?.color ?? 0x999999 }); }
+  function box(w, h, d, color, x = 0, y = 0, z = 0, r = 0.08) { return mesh(geo(`bx${w}|${h}|${d}|${r}`, () => new RoundedBoxGeometry(w, h, d, 2, r)), mat(color), x, y + h / 2, z); }
+  function roofed(w, h, d, wall, roof) {
+    const g = new THREE.Group(); g.add(box(w, h, d, wall));
+    const rf = mesh(geo(`roof${w}|${d}`, () => new THREE.ConeGeometry(Math.max(w, d) * 0.74, 0.8, 4)), mat(roof), 0, h + 0.4, 0); rf.rotation.y = Math.PI / 4; rf.scale.set(w / Math.max(w, d), 1, d / Math.max(w, d)); g.add(rf);
+    return g;
+  }
+  function logs() { const g = new THREE.Group(); for (let k = 0; k < 3; k += 1) { const l = mesh(geo('log', () => new THREE.CylinderGeometry(0.22, 0.22, 1.5, 10)), mat(0xb9773e)); l.rotation.z = Math.PI / 2; l.position.set(0, 0.22 + (k === 2 ? 0.38 : 0), (k === 2 ? 0 : k - 0.5) * 0.46); g.add(l); } return g; }
+  function planks() { const g = new THREE.Group(); for (let k = 0; k < 4; k += 1) g.add(box(1.3, 0.12, 0.5, 0xe7b46a, 0, k * 0.13, 0, 0.02)); return g; }
+  function field() { const g = new THREE.Group(); g.add(box(3.2, 0.08, 2, 0x9a6a3a, 0, 0, 0, 0.02)); for (let k = -1; k <= 1; k += 1) g.add(box(3, 0.35, 0.42, 0xf2c14e, 0, 0.05, k * 0.6, 0.15)); return g; }
+  function pile(color, s = 1) { const p = mesh(geo('pile', () => new THREE.ConeGeometry(0.9, 0.9, 10)), mat(color), 0, 0.45, 0); p.scale.setScalar(s); return p; }
+  function fusionMini() { const t = tokamak(3); t.scale.setScalar(0.62); return t; }
 
+  // Bâtiments à l'échelle d'un emplacement 2 × 2 (réduits ensuite à une case).
+  function buildingModel(S, b) {
+    const tier = G.tierOf(b);
+    const g = new THREE.Group();
+    const add = (o, x = 0, z = 0, y = 0) => { o.position.set(x, y, z); g.add(o); return o; };
+    const props = (n) => { const spots = [[1.4, 1.4], [-1.4, 1.4], [1.4, -1.4]]; for (let k = 0; k < Math.min(n, 3); k += 1) add(model(k % 2 ? 'shipping-container-a' : 'detail-tank', 0.8), ...spots[k]); };
+    const T4 = (list) => list[Math.min(list.length - 1, tier)];
+    switch (b.type) {
+      case 'entrepot': add(model('cargodepot_B', 3.2)); add(model('containers_A', 1.3), 1.2, 1.2); break;
+      case 'scierie': add(roofed(1.8, 1.1, 1.4, 0xd59b5b, 0xc0492f), -0.5, -0.4); add(logs(), 0.8, 0.8); add(tree(0.9), 1.2, -1.1); if (tier >= 1) add(logs(), -0.9, 1.1); break;
+      case 'carriere': add(depositRocks('pierre', 1)); add(model('structure_low', 1.3 + tier * 0.2), 0.4, 0.3, 0.1); props(tier); break;
+      case 'menuiserie': add(roofed(2.2, 1.3, 1.6, 0xf3e6cf, 0x8a5a32), -0.3, -0.3); add(planks(), 1, 1.1); if (tier >= 1) add(model('chimney-small', 0.5), -1.1, -1); break;
+      case 'moulin': add(watermill(tier)); break;
+      case 'pylone': { const p = pylon(4.4); p.scale.set(1.6, 1, 1.6); add(p); break; }
+      case 'ferme': add(field(), 0, 0.7); add(roofed(1.4, 1, 1.2, 0xe8443a, 0xf3e6cf), -0.9, -1); add(silo(0xf3e6cf), 1.1, -1.1); break;
+      case 'boulangerie': add(roofed(2, 1.3, 1.6, 0xffe0b0, 0xd8603a)); add(model('chimney-small', 0.5), 0.8, -0.8, 1.3); add(smoke(false, 2.6), 0.8, -0.8); break;
+      case 'sabliere': add(pile(0xf1c75b, 1.2), -0.5, 0.3); add(model('structure_low', 1.4), 0.8, -0.6); break;
+      case 'cimenterie': add(model(T4(['building-j', 'building-c', 'building-l', 'building-n']), 2.6 + tier * 0.2), -0.3, 0.3); add(silo(0xd8d4cc), 1.3, -1.2); if (tier >= 1) add(silo(0xd8d4cc), 1.3, 0.1); break;
+      case 'mine_fer': case 'mine_charbon': case 'mine_cuivre': case 'mine_uranium': case 'mine_niobium': case 'mine_lithium':
+        add(depositRocks(G.outRes(b), 0)); add(model('drill_structure', 1.5 + tier * 0.2), 0.1, 0.1, 0.1); props(tier);
+        if (tier >= 2) add(model('chimney-small', 0.6), -1.2, -1.2);
+        break;
+      case 'acierie': add(model(T4(['building-e', 'building-b', 'building-f', 'building-r']), 3 + tier * 0.15)); add(smoke(false, 2.6), 0.8, -0.8); break;
+      case 'centrale_charbon': add(model('building-m', 2.8)); add(model('chimney-medium', 0.9), 1.4, -1.3); add(smoke(true, 3.4), 1.4, -1.3);
+        if (tier >= 1) { add(model('chimney-medium', 0.9), -1.4, -1.3); add(smoke(true, 3.4), -1.4, -1.3); } break;
+      case 'atelier': add(model(T4(['building-h', 'building-d', 'building-k', 'building-t']), 2.8)); add(model('shipping-container-b', 0.9), 1.4, 1.4); break;
+      case 'barrage': add(dam(tier)); break;
+      case 'trefilerie': add(model(T4(['building-i', 'building-h', 'building-k', 'building-t']), 3 + tier * 0.15)); add(coil(0xffd23a, 0.4, 0.15), 1.4, -1.3, 0.55).rotation.y = Math.PI / 4; break;
+      case 'usine_combustible': add(model('building-q', 2.6), -0.3, 0.3); add(model('detail-tank', 1), 1.2, -1.1); add(coil(0x7ad13b, 0.3, 0.12), -1.3, -1.3, 0.4); break;
+      case 'centrale_fission': add(coolingTower(), -0.8, -0.8); add(model(T4(['building-g', 'building-g', 'building-o', 'building-d']), 1.8), 0.9, 0.9);
+        if (tier >= 1) add(coolingTower(), 0.9, -1); add(smoke(false, 2.6), -0.8, -0.8); break;
+      case 'verrerie': add(model('building-k', 2.8)); add(model('chimney-small', 0.6), 1.3, -1.3); add(smoke(false, 2.4), 1.3, -1.3); break;
+      case 'electronique': add(model(T4(['building-t', 'building-o', 'building-g', 'building-d']), 3)); break;
+      case 'usine_supra': add(model('building-s', 2.8)); add(coil(0x5ab0ff, 0.5, 0.18), 1.3, -1.2, 0.7).rotation.y = Math.PI / 4; break;
+      case 'bobinage': add(model(T4(['building-s', 'building-k', 'building-h', 'building-d']), 3 + tier * 0.1)); add(coil(0xff7a2f, 0.55, 0.2), 1.3, -1.2, 0.75).rotation.y = Math.PI / 4; break;
+      case 'usine_deuterium': add(model('building-q', 2.4), -0.5, 0.4); add(model('detail-tank-large', 1.2), 1.1, -1); break;
+      case 'usine_tritium': add(model('building-l', 2.6), -0.4, 0.4); add(model('detail-tank-large', 1.2, { tint: 0xff6ad5 }), 1.1, -1); break;
+      case 'centrale_fusion': add(fusionMini()); break;
+      case 'chantier': add(chantierModel(S)); break;
+      default: add(box(3, 1, 3, 0xcccccc));
+    }
+    const bx = new THREE.Box3().setFromObject(g);
+    g.userData.h = Math.min(6, bx.max.y);
+    return g;
+  }
   function chantierModel(S) {
     const st = G.curStage(S) || G.stages(S)[G.stages(S).length - 1];
     const done = !G.curStage(S);
@@ -245,44 +289,6 @@ export async function createRenderer(host, assets) {
       const tk = tokamak(demo ? 2 + Math.min(1, step) : Math.min(3, step), demo); tk.scale.setScalar(demo ? 1.35 : 1.25); add(tk);
     }
     if (!done) add(crane(), -3, -3);
-    return g;
-  }
-
-  function buildingModel(S, b) {
-    const d = BUILDINGS[b.type];
-    const tier = G.tierOf(b);
-    const g = new THREE.Group();
-    const add = (o, x = 0, z = 0, y = 0) => { o.position.set(x, y, z); g.add(o); return o; };
-    const props = (n) => {
-      const spots = [[1.4, 1.4], [-1.4, 1.4], [1.4, -1.4]];
-      for (let k = 0; k < Math.min(n, 3); k += 1) add(model(k % 2 ? 'shipping-container-a' : 'detail-tank', 0.8), ...spots[k]);
-    };
-    switch (b.type) {
-      case 'moulin': add(watermill(tier)); break;
-      case 'barrage': add(dam(tier)); break;
-      case 'carriere': add(depositRocks('sable', 1)); add(model('structure_low', 1.3 + tier * 0.2), 0.4, 0.3, 0.1); props(tier); break;
-      case 'mine_fer': case 'mine_charbon': case 'mine_cuivre': case 'mine_uranium':
-        add(depositRocks(d.res, 0)); add(model('drill_structure', 1.5 + tier * 0.2), 0.1, 0.1, 0.1); props(tier);
-        if (tier >= 2) add(model('chimney-small', 0.6), -1.2, -1.2);
-        break;
-      case 'cimenterie': add(model(TIERS.cimenterie[tier], 2.6 + tier * 0.2), -0.3, 0.3); add(silo(0xd8d4cc), 1.3, -1.2); if (tier >= 1) add(silo(0xd8d4cc), 1.3, 0.1); break;
-      case 'acierie': add(model(TIERS.acierie[tier], 3 + tier * 0.15)); add(smoke(false, 2.6), 0.8, -0.8); break;
-      case 'centrale_charbon': add(model(TIERS.centrale_charbon[tier], 2.8)); add(model('chimney-medium', 0.9), 1.4, -1.3); add(smoke(true, 3.4), 1.4, -1.3);
-        if (tier >= 1) { add(model('chimney-medium', 0.9), -1.4, -1.3); add(smoke(true, 3.4), -1.4, -1.3); } break;
-      case 'centrale_fission': add(coolingTower(), -0.8, -0.8); add(model(TIERS.centrale_fission[tier], 1.8), 0.9, 0.9);
-        if (tier >= 1) add(coolingTower(), 0.9, -1); add(smoke(false, 2.6), -0.8, -0.8); break;
-      case 'trefilerie': add(model(TIERS.trefilerie[tier], 3 + tier * 0.15)); add(coil(0xffd23a, 0.4, 0.15), 1.4, -1.3, 0.55).rotation.y = Math.PI / 4; break;
-      case 'labo': add(model(TIERS.labo[tier], 3)); break;
-      case 'cite': add(model(['building_A', 'building_C', 'building_D', 'building_H'][tier], 2.4), -0.5, 0.3); add(model('bush', 0.7), 1.3, 1.2); add(model('bush', 0.6), 1.3, -1.1); break;
-      case 'bobinage': add(model(TIERS.bobinage[tier], 3 + tier * 0.1)); add(coil(0xff7a2f, 0.55, 0.2), 1.3, -1.2, 0.75).rotation.y = Math.PI / 4; break;
-      case 'usine_deuterium': add(model(TIERS.usine_deuterium[tier], 2.4), -0.5, 0.4); add(model('detail-tank-large', 1.2), 1.1, -1); break;
-      case 'siege': add(model('building_B', 3.3, { rotY: -Math.PI / 2 })); add(model('streetlight', 0.5), 1.7, 1.7); break;
-      case 'depot': add(model('cargodepot_B', 3)); add(model('containers_A', 1.3), 1.2, 1.2); break;
-      case 'chantier': add(chantierModel(S)); break;
-      default: add(mesh(new RoundedBoxGeometry(3, 1, 3, 3, 0.2), mat(0xcccccc)), 0, 0, 0.5);
-    }
-    const box = new THREE.Box3().setFromObject(g);
-    g.userData.h = Math.min(6, box.max.y);
     return g;
   }
 
@@ -321,7 +327,7 @@ export async function createRenderer(host, assets) {
     }
   }
 
-  // --- Sol -----------------------------------------------------------------------------------------
+  // --- Sol : terrains, décor instancié, zones à acheter -----------------------------------------------
   const groundG = new THREE.Group(); scene.add(groundG);
   const island = mesh(new RoundedBoxGeometry(N * T + 1.2, 3, N * T + 1.2, 6, 0.9), mat(0x8a5a32), 0, -1.6, 0); island.castShadow = false;
   const grassMat = new THREE.MeshStandardMaterial({ color: 0x58cc32, roughness: 0.8 });
@@ -344,63 +350,91 @@ export async function createRenderer(host, assets) {
     }
     return ['road_junction', 0];
   }
-
+  const TILE_COL = { foret: 0x3f9e3a, colline: 0xa9b86a, sable: 0xe8cf8f, eau: 0x2bb0f2, ville: 0xd9d2c4, ore: 0xb9b2a4 };
+  const rockGeo = geo('rock', () => new THREE.DodecahedronGeometry(0.5, 0));
   let groundKey = '';
   function buildGround(S) {
-    const key = `${S.site}|${S.era}`;
+    const occ = G.net(S).occ;
+    const key = `${S.site}|${S.zones.join(',')}|${S.tiles.reduce((n, t) => n + (t.obs ? 1 : 0), 0)}|${[...occ.keys()].length}|${S.buildings.length}|${S.rev}`;
     if (key === groundKey) return;
     groundKey = key;
     groundG.clear();
     const site = SITES[S.site] || SITES.cadarache;
     grassMat.color.setHex(site.ground);
-    const at = (c, r) => (c >= 0 && r >= 0 && c < N && r < N ? S.tiles[r * N + c] : null);
-    const checker = []; const water = []; const sand = []; const fog = []; const concrete = [];
-    const slotTile = new Set(); for (const s of S.slots) for (const [a, b2] of [[0, 0], [1, 0], [0, 1], [1, 1]]) slotTile.add(`${s.c + a},${s.r + b2}`);
+    const tiles = { checker: [], fog: [] }; const trees = []; const rocks = []; const ores = {}; const bushes = []; const stumps = [];
     for (let r = 0; r < N; r += 1) {
       for (let c = 0; c < N; c += 1) {
-        const t = at(c, r); const [x, z] = cell(c, r);
-        if (t.t === 'eau') water.push([x, z]);
-        else if (t.t === 'sable') sand.push([x, z]);
-        else if (t.zone === 4 && t.t !== 'route') concrete.push([x, z]);
-        else if ((c + r) % 2) checker.push([x, z]);
-        if (!G.zoneOpen(S, t.zone)) fog.push([x, z]);
-        if (t.t === 'route') {
-          const set = new Set();
-          if (at(c + 1, r)?.t === 'route') set.add('E');
-          if (at(c - 1, r)?.t === 'route') set.add('W');
-          if (at(c, r + 1)?.t === 'route') set.add('S');
-          if (at(c, r - 1)?.t === 'route') set.add('N');
-          const [name, k] = roadFor(set);
-          const m = models[name].clone(true); m.rotation.y = (k * Math.PI) / 2; m.position.set(x, 0.001, z);
-          m.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
-          groundG.add(m);
-        } else if (t.t !== 'eau' && !slotTile.has(`${c},${r}`) && t.zone !== 4 && !(c >= 5 && c <= 6 && r >= 4 && r <= 5) && !(c >= 11 && c <= 12 && r >= 4 && r <= 5)) {
-          // Décor : Provence sur les bords (cyprès, lavande, pins), industriel au centre.
-          const h = hash(c, r); const edge = Math.min(c, r, N - 1 - c, N - 1 - r);
-          const d = new THREE.Group(); d.position.set(x, 0, z);
-          if (edge <= 1 && h < 0.75) { for (let k = 0; k < 3; k += 1) { const tr = (h * 10 + k) % 2 < 1 ? tree(0.7 + hash(c + k, r) * 0.5, site.space ? 0x9aa3ad : 0x3fae3a) : cypress(0.8); tr.position.set((hash(c, r + k) - 0.5) * 1.3, 0, (hash(c + k, r + 7) - 0.5) * 1.3); d.add(tr); } }
-          else if (edge <= 3 && h < 0.3 && !site.space) d.add(lavender());
-          else if (h < 0.2) { const tr = cypress(0.7 + h); tr.position.set((h - 0.1) * 4, 0, 0.3); d.add(tr); }
-          else if (h < 0.3) d.add(model('bush', 0.8));
-          if (d.children.length) groundG.add(shadows(d));
-        }
+        const t = S.tiles[r * N + c]; const [x, z] = cell(c, r); const h = hash(c, r);
+        const kind = TERRAIN[t.t]?.ore ? 'ore' : t.t;
+        if (kind === 'herbe') { if ((c + r) % 2) tiles.checker.push([x, z]); } else (tiles[kind] ||= []).push([x, z]);
+        const busy = occ.has(r * N + c);
+        if (busy) continue;
+        if (t.t === 'foret') for (let k = 0; k < 3; k += 1) trees.push([x + (hash(c + k, r) - 0.5) * 1.2, z + (hash(c, r + k * 3) - 0.5) * 1.2, 0.55 + hash(c + k, r + 1) * 0.45, h < 0.3 ? 0x2f8a3a : 0x3fae3a]);
+        else if (t.t === 'colline') for (let k = 0; k < 2; k += 1) rocks.push([x + (hash(c + k, r + 2) - 0.5) * 1, z + (hash(c + 5, r + k) - 0.5) * 1, 0.8 + hash(c, r + k) * 0.7, 0x9a9488]);
+        else if (TERRAIN[t.t]?.ore) { const res = TERRAIN[t.t].ore; for (let k = 0; k < 3; k += 1) (ores[res] ||= []).push([x + (hash(c + k, r + 4) - 0.5) * 1.2, z + (hash(c + 3, r + k) - 0.5) * 1.2, 0.45 + hash(c + k, r) * 0.4]); }
+        if (t.obs === 'rocher') rocks.push([x, z, 1.5, 0x8d8a84]);
+        else if (t.obs === 'buisson') bushes.push([x, z]);
+        else if (t.obs === 'souche') stumps.push([x, z]);
       }
     }
-    const inst = (list, g, m, y, recv = true) => {
-      if (!list.length) return;
-      const im = new THREE.InstancedMesh(g, m, list.length); im.receiveShadow = recv;
+    const inst = (list, g, m, y, recv = true, cast = false) => {
+      if (!list.length) return null;
+      const im = new THREE.InstancedMesh(g, m, list.length); im.receiveShadow = recv; im.castShadow = cast;
       const mx = new THREE.Matrix4();
       list.forEach(([x, z], i) => { mx.makeTranslation(x, y, z); im.setMatrixAt(i, mx); });
-      groundG.add(im);
+      groundG.add(im); return im;
     };
     const shade = new THREE.Color(site.ground).multiplyScalar(0.93).getHex();
-    inst(checker, geo('tilePlane', () => new THREE.BoxGeometry(T, 0.02, T)), mat(shade), 0.0);
-    inst(concrete, geo('concTile', () => new THREE.BoxGeometry(T, 0.03, T)), mat(0xc9ced6), 0.0);
-    inst(sand, geo('sandTile', () => new THREE.BoxGeometry(T, 0.04, T)), mat(0xe8cf8f), 0.0);
-    inst(water, geo('waterTile', () => new THREE.BoxGeometry(T, 0.06, T)), mat(0x2bb0f2, { roughness: 0.2 }), 0.01);
-    inst(fog, geo('fogTile', () => new THREE.BoxGeometry(T, 0.6, T)), new THREE.MeshStandardMaterial({ color: 0xf2f6fb, transparent: true, opacity: 0.72, roughness: 1 }), 0.3, false);
+    const tileG = geo('tileB', () => new THREE.BoxGeometry(T, 0.04, T));
+    inst(tiles.checker, tileG, mat(shade), 0.0);
+    for (const k of ['foret', 'colline', 'sable', 'ville', 'ore']) inst(tiles[k] || [], tileG, mat(TILE_COL[k]), 0.005);
+    inst(tiles.eau || [], geo('waterTile', () => new THREE.BoxGeometry(T, 0.06, T)), mat(0x2bb0f2, { roughness: 0.2 }), 0.01);
+    // Brouillard léger sur les zones à acheter (un bloc par zone)
+    const fogMat = new THREE.MeshStandardMaterial({ color: 0xf4f8fc, transparent: true, opacity: 0.5, roughness: 1, depthWrite: false });
+    for (let zn = 0; zn < 9; zn += 1) {
+      if (G.zoneOwned(S, zn)) continue;
+      const [cc, rr] = ZONE_CENTER(zn); const [x, z] = cell(cc, rr);
+      const f = new THREE.Mesh(geo('fogZone', () => new RoundedBoxGeometry(10 * T - 0.1, 0.5, 10 * T - 0.1, 2, 0.12)), fogMat); f.position.set(x, 0.25, z); f.renderOrder = 2; groundG.add(f);
+    }
+    // Décor instancié (rapide à refaire quand on construit)
+    const mx = new THREE.Matrix4(); const q = new THREE.Quaternion(); const sc = new THREE.Vector3(); const p = new THREE.Vector3(); const col = new THREE.Color();
+    const scatter = (list, g, m, yOf, sOf, colOf) => {
+      if (!list.length) return;
+      const im = new THREE.InstancedMesh(g, m, list.length); im.castShadow = true; im.receiveShadow = true;
+      list.forEach((it, i) => { const s = sOf(it); sc.set(s, s * (it.sy || 1), s); q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), (it[0] * 7.3) % 6.28); p.set(it[0], yOf(it, s), it[1]); mx.compose(p, q, sc); im.setMatrixAt(i, mx); if (colOf) im.setColorAt(i, col.setHex(colOf(it))); });
+      groundG.add(im);
+    };
+    scatter(trees, geo('trunk', () => new THREE.CylinderGeometry(0.12, 0.16, 0.7, 8)), mat(0x8a5a32), (it, s) => 0.35 * s, (it) => it[2]);
+    scatter(trees, geo('crownT', () => new THREE.SphereGeometry(0.6, 12, 9)), mat(0xffffff), (it, s) => 1.05 * s, (it) => it[2], (it) => it[3]);
+    scatter(rocks, rockGeo, mat(0xffffff, { flatShading: true }), (it, s) => 0.2 * s, (it) => it[2], (it) => it[3]);
+    for (const [res, list] of Object.entries(ores)) scatter(list, rockGeo, mat(RES[res].color, { flatShading: true, roughness: 0.5 }), (it, s) => 0.25 * s, (it) => it[2]);
+    scatter(bushes.flatMap(([x, z]) => [[x - 0.3, z], [x + 0.3, z + 0.2], [x, z - 0.3]]), geo('bushS', () => new THREE.SphereGeometry(0.42, 10, 8)), mat(0x5fbf3a), (it, s) => 0.3 * s, () => 1);
+    scatter(stumps, geo('stump', () => new THREE.CylinderGeometry(0.35, 0.42, 0.45, 10)), mat(0x9a6a3a), () => 0.22, () => 1);
+    // Villages : quelques maisons
+    for (const tw of TOWNS) {
+      const houses = ['building_A', 'building_C', 'building_D', 'building_H', 'building_B'];
+      for (let k = 0; k < 5; k += 1) {
+        const [x, z] = cell(tw.c + [0.2, 1.8, 0.4, 1.9, 1][k], tw.r + [0.3, 0.2, 1.8, 1.7, 1][k]);
+        const m = model(houses[k], 1.5, { rotY: (k % 4) * Math.PI / 2 }); m.position.set(x, 0, z); groundG.add(m);
+      }
+    }
   }
-
+  // Routes : un modèle par case, gardé tant que la forme ne change pas.
+  function drawRoads(S) {
+    const nt = G.net(S);
+    for (let i = 0; i < S.tiles.length; i += 1) {
+      const t = S.tiles[i]; if (!t.road) continue;
+      const c = i % N; const r = Math.floor(i / N); const set = new Set();
+      const isR = (cc, rr) => { const x = G.tileAt(S, cc, rr); if (!x) return false; if (x.road) return true; const bid = nt.occ.get(rr * N + cc); return bid != null && BUILDINGS[G.byId(S, bid)?.type]?.kind === 'warehouse'; };
+      if (isR(c + 1, r)) set.add('E'); if (isR(c - 1, r)) set.add('W'); if (isR(c, r + 1)) set.add('S'); if (isR(c, r - 1)) set.add('N');
+      const [name, k] = roadFor(set); const ok = nt.roadOk.has(i);
+      get(`road${i}:${name}:${k}:${ok}`, () => {
+        const m = models[name].clone(true); m.rotation.y = (k * Math.PI) / 2; const [x, z] = cell(c, r); m.position.set(x, 0.02, z);
+        m.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; if (!ok) { o.material = o.material.clone(); o.material.color = new THREE.Color(0xd9a0a0); } } });
+        return m;
+      });
+    }
+  }
   // --- Objets dynamiques (clé → objet) ---------------------------------------------------------------
   const objG = new THREE.Group(); scene.add(objG);
   const pool = new Map(); const used = new Set(); const anims = new Set();
@@ -435,112 +469,6 @@ export async function createRenderer(host, assets) {
   }
   const img = (res) => `<img src="${RES[res].img}" alt="" />`;
 
-  // --- Emplacements ------------------------------------------------------------------------------------
-  function drawSlots(S, ui) {
-    for (const s of S.slots) {
-      if (s.b) continue;
-      const open = G.zoneOpen(S, s.zone);
-      const [x, z] = cell(s.c + 0.5, s.r + 0.5);
-      get(`slot${s.id}:${s.kind}`, () => {
-        const g = new THREE.Group(); g.position.set(x, 0, z);
-        if (s.kind === 'river') { g.add(mesh(geo('pontoon', () => new RoundedBoxGeometry(3, 0.2, 3, 3, 0.08)), mat(0xb88a5a), 0, 0.1, 0)); }
-        else if (s.kind !== 'any') { const rk = depositRocks(s.kind, s.id); rk.position.set(0, 0, 0); g.add(rk); }
-        else g.add(mesh(geo('slotPad', () => new RoundedBoxGeometry(3.4, 0.08, 3.4, 3, 0.04)), mat(0xd7dbe0), 0, 0.04, 0));
-        return g;
-      });
-      if (!open || ui.mode !== 'build') continue;
-      const types = G.typesFor(S, s);
-      if (!types.length) continue;
-      const el = label(`plus${s.id}`, 'plus', '+'); el.dataset.slot = s.id;
-      place(el, x, 1.2 + Math.sin(performance.now() / 260 + s.id) * 0.12, z);
-      get(`slotHi${s.id}`, () => { const m = mesh(geo('slotHi', () => new RoundedBoxGeometry(3.7, 0.1, 3.7, 3, 0.05)), mat(0xffc93c)); m.position.set(x, 0.02, z); m.castShadow = false; return m; });
-    }
-    // Zones fermées : un cadenas, et l'ère qui les ouvre (pas de loin).
-    if (lod !== 'far') {
-      const centers = [[3, 6], [16, 5], [3, 14], [16, 14]];
-      for (let zn = 1; zn <= 3; zn += 1) {
-        if (G.zoneOpen(S, zn)) continue;
-        const [cx, cz] = cell(...centers[zn]);
-        place(label(`lock${zn}`, 'lock', `🔒 ${G.ERAS[zn].name}`), cx, 1.2, cz);
-      }
-    }
-  }
-
-  // --- Bâtiments ---------------------------------------------------------------------------------------
-  let pw = { ratio: 1 };
-  function buildingSprite(S, b, ui) {
-    const d = BUILDINGS[b.type];
-    const tier = b.type === 'chantier' ? `${G.curStage(S)?.model ?? 'end'}:${S.stage}` : G.tierOf(b);
-    const key = `b${b.id}:${b.type}:${tier}`;
-    const ctr = G.center(b); const [x, z] = cell(ctr.c, ctr.r);
-    const o = get(key, () => { const g = buildingModel(S, b); g.position.set(x, 0, z); g.userData.bid = b.id; return g; });
-    o.userData.c = b.c; o.userData.r = b.r;
-    const k = b.busy?.kind === 'build' ? Math.max(0.15, 1 - b.busy.left / b.busy.total) : 1;
-    o.scale.set(1, k, 1);
-    const h = (o.userData.h || 2) * k;
-    const sel = ui.selected === b.id;
-    if (b.busy) {
-      const pct = Math.round(Math.max(0, Math.min(1, 1 - b.busy.left / b.busy.total)) * 100);
-      place(label(`${key}:work`, 'work', `<b>🔨 ${Math.ceil(b.busy.left)} s</b><i><i style="width:${pct}%"></i></i>`), x, h + 0.6, z);
-      return;
-    }
-    if (b.type === 'chantier') {
-      const st = G.curStage(S);
-      if (st && lod !== 'far') { const el = label('chantier', 'chantier', `<b>${st.name}</b><i><i style="width:${Math.round(G.stageProgress(S) * 100)}%"></i></i>`); el.dataset.bid = b.id; place(el, x, 0.6, z + 3.6); }
-      return;
-    }
-    if (d.fixed) {
-      if (lod === 'close') place(label(`${key}:name`, 'name', d.name), x, 0.3, z + 1.9);
-      return;
-    }
-    // Alertes (visibles à tous les zooms)
-    const alert = alertOf(S, b, d);
-    const bob = Math.sin(performance.now() / 300 + b.id) * 0.12;
-    if (alert) { const el = label(`${key}:st`, `st ${alert[0]}`, alert[1]); el.dataset.bid = b.id; place(el, x, h + 0.6 + bob, z); }
-    else if (lod !== 'far' && G.upgradeCost(S, b, 1) <= S.credits) { const el = label(`${key}:up`, 'up', '⬆'); el.dataset.bid = b.id; place(el, x + 0.9, h + 0.3 + bob, z - 0.9); }
-    if (lod === 'close' || sel) place(label(`${key}:lv`, 'lvl', `Nv ${b.lvl}`), x, 0.2, z + 1.9);
-    // Manager affecté : un personnage doré près du bâtiment
-    const mid = S.managers?.assign?.[b.id];
-    if (mid) {
-      const m = get(`mgr${b.id}`, () => { const w = workerModel(99, 0xffc21a); return w; });
-      m.position.set(x - 1.25, 0, z + 1.25); m.rotation.y = Math.PI / 4;
-      m.userData.body.rotation.z = Math.sin(performance.now() / 400 + b.id) * 0.1;
-      if (lod === 'close') place(label(`mgrl${b.id}`, 'mgr', managerById(mid)?.emoji || '🧑'), x - 1.25, 1, z + 1.25);
-    }
-  }
-  function alertOf(S, b, d) {
-    if (b.quake > 0) return ['warn', '🫨'];
-    if (d.fuel && b.fuelT > 6) return ['bad', `${img(Object.keys(d.fuel)[0])}!`];
-    if (G.needsStaff(b) && !b.staff) return ['bad', '👷'];
-    if (d.use && pw.ratio < 0.95) return ['bad', '⚡'];
-    if (b.fullT > 10) return ['warn', '📦'];
-    if (d.kind === 'factory' && b.starveT > 10) { const miss = Object.keys(d.recipe.in).find((r) => (b.inb[r] || 0) < d.recipe.in[r]); if (miss) return ['bad', `${img(miss)}?`]; }
-    return null;
-  }
-
-  // --- Véhicules -----------------------------------------------------------------------------------------
-  function vehicleSprites(S) {
-    const parked = new Map();
-    for (const v of S.vehicles) {
-      const o = get(`veh${v.id}:${v.model}`, () => vehicleModel(v.model));
-      setCargo(o, v);
-      let c = v.at[0]; let r = v.at[1]; let mc = 0; let mr = 1;
-      if (v.path && v.pi < v.path.length - 1) {
-        const p0 = v.path[v.pi]; const p1 = v.path[v.pi + 1];
-        const dc = p1[0] - p0[0]; const dr = p1[1] - p0[1];
-        c = p0[0] + dc * v.f - dr * 0.22; r = p0[1] + dr * v.f + dc * 0.22;
-        mc = dc; mr = dr;
-      } else {
-        const key = `${v.at[0]},${v.at[1]}`; const k = parked.get(key) || 0; parked.set(key, k + 1);
-        const a = k * 2.1; c += Math.cos(a) * 0.25 * Math.min(1, k); r += Math.sin(a) * 0.25 * Math.min(1, k);
-        mc = o.userData.mc ?? 0; mr = o.userData.mr ?? 1;
-      }
-      o.userData.mc = mc; o.userData.mr = mr;
-      const [x, z] = cell(c, r); o.position.set(x, 0.06, z);
-      o.rotation.y = Math.atan2(mc, mr);
-    }
-  }
-
   // --- Carte vivante : ouvriers sur les routes et au travail, nuages, gains ----------------------------------
   const skin = [0xf2c9a0, 0xd9a273, 0x9c6b43, 0xf5d5b8];
   const vests = [0xff7a1a, 0xffc21a, 0x2bb0f2, 0x7ad13b];
@@ -553,19 +481,100 @@ export async function createRenderer(host, assets) {
     g.add(legs, body, head, hat); g.scale.setScalar(1.15); g.userData.body = body;
     return g;
   }
+
+  // --- Bâtiments ---------------------------------------------------------------------------------------
+  const SCALE1 = 0.6;
+  function buildingSprite(S, b, ui) {
+    const d = BUILDINGS[b.type];
+    const tier = b.type === 'chantier' ? `${G.curStage(S)?.model ?? 'end'}:${S.stage}:${!!S.stageBusy}` : G.tierOf(b);
+    const key = `b${b.id}:${b.type}:${tier}`;
+    const ctr = G.center(b); const [x, z] = cell(ctr.c, ctr.r);
+    const sc = b.type === 'chantier' ? 0.78 : SCALE1;
+    const o = get(key, () => { const g = new THREE.Group(); const m = buildingModel(S, b); m.scale.setScalar(sc); g.add(m); g.userData.h = (m.userData.h || 2) * sc; g.position.set(x, 0, z); g.userData.bid = b.id; return g; });
+    o.userData.c = b.c; o.userData.r = b.r;
+    const k = b.busy && !b.busy.kind ? Math.max(0.15, 1 - b.busy.left / b.busy.total) : 1;
+    o.scale.set(1, k, 1);
+    const h = (o.userData.h || 1.5) * k;
+    const sel = ui.selected === b.id;
+    if (b.busy) {
+      const pct = Math.round(Math.max(0, Math.min(1, 1 - b.busy.left / b.busy.total)) * 100);
+      const el = label(`${key}:work`, 'work', `<b>${b.busy.kind ? '⬆' : '🔨'} ${Math.ceil(b.busy.left)} s</b><i><i style="width:${pct}%"></i></i>`); el.dataset.bid = b.id;
+      place(el, x, h + 0.5, z);
+      if (!b.busy.kind) { for (let k2 = 0; k2 < 2; k2 += 1) { const w = get(`bw${b.id}:${k2}`, () => workerModel(b.id + k2)); w.position.set(x + (k2 ? 0.8 : -0.8), Math.max(0, Math.sin(performance.now() / 150 + k2 * 2)) * 0.1, z + 0.8); w.rotation.y = Math.PI; } }
+      return;
+    }
+    if (b.type === 'chantier') {
+      const st = G.curStage(S);
+      if (S.stageBusy) { const pct = Math.round((1 - S.stageBusy.left / S.stageBusy.total) * 100); const el = label('chantier', 'chantier', `<b>🏗️ ${esc(st.name)}</b><i><i style="width:${pct}%"></i></i>`); el.dataset.bid = b.id; place(el, x, 0.6, z + 3.4); }
+      else if (st) { const ready = G.stageReady(S); const el = label('chantier', `chantier${ready ? ' ready' : ''}`, `<b>${ready ? '✅ Prêt : touche pour payer' : esc(st.name)}</b>`); el.dataset.bid = b.id; place(el, x, 0.6, z + 3.4); }
+      return;
+    }
+    const alert = alertOf(S, b, d);
+    const bob = Math.sin(performance.now() / 300 + b.id) * 0.1;
+    if (alert) { const el = label(`${key}:st`, `st ${alert[0]}`, alert[1]); el.dataset.bid = b.id; place(el, x, h + 0.5 + bob, z); }
+    else if (lod !== 'far' && G.canAfford(S, G.upgradeCost(S, b)) && d.kind !== 'pylon' && d.kind !== 'warehouse') { const el = label(`${key}:up`, 'up', '⬆'); el.dataset.bid = b.id; place(el, x + 0.6, h + 0.2 + bob, z - 0.6); }
+    if (lod === 'close' || sel) place(label(`${key}:lv`, 'lvl', `Nv ${b.lvl}`), x, 0.1, z + 1.1);
+  }
+  function alertOf(S, b, d) {
+    const x = G.status(S, b);
+    if (!x) return null;
+    if (!x.conn) return ['bad', '🛣️'];
+    if (!x.cov) return ['bad', '🔌'];
+    if (x.miss && x.eIn < 0.95) return ['bad', `${img(x.miss)}!`];
+    if (d.kw && x.pr < 0.95) return ['warn', '⚡'];
+    return null;
+  }
+
+  // --- Calques : cases valides, couverture électrique, cercle sélectionné ----------------------------------
+  const okMat = new THREE.MeshBasicMaterial({ color: 0x5fe34a, transparent: true, opacity: 0.55, depthWrite: false });
+  const powMat = new THREE.MeshBasicMaterial({ color: 0xffc800, transparent: true, opacity: 0.42, depthWrite: false });
+  const gridMat = new THREE.LineBasicMaterial({ color: 0x2a1f14, transparent: true, opacity: 0.18 });
+  let overlayKey = ''; const overlayG = new THREE.Group(); scene.add(overlayG);
+  function overlays(S, ui, now) {
+    const plc = ui.place || null;
+    const showPow = plc && (BUILDINGS[plc].kw || ['power', 'pylon'].includes(BUILDINGS[plc].kind));
+    const selB = ui.selected ? G.byId(S, ui.selected) : null;
+    const selPow = selB && ['power', 'pylon'].includes(BUILDINGS[selB.type].kind);
+    const key = `${plc}|${S.rev}|${showPow}|${selPow ? selB.id : ''}|${S.zones.length}`;
+    okMat.opacity = 0.35 + Math.sin(now / 250) * 0.15;
+    if (key === overlayKey) return;
+    overlayKey = key; overlayG.clear();
+    const quad = geo('ovq', () => new THREE.BoxGeometry(T * 0.92, 0.03, T * 0.92));
+    const put = (list, m, y) => { if (!list.length) return; const im = new THREE.InstancedMesh(quad, m, list.length); const mx = new THREE.Matrix4(); list.forEach(([c, r], i) => { const [x, z] = cell(c, r); mx.makeTranslation(x, y, z); im.setMatrixAt(i, mx); }); overlayG.add(im); };
+    if (plc) {
+      put(G.validTiles(S, plc), okMat, 0.07);
+      // Grille visible en mode construire, sur les zones possédées
+      const pts = [];
+      for (const z of S.zones) {
+        const c0 = (z % 3) * 10; const r0 = Math.floor(z / 3) * 10; const [x0, z0] = cell(c0 - 0.5, r0 - 0.5);
+        for (let k = 0; k <= 10; k += 1) { pts.push(x0 + k * T, 0.06, z0, x0 + k * T, 0.06, z0 + 10 * T); pts.push(x0, 0.06, z0 + k * T, x0 + 10 * T, 0.06, z0 + k * T); }
+      }
+      const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+      overlayG.add(new THREE.LineSegments(gg, gridMat));
+    }
+    if (showPow || selPow) {
+      const cov = G.net(S).covered; const list = [];
+      for (const i of cov) list.push([i % N, Math.floor(i / N)]);
+      put(list, powMat, 0.05);
+    }
+  }
+
+  // --- Camions décoratifs et ouvriers sur les routes -----------------------------------------------------
   const walkers = [];
-  let roadList = null; let roadKey = '';
-  const isRoadT = (S, c, r) => c >= 0 && r >= 0 && c < N && r < N && S.tiles[r * N + c].t === 'route' && G.zoneOpen(S, S.tiles[r * N + c].zone);
+  let roadList = []; let roadKey = '';
+  const isRoadT = (S, c, r) => c >= 0 && r >= 0 && c < N && r < N && S.tiles[r * N + c].road;
   function updateWalkers(S, dt, now) {
-    const k = `${S.site}|${S.era}`;
-    if (k !== roadKey) { roadKey = k; roadList = []; for (let i = 0; i < S.tiles.length; i += 1) if (isRoadT(S, i % N, Math.floor(i / N))) roadList.push([i % N, Math.floor(i / N)]); walkers.length = 0; }
-    const want = Math.min(14, 4 + Math.floor(S.buildings.length / 2));
+    const k = `${S.site}|${S.rev}`;
+    if (k !== roadKey) { roadKey = k; roadList = []; for (let i = 0; i < S.tiles.length; i += 1) if (S.tiles[i].road) roadList.push([i % N, Math.floor(i / N)]); for (let i = walkers.length - 1; i >= 0; i -= 1) if (!isRoadT(S, walkers[i].nc, walkers[i].nr)) walkers.splice(i, 1); }
+    const want = Math.min(12, Math.floor(roadList.length / 4));
     while (walkers.length < want && roadList.length) {
       const [c, r] = roadList[Math.floor(Math.random() * roadList.length)];
-      walkers.push({ c, r, pc: c, pr: r, nc: c, nr: r, t: 1, speed: 0.5 + Math.random() * 0.3, side: Math.random() < 0.5 ? 1 : -1, ph: Math.random() * 6, i: walkers.length });
+      const truck = walkers.length % 2 === 0;
+      walkers.push({ c, r, pc: c, pr: r, nc: c, nr: r, t: 1, speed: truck ? 0.9 + Math.random() * 0.4 : 0.5 + Math.random() * 0.3, side: truck ? 1 : (Math.random() < 0.5 ? 1 : -1), ph: Math.random() * 6, i: walkers.length + Math.floor(Math.random() * 1000), truck, model: ['chariot', 'camionnette', 'camion'][Math.min(2, Math.floor(G.era(S) / 2))] });
     }
+    while (walkers.length > want) walkers.pop();
     for (const w of walkers) {
-      const o = get(`walker${w.i}`, () => workerModel(w.i));
+      const o = w.truck ? get(`truck${w.i}:${w.model}`, () => { const v = vehicleModel(w.model); setCargo(v, { load: 1, cap: 1, job: { res: G.knownRes(S).slice(-1)[0] || 'bois' } }); return v; }) : get(`walker${w.i}`, () => workerModel(w.i));
       w.t += dt * w.speed;
       if (w.t >= 1) {
         w.t = 0; w.pc = w.nc; w.pr = w.nr;
@@ -576,50 +585,40 @@ export async function createRenderer(host, assets) {
         if (pick.length) { const [x, y] = pick[Math.floor(Math.random() * pick.length)]; w.nc = x; w.nr = y; }
       }
       const dc = w.nc - w.pc; const dr = w.nr - w.pr;
-      const c = w.pc + dc * w.t - dr * w.side * 0.4; const r = w.pr + dr * w.t + dc * w.side * 0.4;
+      const c = w.pc + dc * w.t - dr * w.side * (w.truck ? 0.2 : 0.38); const r = w.pr + dr * w.t + dc * w.side * (w.truck ? 0.2 : 0.38);
       const [x, z] = cell(c, r);
       w.ph += dt * 10;
-      o.position.set(x, Math.abs(Math.sin(w.ph)) * 0.05, z);
+      o.position.set(x, w.truck ? 0.06 : Math.abs(Math.sin(w.ph)) * 0.05, z);
       if (dc || dr) o.rotation.y = Math.atan2(dc, dr);
-      o.userData.body.rotation.z = Math.sin(w.ph) * 0.08;
+      if (!w.truck) o.userData.body.rotation.z = Math.sin(w.ph) * 0.08;
+      o.scale.setScalar(w.truck ? 0.8 : 0.9);
     }
-    // Ouvriers au travail devant les bâtiments qui tournent (plus nombreux avec le palier)
-    for (const b of S.buildings) {
-      const d = BUILDINGS[b.type];
-      if (d.fixed && b.type !== 'chantier') continue;
-      const n = b.type === 'chantier' ? (G.curStage(S) ? 4 : 0) : b.busy ? 2 : Math.min(3, 1 + G.tierOf(b));
-      const ctr = G.center(b); const [x, z] = cell(ctr.c, ctr.r); const half = (G.sizeOf(b) * T) / 2;
-      for (let k = 0; k < n; k += 1) {
-        const o = get(`work${b.id}:${k}`, () => workerModel(b.id + k));
-        const a = (k / Math.max(1, n)) * Math.PI - Math.PI / 4 + 0.4;
-        o.position.set(x + Math.cos(a) * half * 0.95, Math.max(0, Math.sin(now / 180 + k * 2 + b.id)) * 0.08, z + Math.sin(a) * half * 0.95);
+    // Ouvriers autour du grand chantier
+    const ch = G.find(S, 'chantier');
+    if (ch && G.curStage(S)) {
+      const ctr = G.center(ch); const [x, z] = cell(ctr.c, ctr.r);
+      for (let k = 0; k < (S.stageBusy ? 5 : 2); k += 1) {
+        const o = get(`work${ch.id}:${k}`, () => workerModel(ch.id + k));
+        const a = (k / 5) * Math.PI - Math.PI / 4 + 0.4;
+        o.position.set(x + Math.cos(a) * 2.9, Math.max(0, Math.sin(now / 180 + k * 2)) * 0.08, z + Math.sin(a) * 2.9);
         o.rotation.y = Math.atan2(x - o.position.x, z - o.position.z);
         o.userData.body.rotation.x = Math.sin(now / 160 + k) * 0.25;
       }
     }
   }
-  // Nuages décoratifs qui passent (et leur ombre)
-  const clouds = [];
-  const cloudMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, transparent: true, opacity: 0.55, depthWrite: false });
-  for (let i = 0; i < 3; i += 1) {
-    const g = new THREE.Group(); g.scale.setScalar(0.7);
-    for (let k = 0; k < 4; k += 1) { const p = mesh(geo('cloud', () => new THREE.SphereGeometry(1, 14, 10)), cloudMat); p.position.set(k * 1.1 - 1.6, Math.sin(k) * 0.3, (k % 2) * 0.6); p.scale.setScalar(0.9 + (k % 3) * 0.35); p.receiveShadow = false; g.add(p); }
-    g.position.set(-30 + i * 22, 16 + (i % 2) * 2, -18 + i * 13); scene.add(g); clouds.push(g);
-  }
-  function moveClouds(dt) { for (const c of clouds) { c.position.x += dt * 0.7; c.position.z += dt * 0.35; if (c.position.x > 40) { c.position.x = -40; c.position.z = -30 + Math.random() * 30; } } }
 
+  // --- Gains qui sautent ---------------------------------------------------------------------------------
   const pops = []; let popSeq = 0; const lastMade = new Map();
+  function popAt(c, r, html) { const [x, z] = cell(c, r); pops.push({ key: `pop${popSeq++}`, x, z, y: 1.4, t0: performance.now(), html }); }
   function popGains(S, now) {
-    if (lod === 'far') return;
     for (const b of S.buildings) {
       const res = G.outRes(b);
       if (!res) continue;
       const prev = lastMade.get(b.id);
       if (prev == null || b.made < prev.v) { lastMade.set(b.id, { v: b.made, acc: 0, at: now }); continue; }
       prev.acc += b.made - prev.v; prev.v = b.made;
-      if (prev.acc > 0 && now - prev.at > 2600) {
-        const ctr = G.center(b); const [x, z] = cell(ctr.c, ctr.r);
-        pops.push({ key: `pop${popSeq++}`, x, z, y: 2.6, t0: now, html: `+${prev.acc}${img(res)}` });
+      if (now - prev.at > 3000) {
+        if (prev.acc >= 1 && lod !== 'far') { const ctr = G.center(b); const [x, z] = cell(ctr.c, ctr.r); pops.push({ key: `pop${popSeq++}`, x, z, y: 1.8, t0: now, html: `+${fmtN(prev.acc)}${img(res)}` }); }
         prev.acc = 0; prev.at = now;
       }
     }
@@ -629,6 +628,28 @@ export async function createRenderer(host, assets) {
       const el = label(p.key, 'pop', p.html);
       place(el, p.x, p.y + k * 1.4, p.z);
       el.style.opacity = String(k < 0.15 ? k / 0.15 : 1 - Math.max(0, (k - 0.6) / 0.4));
+    }
+  }
+  const fmtN = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e4 ? `${Math.round(n / 1e3)}k` : String(Math.floor(n)));
+
+  // --- Zones, villages, bonus ----------------------------------------------------------------------------
+  function drawLabels(S, ui) {
+    for (let z = 0; z < 9; z += 1) {
+      if (G.zoneOwned(S, z)) continue;
+      const [cc, rr] = ZONE_CENTER(z); const [x, zz] = cell(cc, rr);
+      const buy = G.zoneBuyable(S, z);
+      if (lod === 'close' && !buy) continue;
+      const el = label(`zone${z}`, `zone${buy ? ' buy' : ''}`, buy ? `🛒 ${esc(ZONES[z].name)}` : `🔒 ${esc(ZONES[z].name)}<small>${esc(ERAS[ZONES[z].era].name)}</small>`);
+      el.dataset.zone = z; place(el, x, 1.4, zz);
+    }
+    if (lod !== 'far') for (const tw of TOWNS) { if (!G.zoneOwned(S, G.zoneOf(tw.c, tw.r))) continue; const [x, z] = cell(tw.c + 1, tw.r + 1); place(label(`town${tw.id}`, 'name town', `🏘️ ${esc(tw.name)}`), x, 2.2, z); }
+    const bo = S.bonus?.active;
+    if (bo) {
+      const def = BONUSES.find((b) => b.id === bo.id);
+      const [x, z] = cell(bo.c, bo.r);
+      if (bo.id === 'coffre') { const o = get('chest', () => { const g = new THREE.Group(); g.add(box(0.9, 0.55, 0.6, 0xb9773e)); g.add(box(0.95, 0.18, 0.65, 0xffc93c, 0, 0.55)); return g; }); o.position.set(x, 0.1 + Math.sin(performance.now() / 400) * 0.08, z); o.rotation.y = Math.sin(performance.now() / 900) * 0.4; }
+      const el = label('bonus', 'bonus', def.icon); el.dataset.bonus = '1';
+      place(el, x, 1.6 + Math.sin(performance.now() / 200) * 0.15, z);
     }
   }
 
@@ -642,6 +663,15 @@ export async function createRenderer(host, assets) {
     const [x, z] = cell(c + (size - 1) / 2, r + (size - 1) / 2);
     o.position.set(x, 0, z);
   }
+  // Nuages décoratifs qui passent (et leur ombre)
+  const clouds = [];
+  const cloudMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, transparent: true, opacity: 0.55, depthWrite: false });
+  for (let i = 0; i < 3; i += 1) {
+    const g = new THREE.Group(); g.scale.setScalar(0.7);
+    for (let k = 0; k < 4; k += 1) { const p = mesh(geo('cloud', () => new THREE.SphereGeometry(1, 14, 10)), cloudMat); p.position.set(k * 1.1 - 1.6, Math.sin(k) * 0.3, (k % 2) * 0.6); p.scale.setScalar(0.9 + (k % 3) * 0.35); p.receiveShadow = false; g.add(p); }
+    g.position.set(-30 + i * 22, 16 + (i % 2) * 2, -18 + i * 13); scene.add(g); clouds.push(g);
+  }
+  function moveClouds(dt) { for (const c of clouds) { c.position.x += dt * 0.7; c.position.z += dt * 0.35; if (c.position.x > 40) { c.position.x = -40; c.position.z = -30 + Math.random() * 30; } } }
 
   // --- Caméra fixe, zoom limité -----------------------------------------------------------------------------
   let W = 1; let H = 1;
@@ -678,9 +708,9 @@ export async function createRenderer(host, assets) {
   function fit() {
     resize();
     // Portrait : environ 9 cases en largeur ; paysage : environ 16.
-    const across = W / H < 1 ? 9 : 16;
+    const across = W / H < 1 ? 7 : 13;
     cam.base = Math.max(5, (across * T * Math.SQRT2) / 2 / (W / H));
-    cam.min = cam.base * 0.55; cam.max = Math.min(cam.base * 2.1, (N * T * Math.SQRT2 * 0.62) / Math.min(1, W / H));
+    cam.min = cam.base * 0.5; cam.max = Math.min(cam.base * 2.8, (N * T * Math.SQRT2 * 0.62) / Math.min(1, W / H));
     cam.half = cam.base;
     applyCamera();
   }
@@ -722,18 +752,17 @@ export async function createRenderer(host, assets) {
   function sync(S, ui, now = performance.now()) {
     if (resize()) fit();
     buildGround(S);
-    pw = G.power(S);
-    drawSlots(S, ui);
+    drawRoads(S);
     for (const b of S.buildings) buildingSprite(S, b, ui);
+    overlays(S, ui, now);
     if (ui.selected) { const b = G.byId(S, ui.selected); if (b) frame('sel', b.c, b.r, G.sizeOf(b), 0xffb347); }
-    if (ui.slot) { const s = S.slots.find((x) => x.id === ui.slot); if (s) frame('sel', s.c, s.r, 2, 0xffb347); }
-    // Indice de quête : une flèche qui rebondit au-dessus de la cible.
+    if (ui.tile) frame('sel', ui.tile[0], ui.tile[1], 1, 0xffb347);
     if (ui.hint && now < ui.hint.until) {
       const h = ui.hint; const [x, z] = cell(h.c + (h.size - 1) / 2, h.r + (h.size - 1) / 2);
-      place(label('hint', 'hint', '👇'), x, 3.4 + Math.sin(now / 180) * 0.35, z);
+      place(label('hint', 'hint', '👇'), x, 2.6 + Math.sin(now / 180) * 0.3, z);
       frame('hint', h.c, h.r, h.size, 0x3fb52a);
     }
-    vehicleSprites(S);
+    drawLabels(S, ui);
     const dt = Math.min(0.1, (now - (last || now)) / 1000); last = now;
     updateWalkers(S, dt, now);
     moveClouds(dt);
@@ -744,8 +773,8 @@ export async function createRenderer(host, assets) {
   }
 
   return {
-    canvas: gl.domElement, sync, fit, pan, zoomAt, screenToTile, tileToScreen, centerOn,
-    resetGround: () => { groundKey = ''; for (const [k, o] of pool) { objG.remove(o); pool.delete(k); } },
+    canvas: gl.domElement, sync, fit, pan, zoomAt, screenToTile, tileToScreen, centerOn, popAt,
+    resetGround: () => { groundKey = ''; overlayKey = ''; for (const [k, o] of pool) { objG.remove(o); pool.delete(k); } },
     get lod() { return lod; },
   };
 }
