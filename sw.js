@@ -1,5 +1,5 @@
 // Service worker : le jeu se lance hors connexion une fois chargé (réseau d'abord, cache en secours).
-const CACHE = 'gotc-v3';
+const CACHE = 'gotc-v3-3';
 self.addEventListener('install', (e) => { self.skipWaiting(); });
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));

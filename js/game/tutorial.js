@@ -1,11 +1,10 @@
-// Tutoriel guidé façon tycoon mobile : une bulle compacte avec le personnage qui parle,
-// une main animée sur ce qu'il faut toucher, et seul l'élément montré réagit.
-// Règles : la bulle ne recouvre jamais la cible, aucune fenêtre ne cache le terrain
-// quand l'action se fait sur la carte, et on ne touche jamais à l'aveugle.
+// Tutoriel court (4 notions : construire, livrer, lire la barre, améliorer). Une bulle compacte
+// avec le personnage qui parle. Les étapes « libres » laissent le joueur faire lui-même ;
+// seules les étapes qui montrent un bouton précis posent une main et bloquent le reste.
 
 import { CAST, avatarHtml } from './story.js';
 
-const DONE_KEY = 'gotc_tuto_done_v4';
+const DONE_KEY = 'gotc_tuto_done_v5';
 
 export function tutorialDone() {
   try { return localStorage.getItem(DONE_KEY) === '1'; } catch { return false; }
@@ -33,22 +32,13 @@ export function createTutorial({ getS, G, ui, onTap, openPanel, closePanel, open
   const focusSlot = (kind) => () => { const s = slotOf(kind); if (s) renderer.centerOn(s.c + 0.5, s.r + 0.5, 0.42); };
   const tile = (b) => (b ? { tile: [b.c, b.r], size: G.sizeOf(b) } : null);
   const onMap = (get) => () => { closePanel(); const t = get(); if (t) renderer.centerOn(t.tile[0] + (t.size - 1) / 2, t.tile[1] + (t.size - 1) / 2, 0.42); };
-  const buildStep = (kind, type, who, say) => [
-    { who, target: plus(kind), enter: () => { ui.mode = 'build'; focusSlot(kind)(); ensure(G.buildCost(S, type)); }, text: say, until: () => ui.panel?.kind === 'slot' || !!has(type) },
-    { who, target: () => q(`#panel [data-type=${type}]`), enter: () => ensure(G.buildCost(S, type)), text: `Choisis : ${G.defOf({ type }).name}.`, until: () => !!has(type) },
-  ];
-
   const STEPS = [
-    { who: 'marcel', target: () => q('#btn-build'), enter: () => { closePanel(); ui.mode = null; }, text: 'Pour construire, touche le marteau.', until: () => ui.mode === 'build' },
-    ...buildStep('river', 'moulin', 'marcel', 'Les + montrent les emplacements libres. Celui-ci est sur la Durance : parfait pour un moulin.'),
-    ...buildStep('sable', 'carriere', 'camille', 'Il faut du sable pour le béton. Touche le + sur le gisement de sable.'),
-    ...buildStep('fer', 'mine_fer', 'camille', 'Et du fer pour la ligne électrique. Touche le + sur le gisement de fer.'),
-    { who: 'marcel', target: () => q('#tabs [data-tab=transport]'), enter: () => { ui.mode = null; closePanel(); }, text: 'Pas besoin de tracer des liaisons : les véhicules partent du dépôt et livrent tout seuls. Ouvre l’onglet Transport.', until: () => ui.tab === 'transport' },
-    { who: 'marcel', target: () => q('#page [data-act=buy-veh][data-id=chariot]'), enter: () => ensure(G.vehicleCost(S, 'chariot')), text: 'Un seul chariot, c’est peu. Achètes-en un deuxième.', until: () => S.fleet.chariot.n >= 2 },
-    { who: 'camille', target: () => q('#tabs [data-tab=map]'), text: 'Retour à la carte.', until: () => ui.tab === 'map' },
-    { who: 'camille', target: () => tile(has('carriere')), enter: onMap(() => tile(has('carriere'))), text: 'Touche la carrière pour ouvrir sa fiche.', until: () => ui.panel?.kind === 'building' && ui.selected === has('carriere')?.id },
-    { who: 'camille', target: () => q('#panel [data-act=level]'), enter: () => ensure(G.upgradeCost(S, has('carriere'), 1)), text: 'Améliore-la : à chaque palier (niveaux 10, 25, 50…), la production double !', until: () => has('carriere')?.lvl >= 2 },
-    { who: 'ines', target: () => q('#questbar'), enter: () => closePanel(), text: 'La quête du moment est toujours ici. Touche « Aller » si tu ne sais plus quoi faire. Bonne construction !', button: "C'est parti !" },
+    { who: 'marcel', target: () => q('#btn-build'), enter: () => { closePanel(); ui.mode = null; }, text: 'Bienvenue sur le chantier ! Pour construire, touche le marteau.', until: () => ui.mode === 'build' || !!has('moulin') },
+    { who: 'marcel', free: true, enter: () => { focusSlot('river')(); ensure(G.buildCost(S, 'moulin') + G.buildCost(S, 'carriere')); }, text: 'Les + sont les emplacements libres. Construis un moulin sur la Durance, puis une carrière sur le sable jaune.', until: () => !!has('moulin') && !!has('carriere') },
+    { who: 'camille', free: true, enter: () => { ui.mode = null; onMap(() => tile(has('carriere')))(); }, text: 'La carrière remplit un petit stock, puis s’arrête. Touche-la, puis « Envoyer vers… » et choisis le Siège : ton chariot fera la navette.', until: () => S.lines.length >= 1 },
+    { who: 'camille', target: () => q('#resbar [data-res=sable]'), enter: () => closePanel(), text: 'En haut, tes ressources : le stock du Siège et le bilan par minute. Un chiffre rouge veut dire qu’il en manque. Touche le sable.', until: () => ui.panel?.kind === 'res' },
+    { who: 'ines', free: true, enter: () => ensure(G.upgradeCost(S, has('carriere'), 1)), text: 'Améliore la carrière pour produire plus. Surveille ⚡ l’énergie et 👷 les ouvriers : sans eux, rien ne tourne.', until: () => has('carriere')?.lvl >= 2 },
+    { who: 'ines', enter: () => closePanel(), text: 'Le chantier attend du béton et du fer. À toi de trouver comment ! Si tu bloques, touche la quête pour un indice.', button: 'À toi de jouer !' },
   ];
   let entered = -1;
   let current = null;
@@ -76,8 +66,9 @@ export function createTutorial({ getS, G, ui, onTap, openPanel, closePanel, open
   }
 
   // Place la bulle du côté opposé à la cible, sans la recouvrir.
-  function placePanel(rect) {
+  function placePanel(rect, free) {
     const H = window.innerHeight;
+    if (free) { panel.className = ui.panel ? 'top free' : 'bottom free'; return; }
     if (!rect) { panel.className = 'middle'; return; }
     const cy = rect.top + rect.height / 2;
     panel.className = cy > H * 0.5 ? 'top' : 'bottom';
@@ -106,9 +97,10 @@ export function createTutorial({ getS, G, ui, onTap, openPanel, closePanel, open
     root.hidden = false;
     const tgt = step.target?.();
     if (tgt instanceof Element) tgt.scrollIntoView({ block: 'nearest' });
-    current = holeRect(tgt);
-    // Étape sans action : le voile ne bloque rien d'autre que la carte ; étape avec cible : seul le trou réagit.
-    veil.style.display = '';
+    current = step.free ? null : holeRect(tgt);
+    // Étape libre : rien n'est bloqué. Étape avec cible : seul le trou réagit.
+    veil.style.display = step.free ? 'none' : '';
+    root.classList.toggle('free', !!step.free);
     if (current) {
       Object.assign(hole.style, { display: 'block', left: `${current.left}px`, top: `${current.top}px`, width: `${current.width}px`, height: `${current.height}px` });
       hand.style.display = step.button ? 'none' : 'block';
@@ -119,7 +111,7 @@ export function createTutorial({ getS, G, ui, onTap, openPanel, closePanel, open
     } else {
       hole.style.display = 'none'; hand.style.display = 'none';
     }
-    placePanel(current);
+    placePanel(current, step.free);
   }
 
   // Seul l'élément montré réagit : le voile capte tout et ne relaie que le tap dans le trou.

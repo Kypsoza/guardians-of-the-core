@@ -47,7 +47,7 @@ export function partnerHtml(partner) {
 export const ERA_STORY = [
   { title: 'Ère 1 · L’électricité', lines: [
     ['camille', 'Bienvenue à Cadarache ! Avant ITER, il y a eu un village au bord de la Durance. On commence par lui apporter l’électricité.'],
-    ['marcel', 'Un moulin, une carrière, une mine. Les chariots livrent tout seuls depuis le dépôt. Toi, tu construis et tu améliores.'],
+    ['marcel', 'Un moulin, une carrière, une mine. Mais c’est toi qui organises tout : qui travaille où, et quel chariot emporte quoi.'],
   ] },
   { title: 'Ère 2 · L’industrie', lines: [
     ['marcel', 'Le village tourne. Place aux usines : charbon, acier, et un vrai barrage sur la Durance.'],

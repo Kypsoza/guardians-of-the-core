@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
   <title>Guardians of the Core</title>
-  <meta name="claude:search" content="Guardians of the Core est un jeu de gestion incrémental en 3D façon tycoon mobile : on raconte l'histoire de Cadarache, du moulin sur la Durance jusqu'à ITER et DEMO, en construisant mines et usines sur des emplacements fixes, avec une flotte de camions qui livre tout automatiquement, puis des centrales à fusion dans le monde, sur la Lune et sur Mars." />
+  <meta name="claude:search" content="Guardians of the Core est un jeu de gestion incrémental en 3D façon tycoon mobile : on raconte l'histoire de Cadarache, du moulin sur la Durance jusqu'à ITER et DEMO, en construisant mines et usines sur des emplacements fixes, avec des ouvriers à répartir, de l'énergie à produire et des lignes de camions à organiser, puis des centrales à fusion dans le monde, sur la Lune et sur Mars." />
   <meta name="theme-color" content="#58c3ff" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -28,11 +28,13 @@
     </header>
 
     <div id="topstack">
-    <button id="questbar" type="button">
+    <div id="resbar" role="list" aria-label="Ressources"></div>
+    <button id="questbar" type="button" aria-label="Quête : toucher pour un indice">
       <span class="qi" id="quest-icon">🎯</span>
       <span class="qt"><small id="quest-reward">Quête</small><b id="quest-text"></b><i class="bar"><i id="quest-bar"></i></i></span>
-      <span class="go">Aller</span>
+      <span class="help" id="quest-help">?</span>
     </button>
+    <div id="hintbox" hidden></div>
     <div class="toprow"><div id="incident" hidden></div><button id="chantier-pill" type="button"><span id="ch-icon">🏗️</span><span><small id="ch-era"></small><b id="ch-text"></b></span><span class="ring" id="ch-ring"></span></button></div>
     </div>
     <div id="toasts" aria-live="polite"></div>

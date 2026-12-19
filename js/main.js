@@ -16,7 +16,7 @@ import * as M from './game/meta.js';
 const $ = (id) => document.getElementById(id);
 const esc = (v) => String(v).replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
 
-export const VERSION = '3.2';
+export const VERSION = '3.3';
 let S = createGame();
 const ui = { tab: 'map', mode: null, selected: null, slot: null, panel: null, mult: 1 };
 let renderer;
@@ -118,6 +118,28 @@ function updateHud() {
   document.querySelectorAll('#tabs .tab').forEach((b) => b.classList.toggle('on', b.dataset.tab === ui.tab));
   document.body.classList.toggle('panel-open', !!ui.panel);
 }
+// Barre des ressources : énergie, ouvriers, puis chaque ressource connue (stock du Siège et bilan par minute).
+let lastRes = '';
+function renderResbar() {
+  const show = ui.tab === 'map' && !ui.mode;
+  $('resbar').hidden = !show;
+  if (!show) return;
+  const pw = S._pw || G.power(S);
+  const wt = G.workersTotal(S); const wu = G.workersUsed(S);
+  const cap = G.stockCap(S);
+  const sel = ui.panel?.kind === 'res' ? ui.panel.res : null;
+  const chip = (key, cls, icon, top, bottom) => `<button class="rchip ${cls}${sel === key ? ' sel' : ''}" type="button" data-act="res" data-res="${key}" role="listitem">${icon}<span><b>${top}</b><small>${bottom}</small></span></button>`;
+  const html = [
+    chip('power', pw.ratio < 1 ? 'neg' : '', '<span class="re">⚡</span>', `${fmt(pw.demand)}/${fmt(pw.supply)}`, 'kW'),
+    chip('workers', wu >= wt ? 'warn' : '', '<span class="re">👷</span>', `${wu}/${wt}`, wt > wu ? `${wt - wu} libre${wt - wu > 1 ? 's' : ''}` : 'aucun libre'),
+    ...G.knownRes(S).map((k) => {
+      const f = G.resFlow(S, k, pw); const net = (f.prod - f.use) * 60; const stock = S.stock[k] || 0;
+      const cls = net < -0.05 ? 'neg' : f.full.length ? 'warn' : !f.prod && !f.use ? 'none' : '';
+      return chip(k, cls, ic(k), `${fmt(stock)}<i>/${fmt(cap)}</i>`, !f.prod && !f.use ? 'aucune prod.' : `${net >= 0 ? '+' : ''}${fmtR(net)}/min`);
+    }),
+  ].join('');
+  if (html !== lastRes) { $('resbar').innerHTML = html; lastRes = html; }
+}
 function missionBadge() {
   M.ensureMeta(S);
   const d = M.dailyMissions(S);
@@ -128,21 +150,56 @@ function missionBadge() {
   return n;
 }
 
-// --- Quêtes --------------------------------------------------------------------------------------
+// --- Quêtes : un but, jamais le chemin. L'indice vient sur demande (?) ou après 2 min sans progrès. ---
 
 const has = (type) => G.find(S, type);
 const lvlOf = (type) => Math.max(0, ...S.buildings.filter((b) => b.type === type).map((b) => b.lvl));
-const qBuild = (type, reward) => ({ text: `Construis : ${BUILDINGS[type].name}`, icon: '🔨', reward, done: () => !!has(type), go: () => goBuild(type) });
-const qLevel = (type, n, reward) => ({ text: `Améliore : ${BUILDINGS[type].name} au niveau ${n}`, icon: '⬆️', reward, done: () => lvlOf(type) >= n, progress: () => lvlOf(type) / n, go: () => goBuilding(type) });
-const qFleet = (id, n, reward) => ({ text: `Achète ${n > 1 ? `${n} ` : 'un '}${FLEET.find((f) => f.id === id).name.toLowerCase()}${n > 1 ? 's' : ''}`, icon: '🚚', reward, done: () => S.fleet[id].n >= n, progress: () => S.fleet[id].n / n, go: () => openTab('transport') });
-const qStage = (k, reward = 0) => ({ text: `Termine : ${G.stages(S)[k]?.name}`, icon: '🏗️', reward, done: () => S.stage > k, progress: () => (S.stage === k ? G.stageProgress(S) : 0), go: () => openPanel({ kind: 'chantier' }) });
-const qTech = (reward) => ({ text: 'Découvre une technologie au laboratoire', icon: '🔬', reward, done: () => S.research.done.length >= 1, go: () => openTab('upgrade') });
+const freeSlotFor = (type) => S.slots.find((s) => !s.b && G.zoneOpen(S, s.zone) && G.slotOk(S, type, s) && G.unlocked(S, type));
+const at = (b, size) => (b ? { tile: [b.c, b.r], size: size || G.sizeOf(b) } : null);
+const slotHint = (type) => { const s = freeSlotFor(type); return s ? at(s, 2) : null; };
+const made = (res) => S.buildings.some((b) => G.outRes(b) === res && b.made > 0) || (S.stock[res] || 0) > 0 || (S.stats?.delivered?.[res] || 0) > 0;
+const perMin = (res) => G.resFlow(S, res).prod * 60;
+const qHave = (type, text, reward, help) => ({ text, icon: '🔨', reward, help, done: () => !!has(type), target: () => at(has(type)) || slotHint(type) });
+const qMake = (res, text, reward, help, where) => ({ text, icon: '🏭', reward, help, done: () => made(res), target: () => at(has(where)) || slotHint(where) });
+const qLine = (n, text, reward, help, where) => ({ text, icon: '🚚', reward, help, done: () => S.lines.length >= n, progress: () => S.lines.length / n, target: () => at(has(where)) });
+const qRate = (res, n, text, reward, help) => ({ text, icon: '📈', reward, help, done: () => perMin(res) >= n, progress: () => Math.min(1, perMin(res) / n), target: () => { const m = G.producers(S, res).sort((a, b) => a.lvl - b.lvl)[0]; return at(m); } });
+const qPower = (kw, text, reward, help) => ({ text, icon: '⚡', reward, help, done: () => G.power(S).supply >= kw, progress: () => Math.min(1, G.power(S).supply / kw), target: () => null });
+const qWorkers = (n, text, reward, help) => ({ text, icon: '👷', reward, help, done: () => G.workersTotal(S) >= n, progress: () => Math.min(1, G.workersTotal(S) / n), target: () => at(has('cite')) || slotHint('cite') });
+const qFleet = (id, n, reward) => ({ text: `Achète ${n > 1 ? `${n} ` : 'un '}${FLEET.find((f) => f.id === id).name.toLowerCase()}${n > 1 ? 's' : ''}`, icon: '🚚', reward, help: 'Les véhicules s’achètent dans l’onglet Transport. Mets-les ensuite sur tes lignes.', done: () => S.fleet[id].n >= n, progress: () => S.fleet[id].n / n, tab: 'transport' });
+const qStage = (k, reward = 0) => ({ text: `Termine : ${G.stages(S)[k]?.name}`, icon: '🏗️', reward, done: () => S.stage > k, progress: () => (S.stage === k ? G.stageProgress(S) : 0), target: () => at(has('chantier')),
+  get help() { const st = G.stages(S)[k]; return st ? `Le chantier attend ${Object.keys(st.need).map((r) => RES[r].name.toLowerCase()).join(' et ')}. Crée des lignes qui lui livrent ces produits, depuis les usines ou le stock du Siège.` : ''; } });
+const qTech = (id, text, reward, help) => ({ text, icon: '🔬', reward, help, done: () => G.hasTech(S, id), tab: 'upgrade' });
 const QUESTS = [
-  [qBuild('moulin', 20), qBuild('carriere', 30), qBuild('mine_fer', 50), qBuild('cimenterie', 80), qFleet('chariot', 3, 60), qLevel('carriere', 10, 150), qStage(0, 100), qLevel('mine_fer', 10, 300), qLevel('moulin', 10, 300), qStage(1)],
-  [qBuild('mine_charbon', 400), qBuild('acierie', 800), qBuild('centrale_charbon', 800), qFleet('camionnette', 1, 600), qLevel('acierie', 10, 2000), qStage(2, 2000), qBuild('barrage', 3000), qLevel('cimenterie', 25, 5000), qStage(3)],
-  [qBuild('mine_cuivre', 8000), qBuild('trefilerie', 15000), qBuild('mine_uranium', 15000), qBuild('centrale_fission', 25000), qFleet('camion', 1, 20000), qStage(4, 30000), qLevel('trefilerie', 25, 50000), qStage(5)],
-  [qBuild('labo', 60000), qTech(80000), qBuild('bobinage', 100000), qStage(6, 200000), qLevel('bobinage', 25, 300000), qStage(7)],
-  [qBuild('usine_deuterium', 500000), qFleet('semi', 1, 500000), qStage(8, 1e6), qStage(9, 2e6), qStage(10, 4e6), qStage(11)],
+  [qHave('moulin', 'Produis de l’électricité', 20, 'Un moulin se construit au bord de la Durance, sur un ponton. Touche 🔨 puis un +.'),
+    qHave('carriere', 'Récolte du sable', 30, 'Le sable vient du gisement jaune. Il faut de l’énergie ⚡ et des ouvriers 👷 pour le faire tourner.'),
+    qLine(1, 'Mets ta production à l’abri', 30, 'Le stock d’une carrière est petit : quand il est plein, elle s’arrête. Touche-la puis « Envoyer vers… » pour créer une ligne vers le Siège.', 'carriere'),
+    qHave('mine_fer', 'Récolte du minerai de fer', 50, 'Le fer vient du gisement rouge. Combien d’ouvriers te reste-t-il ? Regarde 👷 en haut.'),
+    qMake('beton', 'Fabrique du béton', 80, 'La cimenterie transforme 2 sables en 1 béton. Construis-la sur un emplacement gris, puis fais-lui livrer du sable.', 'cimenterie'),
+    qStage(0, 100),
+    qWorkers(8, 'Loge 8 ouvriers', 150, 'Chaque bâtiment de production emploie jusqu’à 3 ouvriers. Une cité ouvrière en loge de nouveaux, et chaque niveau en ajoute un.'),
+    qRate('beton', 30, 'Produis 30 bétons par minute', 300, 'Regarde la barre du haut : un chiffre rouge montre ce qui manque. Améliore, ajoute des ouvriers, ou plus de chariots sur les lignes.'),
+    qStage(1)],
+  [qHave('mine_charbon', 'Extrais du charbon', 400, 'Une nouvelle zone vient d’ouvrir à l’est. Le charbon est sur le gisement noir.'),
+    qMake('acier', 'Coule de l’acier', 800, 'L’aciérie veut 2 fers et 1 charbon : il lui faut deux lignes d’approvisionnement.', 'acierie'),
+    qPower(40, 'Atteins 40 kW', 800, 'La centrale à charbon donne beaucoup d’énergie si on lui livre du charbon. Le barrage, lui, n’a besoin de rien.'),
+    qFleet('camionnette', 1, 600),
+    qStage(2, 2000),
+    qRate('acier', 40, 'Produis 40 aciers par minute', 2000, 'Le fer ou le charbon manque-t-il ? Touche l’acier dans la barre du haut pour voir qui produit et qui consomme.'),
+    qStage(3)],
+  [qHave('mine_cuivre', 'Extrais du cuivre', 8000, 'La zone sud-ouest vient d’ouvrir.'),
+    qMake('fil', 'Tréfile du fil supraconducteur', 15000, 'La tréfilerie veut 2 cuivres et 1 acier.', 'trefilerie'),
+    qHave('centrale_fission', 'Passe à l’énergie atomique', 25000, 'La centrale nucléaire brûle de l’uranium : une mine d’uranium et une ligne sont nécessaires.'),
+    qFleet('camion', 1, 20000),
+    qStage(4, 30000),
+    qRate('fil', 20, 'Produis 20 fils par minute', 50000, 'Le fil demande du cuivre et de l’acier : vérifie que les deux lignes suivent.'),
+    qStage(5)],
+  [qHave('labo', 'Ouvre un laboratoire', 60000, 'Le laboratoire produit des points de recherche, à dépenser dans l’onglet Améliorer.'),
+    qTech('regulation', 'Découvre le Régulateur de trafic', 80000, 'Dans Améliorer, section Recherche. Ensuite, les véhicules libres livreront tout seuls selon tes priorités.'),
+    qMake('bobine', 'Bobine un aimant géant', 100000, 'L’atelier de bobinage veut 4 fils et 2 aciers.', 'bobinage'),
+    qStage(6, 200000),
+    qStage(7)],
+  [qHave('usine_deuterium', 'Produis du deutérium', 500000, 'L’usine de deutérium se pose au bord de la Durance et consomme beaucoup d’énergie.'),
+    qFleet('semi', 1, 500000), qStage(8, 1e6), qStage(9, 2e6), qStage(10, 4e6), qStage(11)],
   [qStage(12, 2e7), qStage(13, 5e7), qStage(14)],
 ];
 function questList() {
@@ -163,25 +220,39 @@ function updateQuests() {
     const q = list[S.quest]; guard += 1;
     if (q.reward) { S.credits += q.reward; if (S.quest % 3 === 2) S.stars += 1; toast(`Quête réussie : +${fmt(q.reward)} crédits !`, true); sfx.play('coin'); }
     S.quest += 1;
+    hideHint();
     $('questbar').classList.remove('bump'); void $('questbar').offsetWidth; $('questbar').classList.add('bump');
   }
+  // Sans progrès depuis 2 minutes : l'indice s'affiche une fois tout seul.
+  const q = currentQuest();
+  const sig = `${S.quest}:${Math.round((q?.progress?.() ?? 0) * 100)}:${S.buildings.length}:${S.lines.length}`;
+  if (sig !== ui.qSig) { ui.qSig = sig; ui.qT = 0; }
+  ui.qT = (ui.qT || 0) + 0.35;
+  $('quest-help').classList.toggle('pulse', ui.qT > 60);
+  ui.hinted ??= new Set();
+  if (q && ui.qT > 120 && !ui.hinted.has(S.quest) && ui.tab === 'map' && !ui.panel && $('modal').hidden && S.tutorial == null) { ui.hinted.add(S.quest); showHint(); }
 }
-function goBuild(type) {
-  const slot = S.slots.find((s) => !s.b && G.zoneOpen(S, s.zone) && G.slotOk(S, type, s));
-  if (!slot) { toast('Aucun emplacement libre pour ce bâtiment.'); return; }
-  openTab('map'); ui.mode = 'build';
-  renderer.centerOn(slot.c + 0.5, slot.r + 0.5);
-  openPanel({ kind: 'slot', id: slot.id, hint: type });
+function showHint() {
+  const q = currentQuest();
+  if (!q) return;
+  ui.hinted ??= new Set(); ui.hinted.add(S.quest);
+  if (q.tab) { $('hintbox').innerHTML = `<b>💡 Indice</b> ${esc(q.help || '')}<button class="ghost small" data-act="hint-tab" data-tab="${q.tab}">Ouvrir</button>`; }
+  else {
+    if (ui.tab !== 'map') openTab('map');
+    const t = q.target?.();
+    if (t) { renderer.centerOn(t.tile[0] + (t.size - 1) / 2, t.tile[1] + (t.size - 1) / 2, 0.62); ui.hint = { c: t.tile[0], r: t.tile[1], size: t.size, until: performance.now() + 12000 }; }
+    $('hintbox').innerHTML = `<b>💡 Indice</b> ${esc(q.help || '')}`;
+  }
+  $('hintbox').hidden = false;
+  clearTimeout(ui.hintTimer); ui.hintTimer = setTimeout(hideHint, 14000);
+  sfx.play('click', 0.4);
 }
-function goBuilding(type) {
-  const b = S.buildings.filter((x) => x.type === type).sort((a, c) => c.lvl - a.lvl)[0];
-  if (!b) { goBuild(type); return; }
-  openTab('map'); selectBuilding(b);
-}
+function hideHint() { $('hintbox').hidden = true; ui.hint = null; }
 
 // --- Fiche compacte (en bas) --------------------------------------------------------------------------
 
 function openPanel(p) {
+  if (ui.panel && p.kind === 'route' && ui.panel.kind !== 'route') ui.prevPanel = ui.panel;
   ui.panel = p; ui.selected = p.kind === 'building' ? p.id : null; ui.slot = p.kind === 'slot' ? p.id : null;
   lastPanel = ''; renderPanel(); sfx.play('click', 0.3);
 }
@@ -201,6 +272,8 @@ function panelHtml(p) {
   if (p.kind === 'slot') return slotPanel(S.slots.find((s) => s.id === p.id), p.hint);
   if (p.kind === 'chantier') return chantierPanel();
   if (p.kind === 'siege') return siegePanel();
+  if (p.kind === 'res') return resPanel(p.res);
+  if (p.kind === 'route') return routePanel(p);
   return null;
 }
 
@@ -210,6 +283,32 @@ function multButtons() {
 function upgradeN(b) {
   if (ui.mult === 'max') return Math.max(1, G.maxAffordable(S, b));
   return ui.mult;
+}
+const bname = (b) => (b ? BUILDINGS[b.type].name : '?');
+const VEH_ICON = { chariot: '🛺', camionnette: '🚐', camion: '🚚', semi: '🚛' };
+function lineRow(L, showView = false) {
+  const src = G.byId(S, L.src); const dst = G.byId(S, L.dst);
+  const vs = G.lineVehicles(S, L.id); const stt = G.lineStatus(S, L);
+  return `<div class="lrow ${stt.key}"><span class="lt">${ic(L.res)}<span><b>${esc(bname(src))} → ${esc(bname(dst))}</b><small>${vs.map((v) => VEH_ICON[v.model]).join('') || '—'} · ${esc(stt.text)}</small></span></span>
+    <span class="row nowrap"><button class="ghost tiny-b" data-act="line-sub" data-id="${L.id}" ${vs.length ? '' : 'disabled'} aria-label="Retirer un véhicule">−</button><button class="ghost tiny-b" data-act="line-add" data-id="${L.id}" aria-label="Ajouter un véhicule">+${G.freeVehicles(S).length ? '' : `<small class="vc">${fmt(G.vehicleCost(S, G.bestModel(S).id))}</small>`}</button>${showView ? `<button class="ghost tiny-b" data-act="goto" data-id="${L.src}" aria-label="Voir">👁</button>` : ''}<button class="ghost tiny-b" data-act="line-del" data-id="${L.id}" aria-label="Supprimer la ligne">🗑</button></span></div>`;
+}
+/** Section Transport d'une fiche : lignes qui partent, qui arrivent, et boutons pour en créer. */
+function linesHtml(b) {
+  const d = BUILDINGS[b.type];
+  const out = G.linesFrom(S, b); const inn = G.linesTo(S, b);
+  const ins = Object.keys(d.recipe?.in || d.fuel || (d.kind === 'project' ? G.curStage(S)?.need || {} : {}));
+  const canSend = !!G.outRes(b) || d.kind === 'hq';
+  if (!canSend && !ins.length && !inn.length) return '';
+  return `<div class="lines"><b class="lh">🚚 Transport</b>
+    ${[...out, ...inn].map((L) => lineRow(L)).join('')}
+    <div class="row">${canSend ? `<button class="secondary small" data-act="route" data-from="${b.id}">Envoyer vers…</button>` : ''}
+    ${ins.map((k) => `<button class="ghost small" data-act="route" data-to="${b.id}" data-res="${k}">Faire livrer ${ic(k)}</button>`).join('')}</div></div>`;
+}
+function staffHtml(b) {
+  if (!G.needsStaff(b)) return '';
+  const free = G.workersFree(S);
+  return `<div class="staffrow"><span>👷 Ouvriers <b>${b.staff || 0} / ${G.staffMax(b)}</b><small>${free > 0 ? `${free} libre${free > 1 ? 's' : ''}` : 'aucun libre'}</small></span>
+    <span class="row nowrap"><button class="ghost tiny-b" data-act="staff" data-id="${b.id}" data-d="-1" ${(b.staff || 0) ? '' : 'disabled'}>−</button><button class="ghost tiny-b" data-act="staff" data-id="${b.id}" data-d="1" ${(b.staff || 0) < G.staffMax(b) && free > 0 ? '' : 'disabled'}>+</button></span></div>`;
 }
 function buildingPanel(b) {
   const d = BUILDINGS[b.type];
@@ -223,26 +322,32 @@ function buildingPanel(b) {
   }
   const pw = G.power(S);
   let what = '';
-  if (d.kind === 'collector') what = `${ic(d.res)} <b>${fmtR(G.outputPerSec(S, b, pw))} ${esc(RES[d.res].name.toLowerCase())}/s</b>`;
-  else if (d.kind === 'factory') what = `${recipeText(d)} · <b>${fmtR(G.outputPerSec(S, b, pw))}/s</b>`;
+  if (d.kind === 'collector') what = `${ic(d.res)} <b>${fmtR(G.outputPerSec(S, b, pw) * 60)} ${esc(RES[d.res].name.toLowerCase())}/min</b>`;
+  else if (d.kind === 'factory') what = `${recipeText(d)} · <b>${fmtR(G.outputPerSec(S, b, pw) * 60)}/min</b>`;
   else if (d.kind === 'power') what = `⚡ <b>${fmt(d.power * b.lvl * G.milestoneMult(b.lvl))} kW</b>${d.fuel ? ` · brûle ${ic(Object.keys(d.fuel)[0])}` : ''}`;
   else if (d.kind === 'lab') what = `🔬 <b>${fmtR(G.rateOf(S, b, pw) * 0.1 * 60)} points/min</b>`;
+  else if (d.kind === 'housing') what = `👷 <b>${G.citeWorkers(b)} ouvriers logés</b> · +1 par niveau`;
+  if (d.use) what += ` · consomme ${fmtR(G.useOf(S, b))} kW`;
   const nm = G.nextMilestone(b.lvl); const pm = G.prevMilestone(b.lvl);
   const n = upgradeN(b); const cost = G.upgradeCost(S, b, n);
   const mid = S.managers.assign[b.id]; const mg = mid && M.managerById(mid);
   const alerts = [];
   if (b.quake > 0) alerts.push('🫨 Vérification après le séisme');
-  if (d.use && pw.ratio < 1) alerts.push(`⚡ Pas assez d’énergie (${Math.round(pw.ratio * 100)} %) : améliore une centrale`);
-  if (d.kind === 'power' && d.fuel && Object.keys(d.fuel).some((k) => (b.inb[k] || 0) <= 0)) alerts.push(`${ic(Object.keys(d.fuel)[0])} Plus de combustible`);
+  if (G.needsStaff(b) && !b.staff) alerts.push('👷 Aucun ouvrier : ce bâtiment ne produit rien');
+  if (d.use && pw.ratio < 1) alerts.push(`⚡ Pas assez d’énergie (${Math.round(pw.ratio * 100)} %) : tout ralentit`);
+  if (d.kind === 'power' && d.fuel && Object.keys(d.fuel).some((k) => (b.inb[k] || 0) <= 0)) alerts.push(`${ic(Object.keys(d.fuel)[0])} Plus de combustible : fais-lui livrer`);
   const res = G.outRes(b);
-  if (res && (b.outb[res] || 0) >= G.outCap(S, b)) alerts.push('📦 Stock plein : achète des véhicules (Transport)');
-  if (d.kind === 'factory' && b.starved) alerts.push(`Manque ${Object.keys(d.recipe.in).filter((r) => (b.inb[r] || 0) < d.recipe.in[r]).map(ic).join(' ')} : améliore la production`);
-  return `<div class="ph"><b>${esc(d.name)} · Nv ${b.lvl}</b><small>${what}</small></div>
+  if (res && (b.outb[res] || 0) >= G.outCap(S, b)) alerts.push(G.linesFrom(S, b).length ? '📦 Stock plein : ajoute des véhicules sur la ligne' : '📦 Stock plein : crée une ligne pour l’emporter');
+  if (d.kind === 'factory' && b.starved && b.staff) alerts.push(`Manque ${Object.keys(d.recipe.in).filter((r) => (b.inb[r] || 0) < d.recipe.in[r]).map(ic).join(' ')}`);
+  const stockLine = res ? `<small class="muted">En attente ici : ${fmt(b.outb[res] || 0)} / ${fmt(G.outCap(S, b))}${d.recipe ? ` · entrée ${Object.keys(d.recipe.in).map((k) => `${ic(k)} ${fmt(b.inb[k] || 0)}`).join(' ')}` : ''}</small>` : '';
+  return `<div class="ph"><b>${esc(d.name)} · Nv ${b.lvl}</b><small>${what}</small>${stockLine}</div>
     ${alerts.map((a) => `<div class="alert">${a}</div>`).join('')}
+    ${staffHtml(b)}
+    ${linesHtml(b)}
     ${nm ? `<div class="mile"><span>Prochain palier : Nv ${nm} · production ×2</span><i class="bar"><i style="width:${Math.round(((b.lvl - pm) / (nm - pm)) * 100)}%"></i></i></div>` : ''}
     <div class="uprow">${multButtons()}<button class="primary grow" data-act="level" data-id="${b.id}" ${S.credits < cost ? 'disabled' : ''}>Améliorer +${n} ${cr(cost)}</button></div>
-    <div class="mgrrow">${mg ? `<span class="mgr-chip" style="--c:${M.RARITY[mg.rarity].color}">${mg.emoji} ${esc(mg.name)} · ${M.RARITY[mg.rarity].name} · ×${fmtR(M.managerMult(S, b))}</span>` : '<span class="muted">Aucun manager</span>'}
-      <button class="ghost small" data-act="mgr-pick" data-id="${b.id}">${mg ? 'Changer' : 'Affecter'}</button></div>`;
+    ${d.kind === 'housing' ? '' : `<div class="mgrrow">${mg ? `<span class="mgr-chip" style="--c:${M.RARITY[mg.rarity].color}">${mg.emoji} ${esc(mg.name)} · ${M.RARITY[mg.rarity].name} · ×${fmtR(M.managerMult(S, b))}</span>` : '<span class="muted">Aucun manager</span>'}
+      <button class="ghost small" data-act="mgr-pick" data-id="${b.id}">${mg ? 'Changer' : 'Affecter'}</button></div>`}`;
 }
 function slotPanel(slot, hint) {
   if (!slot) return null;
@@ -252,7 +357,7 @@ function slotPanel(slot, hint) {
   const kindName = slot.kind === 'any' ? 'Emplacement libre' : slot.kind === 'river' ? 'Bord de la Durance' : `Gisement : ${RES[slot.kind].name.toLowerCase()}`;
   return `<div class="ph"><b>${kindName}</b><small>Choisis ce que tu veux construire</small></div>
     <div class="cards">${types.map((t) => { const d = BUILDINGS[t]; const c = G.buildCost(S, t); return `<button class="bcard${t === hint ? ' hint' : ''}" data-act="build" data-type="${t}" data-slot="${slot.id}" ${S.credits < c ? 'disabled' : ''}>
-      <b>${esc(d.name)}</b><small>${d.recipe ? recipeText(d) : d.res ? `${ic(d.res)} ${esc(RES[d.res].name)}` : d.power ? `⚡ ${d.power} kW` : '🔬 Recherche'}</small>${cr(c)}</button>`; }).join('')}
+      <b>${esc(d.name)}</b><small>${d.recipe ? recipeText(d) : d.res ? `${ic(d.res)} ${esc(RES[d.res].name)}` : d.power ? `⚡ ${d.power} kW` : d.kind === 'housing' ? '👷 +4 ouvriers' : '🔬 Recherche'}</small><small class="req">${d.use ? `⚡${d.use} kW ` : ''}${['collector', 'factory', 'lab'].includes(d.kind) ? '👷3' : ''}</small>${cr(c)}</button>`; }).join('')}
     ${later.map((t) => `<div class="bcard locked"><b>${esc(BUILDINGS[t].name)}</b><small>🔒 Ère ${esc(ERAS[BUILDINGS[t].era].name)}</small></div>`).join('')}</div>
     ${!types.length && !later.length ? '<p class="muted">Rien à construire ici pour l’instant.</p>' : ''}`;
 }
@@ -260,20 +365,84 @@ function chantierPanel() {
   const stg = G.curStage(S);
   const all = G.stages(S);
   if (!stg) return `<div class="ph"><b>Chantier terminé !</b></div><button class="primary wide" data-act="world">Voir le monde</button>`;
-  const prod = (res) => S.buildings.filter((b) => G.outRes(b) === res).reduce((a, b) => a + G.outputPerSec(S, b), 0);
+  const ch = has('chantier');
   const eraRow = S.site === 'cadarache' ? `<div class="eras">${ERAS.map((e, i) => `<span class="${i < S.era ? 'done' : i === S.era ? 'cur' : ''}" title="${esc(e.name)}">${e.icon}</span>`).join('<i></i>')}</div>` : '';
   return `<div class="ph"><b>${esc(stg.name)}</b><small>Étape ${S.stage + 1} sur ${all.length} · récompense ${cr(stg.reward)}</small></div>
     ${eraRow}
-    <div class="needs">${Object.entries(stg.need).map(([k, n]) => { const g = Math.min(n, S.given[k] || 0); const p = prod(k); return `<div class="need">${ic(k)}<span><b>${fmt(g)} / ${fmt(n)}</b> ${esc(RES[k].name.toLowerCase())}<small>${p > 0 ? `production ${fmtR(p)}/s` : '<span class="bad">personne ne le produit</span>'}</small></span><i class="bar"><i style="width:${Math.round((g / n) * 100)}%"></i></i></div>`; }).join('')}</div>
-    <p class="muted">Les véhicules livrent le chantier automatiquement. Change les priorités dans l’onglet Transport.</p>`;
+    <div class="needs">${Object.entries(stg.need).map(([k, n]) => { const g = Math.min(n, S.given[k] || 0); const lines = S.lines.filter((l) => l.dst === ch.id && l.res === k).length; return `<div class="need">${ic(k)}<span><b>${fmt(g)} / ${fmt(n)}</b> ${esc(RES[k].name.toLowerCase())}<small>${lines ? `${lines} ligne${lines > 1 ? 's' : ''}` : '<span class="bad">aucune ligne</span>'}</small></span><button class="ghost tiny-b" data-act="route" data-to="${ch.id}" data-res="${k}" aria-label="Faire livrer">🚚+</button><i class="bar"><i style="width:${Math.round((g / n) * 100)}%"></i></i></div>`; }).join('')}</div>
+    ${G.linesTo(S, ch).map((L) => lineRow(L)).join('')}
+    <p class="muted">Ce qui dépasse le besoin du chantier part au Siège.</p>`;
 }
 function siegePanel() {
   const cap = G.stockCap(S);
+  const sg = has('siege');
   const items = Object.keys(RES).filter((k) => S.stock[k] >= 1);
-  return `<div class="ph"><b>Siège · Nv ${S.siegeLvl}</b><small>Vend tout ce qu’on lui livre. Garde ${fmt(cap)} de chaque ressource pour les contrats.</small></div>
-    <div class="stock">${items.length ? items.map((k) => `<button class="chip" data-act="sell" data-res="${k}">${ic(k)} ${fmt(S.stock[k])}<small>vendre</small></button>`).join('') : '<span class="muted">Stock vide pour l’instant.</span>'}</div>
+  return `<div class="ph"><b>Siège · Nv ${S.siegeLvl}</b><small>L’entrepôt central : ${fmt(cap)} de chaque ressource. Au-delà, il vend tout seul.</small></div>
+    <div class="stock">${items.length ? items.map((k) => `<button class="chip ${S.stock[k] >= cap ? 'full' : ''}" data-act="sell" data-res="${k}">${ic(k)} ${fmt(S.stock[k])}<small>vendre</small></button>`).join('') : '<span class="muted">Stock vide : crée des lignes vers le Siège.</span>'}</div>
+    ${linesHtml(sg)}
     <button class="primary wide" data-act="siege-up" ${S.credits < G.siegeCost(S) ? 'disabled' : ''}>Agrandir le stock ×1,5 ${cr(G.siegeCost(S))}</button>`;
 }
+/** Choisir l'autre bout d'une ligne. */
+function routePanel(p) {
+  const nFree = G.freeVehicles(S).length;
+  const vehNote = nFree ? `<small>${nFree} véhicule${nFree > 1 ? 's' : ''} libre${nFree > 1 ? 's' : ''} au dépôt</small>` : '<small class="bad">Aucun véhicule libre : la ligne sera créée vide. Achètes-en dans Transport.</small>';
+  const back = '<button class="ghost small" data-act="back">← Retour</button>';
+  if (p.from) {
+    const src = G.byId(S, p.from);
+    const res = p.res || G.outRes(src);
+    if (!res) {
+      const items = G.knownRes(S).filter((k) => S.stock[k] >= 1);
+      return `<div class="ph"><b>Envoyer du stock</b><small>Quelle ressource ?</small></div>
+        <div class="stock">${items.map((k) => `<button class="chip" data-act="route" data-from="${src.id}" data-res="${k}">${ic(k)} ${fmt(S.stock[k])}</button>`).join('') || '<span class="muted">Le stock est vide.</span>'}</div>${back}`;
+    }
+    const list = G.lineTargets(S, src, res);
+    return `<div class="ph"><b>${ic(res)} ${esc(bname(src))} → ?</b>${vehNote}</div>
+      <div class="dests">${list.map((b) => { const d = BUILDINGS[b.type]; const k = S.lines.find((l) => l.src === src.id && l.dst === b.id && l.res === res);
+    const why = d.kind === 'hq' ? 'stocke, puis vend le surplus' : d.kind === 'project' ? (G.curStage(S)?.need[res] ? `en demande ${fmt(Math.max(0, G.curStage(S).need[res] - (S.given[res] || 0)))}` : 'en demandera plus tard') : d.recipe ? recipeText(d) : 'combustible';
+    return `<button class="dest" data-act="line-make" data-src="${src.id}" data-dst="${b.id}" data-res="${res}"><b>${esc(d.name)}${b.lvl > 1 && !d.fixed ? ` · Nv ${b.lvl}` : ''}</b><small>${why}${k ? ' · ligne existante (+1 véhicule)' : ''}</small></button>`; }).join('') || '<p class="muted">Personne ne peut recevoir ça pour l’instant.</p>'}</div>${back}`;
+  }
+  const dst = G.byId(S, p.to);
+  const list = G.lineSources(S, dst, p.res);
+  return `<div class="ph"><b>? → ${esc(bname(dst))} ${ic(p.res)}</b>${vehNote}</div>
+    <div class="dests">${list.map((b) => { const d = BUILDINGS[b.type]; const avail = d.kind === 'hq' ? `${fmt(S.stock[p.res] || 0)} en stock` : `${fmtR(G.outputPerSec(S, b) * 60)}/min`;
+    return `<button class="dest" data-act="line-make" data-src="${b.id}" data-dst="${dst.id}" data-res="${p.res}"><b>${esc(d.name)}${!d.fixed ? ` · Nv ${b.lvl}` : ''}</b><small>${avail}</small></button>`; }).join('')}</div>
+    ${G.producers(S, p.res).length ? '' : `<p class="muted">Personne ne produit ${esc(RES[p.res].name.toLowerCase())}. ${esc(makersText(p.res))}</p>`}${back}`;
+}
+const makersText = (res) => { const t = Object.keys(BUILDINGS).filter((k) => BUILDINGS[k].res === res || (BUILDINGS[k].recipe && res in BUILDINGS[k].recipe.out)); return t.length ? `Il se fabrique dans : ${t.map((k) => BUILDINGS[k].name).join(', ')}.` : ''; };
+/** Fiche d'une ressource (toucher la barre du haut) : stock, qui produit, qui consomme. */
+function resPanel(res) {
+  const pw = G.power(S);
+  if (res === 'power') {
+    const plants = S.buildings.filter((b) => BUILDINGS[b.type].kind === 'power' && !G.isBuilding(b));
+    const users = S.buildings.filter((b) => BUILDINGS[b.type].use && !G.isBuilding(b) && G.staffFactor(b) > 0);
+    return `<div class="ph"><b>⚡ Énergie · ${fmt(pw.demand)} / ${fmt(pw.supply)} kW</b><small>${pw.ratio < 1 ? `<span class="bad">Il manque ${fmt(pw.demand - pw.supply)} kW : toutes les usines tournent à ${Math.round(pw.ratio * 100)} %</span>` : `Marge : ${fmt(pw.supply - pw.demand)} kW`}</small></div>
+      <b class="lh">Produisent</b>${plants.map((b) => goRow(b, `${fmt(BUILDINGS[b.type].power * b.lvl * G.milestoneMult(b.lvl))} kW`)).join('') || '<p class="muted">Aucune centrale.</p>'}
+      <b class="lh">Consomment</b>${users.map((b) => goRow(b, `${fmtR(G.useOf(S, b))} kW`)).join('') || '<p class="muted">Rien pour l’instant.</p>'}`;
+  }
+  if (res === 'workers') {
+    const staffed = S.buildings.filter((b) => G.needsStaff(b) && !G.isBuilding(b));
+    const cites = S.buildings.filter((b) => b.type === 'cite');
+    return `<div class="ph"><b>👷 Ouvriers · ${G.workersUsed(S)} / ${G.workersTotal(S)}</b><small>Un bâtiment produit selon ses ouvriers (3 au maximum). Le Siège en loge ${S.site === 'cadarache' ? 4 : 30}${cites.length ? `, les cités ${cites.reduce((a, b) => a + G.citeWorkers(b), 0)}` : ''}.</small></div>
+      ${staffed.map((b) => `<div class="grow-row"><button class="link" data-act="goto" data-id="${b.id}">${esc(bname(b))} · Nv ${b.lvl}</button>${staffHtml(b).replace('class="staffrow"', 'class="staffrow mini"')}</div>`).join('') || '<p class="muted">Aucun bâtiment de production.</p>'}
+      ${cites.length ? '' : '<p class="muted">Construis une cité ouvrière sur un emplacement gris pour loger plus d’ouvriers.</p>'}`;
+  }
+  const f = G.resFlow(S, res, pw);
+  const net = (f.prod - f.use) * 60;
+  const ch = has('chantier'); const need = G.curStage(S)?.need[res];
+  const lines = S.lines.filter((l) => l.res === res);
+  const tips = [];
+  if (!f.makers.length) tips.push(`Personne ne produit ${RES[res].name.toLowerCase()}. ${makersText(res)}`);
+  for (const b of f.full) tips.push(`📦 ${bname(b)} est pleine : ${G.linesFrom(S, b).length ? 'ajoute des véhicules sur sa ligne' : 'crée une ligne pour l’emporter'}.`);
+  if (net < 0) tips.push('Tu consommes plus que tu ne produis : améliore les producteurs, ajoute des ouvriers ou construis-en un autre.');
+  return `<div class="ph"><b>${ic(res)} ${esc(RES[res].name)}</b><small>Siège : <b>${fmt(S.stock[res] || 0)} / ${fmt(G.stockCap(S))}</b> · dans les bâtiments : ${fmt(f.held)} · bilan <b class="${net < 0 ? 'bad' : 'good'}">${net >= 0 ? '+' : ''}${fmtR(net)}/min</b></small></div>
+    ${tips.map((t) => `<div class="alert">${esc(t)}</div>`).join('')}
+    ${need ? `<div class="need-line">🏗️ Le chantier en demande ${fmt(Math.max(0, need - (S.given[res] || 0)))} <button class="ghost tiny-b" data-act="route" data-to="${ch.id}" data-res="${res}">🚚+</button></div>` : ''}
+    <b class="lh">Produisent · +${fmtR(f.prod * 60)}/min</b>${f.makers.map(({ b, r }) => goRow(b, `+${fmtR(r * 60)}/min · 👷${b.staff || 0}`)).join('') || '<p class="muted">—</p>'}
+    <b class="lh">Consomment · −${fmtR(f.use * 60)}/min</b>${f.users.map(({ b, r }) => goRow(b, `−${fmtR(r * 60)}/min`)).join('') || '<p class="muted">—</p>'}
+    ${lines.length ? `<b class="lh">Lignes</b>${lines.map((L) => lineRow(L)).join('')}` : ''}
+    ${(S.stock[res] || 0) >= 1 ? `<div class="row"><button class="secondary small" data-act="route" data-from="${has('siege').id}" data-res="${res}">Envoyer du stock vers…</button><button class="ghost small" data-act="sell" data-res="${res}">Vendre le stock</button></div>` : ''}`;
+}
+const goRow = (b, right) => `<button class="gorow" data-act="goto" data-id="${b.id}"><span>${esc(bname(b))}${BUILDINGS[b.type].fixed ? '' : ` · Nv ${b.lvl}`}</span><small>${right}</small></button>`;
 
 // --- Pages des onglets -------------------------------------------------------------------------------
 
@@ -293,30 +462,35 @@ function renderPage() {
 }
 
 function transportPage() {
-  const busy = S.vehicles.filter((v) => v.job).length;
+  const free = G.freeVehicles(S).length;
   const types = G.consumerTypes(S);
+  const auto = G.hasTech(S, 'regulation');
   const nameOf = (t) => (t === 'chantier' ? 'Grand chantier' : BUILDINGS[t].name);
   const recv = (t) => {
     if (t === 'chantier') return Object.keys(G.curStage(S)?.need || {}).map(ic).join('');
     const d = BUILDINGS[t]; return Object.keys(d.fuel || d.recipe.in).map(ic).join('');
   };
   return `<h2>🚚 Transport</h2>
-    <div class="card depot"><div><b>Dépôt central · Nv ${S.depotLvl}</b><small>${G.fleetCount(S)} véhicules · ${busy} en route · vitesse +${(S.depotLvl - 1) * 10} %</small></div>
+    <div class="card depot"><div><b>Dépôt central · Nv ${S.depotLvl}</b><small>${G.fleetCount(S)} véhicules · ${free} libre${free > 1 ? 's' : ''} · vitesse +${(S.depotLvl - 1) * 10} %</small></div>
       <button class="primary small" data-act="depot-up" ${S.credits < G.depotCost(S) ? 'disabled' : ''}>+10 % ${cr(G.depotCost(S))}</button></div>
-    <h3>Flotte commune</h3>
+    <h3>Lignes · ${S.lines.length}</h3>
+    ${S.lines.length ? `<div class="lines">${S.lines.map((L) => lineRow(L, true)).join('')}</div>` : '<p class="muted">Aucune ligne. Touche un bâtiment sur la carte, puis « Envoyer vers… » pour créer ta première ligne.</p>'}
+    <h3>Flotte</h3>
     <div class="list">${FLEET.map((f) => {
     const F = S.fleet[f.id]; const open = G.fleetUnlocked(S, f);
     if (!open) return `<div class="item locked"><span class="vi">🔒</span><span><b>${f.name}</b><small>${f.cap} par voyage · ère ${esc(ERAS[f.era].name)}</small></span></div>`;
-    return `<div class="item two"><span class="vi">${{ chariot: '🛺', camionnette: '🚐', camion: '🚚', semi: '🚛' }[f.id]}</span>
-      <span><b>${f.name} ×${F.n}</b><small>Nv ${F.lvl} · ${G.capOf(S, f.id)} par voyage · ${fmtR(G.speedOf(S, f.id))} cases/s</small></span>
+    const nf = S.vehicles.filter((v) => v.model === f.id && !v.line).length;
+    return `<div class="item two"><span class="vi">${VEH_ICON[f.id]}</span>
+      <span><b>${f.name} ×${F.n}</b><small>Nv ${F.lvl} · ${G.capOf(S, f.id)} par voyage · ${fmtR(G.speedOf(S, f.id))} cases/s · ${nf} libre${nf > 1 ? 's' : ''}</small></span>
       <span class="row"><button class="secondary small" data-act="buy-veh" data-id="${f.id}" ${S.credits < G.vehicleCost(S, f.id) ? 'disabled' : ''}>+1 ${cr(G.vehicleCost(S, f.id))}</button>
       ${F.n ? `<button class="ghost small" data-act="up-veh" data-id="${f.id}" ${S.credits < G.fleetLvlCost(S, f.id) ? 'disabled' : ''}>Nv ${F.lvl + 1} ${cr(G.fleetLvlCost(S, f.id))}</button>` : ''}</span></div>`;
   }).join('')}</div>
-    <h3>Priorités de livraison</h3>
-    <p class="muted">Les véhicules servent d’abord le haut de la liste. Le reste part au Siège pour être vendu.</p>
+    ${auto ? `<h3>🚦 Livraisons automatiques</h3>
+    <p class="muted">Les véhicules libres (hors lignes) servent d’abord le haut de la liste. Le reste part au Siège.</p>
     <div class="list prio">${types.map((t, i) => `<div class="item"><span class="num">${i + 1}</span><span><b>${esc(nameOf(t))}</b><small>reçoit ${recv(t)}</small></span>
       <span class="row"><button class="ghost small" data-act="prio" data-type="${t}" data-dir="-1" ${i === 0 ? 'disabled' : ''}>▲</button><button class="ghost small" data-act="prio" data-type="${t}" data-dir="1" ${i === types.length - 1 ? 'disabled' : ''}>▼</button></span></div>`).join('')}
-      <div class="item last"><span class="num">💰</span><span><b>Siège</b><small>vend tout le reste</small></span></div></div>`;
+      <div class="item last"><span class="num">💰</span><span><b>Siège</b><small>stocke et vend le reste</small></span></div></div>`
+    : '<div class="card locked-card"><b>🚦 Livraisons automatiques</b><small>Plus tard, le laboratoire pourra découvrir le Régulateur de trafic : les véhicules libres livreront alors tout seuls.</small></div>'}`;
 }
 
 function upgradePage() {
@@ -349,7 +523,7 @@ function missionsPage() {
   return `<h2>📋 Missions</h2>
     ${weekend ? '<div class="weekend">🎉 Week-end ITER : contrats payés ×2 !</div>' : ''}
     ${S.login.pending ? `<div class="card login"><b>Bonus de connexion · jour ${S.login.streak}</b><button class="primary small" data-act="login-claim">Prendre ${st(M.LOGIN_STARS[(S.login.streak - 1) % 7])}</button></div>` : ''}
-    ${q ? `<div class="card"><small>Quête en cours</small><b>${esc(q.text)}</b><button class="secondary small" data-act="quest-go">Aller</button></div>` : ''}
+    ${q ? `<div class="card"><small>Quête en cours</small><b>${esc(q.text)}</b><button class="secondary small" data-act="hint">💡 Indice</button></div>` : ''}
     <h3>Missions du jour</h3>
     <div class="list">${d.missions.map((m, i) => { const p = M.missionProgress(S, m); const ok = p >= m.target; return `<div class="item"><span class="vi">${ok ? '✅' : '📌'}</span>
       <span><b>${esc(m.text.replace('{n}', fmt(m.target)))}</b><i class="bar"><i style="width:${Math.round((p / m.target) * 100)}%"></i></i></span>
@@ -526,7 +700,17 @@ function handleAct(el) {
     case 'up-veh': G.upgradeFleet(S, el.dataset.id); break;
     case 'prio': G.movePrio(S, el.dataset.type, Number(el.dataset.dir)); sfx.play('click', 0.3); break;
     case 'tech': G.buyTech(S, el.dataset.id); break;
-    case 'quest-go': { const q = currentQuest(); q?.go?.(); break; }
+    case 'hint': showHint(); break;
+    case 'hint-tab': hideHint(); openTab(el.dataset.tab); break;
+    case 'res': if (ui.panel?.kind === 'res' && ui.panel.res === el.dataset.res) closePanel(); else { if (ui.tab !== 'map') openTab('map'); ui.mode = null; openPanel({ kind: 'res', res: el.dataset.res }); } break;
+    case 'goto': { const b = G.byId(S, id); if (b) { if (ui.tab !== 'map') openTab('map'); renderer.centerOn(G.center(b).c, G.center(b).r); selectBuilding(b); } break; }
+    case 'staff': { const b = G.byId(S, id); if (b) G.setStaff(S, b, Number(el.dataset.d)); break; }
+    case 'route': openPanel({ kind: 'route', from: Number(el.dataset.from) || null, to: Number(el.dataset.to) || null, res: el.dataset.res || null }); break;
+    case 'back': { const p = ui.prevPanel; ui.prevPanel = null; if (p) openPanel(p); else closePanel(); break; }
+    case 'line-make': { const L = G.createLine(S, Number(el.dataset.src), Number(el.dataset.dst), el.dataset.res); if (L) { toast(`Ligne : ${bname(G.byId(S, L.src))} → ${bname(G.byId(S, L.dst))}`, true); vibe(15); const p = ui.prevPanel; ui.prevPanel = null; if (p) openPanel(p); else selectBuilding(G.byId(S, L.src)); } break; }
+    case 'line-add': G.addToLine(S, id); break;
+    case 'line-sub': G.removeFromLine(S, id); break;
+    case 'line-del': G.removeLine(S, id); break;
     case 'mission': { const d = M.dailyMissions(S); const m = d.missions[Number(el.dataset.i)]; if (m && !m.claimed && M.missionProgress(S, m) >= m.target) { m.claimed = true; S.stars += m.stars; S.credits += m.credits; sfx.play('coin'); toast(`+${m.stars} ⭐`, true); } break; }
     case 'chest': { const d = M.dailyMissions(S); if (!d.chest && d.missions.every((m) => m.claimed)) { d.chest = true; S.stars += M.CHEST.stars; S.credits += M.CHEST.credits; sfx.play('done'); toast(`Coffre : +${M.CHEST.stars} ⭐`, true); } break; }
     case 'login-claim': { const n = M.LOGIN_STARS[(S.login.streak - 1) % 7]; S.stars += n; S.login.pending = false; sfx.play('coin'); toast(`+${n} ⭐`, true); break; }
@@ -644,7 +828,9 @@ function bindInput() {
   document.querySelectorAll('#hud [data-tab]').forEach((b) => b.addEventListener('click', () => { sfx.unlock(); openTab(b.dataset.tab); }));
   $('btn-build').addEventListener('click', () => { sfx.unlock(); vibe(8); ui.mode = 'build'; closePanel(); sfx.play('click', 0.3); });
   $('build-done').addEventListener('click', () => { ui.mode = null; closePanel(); });
-  $('questbar').addEventListener('click', () => { sfx.unlock(); currentQuest()?.go?.(); });
+  $('questbar').addEventListener('click', () => { sfx.unlock(); if (!$('hintbox').hidden) hideHint(); else showHint(); });
+  $('resbar').addEventListener('click', (e) => { const el = e.target.closest('[data-act]'); if (el) { sfx.unlock(); handleAct(el); } });
+  $('hintbox').addEventListener('click', (e) => { const el = e.target.closest('[data-act]'); if (el) handleAct(el); else hideHint(); });
   $('chantier-pill').addEventListener('click', () => { sfx.unlock(); const ch = has('chantier'); renderer.centerOn(ch.c + 1.5, ch.r + 1.5); openPanel({ kind: 'chantier' }); });
   $('btn-settings').addEventListener('click', () => { sfx.unlock(); ui.confirmReset = false; settingsModal(); });
   $('btn-full').addEventListener('click', toggleFullscreen);
@@ -705,7 +891,7 @@ function frame(now) {
   renderer.sync(S, ui, now);
   updateHud();
   uiClock += dt;
-  if (uiClock > 0.35) { uiClock = 0; renderPanel(); renderPage(); updateQuests(); }
+  if (uiClock > 0.35) { uiClock = 0; renderPanel(); renderPage(); updateQuests(); renderResbar(); }
   metaClock += dt;
   if (metaClock > 5) { metaClock = 0; checkMeta(); }
   tutorial.update();

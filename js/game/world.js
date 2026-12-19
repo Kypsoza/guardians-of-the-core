@@ -2,9 +2,9 @@
 // les routes déjà tracées, des emplacements fixes pour chaque bâtiment, le grand chantier au
 // centre. Les zones s'ouvrent avec les ères de l'histoire.
 
-import { MAP_N, RES, SITES, FLEET, DEFAULT_PRIO } from './data.js';
+import { MAP_N, RES, SITES, FLEET, DEFAULT_PRIO, BUILDINGS, STAFF_MAX, SIEGE_WORKERS } from './data.js';
 
-export const SCHEMA = 5;
+export const SCHEMA = 6;
 const N = MAP_N;
 
 /** Zone d'une case : 0 nord-ouest (ère 1), 1 nord-est (ère 2), 2 sud-ouest (ère 3), 3 sud-est (ère 4), 4 centre. */
@@ -69,7 +69,7 @@ export function createGame(meta = { points: 0, cycle: 1, done: [] }, site = 'cad
     credits: site === 'cadarache' ? 250 : 5e5, earned: 0, time: 0,
     era: SITES[site]?.start ?? 2, stage: 0, given: {},
     tiles: makeTiles(site), slots: [], buildings: [], nextId: 1,
-    fleet: {}, depotLvl: 1, siegeLvl: 1, vehicles: [], prio: [...DEFAULT_PRIO],
+    fleet: {}, depotLvl: 1, siegeLvl: 1, vehicles: [], lines: [], extraWorkers: 0, prio: [...DEFAULT_PRIO],
     stock: {}, research: { pts: 0, done: [] }, pollution: 0,
     contracts: [], contractClock: 30, incident: null, nextIncident: 240,
     quest: 0, story: [], flags: {}, savedAt: null,
@@ -90,14 +90,29 @@ export function createGame(meta = { points: 0, cycle: 1, done: [] }, site = 'cad
 }
 
 export function addBuilding(S, type, c, r, slotId = null) {
-  const b = { id: S.nextId++, type, c, r, slot: slotId, lvl: 1, inb: {}, outb: {}, prog: 0, work: 0, made: 0 };
+  const b = { id: S.nextId++, type, c, r, slot: slotId, lvl: 1, inb: {}, outb: {}, prog: 0, work: 0, made: 0, staff: 0 };
   S.buildings.push(b);
   if (slotId) S.slots.find((s) => s.id === slotId).b = b.id;
   return b;
 }
 
 export function hydrate(saved) {
+  if (saved?.v === 5) migrate5(saved);
   if (!saved || saved.v !== SCHEMA) return null;
   saved.vehicles ??= [];
+  saved.lines ??= [];
   return saved;
+}
+
+// Parties v3.2 (livraisons auto) : bâtiments déjà pourvus en ouvriers, véhicules libres, pas de ligne.
+function migrate5(S) {
+  S.v = SCHEMA; S.lines = [];
+  let used = 0;
+  for (const b of S.buildings) {
+    const k = BUILDINGS[b.type]?.kind;
+    b.staff = ['collector', 'factory', 'lab'].includes(k) ? STAFF_MAX : 0;
+    used += b.staff;
+  }
+  S.extraWorkers = Math.max(0, used - (S.site === 'cadarache' ? SIEGE_WORKERS : 30));
+  for (const v of S.vehicles || []) { v.job = null; v.line = null; v.load = 0; v.path = null; }
 }

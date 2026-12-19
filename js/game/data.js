@@ -21,7 +21,7 @@ export const RES = {
 export const MILESTONES = [10, 25, 50, 100, 150, 200, 300, 400, 500];
 export const TIER_EVERY = 25; // l'apparence du bâtiment change tous les 25 niveaux
 
-// kind : collector (récolte un gisement) | factory (recette) | power (énergie) | lab (recherche)
+// kind : collector (récolte un gisement) | factory (recette) | power (énergie) | lab (recherche) | housing (ouvriers)
 // slot : type d'emplacement accepté (any, river, ou une ressource de gisement)
 // era : ère où le bâtiment est débloqué (0 = L'électricité)
 // power : production d'énergie (kW, centrales) ; use : consommation (kW, usines)
@@ -29,14 +29,16 @@ export const TIER_EVERY = 25; // l'apparence du bâtiment change tous les 25 niv
 export const BUILDINGS = {
   moulin: { kind: 'power', era: 0, slot: 'river', name: 'Moulin électrique', cost: 60, upg: 20, power: 6, use: 0,
     desc: 'Une roue sur la Durance fait tourner une dynamo. L’énergie la plus simple qui soit.' },
-  carriere: { kind: 'collector', era: 0, slot: 'sable', res: 'sable', name: 'Carrière', cost: 40, upg: 10, rate: 1.2, use: 0,
+  carriere: { kind: 'collector', era: 0, slot: 'sable', res: 'sable', name: 'Carrière', cost: 40, upg: 10, rate: 1.2, use: 1,
     desc: 'Extrait le sable des bords de la Durance.' },
-  mine_fer: { kind: 'collector', era: 0, slot: 'fer', res: 'fer', name: 'Mine de fer', cost: 80, upg: 15, rate: 0.9, use: 0,
+  mine_fer: { kind: 'collector', era: 0, slot: 'fer', res: 'fer', name: 'Mine de fer', cost: 80, upg: 15, rate: 0.9, use: 1.5,
     desc: 'Extrait le minerai de fer.' },
   cimenterie: { kind: 'factory', era: 0, slot: 'any', name: 'Cimenterie', cost: 200, upg: 40, use: 3,
     recipe: { in: { sable: 2 }, out: { beton: 1 }, time: 2.5 }, desc: '2 sables → 1 béton.' },
+  cite: { kind: 'housing', era: 0, slot: 'any', name: 'Cité ouvrière', cost: 120, upg: 45, use: 0,
+    desc: 'Loge des ouvriers. Chaque niveau en ajoute un.' },
 
-  mine_charbon: { kind: 'collector', era: 1, slot: 'charbon', res: 'charbon', name: 'Mine de charbon', cost: 900, upg: 120, rate: 1, use: 0,
+  mine_charbon: { kind: 'collector', era: 1, slot: 'charbon', res: 'charbon', name: 'Mine de charbon', cost: 900, upg: 120, rate: 1, use: 3,
     desc: 'Extrait le charbon. Indispensable pour l’acier.' },
   acierie: { kind: 'factory', era: 1, slot: 'any', name: 'Aciérie', cost: 1500, upg: 200, use: 6,
     recipe: { in: { fer: 2, charbon: 1 }, out: { acier: 1 }, time: 3 }, desc: '2 fers + 1 charbon → 1 acier.' },
@@ -45,9 +47,9 @@ export const BUILDINGS = {
   barrage: { kind: 'power', era: 1, slot: 'river', name: 'Barrage', cost: 4000, upg: 500, power: 60, use: 0,
     desc: 'Le barrage de Cadarache sur la Durance : propre, puissant et gratuit à faire tourner.' },
 
-  mine_cuivre: { kind: 'collector', era: 2, slot: 'cuivre', res: 'cuivre', name: 'Mine de cuivre', cost: 9000, upg: 900, rate: 1, use: 0,
+  mine_cuivre: { kind: 'collector', era: 2, slot: 'cuivre', res: 'cuivre', name: 'Mine de cuivre', cost: 9000, upg: 900, rate: 1, use: 8,
     desc: 'Extrait le cuivre, pour les fils électriques.' },
-  mine_uranium: { kind: 'collector', era: 2, slot: 'uranium', res: 'uranium', name: 'Mine d’uranium', cost: 15000, upg: 1500, rate: 0.4, use: 0,
+  mine_uranium: { kind: 'collector', era: 2, slot: 'uranium', res: 'uranium', name: 'Mine d’uranium', cost: 15000, upg: 1500, rate: 0.4, use: 12,
     desc: 'Extrait l’uranium, le combustible des réacteurs de fission.' },
   centrale_fission: { kind: 'power', era: 2, slot: 'any', name: 'Centrale nucléaire', cost: 30000, upg: 3000, power: 250, use: 0,
     fuel: { uranium: 0.05 }, desc: 'La fission de l’uranium : énormément d’énergie, sans fumée.' },
@@ -63,9 +65,9 @@ export const BUILDINGS = {
     desc: 'Tire le deutérium de l’eau de la Durance. Gourmande en énergie.' },
 
   // Bâtiments fixes
-  siege: { kind: 'hq', name: 'Siège', fixed: true, desc: 'Reçoit et vend automatiquement ce qu’on lui livre. Garde un stock pour les contrats.' },
-  depot: { kind: 'depot', name: 'Dépôt des véhicules', fixed: true, desc: 'Tous les véhicules partent d’ici. On les gère dans l’onglet Transport.' },
-  chantier: { kind: 'project', name: 'Grand chantier', fixed: true, size: 4, desc: 'Le grand projet de l’ère en cours. Les véhicules y livrent ce qu’il demande.' },
+  siege: { kind: 'hq', name: 'Siège', fixed: true, desc: 'L’entrepôt central : il garde un stock de chaque ressource et vend automatiquement ce qui dépasse.' },
+  depot: { kind: 'depot', name: 'Dépôt des véhicules', fixed: true, desc: 'Les véhicules libres attendent ici. On crée les lignes depuis la fiche d’un bâtiment ou l’onglet Transport.' },
+  chantier: { kind: 'project', name: 'Grand chantier', fixed: true, size: 4, desc: 'Le grand projet de l’ère en cours. Crée des lignes pour lui livrer ce qu’il demande.' },
 };
 
 export const ERAS = [
@@ -104,7 +106,7 @@ export const FLEET = [
   { id: 'camion', name: 'Camion', era: 2, cap: 40, speed: 2.4, cost: 25000, model: 'camion' },
   { id: 'semi', name: 'Semi-remorque', era: 4, cap: 150, speed: 2.8, cost: 800000, model: 'semi' },
 ];
-export const FLEET_GROWTH = 1.18; // chaque véhicule de plus coûte 18 % de plus
+export const FLEET_GROWTH = 1.15; // chaque véhicule de plus coûte 15 % de plus
 export const FLEET_LVL_COST = 4; // amélioration du modèle : 4 × prix du véhicule × 1,6^niveau
 export const DEPOT_LVL_COST = 200; // amélioration du dépôt (vitesse +10 %)
 
@@ -113,6 +115,7 @@ export const DEFAULT_PRIO = ['chantier'];
 
 // Recherche (Laboratoire). cost en points de recherche.
 export const TECHS = [
+  { id: 'regulation', name: 'Régulateur de trafic', icon: '🚦', desc: 'Les véhicules libres livrent tout seuls, selon tes priorités.', cost: 30 },
   { id: 'moteurs', name: 'Moteurs efficaces', icon: '🚚', desc: 'Véhicules +25 % plus rapides.', cost: 50 },
   { id: 'filtres', name: 'Filtres à fumée', icon: '🌿', desc: 'Pollution des centrales divisée par deux.', cost: 80 },
   { id: 'silos', name: 'Grands silos', icon: '📦', desc: 'Stock du Siège ×2.', cost: 120 },
@@ -163,7 +166,9 @@ export function plantStages(site) {
 }
 
 export const BUDGET = [0.5, 3, 20, 120, 600, 3000]; // subvention (crédits/s) par ère
-export const STOCK_BASE = 100; // stock du Siège par ressource au départ
+export const STOCK_BASE = 100;
+export const STAFF_MAX = 3; // ouvriers par bâtiment de production
+export const SIEGE_WORKERS = 4; // ouvriers logés au Siège au départ // stock du Siège par ressource au départ
 export const STOCK_LVL = 1.5; // ×1,5 par niveau du Siège
 export const OFFLINE_BASE = 2 * 3600;
 export const BUILD_TIME = 5; // secondes de chantier pour un nouveau bâtiment

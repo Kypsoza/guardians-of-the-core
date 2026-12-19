@@ -21,7 +21,7 @@ const SPACE = ['assets/models/space/', '.gltf'];
 const IND = ['assets/models/ind/', '.glb'];
 const MODELS = {
   road_straight: CITY, road_corner: CITY, road_tsplit: CITY, road_junction: CITY,
-  building_B: CITY, streetlight: CITY, bush: CITY,
+  building_A: CITY, building_B: CITY, building_C: CITY, building_D: CITY, building_H: CITY, streetlight: CITY, bush: CITY,
   drill_structure: SPACE, rocks_A: SPACE, rocks_B: SPACE, structure_low: SPACE, cargodepot_B: SPACE,
   containers_A: SPACE, cargo_A_stacked: SPACE,
 };
@@ -273,6 +273,7 @@ export async function createRenderer(host, assets) {
         if (tier >= 1) add(coolingTower(), 0.9, -1); add(smoke(false, 2.6), -0.8, -0.8); break;
       case 'trefilerie': add(model(TIERS.trefilerie[tier], 3 + tier * 0.15)); add(coil(0xffd23a, 0.4, 0.15), 1.4, -1.3, 0.55).rotation.y = Math.PI / 4; break;
       case 'labo': add(model(TIERS.labo[tier], 3)); break;
+      case 'cite': add(model(['building_A', 'building_C', 'building_D', 'building_H'][tier], 2.4), -0.5, 0.3); add(model('bush', 0.7), 1.3, 1.2); add(model('bush', 0.6), 1.3, -1.1); break;
       case 'bobinage': add(model(TIERS.bobinage[tier], 3 + tier * 0.1)); add(coil(0xff7a2f, 0.55, 0.2), 1.3, -1.2, 0.75).rotation.y = Math.PI / 4; break;
       case 'usine_deuterium': add(model(TIERS.usine_deuterium[tier], 2.4), -0.5, 0.4); add(model('detail-tank-large', 1.2), 1.1, -1); break;
       case 'siege': add(model('building_B', 3.3, { rotY: -Math.PI / 2 })); add(model('streetlight', 0.5), 1.7, 1.7); break;
@@ -510,6 +511,7 @@ export async function createRenderer(host, assets) {
   function alertOf(S, b, d) {
     if (b.quake > 0) return ['warn', '🫨'];
     if (d.fuel && b.fuelT > 6) return ['bad', `${img(Object.keys(d.fuel)[0])}!`];
+    if (G.needsStaff(b) && !b.staff) return ['bad', '👷'];
     if (d.use && pw.ratio < 0.95) return ['bad', '⚡'];
     if (b.fullT > 10) return ['warn', '📦'];
     if (d.kind === 'factory' && b.starveT > 10) { const miss = Object.keys(d.recipe.in).find((r) => (b.inb[r] || 0) < d.recipe.in[r]); if (miss) return ['bad', `${img(miss)}?`]; }
@@ -725,6 +727,12 @@ export async function createRenderer(host, assets) {
     for (const b of S.buildings) buildingSprite(S, b, ui);
     if (ui.selected) { const b = G.byId(S, ui.selected); if (b) frame('sel', b.c, b.r, G.sizeOf(b), 0xffb347); }
     if (ui.slot) { const s = S.slots.find((x) => x.id === ui.slot); if (s) frame('sel', s.c, s.r, 2, 0xffb347); }
+    // Indice de quête : une flèche qui rebondit au-dessus de la cible.
+    if (ui.hint && now < ui.hint.until) {
+      const h = ui.hint; const [x, z] = cell(h.c + (h.size - 1) / 2, h.r + (h.size - 1) / 2);
+      place(label('hint', 'hint', '👇'), x, 3.4 + Math.sin(now / 180) * 0.35, z);
+      frame('hint', h.c, h.r, h.size, 0x3fb52a);
+    }
     vehicleSprites(S);
     const dt = Math.min(0.1, (now - (last || now)) / 1000); last = now;
     updateWalkers(S, dt, now);
