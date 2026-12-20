@@ -262,38 +262,6 @@ function renderMarketBubble() {
   if (html !== lastMarket) { $('marketlist').innerHTML = html; lastMarket = html; }
   $('marketlist').hidden = !ui.marketOpen;
 }
-// --- Grappe « Problème suivant » : un texte dit ce qui ne va pas, une flèche fait défiler les
-// soucis (sans agir dessus), le bouton principal déclenche l'action du souci affiché.
-let fabIdx = 0;
-function renderFab() {
-  const list = computeAlerts().filter((a) => a.bad);
-  const fab = $('fab-next');
-  if (!list.length) { fab.hidden = true; fabIdx = 0; return; }
-  // La grappe se cache pendant la pose/le rasage ou une fiche ouverte, mais garde sa position dans
-  // la liste (fabIdx n'est pas remis à zéro ici) pour ne pas revenir au premier souci à chaque fois.
-  if (ui.place || ui.terrainTool || ui.panel) { fab.hidden = true; return; }
-  fab.hidden = false;
-  if (fabIdx >= list.length) fabIdx = 0;
-  const a = list[fabIdx];
-  setText('fab-icon', a.icon);
-  setText('fab-text', a.text);
-  setText('fab-count', list.length > 1 ? String(list.length) : '');
-}
-function fabResolve() {
-  const list = computeAlerts().filter((a) => a.bad);
-  if (!list.length) return;
-  if (fabIdx >= list.length) fabIdx = 0;
-  const a = list[fabIdx];
-  sfx.unlock();
-  handleAct({ dataset: { act: a.act, res: a.res ?? '', id: a.id != null ? String(a.id) : '', type: a.type ?? '' }, closest: () => null });
-}
-function fabAdvance() {
-  const list = computeAlerts().filter((a) => a.bad);
-  if (!list.length) return;
-  fabIdx = (fabIdx + 1) % list.length;
-  sfx.unlock(); sfx.play('click', 0.2);
-  renderFab();
-}
 function questHint(id) {
   const q = Q.questList(S).find((x) => x.id === id);
   if (!q) return;
@@ -344,7 +312,9 @@ function statusLine(b) {
   if (b.busy) return `<div class="state work">${b.busy.kind ? '⬆ Amélioration' : '🔨 Construction'} : ${Math.ceil(b.busy.left)} s</div>`;
   if (d.kind === 'warehouse') return `<div class="state ok">🏬 Tout ce qui le touche, ou qui y est relié par la route, va dans ton stock.</div><div class="state ok">📦 Capacité : ${fmt(G.STORAGE_BASE * G.STORAGE_GROWTH ** (b.lvl - 1))} par ressource non dangereuse (${fmt(G.flow(S).cap('bois'))} au total avec tes autres entrepôts).</div>`;
   if (b.type === 'silo') return `<div class="state ok">☣️ Confinement obligatoire pour les matières dangereuses (uranium, combustible, deutérium, tritium, et sur la Lune/Mars le régolithe, l’hélium-3, la glace, le méthane).</div><div class="state ok">📦 Capacité : ${fmt(G.STORAGE_BASE * G.STORAGE_GROWTH ** (b.lvl - 1))} par matière dangereuse (${fmt(G.flow(S).cap('uranium'))} au total avec tes autres silos).</div>`;
-  if (b.broken) return `<div class="state bad">🔧 En panne : il faut ${ic(b.broken.res)} ${fmt(b.broken.cost)} ${esc(RES[b.broken.res].name.toLowerCase())} pour réparer. <button class="link" data-act="repair" data-id="${b.id}">Réparer</button></div>`;
+  if (b.broken) return `<div class="state bad">🔧 En panne, ne produit plus rien.</div>
+    <div class="uprow"><div class="grow"><small>Réparer avec ${ic(b.broken.res)} ${fmt(b.broken.cost)} ${esc(RES[b.broken.res].name.toLowerCase())}</small></div>
+    <button class="primary small" data-act="repair" data-id="${b.id}" ${G.canAfford(S, { [b.broken.res]: b.broken.cost }) ? '' : 'disabled'}>🔧 Réparer</button></div>`;
   if (!x) return '';
   if (!x.conn) return '<div class="state bad">🛣️ Pas relié : il doit toucher un entrepôt, ou une route qui mène à un entrepôt.</div>';
   if (!x.cov) return '<div class="state bad">🔌 Pas de courant : relie-le par la route à un moulin ou une centrale (le courant passe par les routes).</div>';
@@ -1069,8 +1039,6 @@ function bindInput() {
   $('alertbubble').addEventListener('click', (e) => { e.stopPropagation(); ui.alertsOpen = !ui.alertsOpen; renderAlerts(); });
   $('marketlist').addEventListener('click', (e) => { const el = e.target.closest('[data-act]'); if (el) { e.stopPropagation(); handleAct(el); ui.marketOpen = false; $('marketlist').hidden = true; } });
   $('marketbubble').addEventListener('click', (e) => { e.stopPropagation(); ui.marketOpen = !ui.marketOpen; renderMarketBubble(); });
-  $('fab-main').addEventListener('click', (e) => { e.stopPropagation(); fabResolve(); });
-  $('fab-arrow').addEventListener('click', (e) => { e.stopPropagation(); fabAdvance(); });
   let panelPointerStart = null;
   $('panel').addEventListener('pointerdown', (e) => { panelPointer = true; panelPointerStart = { x: e.clientX, y: e.clientY }; });
   $('panel').addEventListener('pointermove', (e) => {
@@ -1143,7 +1111,7 @@ function frame(now) {
   while (acc >= 0.1) { G.tick(S, 0.1); acc -= 0.1; }
   renderer.sync(S, ui, now);
   uiClock += dt;
-  if (uiClock > 0.3) { uiClock = 0; renderResbar(); renderPanel(); renderPlacebar(); updateTabs(); renderDiplo(); renderAlerts(); renderMarketBubble(); renderFab(); }
+  if (uiClock > 0.3) { uiClock = 0; renderResbar(); renderPanel(); renderPlacebar(); updateTabs(); renderDiplo(); renderAlerts(); renderMarketBubble(); }
   tipClock += dt;
   if (tipClock > 2) { tipClock = 0; checkTips(); }
   tutorial.update();
