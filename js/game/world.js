@@ -172,7 +172,7 @@ export function createGame(meta = { points: 0, done: [] }, site = 'cadarache') {
     diplo: { next: 150, active: null, choice: null },
     hazmat: { risk: 0, incident: null, poll: 0 },
     market: { mult: {}, offer: null, contract: null, offerTimer: 60 },
-    research: { done: [], active: null, roadTier: 0, queue: [] },
+    research: { done: [], active: null, roadTier: 0, queue: [], capTier: {} },
     challenge: { active: null, cooldown: 0 },
     quests: { done: [], claimed: [] }, deliveries: {}, stats: { made: {}, harvest: 0, built: {} },
     seen: {}, story: [], tutorial: null, savedAt: null, rev: 1,
@@ -216,9 +216,10 @@ export function hydrate(saved) {
     const already = new Set(saved.buildings.map((b) => b.type));
     const oldUnlockLevel = saved.site === 'cadarache' ? saved.stage : 9 + saved.stage * 2;
     for (const t of techList()) if ((BUILDINGS[t].unlock ?? 99) <= oldUnlockLevel) already.add(t);
-    saved.research = { done: techList().filter((t) => already.has(t)), active: null, roadTier: 0, queue: [] };
+    saved.research = { done: techList().filter((t) => already.has(t)), active: null, roadTier: 0, queue: [], capTier: {} };
   }
   saved.research.queue ??= [];
+  saved.research.capTier ??= {};
   // v4.1 : le courant passe par les routes, les pylônes disparaissent (remboursés à 100 %).
   for (const b of saved.buildings.filter((x) => x.type === 'pylone')) for (const [r, n] of Object.entries(b.spent || {})) saved.stock[r] = (saved.stock[r] || 0) + n;
   saved.buildings = saved.buildings.filter((x) => x.type !== 'pylone');

@@ -239,13 +239,36 @@ export const UPGRADE_GROWTH = 2.2; // prix d'un niveau : prix de base × 2,2^niv
 //   gérés ailleurs : l'entrepôt doit suivre le stockage de fin de jeu, le reboisement est déjà amorti).
 const ORE_MINES = ['mine_fer', 'mine_charbon', 'mine_cuivre', 'mine_uranium', 'mine_niobium', 'mine_lithium'];
 const NO_CAP = ['entrepot', 'dome', 'port', 'silo', 'route', 'chantier'];
-export function levelCap(type) {
+export function capCategory(type) {
   const d = BUILDINGS[type];
-  if (!d || NO_CAP.includes(type) || d.cat === 'green') return Infinity;
-  if (ORE_MINES.includes(type)) return 6;
-  if (d.kind === 'gather') return 12;
-  return 10;
+  if (!d || NO_CAP.includes(type) || d.cat === 'green') return null;
+  if (ORE_MINES.includes(type)) return 'mine';
+  if (d.kind === 'gather') return 'harvest';
+  return 'factory';
 }
+const BASE_CAP = { mine: 6, harvest: 12, factory: 10 };
+export function baseLevelCap(type) {
+  const cat = capCategory(type);
+  return cat ? BASE_CAP[cat] : Infinity;
+}
+// Le plafond ci-dessus force à occuper plusieurs zones, mais finit par bloquer un joueur qui a déjà
+// tout occupé (plus de gisement libre). 2 recherches par catégorie au labo relèvent le plafond sans
+// le supprimer (le choix de forcer la carte reste, juste repoussé plus loin pour la fin de partie).
+export const CAP_NAMES = { mine: 'Extraction minière', harvest: 'Récolte intensive', factory: 'Production industrielle' };
+export const CAP_TIERS = {
+  mine: [
+    { add: 3, labLvl: 2, cost: { outils: 500 }, time: 220 },
+    { add: 4, labLvl: 4, cost: { electronique: 400 }, time: 280 },
+  ],
+  harvest: [
+    { add: 4, labLvl: 2, cost: { outils: 400 }, time: 220 },
+    { add: 5, labLvl: 4, cost: { electronique: 350 }, time: 280 },
+  ],
+  factory: [
+    { add: 3, labLvl: 3, cost: { electronique: 400 }, time: 240 },
+    { add: 4, labLvl: 5, cost: { supra: 150 }, time: 300 },
+  ],
+};
 
 // Coûts de construction progressifs : à partir du niveau MONEY_START_LEVEL, chaque amélioration
 // demande en plus une ressource plus avancée (choisie logiquement : la première ressource, dans

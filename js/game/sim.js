@@ -7,7 +7,7 @@ import {
   MAP_N, RES, BUILDINGS, STAGES, STAGE_TIME, ZONES, UPGRADE_GROWTH, BONUS_STEP, OFFLINE_MAX, HARVEST,
   POLL_FREE, POLL_MAX_MALUS, POLL_SPAN, BONUSES, SITES, WORLD_ORDER, PRESTIGE_BONUS, plantStages, CLEAR_COST, CLEAR_GIFT, BRIDGE_COST, ERAS,
   moonStages, MOON_PREP_COST, marsStages, MARS_PREP_COST, SHOP_ITEMS,
-  STORAGE_BASE, STORAGE_GROWTH, NUCLEAR_GATE, DANGER_GATE, DANGEROUS, levelCap, GEM_RATE, GEM_BATCH,
+  STORAGE_BASE, STORAGE_GROWTH, NUCLEAR_GATE, DANGER_GATE, DANGEROUS, baseLevelCap, capCategory, CAP_TIERS, CAP_NAMES, GEM_RATE, GEM_BATCH,
   MONEY_START_LEVEL, upgradeExtra, priceBase, MARKET_RECOVER_TIME, MARKET_OFFER_DURATION, MARKET_CONTRACT_DURATION,
   GEM_COOLDOWN, GEM_HOURLY_CAP, BREAKDOWN_MIN_GAP, BREAKDOWN_MAX_GAP, repairResource,
   FREE_RESEARCH, techList, techPrereqs, researchCost, researchTime, ROAD_TIERS, researchLabLevel,
@@ -15,8 +15,9 @@ import {
 import { createGame, addBuilding, zoneOf } from './world.js';
 
 export {
-  ERAS, MOON_PREP_COST, MARS_PREP_COST, SHOP_ITEMS, STORAGE_BASE, STORAGE_GROWTH, levelCap, GEM_RATE, GEM_BATCH, CLEAR_COST,
+  ERAS, MOON_PREP_COST, MARS_PREP_COST, SHOP_ITEMS, STORAGE_BASE, STORAGE_GROWTH, GEM_RATE, GEM_BATCH, CLEAR_COST,
   priceBase, GEM_HOURLY_CAP, techList, techPrereqs, researchCost, researchTime, ROAD_TIERS, researchLabLevel,
+  capCategory, CAP_TIERS, CAP_NAMES,
 };
 export const bus = new EventTarget();
 const emit = (type, detail) => bus.dispatchEvent(new CustomEvent(type, { detail }));
@@ -88,6 +89,37 @@ export function roadMult(S) {
   let m = 1; for (let i = 1; i <= tier; i += 1) m *= ROAD_TIERS[i].mult;
   return m;
 }
+// Plafond de niveau par bâtiment, relevé par les recherches d'extension (voir CAP_TIERS dans
+// data.js) : le plafond de base force à occuper plusieurs zones, les recherches repoussent cette
+// limite plus loin en fin de partie sans la supprimer.
+export const capTierOf = (S, cat) => S.research?.capTier?.[cat] || 0;
+export const capNextTier = (S, cat) => CAP_TIERS[cat][capTierOf(S, cat)] || null;
+export function capResearchReady(S, cat) {
+  const next = capNextTier(S, cat);
+  return !!next && !S.research?.active && laboLevel(S) >= next.labLvl;
+}
+export function startCapResearch(S, cat) {
+  if (!hasLabo(S)) { toast('Il faut un laboratoire de recherche.'); emit('sfx', 'error'); return false; }
+  if (!capResearchReady(S, cat)) return false;
+  const tier = capNextTier(S, cat);
+  if (!canAfford(S, tier.cost)) { toast(`Il manque : ${missing(S, tier.cost).map((x) => RES[x].name).join(', ')}.`); emit('sfx', 'error'); return false; }
+  pay(S, tier.cost);
+  S.research.active = { cap: cat, left: tier.time, total: tier.time, cost: tier.cost };
+  S.rev += 1; emit('sfx', 'build');
+  return true;
+}
+export function levelCap(S, type) {
+  const cat = capCategory(type);
+  if (!cat) return Infinity;
+  const tier = capTierOf(S, cat);
+  let extra = 0; for (let i = 0; i < tier; i += 1) extra += CAP_TIERS[cat][i].add;
+  return baseLevelCap(type) + extra;
+}
+function startAnyResearch(S, type) {
+  if (type === '__road__') return startRoadResearch(S);
+  if (type.startsWith('__cap_')) return startCapResearch(S, type.slice(6, -2));
+  return startResearch(S, type);
+}
 // Annuler une recherche en cours (remboursée en entier, rien n'avait encore été produit), et une
 // file d'attente pour enchaîner plusieurs recherches sans revenir cliquer à chaque fois.
 export function cancelResearch(S) {
@@ -103,20 +135,26 @@ export function queueResearch(S, type) {
   S.research.queue ??= [];
   if (type === '__road__') {
     if ((S.research.roadTier || 0) + 1 >= ROAD_TIERS.length || S.research.queue.includes('__road__')) return false;
+  } else if (type.startsWith('__cap_')) {
+    if (!capNextTier(S, type.slice(6, -2)) || S.research.queue.includes(type)) return false;
   } else if (researched(S, type) || S.research.queue.includes(type)) return false;
-  if (!S.research.active) return type === '__road__' ? startRoadResearch(S) : startResearch(S, type);
+  if (!S.research.active) return startAnyResearch(S, type);
   S.research.queue.push(type); S.rev += 1; emit('sfx', 'click');
   return true;
 }
 export function dequeueResearch(S, i) {
   S.research?.queue?.splice(i, 1); S.rev += 1;
 }
+function researchLabel(type) {
+  if (type === '__road__') return 'palier de route';
+  if (type.startsWith('__cap_')) return CAP_NAMES[type.slice(6, -2)] || 'plafond';
+  return BUILDINGS[type]?.name || type;
+}
 function processResearchQueue(S) {
   S.research.queue ??= [];
   while (!S.research.active && S.research.queue.length) {
     const next = S.research.queue.shift();
-    const ok = next === '__road__' ? startRoadResearch(S) : startResearch(S, next);
-    if (!ok) toast(`Recherche ignorée (pas prête ou pas assez de ressources) : ${next === '__road__' ? 'palier de route' : (BUILDINGS[next]?.name || next)}.`);
+    if (!startAnyResearch(S, next)) toast(`Recherche ignorée (pas prête ou pas assez de ressources) : ${researchLabel(next)}.`);
   }
 }
 export const unlocked = (S, type) => (type === 'port' ? (S.site !== 'cadarache' && S.site !== 'lune' && S.site !== 'mars') && researched(S, type)
@@ -330,7 +368,7 @@ export function removeRoad(S, c, r) { const t = tileAt(S, c, r); if (t?.road) { 
 
 export function upgrade(S, b) {
   if (b.busy) return false;
-  if (b.lvl >= levelCap(b.type)) { toast('Niveau maximum atteint ici : construis-en un autre ailleurs.'); emit('sfx', 'error'); return false; }
+  if (b.lvl >= levelCap(S, b.type)) { toast('Niveau maximum atteint ici : construis-en un autre ailleurs.'); emit('sfx', 'error'); return false; }
   const cost = upgradeCost(S, b);
   if (!canAfford(S, cost)) { toast(`Il manque : ${missing(S, cost).map((x) => RES[x].name).join(', ')}.`); emit('sfx', 'error'); return false; }
   pay(S, cost); addTo(b.spent, cost); b.lvl += 1;
@@ -351,7 +389,7 @@ export function downgrade(S, b) {
 // tout ce que les niveaux au-delà du plafond avaient coûté (appelé une fois au chargement).
 export function capLevels(S) {
   for (const b of S.buildings) {
-    const cap = levelCap(b.type);
+    const cap = levelCap(S, b.type);
     if (!Number.isFinite(cap) || b.lvl <= cap) continue;
     const refund = {};
     for (let lv = cap; lv < b.lvl; lv += 1) { addTo(refund, scale(BUILDINGS[b.type].cost, UPGRADE_GROWTH ** lv)); addTo(refund, upgradeExtra(b.type, lv + 1)); }
@@ -702,16 +740,18 @@ export function tick(S, dt, quiet = false) {
   weatherTick(S, dt, quiet);
   challengeTick(S, dt, quiet);
   // Labo de recherche
-  S.research ??= { done: [], active: null, roadTier: 0, queue: [] };
+  S.research ??= { done: [], active: null, roadTier: 0, queue: [], capTier: {} };
   S.research.queue ??= [];
+  S.research.capTier ??= {};
   if (S.research.active) {
     S.research.active.left -= dt;
     if (S.research.active.left <= 0) {
       const done = S.research.active;
       if (done.road) S.research.roadTier = (S.research.roadTier || 0) + 1;
+      else if (done.cap) S.research.capTier[done.cap] = (S.research.capTier[done.cap] || 0) + 1;
       else S.research.done.push(done.type);
       S.research.active = null; S.rev += 1;
-      if (!quiet) emit('research', { road: !!done.road, type: done.type });
+      if (!quiet) emit('research', { road: !!done.road, cap: done.cap || null, type: done.type });
       processResearchQueue(S);
     }
   }

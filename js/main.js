@@ -80,7 +80,7 @@ G.bus.addEventListener('bonus', (e) => { const d = BONUSES.find((x) => x.id === 
 G.bus.addEventListener('stage', (e) => onStage(e.detail));
 G.bus.addEventListener('diplo', (e) => { if (e.detail.kind === 'tension') { toast(`⚠️ Tension diplomatique : ${esc(SITES[S.site].name)} réduit son aide, production ralentie 70 s.`); sfx.play('error'); } lastDiplo = ''; });
 G.bus.addEventListener('challenge', (e) => { if (e.detail.kind === 'success') toast(`⏱️ Défi réussi ! +gemmes ${ic('gemme')}`, true); else toast('⏱️ Défi manqué, retente plus tard.'); });
-G.bus.addEventListener('research', (e) => { const name = e.detail.road ? G.ROAD_TIERS[S.research.roadTier].name : BUILDINGS[e.detail.type].name; toast(`🔬 Recherche terminée : ${esc(name)} !`, true); });
+G.bus.addEventListener('research', (e) => { const name = e.detail.road ? G.ROAD_TIERS[S.research.roadTier].name : e.detail.cap ? G.CAP_NAMES[e.detail.cap] : BUILDINGS[e.detail.type].name; toast(`🔬 Recherche terminée : ${esc(name)} !`, true); });
 G.bus.addEventListener('breakdown', (e) => { toast(`🔧 ${esc(bname(e.detail.b))} est tombé en panne.`); tip('repair'); });
 G.bus.addEventListener('weather', (e) => { const w = G.WEATHER_TYPES[e.detail.type]; toast(`${w.icon} ${e.detail.kind === 'warn' ? `${w.name} annoncée` : `${w.name} en cours`}`); });
 
@@ -353,6 +353,14 @@ function statusLine(b) {
   if (d.kw && x.pr < 0.95) return `<div class="state warn">⚡ Courant insuffisant : ${Math.round(x.pr * 100)} %. <button class="link" data-act="res" data-res="power">Voir</button></div>`;
   return '<div class="state ok">✅ En marche</div>';
 }
+function capHint(type) {
+  const cat = G.capCategory(type);
+  if (!cat) return ' Construis-en un autre ailleurs pour produire plus.';
+  const next = G.capNextTier(S, cat);
+  if (!next) return ' Construis-en un autre ailleurs pour produire plus (plafond déjà relevé au maximum).';
+  const labo = G.find(S, 'labo');
+  return ` Une recherche au labo (${esc(G.CAP_NAMES[cat])}) relève ce plafond.${labo ? ` <button class="link" data-act="goto" data-id="${labo.id}">Voir le labo</button>` : ' Construis un labo pour la débloquer.'}`;
+}
 function buildingPanel(b) {
   const d = BUILDINGS[b.type]; const rt = G.rates(S, b);
   const up = G.upgradeCost(S, b);
@@ -364,13 +372,13 @@ function buildingPanel(b) {
   const nextP = Object.fromEntries(Object.entries(rt.prod).map(([r, n]) => [r, n * 2]));
   const NO_GROW_TYPES = ['dome', 'port'];
   const grow = d.kind !== 'pylon' && !NO_GROW_TYPES.includes(b.type);
-  const cap = G.levelCap(b.type); const atCap = b.lvl >= cap;
+  const cap = G.levelCap(S, b.type); const atCap = b.lvl >= cap;
   const bon = d.prod && G.bonusUnlocked(S);
   const tab = ui.panelTab === 'manage' ? 'manage' : 'info';
   const infoTab = `${statusLine(b)}
     <div class="rates">${rows.join('')}</div>
     ${grow ? (atCap
-      ? `<div class="uprow"><div class="grow"><small>Niveau maximum ici (${cap}). Construis-en un autre ailleurs pour produire plus.</small></div></div>`
+      ? `<div class="uprow"><div class="grow"><small>Niveau maximum ici (${cap}).${capHint(b.type)}</small></div></div>`
       : `<div class="uprow"><div class="grow"><small>Niveau ${b.lvl + 1}${Number.isFinite(cap) ? ` / ${cap}` : ''} : production ×2${Object.keys(rt.use).length || rt.kw ? ' et consommation ×2' : ''}${Object.keys(nextP).length ? ` → ${perS(nextP)}` : ''}</small><div>${costHtml(up)}</div></div>
       <button class="primary small" data-act="upgrade" data-id="${b.id}" ${G.canAfford(S, up) && !b.busy ? '' : 'disabled'}>⬆ Améliorer</button></div>`) : ''}`;
   const manageTab = `${bon ? `<div class="uprow"><div class="grow"><small>Bonus +5 % sans consommer plus (niveau ${S.bonusUp[b.type] || 0}, pour toutes les ${esc(d.name.toLowerCase())}s)</small><div>${costHtml(G.bonusCost(S, b.type))}</div></div>
@@ -424,11 +432,16 @@ function marketPanel(b) {
 }
 function laboPanel(b) {
   const d = BUILDINGS[b.type]; const active = S.research.active; const queue = S.research.queue || [];
-  const techName = (t) => (t === '__road__' ? (G.ROAD_TIERS[(S.research.roadTier || 0) + 1]?.name || 'Route') : BUILDINGS[t]?.name || t);
+  const techName = (t) => {
+    if (t === '__road__') return G.ROAD_TIERS[(S.research.roadTier || 0) + 1]?.name || 'Route';
+    if (t.startsWith('__cap_')) return G.CAP_NAMES[t.slice(6, -2)] || 'Plafond';
+    return BUILDINGS[t]?.name || t;
+  };
   const actionBtn = (t, ready, cost) => {
     if (!ready) return '<small class="muted">🔒</small>';
     if (queue.includes(t)) return '<small class="muted">Dans la file</small>';
     if (active) return `<button class="secondary small" data-act="research-queue" data-type="${t}">➕ File d’attente</button>`;
+    if (t.startsWith('__cap_')) return `<button class="primary small" data-act="research-cap" data-cat="${t.slice(6, -2)}" ${G.canAfford(S, cost) ? '' : 'disabled'}>🔬 Rechercher</button>`;
     const startAct = t === '__road__' ? 'research-road' : 'research-start';
     return `<button class="primary small" data-act="${startAct}" data-type="${t}" ${G.canAfford(S, cost) ? '' : 'disabled'}>🔬 Rechercher</button>`;
   };
@@ -452,18 +465,32 @@ function laboPanel(b) {
       <small>${duration(nextRoad.time)} · ${costHtml(nextRoad.cost)}</small>
       <small class="muted">${esc(nextRoad.desc)}</small></span>
       <div class="row">${actionBtn('__road__', roadReady, nextRoad.cost)}</div></div>` : '';
+  const capHtml = ['mine', 'harvest', 'factory'].map((cat) => {
+    const next = G.capNextTier(S, cat);
+    if (!next) return '';
+    const sentinel = `__cap_${cat}__`;
+    const ready = G.capResearchReady(S, cat);
+    const labLocked = laboLvl < next.labLvl;
+    return `<div class="item two"><span class="vi">📈</span><span><b>${esc(G.CAP_NAMES[cat])} +${next.add} niveaux</b>
+      <small>${duration(next.time)} · ${costHtml(next.cost)}</small>
+      ${labLocked ? `<small class="muted">Labo niveau ${next.labLvl} requis (actuel : ${laboLvl})</small>` : ''}</span>
+      <div class="row">${actionBtn(sentinel, ready, next.cost)}</div></div>`;
+  }).join('');
   const queueHtml = queue.length ? `<h3>File d’attente</h3><div class="list">${queue.map((t, i) => `<div class="item two"><span class="vi">${t === '__road__' ? '🛣️' : BICON[t] || '🔬'}</span><span><b>${esc(techName(t))}</b></span>
       <div class="row"><button class="ghost small" data-act="research-dequeue" data-i="${i}">✕ Retirer</button></div></div>`).join('')}</div>` : '';
-  const up = G.upgradeCost(S, b); const cap = G.levelCap(b.type); const atCap = b.lvl >= cap;
+  const up = G.upgradeCost(S, b); const cap = G.levelCap(S, b.type); const atCap = b.lvl >= cap;
   const upHtml = atCap ? '' : `<div class="uprow"><div class="grow"><small>Niveau ${b.lvl + 1}${Number.isFinite(cap) ? ` / ${cap}` : ''} : débloque les recherches qui exigent un labo plus avancé.</small><div>${costHtml(up)}</div></div>
       <button class="primary small" data-act="upgrade" data-id="${b.id}" ${G.canAfford(S, up) && !b.busy ? '' : 'disabled'}>⬆ Améliorer</button></div>`;
+  const activeName = active ? (active.road ? G.ROAD_TIERS[(S.research.roadTier || 0) + 1].name : active.cap ? G.CAP_NAMES[active.cap] : BUILDINGS[active.type].name) : '';
   return `<div class="ph"><b>${BICON[b.type] || ''} ${esc(d.name)} <span class="lv">Nv ${b.lvl}</span></b><small>${esc(d.desc)}</small></div>
-    ${active ? `<div class="state work">🔬 Recherche en cours : ${esc(active.road ? G.ROAD_TIERS[(S.research.roadTier || 0) + 1].name : BUILDINGS[active.type].name)} — ${Math.ceil(active.left)} s
+    ${active ? `<div class="state work">🔬 Recherche en cours : ${esc(activeName)} — ${Math.ceil(active.left)} s
       <button class="link" data-act="research-cancel">Annuler</button></div>` : ''}
     ${upHtml}
     ${queueHtml}
     <h3>Réseau routier</h3>
     <div class="list">${roadHtml || '<p class="muted">Réseau routier au maximum.</p>'}</div>
+    <h3>Plafonds de niveau</h3>
+    <div class="list">${capHtml || '<p class="muted">Tous les plafonds sont au maximum.</p>'}</div>
     <h3>Bâtiments à découvrir</h3>
     <div class="list">${rows || '<p class="muted">Tout est déjà découvert !</p>'}</div>
     ${buildingTail(b)}`;
@@ -911,6 +938,7 @@ function handleAct(el) {
     case 'daily-claim': { if (G.claimDaily(S, el.dataset.kind)) { vibe(20); toast('Récompense récupérée !', true); } break; }
     case 'research-start': { if (G.startResearch(S, el.dataset.type)) { vibe(20); toast('Recherche lancée !', true); } break; }
     case 'research-road': { if (G.startRoadResearch(S)) { vibe(20); toast('Recherche lancée !', true); } break; }
+    case 'research-cap': { if (G.startCapResearch(S, el.dataset.cat)) { vibe(20); toast('Recherche lancée !', true); } break; }
     case 'research-cancel': { if (G.cancelResearch(S)) { vibe(10); toast('Recherche annulée, ressources remboursées.'); } break; }
     case 'research-queue': { if (G.queueResearch(S, el.dataset.type)) { vibe(10); toast('Ajouté à la file d’attente.', true); } break; }
     case 'research-dequeue': { G.dequeueResearch(S, Number(el.dataset.i)); break; }
