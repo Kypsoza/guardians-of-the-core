@@ -101,10 +101,10 @@ function makeTiles(site) {
 
 export function createGame(meta = { points: 0, done: [] }, site = 'cadarache') {
   const S = {
-    v: SCHEMA, site, meta: { points: 0, done: [], ...meta }, time: 0,
+    v: SCHEMA, site, meta: { points: 0, done: [], rep: {}, ...meta }, time: 0,
     stage: 0, stageBusy: null, stock: {}, known: [],
     tiles: makeTiles(site), buildings: [], nextId: 1, zones: [START_ZONE],
-    bonusUp: {}, free: {}, pollution: 0, boostLeft: 0,
+    bonusUp: {}, free: {}, pollution: 0, boostLeft: 0, techOfferUsed: false,
     bonus: { next: 240, active: null },
     quests: { done: [], claimed: [] }, deliveries: {}, stats: { made: {}, harvest: 0, built: {} },
     seen: {}, story: [], tutorial: null, savedAt: null, rev: 1,
@@ -131,6 +131,9 @@ export function hydrate(saved) {
   saved.seen ??= {};
   saved.free ??= {};
   saved.bonusUp ??= {};
+  saved.meta ??= { points: 0, done: [] };
+  saved.meta.rep ??= {};
+  saved.techOfferUsed ??= false;
   // v4.1 : le courant passe par les routes, les pylônes disparaissent (remboursés à 100 %).
   for (const b of saved.buildings.filter((x) => x.type === 'pylone')) for (const [r, n] of Object.entries(b.spent || {})) saved.stock[r] = (saved.stock[r] || 0) + n;
   saved.buildings = saved.buildings.filter((x) => x.type !== 'pylone');

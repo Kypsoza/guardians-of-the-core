@@ -34,7 +34,7 @@ export const stages = (S) => (S.site === 'cadarache' ? STAGES : plantStages(S.si
 export const curStage = (S) => stages(S)[S.stage] || null;
 export const era = (S) => (curStage(S) || stages(S)[stages(S).length - 1]).era;
 export const unlockLevel = (S) => (S.site === 'cadarache' ? S.stage : 9 + S.stage * 2);
-export const unlocked = (S, type) => (BUILDINGS[type].unlock ?? 99) <= unlockLevel(S);
+export const unlocked = (S, type) => (type === 'port' ? S.site !== 'cadarache' : (BUILDINGS[type].unlock ?? 99) <= unlockLevel(S));
 export const zoneOwned = (S, z) => S.zones.includes(z);
 export const zoneBuyable = (S, z) => !zoneOwned(S, z) && ZONES[z].era <= era(S);
 
@@ -266,14 +266,39 @@ export function harvest(S, c, r) {
   give(S, { [res]: n }); S.stats.harvest += 1; emit('sfx', 'coin');
   return { res, n };
 }
-export function stageReady(S) { const st = curStage(S); return !!st && !S.stageBusy && canAfford(S, st.need); }
+// Dernière étape d'une centrale à l'étranger : il faut un port pour expédier la centrale terminée.
+export const needsPort = (S) => S.site !== 'cadarache' && S.stage === stages(S).length - 1;
+export const hasPort = (S) => S.buildings.some((b) => b.type === 'port');
+export function stageReady(S) {
+  const st = curStage(S);
+  return !!st && !S.stageBusy && canAfford(S, st.need) && !(needsPort(S) && !hasPort(S));
+}
 export function payStage(S) {
   const st = curStage(S);
   if (!st || S.stageBusy) return false;
+  if (needsPort(S) && !hasPort(S)) { toast('Il faut d’abord construire un port d’expédition.'); emit('sfx', 'error'); return false; }
   if (!canAfford(S, st.need)) { toast(`Il manque : ${missing(S, st.need).map((x) => RES[x].name).join(', ')}.`); emit('sfx', 'error'); return false; }
   pay(S, st.need); S.stageBusy = { left: STAGE_TIME, total: STAGE_TIME }; emit('sfx', 'build');
   return true;
 }
+// Échange de technologie : une offre unique par pays, proposée une fois la 1ʳᵉ étape de sa centrale finie.
+export function techOffer(S) {
+  if (S.site === 'cadarache' || S.techOfferUsed) return null;
+  const st = curStage(S); if (!st) return null;
+  const res = Object.keys(st.need)[0];
+  const amount = Math.round(st.need[res] * 0.3);
+  const costRes = Object.keys(st.need).find((r) => r !== res) || (res === 'beton' ? 'acier' : 'beton');
+  const cost = Math.round(amount * 1.4);
+  return { res, amount, costRes, cost };
+}
+export function acceptTechOffer(S) {
+  const o = techOffer(S); if (!o) return false;
+  if (!canAfford(S, { [o.costRes]: o.cost })) { toast(`Il manque : ${RES[o.costRes].name}.`); emit('sfx', 'error'); return false; }
+  pay(S, { [o.costRes]: o.cost }); give(S, { [o.res]: o.amount });
+  S.techOfferUsed = true; S.meta.rep[S.site] = (S.meta.rep[S.site] || 0) + 1; S.rev += 1; emit('sfx', 'done');
+  return true;
+}
+export function declineTechOffer(S) { S.techOfferUsed = true; S.rev += 1; }
 export function claimBonus(S) {
   const bo = S.bonus.active; if (!bo) return null;
   S.bonus.active = null;
@@ -372,9 +397,11 @@ export function tick(S, dt, quiet = false) {
     if (S.stageBusy.left <= 0) {
       const done = curStage(S); const before = unlockLevel(S); const eraBefore = era(S);
       S.stageBusy = null; S.stage += 1; S.rev += 1;
+      if (S.site !== 'cadarache') S.meta.rep[S.site] = (S.meta.rep[S.site] || 0) + 1;
       const fresh = Object.keys(BUILDINGS).filter((k) => { const u = BUILDINGS[k].unlock; return u != null && u > before && u <= unlockLevel(S); });
       const finished = !curStage(S);
-      emit('stage', { stage: S.stage, name: done.name, era: era(S), newEra: !finished && era(S) !== eraBefore, finished, fresh });
+      const offer = (S.site !== 'cadarache' && S.stage === 1 && !S.techOfferUsed) ? techOffer(S) : null;
+      emit('stage', { stage: S.stage, name: done.name, era: era(S), newEra: !finished && era(S) !== eraBefore, finished, fresh, offer });
     }
   }
   // Bonus ponctuels

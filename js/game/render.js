@@ -270,6 +270,12 @@ export async function createRenderer(host, assets) {
         if (tier >= 1) add(model('ind/shipping-container-b', 0.9, { rotY: Math.PI / 2 }), 0.1, 1.35);
         if (tier >= 2) add(model('ind/shipping-container-c', 0.9), 1.35, -0.2);
         break;
+      case 'port':
+        add(model('ind/shipping-container-a', 1.0, { pal: 'bleu' }), -1.3, -1.2);
+        add(model('ind/shipping-container-b', 1.0, { pal: 'rouge', rotY: Math.PI / 2 }), 1.2, -1.1);
+        add(model('ind/shipping-container-c', 1.0, { pal: 'jaune' }), -1.2, 1.2);
+        add(model('fac/crane', 2.6, { h: 2.6, rotY: -0.5 }), 0.9, 0.9);
+        break;
       case 'scierie':
         main('ind/building-i', 2.3, 'brun');
         add(model('nat/Tree_4_A_Color1', 1.1), 1.3, -1.2);

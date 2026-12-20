@@ -54,6 +54,7 @@ const BICON = {
   sabliere: '🏖️', cimenterie: '🧱', mine_fer: '⛏️', mine_charbon: '⛏️', acierie: '🔥', centrale_charbon: '🏭', atelier: '🔧', barrage: '🌊',
   mine_cuivre: '⛏️', mine_uranium: '☢️', trefilerie: '🧵', usine_combustible: '⚛️', centrale_fission: '⚛️', verrerie: '🫙', electronique: '💾',
   mine_niobium: '⛏️', usine_supra: '🧲', bobinage: '🌀', usine_deuterium: '💧', mine_lithium: '⛏️', usine_tritium: '🧪', centrale_fusion: '☀️', chantier: '🏗️',
+  port: '🚢',
 };
 const bname = (b) => BUILDINGS[b.type].name;
 
@@ -74,17 +75,24 @@ G.bus.addEventListener('zone', (e) => { toast(`Nouvelle zone : ${ZONES[e.detail.
 G.bus.addEventListener('bonus', (e) => { const d = BONUSES.find((x) => x.id === e.detail.id); toast(`${d.icon} ${d.name} ! ${d.desc}`, true); tip('bonus'); });
 G.bus.addEventListener('stage', (e) => onStage(e.detail));
 
-function onStage({ stage, name, newEra, finished, fresh }) {
+function onStage({ stage, name, newEra, finished, fresh, offer }) {
   sfx.play('done', 0.8); vibe(60);
   const line = S.site === 'cadarache' ? STAGE_LINES[stage - 1] : null;
   const fact = FACTS[(stage - 1) % FACTS.length];
   const unl = fresh.filter((t) => t !== 'chantier');
+  const next = finished ? 'world' : newEra ? 'era-intro' : 'modal-close';
+  const offerHtml = offer ? `<div class="offer">
+    <b>🤝 ${esc(SITES[S.site].name)} te propose un transfert de technologie</b>
+    <p>Contre ${costHtml({ [offer.costRes]: offer.cost }, false)}, tu reçois tout de suite ${costHtml({ [offer.res]: offer.amount }, false)}.</p>
+    <div class="row"><button class="primary small" data-act="tech-accept" data-next="${next}">Accepter</button>
+    <button class="ghost small" data-act="tech-decline" data-next="${next}">Refuser</button></div></div>` : '';
   showModal(`<div class="celebrate">🎉</div><h2>${esc(name)} : terminé !</h2>
     ${line ? `<div class="say">${avatarHtml(line[0])}<p><b>${CAST[line[0]].name}</b> ${esc(line[1])}</p></div>` : ''}
     ${unl.length ? `<p class="muted"><b>Nouveaux bâtiments :</b></p><div class="unl">${unl.map((t) => `<span class="chip">${BICON[t] || '🏠'} ${esc(BUILDINGS[t].name)}</span>`).join('')}</div>` : ''}
     ${newEra ? `<p><b>Nouvelle ère : ${ERAS[G.era(S)].icon} ${esc(ERAS[G.era(S)].name)}</b>. Une nouvelle zone est à vendre.</p>` : ''}
+    ${offerHtml}
     <div class="fact"><b>Le savais-tu ?</b> ${esc(fact)}</div>
-    <div class="row center"><button class="primary" data-act="${finished ? 'world' : newEra ? 'era-intro' : 'modal-close'}">${finished ? 'Et maintenant ?' : 'Continuer'}</button></div>`, '', !newEra && !finished);
+    <div class="row center"><button class="primary" data-act="${next}">${finished ? 'Et maintenant ?' : 'Continuer'}</button></div>`, '', !newEra && !finished);
   if (newEra) { renderer.resetGround(); sfx.setMusicEra(Math.min(G.era(S), 4)); }
   if (unl.length) S.seen.unlockNext = true;
   persist();
@@ -465,6 +473,7 @@ function openTab(tab) {
 
 function showModal(html, cls = '', closable = true) { $('modal-body').innerHTML = html; $('modal-body').className = cls; $('modal-x').hidden = !closable; $('modal').hidden = false; }
 function closeModal() { $('modal').hidden = true; }
+function runNext(next) { if (next === 'world') worldModal(); else if (next === 'era-intro') { closeModal(); eraIntro(); } else closeModal(); }
 function settingsModal() {
   const v = sfx.volumes();
   showModal(`<h2>⚙ Réglages</h2>
@@ -495,7 +504,9 @@ function worldModal() {
   const done = new Set([...(S.meta.done || []), ...(G.curStage(S) ? [] : [S.site])]);
   const worldDone = WORLD_ORDER.every((k) => done.has(k));
   const pin = (k) => { const s = SITES[k]; const ok = done.has(k); return `<button class="pin ${ok ? 'ok' : ''}" style="left:${s.x}%;top:${s.y}%" data-act="${ok ? '' : 'site'}" data-site="${k}">${s.flag}</button>`; };
-  const card = (k) => { const s = SITES[k]; const ok = done.has(k); return `<button class="site ${ok ? 'ok' : ''}" data-act="${ok ? '' : 'site'}" data-site="${k}" ${ok ? 'disabled' : ''}><span>${s.flag}</span><span><b>${esc(s.name)}${ok ? ' ✓' : ''}</b><small>${esc(s.constraint)}</small></span></button>`; };
+  const stars = (k) => { const n = ok3(k); return n ? `<small class="rep">${'⭐'.repeat(n)}${'☆'.repeat(3 - n)}</small>` : ''; };
+  const ok3 = (k) => Math.min(3, (S.meta.rep || {})[k] || (done.has(k) ? 3 : 0));
+  const card = (k) => { const s = SITES[k]; const ok = done.has(k); return `<button class="site ${ok ? 'ok' : ''}" data-act="${ok ? '' : 'site'}" data-site="${k}" ${ok ? 'disabled' : ''}><span>${s.flag}</span><span><b>${esc(s.name)}${ok ? ' ✓' : ''}</b><small>${esc(s.constraint)}</small>${stars(k)}</span></button>`; };
   showModal(`<h2>${worldDone ? '🌐 Le réseau mondial !' : '🌍 Des centrales dans le monde'}</h2>
     <p class="muted">${worldDone ? 'Les 7 centrales sont reliées en un super-réseau mondial. Bravo ! La suite (la Lune, Mars) arrive bientôt.' : 'Choisis un pays membre d’ITER : nouvelle carte, avec sa contrainte. Chaque centrale finie donne +15 % de production pour toujours.'}</p>
     ${worldDone ? '' : `<div class="worldmap">${WORLD_ORDER.map(pin).join('')}</div><div class="sites">${WORLD_ORDER.map(card).join('')}</div>`}
@@ -591,6 +602,8 @@ function handleAct(el) {
     case 'bonus': { const r = G.claimBonus(S); if (r) { vibe(30); toast(r.gift ? `${r.def.icon} ${Object.entries(r.gift).map(([k, n]) => `+${fmt(n)} ${RES[k].name.toLowerCase()}`).join(', ')}` : `${r.def.icon} Production ×2 pendant 3 min !`, true); } break; }
     case 'era-intro': closeModal(); eraIntro(); break;
     case 'world': worldModal(); break;
+    case 'tech-accept': { G.acceptTechOffer(S); runNext(el.dataset.next); persist(); break; }
+    case 'tech-decline': { G.declineTechOffer(S); runNext(el.dataset.next); persist(); break; }
     case 'site': { const k = el.dataset.site; if (!SITES[k]) break; S = G.startSite(S, k); renderer.resetGround(); closeModal(); closePanel(); renderer.fit(); centerStart(); sfx.setMusicEra(4); eraIntro(); persist(); break; }
     case 'fullscreen': toggleFullscreen(); break;
     case 'tuto-start': closeModal(); stopPlace(); closePanel(); tutorial.start(0); break;

@@ -60,6 +60,8 @@ export const BUILDINGS = {
     desc: 'Tout ce qui arrive ici va dans ton stock commun. Les bâtiments doivent le toucher, ou y être reliés par une route.' },
   route: { kind: 'road', cat: 'logi', unlock: 0, name: 'Route', size: 1, cost: {}, growth: 1, time: 0,
     desc: 'Gratuite. Relie un bâtiment à un entrepôt et transporte le courant des centrales. Glisse le doigt pour en poser plusieurs. Sur la Durance, elle devient un pont.' },
+  port: { kind: 'logi', cat: 'logi', name: 'Port d’expédition', cost: { beton: 3000, acier: 1500 }, growth: 1, time: 8,
+    desc: 'Des conteneurs et une grue pour expédier la centrale terminée vers le reste du monde. Il en faut un pour finir la mise en service.' },
 
   scierie: { kind: 'gather', cat: 'gather', unlock: 0, on: 'foret', name: 'Scierie', cost: { bois: 12 }, growth: 1.35, time: 3,
     prod: { bois: 0.5 }, desc: 'Se pose sur une forêt. Coupe du bois.' },

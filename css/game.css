@@ -448,3 +448,9 @@ html, body { color-scheme: only light; background: #7fd3f7; }
 .rchip.goal { border-color: #e9a400; box-shadow: 0 2px 0 #b07a00; }
 .rchip.goal::after { content: '🎯'; position: absolute; top: 1px; right: 1px; font-size: 10px; line-height: 1; }
 .rchip.neg::after { content: '⚠'; position: absolute; top: 1px; right: 2px; font-size: 10px; line-height: 1; color: var(--rouge); }
+/* Échange de technologie (offre d'un pays) */
+.offer { background: #fff6dd; border: 3px solid var(--trait); border-radius: 14px; padding: 10px 12px; margin: 10px 0; text-align: left; }
+.offer b { display: block; margin-bottom: 4px; }
+.offer p { margin: 0 0 8px; font-size: 13.5px; }
+.offer .row { gap: 8px; }
+.site .rep { color: #e9a400; letter-spacing: 1px; }
