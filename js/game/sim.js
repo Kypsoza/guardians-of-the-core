@@ -325,9 +325,24 @@ export function claimBonus(S) {
 
 // --- Boutique (monnaie en jeu uniquement) -------------------------------------------------------------
 
+// La monnaie de la boutique suit toujours ce qui compte vraiment en ce moment, jamais une
+// ressource que le site actuel ne produit plus (ex : le béton sur la Lune ou Mars).
 export function shopCost(S, item) {
   const n = 1 + unlockLevel(S);
-  return { beton: Math.round(item.base * n * 2.2), acier: Math.round(item.base * n) };
+  const picks = (() => {
+    if (item.kind === 'boost' || item.kind === 'buildboost' || item.kind === 'skip') {
+      const need = Object.keys(curStage(S)?.need || {});
+      return need.length ? need.slice(0, 2) : null;
+    }
+    return null;
+  })() || (() => {
+    const f = flow(S);
+    const top = Object.keys(f.prod).filter((r) => f.prod[r] > 0).sort((a, b) => RES[b].tier - RES[a].tier).slice(0, 2);
+    return top.length ? top : ['bois', 'pierre'];
+  })();
+  const cost = {};
+  picks.forEach((r, i) => { cost[r] = Math.round(item.base * n * (i === 0 ? 2.2 : 1)); });
+  return cost;
 }
 export function buyShopItem(S, id) {
   const item = SHOP_ITEMS.find((x) => x.id === id); if (!item) return false;
@@ -335,15 +350,19 @@ export function buyShopItem(S, id) {
   if (!canAfford(S, cost)) { toast(`Il manque : ${missing(S, cost).map((x) => RES[x].name).join(', ')}.`); emit('sfx', 'error'); return false; }
   pay(S, cost);
   if (item.kind === 'boost') S.boostLeft = (S.boostLeft || 0) + item.mins * 60;
+  else if (item.kind === 'buildboost') S.buildBoostLeft = (S.buildBoostLeft || 0) + item.mins * 60;
   else if (item.kind === 'skip') {
     const secs = item.mins * 60;
     for (const b of S.buildings) if (b.busy) b.busy.left = Math.max(0, b.busy.left - secs);
     if (S.stageBusy) S.stageBusy.left = Math.max(0, S.stageBusy.left - secs);
   } else if (item.kind === 'gift') {
     const f = flow(S); const gift = {};
-    const list = Object.keys(f.prod).filter((r) => f.prod[r] > 0).sort((a, b) => RES[b].tier - RES[a].tier).slice(0, 4);
-    for (const r of list) gift[r] = Math.ceil(f.prod[r] * item.mins * 60);
-    if (!list.length) { gift.bois = 60; gift.pierre = 60; }
+    for (const [r, n] of Object.entries(f.prod)) if (n > 0) gift[r] = Math.ceil(n * item.mins * 60);
+    if (!Object.keys(gift).length) { gift.bois = 60; gift.pierre = 60; }
+    give(S, gift);
+  } else if (item.kind === 'stage_gift') {
+    const need = curStage(S)?.need; if (!need) return false;
+    const gift = {}; for (const [r, n] of Object.entries(need)) gift[r] = Math.ceil(n * 0.2);
     give(S, gift);
   }
   S.rev += 1; emit('sfx', 'done');
@@ -415,9 +434,10 @@ export const status = (S, b) => flow(S).st.get(b.id) || null;
 export function tick(S, dt, quiet = false) {
   S.time += dt;
   // Chantiers des bâtiments
+  const buildDt = dt * (S.buildBoostLeft > 0 ? 2 : 1);
   for (const b of S.buildings) {
     if (!b.busy) continue;
-    b.busy.left -= dt;
+    b.busy.left -= buildDt;
     if (b.busy.left <= 0) { const kind = b.busy.kind; b.busy = null; S.rev += 1; if (!quiet) emit(kind === 'up' ? 'upgradedone' : 'builddone', { b }); }
   }
   const f = solve(S, dt);
@@ -427,9 +447,10 @@ export function tick(S, dt, quiet = false) {
   for (const x of f.st.values()) { x.b.e = x.e; const o = outRes(x.b); if (o && x.e > 0) x.b.made += (x.d.prod[o] * x.m * x.e) * dt; }
   S.pollution = f.poll;
   if (S.boostLeft > 0) S.boostLeft = Math.max(0, S.boostLeft - dt);
+  if (S.buildBoostLeft > 0) S.buildBoostLeft = Math.max(0, S.buildBoostLeft - dt);
   // Étape du grand chantier en construction
   if (S.stageBusy) {
-    S.stageBusy.left -= dt;
+    S.stageBusy.left -= buildDt;
     if (S.stageBusy.left <= 0) {
       const done = curStage(S); const before = unlockLevel(S); const eraBefore = era(S);
       S.stageBusy = null; S.stage += 1; S.rev += 1;

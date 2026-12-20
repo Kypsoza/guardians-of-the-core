@@ -231,8 +231,10 @@ export const BONUSES = [
 // Boutique : des avantages payés uniquement en ressources du jeu (jamais d'argent réel).
 export const SHOP_ITEMS = [
   { id: 'boost_prod', icon: '⚡', name: 'Boost de production', desc: 'Production ×2 pendant 10 minutes.', kind: 'boost', mins: 10, base: 40 },
-  { id: 'boost_build', icon: '🚀', name: 'Chantiers accélérés', desc: 'Fait avancer tous les chantiers en cours de 10 minutes d’un coup.', kind: 'skip', mins: 10, base: 60 },
-  { id: 'prod_hour', icon: '⏩', name: '+1h de production', desc: 'Livre d’un coup ce que tes usines produiraient en 1 heure.', kind: 'gift', mins: 60, base: 90 },
+  { id: 'boost_speed', icon: '🏗️', name: 'Chantiers en vitesse', desc: 'Tout ce qui est en construction avance 2× plus vite pendant 10 minutes.', kind: 'buildboost', mins: 10, base: 50 },
+  { id: 'boost_build', icon: '🚀', name: 'Avance d’un coup', desc: 'Fait avancer tous les chantiers en cours de 10 minutes d’un coup.', kind: 'skip', mins: 10, base: 60 },
+  { id: 'prod_hour', icon: '⏩', name: '+1h de production', desc: 'Livre d’un coup ce que tes usines produiraient en 1 heure (toutes les ressources).', kind: 'gift', mins: 60, base: 90 },
+  { id: 'stage_materiaux', icon: '📦', name: 'Livraison de matériaux', desc: 'Reçois tout de suite 20 % de ce qu’il manque pour l’étape en cours.', kind: 'stage_gift', mins: 0, base: 70 },
 ];
 
 // Sites du monde après DEMO : une nouvelle carte par pays, avec sa contrainte.

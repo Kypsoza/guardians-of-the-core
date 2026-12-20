@@ -400,12 +400,14 @@ function buildPanel() {
     <div class="cards">${types.map(card).join('')}</div>`;
 }
 function shopPanel() {
+  const have = (cost) => Object.entries(cost).map(([r, n]) => `<span class="cost${(S.stock[r] || 0) < n ? ' miss' : ''}">${ic(r)}${fmt(S.stock[r] || 0)}</span>`).join(' ');
   const card = (item) => {
     const cost = G.shopCost(S, item); const ok = G.canAfford(S, cost);
     return `<button class="bcard" type="button" data-act="buy-shop" data-id="${item.id}" ${ok ? '' : 'disabled'}>
       <b>${item.icon} ${esc(item.name)}</b>
       <small>${esc(item.desc)}</small>
-      <span class="price">${costHtml(cost)}</span></button>`;
+      <small class="where">Coût : ${costHtml(cost)}</small>
+      <small class="where">Tu as : ${have(cost)}</small></button>`;
   };
   return `<div class="ph"><b>🛍️ Boutique</b><small>Des avantages payés avec tes ressources. Jamais d’argent réel.</small></div>
     <div class="cards">${G.SHOP_ITEMS.map(card).join('')}</div>`;
