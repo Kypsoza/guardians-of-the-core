@@ -101,7 +101,7 @@ function makeTiles(site) {
 
 export function createGame(meta = { points: 0, done: [] }, site = 'cadarache') {
   const S = {
-    v: SCHEMA, site, meta: { points: 0, done: [], rep: {}, moonDone: false, ...meta }, time: 0,
+    v: SCHEMA, site, meta: { points: 0, done: [], rep: {}, moonDone: false, marsDone: false, ...meta }, time: 0,
     stage: 0, stageBusy: null, stock: {}, known: [],
     tiles: makeTiles(site), buildings: [], nextId: 1, zones: [START_ZONE],
     bonusUp: {}, free: {}, pollution: 0, boostLeft: 0, techOfferUsed: false,
@@ -135,6 +135,7 @@ export function hydrate(saved) {
   saved.meta ??= { points: 0, done: [] };
   saved.meta.rep ??= {};
   saved.meta.moonDone ??= false;
+  saved.meta.marsDone ??= false;
   saved.techOfferUsed ??= false;
   saved.diplo ??= { next: 150, active: null, choice: null };
   // v4.1 : le courant passe par les routes, les pylônes disparaissent (remboursés à 100 %).

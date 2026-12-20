@@ -263,6 +263,7 @@ export async function createRenderer(host, assets) {
     electronique: ['fac/box-large', 0x2f9e5b], niobium: ['res/Silver_Nuggets', 0x8a7ad8], supra: ['fac/box-long', 0x5ab0ff], bobine: ['res/Fuel_B_Barrels', 0xff7a2f],
     deuterium: ['res/Fuel_B_Barrels'], lithium: ['res/Silver_Nuggets'], tritium: ['res/Fuel_A_Barrels', 0xff6ad5],
     regolithe: ['res/Stone_Chunks_Large', 0x9b96a0], helium3: ['res/Fuel_A_Barrels', 0xc389ff],
+    glace: ['res/Silver_Nuggets', 0xbfe9ff], methane: ['res/Fuel_A_Barrels', 0xff8a4a],
   };
   function stack(res, s = 0.95) { const st = STACK[res] || ['fac/box-large']; return model(st[0], s, { tint: st[1] ?? null }); }
 
@@ -328,6 +329,19 @@ export async function createRenderer(host, assets) {
         add(model('fac/hopper-high-round', 0.9, { tint: 0x41b85a }), -1.1, 1.2);
         if (tier >= 1) add(model('ind/solar-panel-landscape-group', 1.0), -1.2, -0.5);
         if (tier >= 2) add(model('fac/pipe-large-long', 1.0, { rotY: Math.PI / 2 }), 0.1, -1.3);
+        break;
+      case 'extracteur_glace':
+        main('ind/building-h', 2.2, null, -0.3, -0.3, { tint: 0xd97a4e });
+        add(model('fac/robot-arm-a', 0.6, { h: 1.3 }), 1.2, -0.3);
+        add(model('res/Silver_Nuggets', 0.8, { tint: 0xbfe9ff }), 1.2, 1.2);
+        if (tier >= 1) add(model('res/Silver_Nuggets', 0.7, { tint: 0xbfe9ff, rotY: 1.1 }), -1.1, 1.25);
+        if (tier >= 2) add(model('car/tractor-shovel', 1.1, { rotY: Math.PI / 2 }), -0.1, 1.3);
+        break;
+      case 'usine_methane':
+        main('ind/building-o', 2.4, null, -0.3, -0.3, { tint: 0xe0a06a });
+        add(model('ind/detail-tank-large', 0.9, { tint: 0xff8a4a }), 1.2, 1.2);
+        if (tier >= 1) add(model('fac/pipe-large-long', 0.9, { rotY: Math.PI / 2 }), -1.1, 1.3);
+        if (tier >= 2) add(model('ind/chimney-small', 0.45, { tint: 0xe0a06a }), -1.4, -0.3);
         break;
       case 'scierie':
         main('ind/building-i', 2.3, 'brun');
@@ -526,6 +540,12 @@ export async function createRenderer(host, assets) {
       add(dm);
       if (step >= 1) add(model('fac/robot-arm-a', 1.4, { h: 2.4 }), 2.6, -1.6);
       if (step >= 2) { add(model('fac/machine', 1.6, { tint: 0xc389ff }), -2.4, 2.0); add(model('fac/pipe-large-long', 1.4, { rotY: Math.PI / 2 }), -2.6, -1.6); }
+    } else if (key.startsWith('mars')) {
+      const step = Number(key.slice(-1)) + (done ? 1 : 0);
+      const dm = mesh(geo('chantierDomeMars', () => new THREE.SphereGeometry(2.6, 22, 14, 0, Math.PI * 2, 0, Math.PI / 1.9)), mat(0xffd9c2, { roughness: 0.15, transparent: true, opacity: 0.5 }), 0, 0.08, 0);
+      add(dm);
+      if (step >= 1) add(model('res/Silver_Nuggets', 1.6, { tint: 0xbfe9ff }), 2.6, -1.6);
+      if (step >= 2) { add(model('ind/detail-tank-large', 1.4, { tint: 0xff8a4a }), -2.4, 2.0); add(model('fac/pipe-large-long', 1.4, { rotY: Math.PI / 2 }), -2.6, -1.6); }
     } else {
       const demo = key.startsWith('demo');
       const step = Number(key.slice(-1)) + (done ? 1 : 0);

@@ -33,6 +33,8 @@ export const RES = {
   tritium: { name: 'Tritium', img: 'assets/v2/i_tritium.webp', color: 0xff6ad5, tier: 11 },
   regolithe: { name: 'Régolithe', img: 'assets/v5/i_regolithe.svg', color: 0x9b96a0, tier: 12 },
   helium3: { name: 'Hélium-3', img: 'assets/v5/i_helium3.svg', color: 0xc389ff, tier: 13 },
+  glace: { name: 'Glace martienne', img: 'assets/v5/i_glace.svg', color: 0xbfe9ff, tier: 12 },
+  methane: { name: 'Méthane', img: 'assets/v5/i_methane.svg', color: 0xff8a4a, tier: 13 },
 };
 
 // Terrains. ore : ressource du gisement (les gisements sont infinis).
@@ -65,11 +67,15 @@ export const BUILDINGS = {
   port: { kind: 'logi', cat: 'logi', name: 'Port d’expédition', cost: { beton: 3000, acier: 1500 }, growth: 1, time: 8,
     desc: 'Des conteneurs et une grue pour expédier la centrale terminée vers le reste du monde. Il en faut un pour finir la mise en service.' },
   dome: { kind: 'logi', cat: 'logi', name: 'Dôme pressurisé', cost: { acier: 20000, verre: 8000 }, growth: 1.3, time: 14,
-    desc: 'Une bulle étanche et pressurisée. Rien d’autre ne peut se construire sur la Lune tant qu’un dôme n’est pas posé.' },
+    desc: 'Une bulle étanche et pressurisée. Rien d’autre ne peut se construire ici tant qu’un dôme n’est pas posé.' },
   extracteur: { kind: 'gather', cat: 'gather', on: 'herbe', name: 'Extracteur de régolithe', cost: { acier: 8000, outils: 500 }, growth: 1.35, time: 8,
     prod: { regolithe: 0.5 }, kw: 8, desc: 'Racle la poussière lunaire pour en tirer du régolithe.' },
   raffinerie_helium: { kind: 'factory', cat: 'factory', name: 'Raffinerie d’hélium-3', cost: { acier: 30000, electronique: 4000 }, growth: 1.4, time: 12,
     use: { regolithe: 3 }, prod: { helium3: 0.15 }, kw: 40, desc: 'Chauffe le régolithe à très haute température pour en extraire l’hélium-3, rarissime sur Terre.' },
+  extracteur_glace: { kind: 'gather', cat: 'gather', on: 'herbe', name: 'Foreuse à glace', cost: { acier: 10000, outils: 800 }, growth: 1.35, time: 9,
+    prod: { glace: 0.5 }, kw: 10, desc: 'Fore le sous-sol martien pour en tirer de la glace d’eau.' },
+  usine_methane: { kind: 'factory', cat: 'factory', name: 'Usine Sabatier', cost: { acier: 35000, electronique: 5000 }, growth: 1.4, time: 13,
+    use: { glace: 3 }, prod: { methane: 0.15 }, kw: 45, desc: 'La réaction de Sabatier transforme l’eau et le CO2 de l’air en méthane : le carburant du vol retour.' },
 
   reforestation: { kind: 'gather', cat: 'green', unlock: 0, on: 'herbe', name: 'Reboisement', cost: { bois: 15, pierre: 10 }, growth: 1.3, time: 3,
     poll: -0.25, desc: 'Une haie d’arbres plantés qui absorbe un peu de pollution. Gratuit à faire tourner, aucun entretien.' },
@@ -250,6 +256,23 @@ export function moonStages() {
     { era: 4, name: 'Lune : dôme principal', need: { acier: 20000, verre: 8000 }, model: 'moon0' },
     { era: 4, name: 'Lune : extraction du régolithe', need: { regolithe: 15000, acier: 15000 }, model: 'moon1' },
     { era: 4, name: 'Lune : raffinerie d’hélium-3', need: { helium3: 4000, acier: 30000 }, model: 'moon2' },
+  ];
+}
+
+// Phase 5 : Mars, une fois la base lunaire achevée. Même mode à part que la Lune (dôme obligatoire),
+// mais glace d'eau + méthane (réaction de Sabatier) comme ressources signature du vol retour.
+export const SITES_MARS = {
+  mars: { name: 'Mars', flag: '🔴', ground: 0xc1572d, flagColor: 0xffd9c2, constraint: 'Le sable rouge s’infiltre partout. Il faut d’abord un dôme pressurisé.', mods: { lowGrav: true, noRiver: true, noAir: true } },
+};
+Object.assign(SITES, SITES_MARS);
+export const MARS_PREP_COST = 10000; // crédits de réseau pour préparer le départ vers Mars
+
+// Base martienne : 3 étapes (dôme, extraction de glace, usine de méthane pour le vol retour).
+export function marsStages() {
+  return [
+    { era: 4, name: 'Mars : dôme principal', need: { acier: 30000, verre: 12000 }, model: 'mars0' },
+    { era: 4, name: 'Mars : extraction de glace', need: { glace: 20000, acier: 25000 }, model: 'mars1' },
+    { era: 4, name: 'Mars : usine Sabatier', need: { methane: 6000, acier: 45000 }, model: 'mars2' },
   ];
 }
 
