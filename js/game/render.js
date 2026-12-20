@@ -180,6 +180,17 @@ export async function createRenderer(host, assets) {
   }
   function coil(color, r = 0.6, t = 0.14) { return mesh(geo(`coil${r}${t}`, () => new THREE.TorusGeometry(r, t, 12, 26)), mat(color, { roughness: 0.5 })); }
   function spin(o, axis = 'x', speed = 900) { o.userData.tick = (t) => { o.rotation[axis] = -t / speed; }; return o; }
+  // Pavillon de pays : un mât avec le drapeau du pays, planté dans chaque village sur une centrale à l'étranger.
+  const flagMats = new Map();
+  function flagMat(color) { if (!flagMats.has(color)) flagMats.set(color, new THREE.MeshStandardMaterial({ color, roughness: 0.6, side: THREE.DoubleSide })); return flagMats.get(color); }
+  function flagPole(color) {
+    const g = new THREE.Group();
+    g.add(mesh(geo('flagPole', () => new THREE.CylinderGeometry(0.03, 0.03, 1.8, 8)), mat(0xd8d8d8, { roughness: 0.4 }), 0, 0.9, 0));
+    const banner = new THREE.Mesh(geo('flagBanner', () => new THREE.PlaneGeometry(0.55, 0.38)), flagMat(color));
+    banner.position.set(0.3, 1.5, 0); banner.rotation.y = 0.15;
+    g.add(banner);
+    return g;
+  }
   function transformer() {
     const g = new THREE.Group();
     g.add(mesh(geo('trBox', () => new RoundedBoxGeometry(1, 0.9, 0.7, 3, 0.08)), mat(0x7a8a99), 0, 0.45, 0));
@@ -590,6 +601,7 @@ export async function createRenderer(host, assets) {
       }
       const [cx, cz] = cell(tw.c + TOWN_SIZE / 2 - 0.5, tw.r + TOWN_SIZE / 2 - 0.5);
       const f = model('fan/fountain-round', 1.0); f.position.set(cx, 0, cz); groundG.add(f);
+      if (S.site !== 'cadarache') { const fp = flagPole(SITES[S.site].flagColor ?? 0xffffff); fp.position.set(cx + 1.3, 0, cz - 1.3); groundG.add(fp); }
     }
   }
   // Routes : un modèle Kenney (trottoirs) par case, gardé tant que la forme ne change pas.

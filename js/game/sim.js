@@ -319,7 +319,7 @@ export function claimBonus(S) {
 function know(S, r) { if (!S.known.includes(r)) S.known.push(r); }
 export const knownRes = (S) => [...S.known].sort((a, b) => RES[a].tier - RES[b].tier);
 const prodMult = (S, b, malus) => {
-  let m = (1 - malus) * (S.boostLeft > 0 ? 2 : 1) * (1 + BONUS_STEP * (S.bonusUp[b.type] || 0)) * (1 + PRESTIGE_BONUS * (S.meta.points || 0)) * (S.diplo?.active?.mult ?? 1);
+  let m = (1 - malus) * (S.boostLeft > 0 ? 2 : 1) * (1 + BONUS_STEP * (S.bonusUp[b.type] || 0)) * (1 + PRESTIGE_BONUS * (S.meta.points || 0)) * (S.diplo?.active?.mult ?? 1) * (S.site !== 'cadarache' ? 1.05 : 1);
   if (mods(S).monsoon && b.type === 'ferme') m *= 2;
   if (mods(S).stellarator) m *= 1.2;
   return m;

@@ -208,14 +208,14 @@ export const BONUSES = [
 
 // Sites du monde après DEMO : une nouvelle carte par pays, avec sa contrainte.
 export const SITES = {
-  cadarache: { name: 'Cadarache', flag: '🇫🇷', ground: 0x58cc32 },
-  japon: { name: 'Japon', flag: '🇯🇵', ground: 0x6bcf5a, x: 86, y: 38, constraint: 'Peu de place : beaucoup de collines et d’obstacles.', mods: { crowded: true } },
-  inde: { name: 'Inde', flag: '🇮🇳', ground: 0x9ccf4a, x: 70, y: 50, constraint: 'Mousson : les fermes produisent double.', mods: { monsoon: true } },
-  usa: { name: 'États-Unis', flag: '🇺🇸', ground: 0xe3c27a, x: 22, y: 38, constraint: 'Désert : pas de rivière, donc ni moulin, ni barrage.', mods: { noRiver: true } },
-  chine: { name: 'Chine', flag: '🇨🇳', ground: 0x8fc94e, x: 78, y: 40, constraint: 'Air pur exigé : la pollution pèse deux fois plus.', mods: { cleanAir: true } },
-  russie: { name: 'Russie', flag: '🇷🇺', ground: 0xe8f0f6, x: 66, y: 22, constraint: 'Grand froid : les bâtiments consomment 30 % d’électricité en plus.', mods: { cold: true } },
-  coree: { name: 'Corée du Sud', flag: '🇰🇷', ground: 0x7fd36a, x: 83, y: 40, constraint: 'Record KSTAR : le plasma demande 2 × plus de deutérium.', mods: { kstar: true } },
-  europe: { name: 'Allemagne', flag: '🇩🇪', ground: 0x62c84a, x: 51, y: 28, constraint: 'Stellarator : 2 × plus de bobines, mais toute la production +20 %.', mods: { stellarator: true } },
+  cadarache: { name: 'Cadarache', flag: '🇫🇷', ground: 0x58cc32, flagColor: 0x0055a4 },
+  japon: { name: 'Japon', flag: '🇯🇵', ground: 0x6bcf5a, x: 86, y: 38, constraint: 'Peu de place : beaucoup de collines et d’obstacles.', mods: { crowded: true }, flagColor: 0xbc002d },
+  inde: { name: 'Inde', flag: '🇮🇳', ground: 0x9ccf4a, x: 70, y: 50, constraint: 'Mousson : les fermes produisent double.', mods: { monsoon: true }, flagColor: 0xff9933 },
+  usa: { name: 'États-Unis', flag: '🇺🇸', ground: 0xe3c27a, x: 22, y: 38, constraint: 'Désert : pas de rivière, donc ni moulin, ni barrage.', mods: { noRiver: true }, flagColor: 0x3c3b6e },
+  chine: { name: 'Chine', flag: '🇨🇳', ground: 0x8fc94e, x: 78, y: 40, constraint: 'Air pur exigé : la pollution pèse deux fois plus.', mods: { cleanAir: true }, flagColor: 0xde2910 },
+  russie: { name: 'Russie', flag: '🇷🇺', ground: 0xe8f0f6, x: 66, y: 22, constraint: 'Grand froid : les bâtiments consomment 30 % d’électricité en plus.', mods: { cold: true }, flagColor: 0x0039a6 },
+  coree: { name: 'Corée du Sud', flag: '🇰🇷', ground: 0x7fd36a, x: 83, y: 40, constraint: 'Record KSTAR : le plasma demande 2 × plus de deutérium.', mods: { kstar: true }, flagColor: 0x003478 },
+  europe: { name: 'Allemagne', flag: '🇩🇪', ground: 0x62c84a, x: 51, y: 28, constraint: 'Stellarator : 2 × plus de bobines, mais toute la production +20 %.', mods: { stellarator: true }, flagColor: 0xdd0000 },
 };
 export const WORLD_ORDER = ['japon', 'inde', 'usa', 'chine', 'russie', 'coree', 'europe'];
 export const PRESTIGE_BONUS = 0.15; // +15 % de production par centrale terminée
