@@ -308,6 +308,27 @@ export async function createRenderer(host, assets) {
         if (tier >= 1) add(model('fac/pipe-large-long', 0.9, { rotY: Math.PI / 2 }), -1.1, 1.3);
         if (tier >= 2) add(model('ind/chimney-small', 0.45, { tint: 0xd8c7ff }), -1.4, -0.3);
         break;
+      case 'reforestation':
+        add(model('nat/Tree_3_A_Color1', 1.3), -0.9, -0.9);
+        add(model('nat/Tree_1_A_Color1', 1.1), 1.1, -0.6);
+        add(model('nat/Tree_4_A_Color1', 1.1), -0.3, 1.1);
+        if (tier >= 1) add(model('nat/Tree_4_B_Color1', 1.0), 1.2, 1.2);
+        if (tier >= 2) add(model('nat/Bush_3_A_Color1', 0.8), -1.2, 0.4);
+        if (tier >= 3) add(model('nat/Tree_3_A_Color1', 1.2, { rotY: 1.4 }), 0.3, -1.3);
+        break;
+      case 'filtre_air':
+        main('ind/building-h', 2.2, null, -0.3, -0.3, { tint: 0xeaf6ea });
+        add(model('fac/hopper-high-round', 0.9, { tint: 0x41b85a }), 1.2, 1.2);
+        if (tier >= 1) add(model('ind/detail-tank', 0.8, { tint: 0xeaf6ea }), -1.1, 1.25);
+        if (tier >= 2) add(model('fac/pipe-large-long', 0.8, { rotY: Math.PI / 2 }), 0.1, 1.3);
+        break;
+      case 'filtre_avance':
+        main('ind/building-n', 2.6, null, -0.3, -0.3, { tint: 0xd6ead6 });
+        add(model('fac/hopper-high-round', 1.1, { tint: 0x2f9a47 }), 1.2, 1.2);
+        add(model('fac/hopper-high-round', 0.9, { tint: 0x41b85a }), -1.1, 1.2);
+        if (tier >= 1) add(model('ind/solar-panel-landscape-group', 1.0), -1.2, -0.5);
+        if (tier >= 2) add(model('fac/pipe-large-long', 1.0, { rotY: Math.PI / 2 }), 0.1, -1.3);
+        break;
       case 'scierie':
         main('ind/building-i', 2.3, 'brun');
         add(model('nat/Tree_4_A_Color1', 1.1), 1.3, -1.2);

@@ -55,6 +55,7 @@ const BICON = {
   mine_cuivre: '⛏️', mine_uranium: '☢️', trefilerie: '🧵', usine_combustible: '⚛️', centrale_fission: '⚛️', verrerie: '🫙', electronique: '💾',
   mine_niobium: '⛏️', usine_supra: '🧲', bobinage: '🌀', usine_deuterium: '💧', mine_lithium: '⛏️', usine_tritium: '🧪', centrale_fusion: '☀️', chantier: '🏗️',
   port: '🚢', dome: '🫧', extracteur: '🌑', raffinerie_helium: '🧊',
+  reforestation: '🌳', filtre_air: '🌬️', filtre_avance: '♻️',
 };
 const bname = (b) => BUILDINGS[b.type].name;
 

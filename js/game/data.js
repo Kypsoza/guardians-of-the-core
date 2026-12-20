@@ -71,6 +71,13 @@ export const BUILDINGS = {
   raffinerie_helium: { kind: 'factory', cat: 'factory', name: 'Raffinerie d’hélium-3', cost: { acier: 30000, electronique: 4000 }, growth: 1.4, time: 12,
     use: { regolithe: 3 }, prod: { helium3: 0.15 }, kw: 40, desc: 'Chauffe le régolithe à très haute température pour en extraire l’hélium-3, rarissime sur Terre.' },
 
+  reforestation: { kind: 'gather', cat: 'green', unlock: 0, on: 'herbe', name: 'Reboisement', cost: { bois: 15, pierre: 10 }, growth: 1.3, time: 3,
+    poll: -0.25, desc: 'Une haie d’arbres plantés qui absorbe un peu de pollution. Gratuit à faire tourner, aucun entretien.' },
+  filtre_air: { kind: 'factory', cat: 'green', unlock: 3, name: 'Filtre à particules', cost: { acier: 300, beton: 400 }, growth: 1.4, time: 5,
+    kw: 3, poll: -0.8, desc: 'Capte une partie de la pollution des usines alentour. A besoin d’électricité pour tourner.' },
+  filtre_avance: { kind: 'factory', cat: 'green', unlock: 8, name: 'Filtre avancé', cost: { acier: 40000, electronique: 2000 }, growth: 1.45, time: 10,
+    kw: 20, poll: -2.5, desc: 'Un filtrage industriel bien plus puissant, pour les très grosses installations.' },
+
   scierie: { kind: 'gather', cat: 'gather', unlock: 0, on: 'foret', name: 'Scierie', cost: { bois: 12 }, growth: 1.35, time: 3,
     prod: { bois: 0.5 }, desc: 'Se pose sur une forêt. Coupe du bois.' },
   carriere: { kind: 'gather', cat: 'gather', unlock: 0, on: 'colline', name: 'Carrière', cost: { bois: 18 }, growth: 1.35, time: 3,
@@ -142,6 +149,7 @@ export const CATS = [
   { id: 'gather', name: 'Récolte' },
   { id: 'factory', name: 'Usines' },
   { id: 'power', name: 'Énergie' },
+  { id: 'green', name: 'Environnement' },
   { id: 'logi', name: 'Routes' },
 ];
 
