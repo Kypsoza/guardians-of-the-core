@@ -262,6 +262,7 @@ export async function createRenderer(host, assets) {
     fil: ['res/Copper_Bars_Stack_Large'], uranium: ['res/Gold_Nuggets', 0x7ad13b], combustible: ['res/Fuel_C_Barrels'], verre: ['res/Silver_Bars_Stack_Large', 0xbfe9ff],
     electronique: ['fac/box-large', 0x2f9e5b], niobium: ['res/Silver_Nuggets', 0x8a7ad8], supra: ['fac/box-long', 0x5ab0ff], bobine: ['res/Fuel_B_Barrels', 0xff7a2f],
     deuterium: ['res/Fuel_B_Barrels'], lithium: ['res/Silver_Nuggets'], tritium: ['res/Fuel_A_Barrels', 0xff6ad5],
+    regolithe: ['res/Stone_Chunks_Large', 0x9b96a0], helium3: ['res/Fuel_A_Barrels', 0xc389ff],
   };
   function stack(res, s = 0.95) { const st = STACK[res] || ['fac/box-large']; return model(st[0], s, { tint: st[1] ?? null }); }
 
@@ -286,6 +287,26 @@ export async function createRenderer(host, assets) {
         add(model('ind/shipping-container-b', 1.0, { pal: 'rouge', rotY: Math.PI / 2 }), 1.2, -1.1);
         add(model('ind/shipping-container-c', 1.0, { pal: 'jaune' }), -1.2, 1.2);
         add(model('fac/crane', 2.6, { h: 2.6, rotY: -0.5 }), 0.9, 0.9);
+        break;
+      case 'dome': {
+        const dome = mesh(geo('domeShell', () => new THREE.SphereGeometry(1.5, 20, 12, 0, Math.PI * 2, 0, Math.PI / 1.9)), mat(0xeaf4ff, { roughness: 0.15, transparent: true, opacity: 0.55 }), 0, 0.05, 0);
+        add(dome, 0, 0);
+        add(model('ind/detail-tank', 0.8, { pal: 'bleu' }), 0.9, 0.9, Y0);
+        add(model('road/light-square', 0.6), -1.1, 1.2);
+        break;
+      }
+      case 'extracteur':
+        main('ind/building-h', 2.2, null, -0.3, -0.3, { tint: 0xc7c2cc });
+        add(model('fac/robot-arm-a', 0.6, { h: 1.3 }), 1.2, -0.3);
+        add(model('res/Stone_Chunks_Large', 0.8, { tint: 0x9b96a0 }), 1.2, 1.2);
+        if (tier >= 1) add(model('res/Stone_Chunks_Large', 0.7, { tint: 0x9b96a0, rotY: 1.1 }), -1.1, 1.25);
+        if (tier >= 2) add(model('car/tractor-shovel', 1.1, { rotY: Math.PI / 2 }), -0.1, 1.3);
+        break;
+      case 'raffinerie_helium':
+        main('ind/building-o', 2.4, null, -0.3, -0.3, { tint: 0xd8c7ff });
+        add(model('fac/machine', 0.9, { tint: 0xc389ff }), 1.2, 1.2);
+        if (tier >= 1) add(model('fac/pipe-large-long', 0.9, { rotY: Math.PI / 2 }), -1.1, 1.3);
+        if (tier >= 2) add(model('ind/chimney-small', 0.45, { tint: 0xd8c7ff }), -1.4, -0.3);
         break;
       case 'scierie':
         main('ind/building-i', 2.3, 'brun');
@@ -478,6 +499,12 @@ export async function createRenderer(host, assets) {
       add(dome(), -0.8, -0.4); add(model('ind/building-g', 2.4, { pal: 'bleu' }), 2.2, 2.0); add(model('ind/chimney-large', 1.6), 2.3, -2.2);
     } else if (key === 'toresupra') {
       const tk = tokamak(S.stage % 2 === 1 || done ? 3 : 2); tk.scale.setScalar(1.0); add(tk); add(model('ind/building-t', 2.0, { pal: 'bleu' }), 2.6, 2.6);
+    } else if (key.startsWith('moon')) {
+      const step = Number(key.slice(-1)) + (done ? 1 : 0);
+      const dm = mesh(geo('chantierDome', () => new THREE.SphereGeometry(2.6, 22, 14, 0, Math.PI * 2, 0, Math.PI / 1.9)), mat(0xeaf4ff, { roughness: 0.15, transparent: true, opacity: 0.5 }), 0, 0.08, 0);
+      add(dm);
+      if (step >= 1) add(model('fac/robot-arm-a', 1.4, { h: 2.4 }), 2.6, -1.6);
+      if (step >= 2) { add(model('fac/machine', 1.6, { tint: 0xc389ff }), -2.4, 2.0); add(model('fac/pipe-large-long', 1.4, { rotY: Math.PI / 2 }), -2.6, -1.6); }
     } else {
       const demo = key.startsWith('demo');
       const step = Number(key.slice(-1)) + (done ? 1 : 0);

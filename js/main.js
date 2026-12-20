@@ -54,7 +54,7 @@ const BICON = {
   sabliere: '🏖️', cimenterie: '🧱', mine_fer: '⛏️', mine_charbon: '⛏️', acierie: '🔥', centrale_charbon: '🏭', atelier: '🔧', barrage: '🌊',
   mine_cuivre: '⛏️', mine_uranium: '☢️', trefilerie: '🧵', usine_combustible: '⚛️', centrale_fission: '⚛️', verrerie: '🫙', electronique: '💾',
   mine_niobium: '⛏️', usine_supra: '🧲', bobinage: '🌀', usine_deuterium: '💧', mine_lithium: '⛏️', usine_tritium: '🧪', centrale_fusion: '☀️', chantier: '🏗️',
-  port: '🚢',
+  port: '🚢', dome: '🫧', extracteur: '🌑', raffinerie_helium: '🧊',
 };
 const bname = (b) => BUILDINGS[b.type].name;
 
@@ -523,13 +523,25 @@ function worldModal() {
   const done = new Set([...(S.meta.done || []), ...(G.curStage(S) ? [] : [S.site])]);
   const worldDone = WORLD_ORDER.every((k) => done.has(k));
   if (worldDone && !G.worldNetworkDone(S)) { networkModal(); return; }
+  if (worldDone && G.worldNetworkDone(S) && !G.moonDone(S)) { moonModal(); return; }
   const pin = (k) => { const s = SITES[k]; const ok = done.has(k); return `<button class="pin ${ok ? 'ok' : ''}" style="left:${s.x}%;top:${s.y}%" data-act="${ok ? '' : 'site'}" data-site="${k}">${s.flag}</button>`; };
   const stars = (k) => { const n = ok3(k); return n ? `<small class="rep">${'⭐'.repeat(n)}${'☆'.repeat(3 - n)}</small>` : ''; };
   const ok3 = (k) => Math.min(3, (S.meta.rep || {})[k] || (done.has(k) ? 3 : 0));
   const card = (k) => { const s = SITES[k]; const ok = done.has(k); return `<button class="site ${ok ? 'ok' : ''}" data-act="${ok ? '' : 'site'}" data-site="${k}" ${ok ? 'disabled' : ''}><span>${s.flag}</span><span><b>${esc(s.name)}${ok ? ' ✓' : ''}</b><small>${esc(s.constraint)}</small>${stars(k)}</span></button>`; };
+  const moonMsg = G.moonDone(S) ? 'Le réseau mondial est en place et la base lunaire est achevée. La suite (Mars) arrive bientôt.' : 'Le réseau mondial est en place, le satellite est lancé. La suite (la Lune) arrive bientôt.';
   showModal(`<h2>${worldDone ? '🌐 Le réseau mondial !' : '🌍 Des centrales dans le monde'}</h2>
-    <p class="muted">${worldDone ? 'Le réseau mondial est en place, le satellite est lancé. La suite (la Lune) arrive bientôt.' : 'Choisis un pays membre d’ITER : nouvelle carte, avec sa contrainte. Chaque centrale finie donne +15 % de production pour toujours.'}</p>
+    <p class="muted">${worldDone ? moonMsg : 'Choisis un pays membre d’ITER : nouvelle carte, avec sa contrainte. Chaque centrale finie donne +15 % de production pour toujours.'}</p>
     ${worldDone ? '' : `<div class="worldmap">${WORLD_ORDER.map(pin).join('')}</div><div class="sites">${WORLD_ORDER.map(card).join('')}</div>`}
+    <div class="row center"><button class="ghost" data-act="modal-close">Plus tard</button></div>`, 'wide');
+}
+// --- La Lune (phase 4) : préparation puis départ, payés avec les crédits du réseau mondial -----------
+function moonModal() {
+  const st = G.networkState(S);
+  const ready = G.canLaunchMoon(S);
+  showModal(`<h2>🌕 Direction la Lune</h2>
+    <p class="muted">Dôme pressurisé, régolithe et hélium-3 lunaire : une base à part, gravité réduite, à préparer avec les crédits du réseau mondial.</p>
+    <div class="row center netcredits">🔌 <b>${fmt(st.credits)}</b> / ${fmt(G.MOON_PREP_COST)} crédits de réseau</div>
+    <div class="row center"><button class="primary wide" data-act="moon-launch" ${ready ? '' : 'disabled'}>🚀 Préparer et décoller (${fmt(G.MOON_PREP_COST)})</button></div>
     <div class="row center"><button class="ghost" data-act="modal-close">Plus tard</button></div>`, 'wide');
 }
 // --- Réseau mondial (phase 3) : relier les 8 sites sur la carte, puis lancer le satellite -----------
@@ -639,6 +651,7 @@ function handleAct(el) {
     case 'bonus': { const r = G.claimBonus(S); if (r) { vibe(30); toast(r.gift ? `${r.def.icon} ${Object.entries(r.gift).map(([k, n]) => `+${fmt(n)} ${RES[k].name.toLowerCase()}`).join(', ')}` : `${r.def.icon} Production ×2 pendant 3 min !`, true); } break; }
     case 'era-intro': closeModal(); eraIntro(); break;
     case 'world': worldModal(); break;
+    case 'moon-launch': { if (G.launchMoon(S)) { S = G.startSite(S, 'lune'); renderer.resetGround(); closeModal(); closePanel(); renderer.fit(); centerStart(); sfx.setMusicEra(4); eraIntro(); persist(); } break; }
     case 'diplo-pick': { if (G.pickDiplo(S, el.dataset.id)) { vibe(20); lastDiplo = ''; } break; }
     case 'net-pin': {
       const k = el.dataset.site;
@@ -856,7 +869,7 @@ async function boot() {
   else if (ui.pendingReturn) returnModal(ui.pendingReturn);
   else if (S.tutorial != null) tutorial.start(S.tutorial);
   if ('serviceWorker' in navigator && location.protocol === 'https:' && !location.hostname.endsWith('claudeusercontent.com')) navigator.serviceWorker.register('sw.js').catch(() => {});
-  if (new URLSearchParams(location.search).has('debug')) window.__gotc = { get S() { return S; }, set S(v) { S = v; }, G, Q, ui, renderer, onTap, tutorial, handleAct, openTab, openPanel, closePanel, worldModal, returnModal, startPlace };
+  if (new URLSearchParams(location.search).has('debug')) window.__gotc = { get S() { return S; }, set S(v) { S = v; }, G, Q, ui, renderer, onTap, tutorial, handleAct, openTab, openPanel, closePanel, worldModal, moonModal, returnModal, startPlace };
   requestAnimationFrame(frame);
 }
 

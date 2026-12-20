@@ -6,10 +6,11 @@
 import {
   MAP_N, RES, BUILDINGS, STAGES, STAGE_TIME, ZONES, UPGRADE_GROWTH, BONUS_STEP, OFFLINE_MAX, HARVEST,
   POLL_FREE, POLL_MAX_MALUS, POLL_SPAN, BONUSES, SITES, WORLD_ORDER, PRESTIGE_BONUS, plantStages, CLEAR_COST, CLEAR_GIFT, BRIDGE_COST, ERAS,
+  moonStages, MOON_PREP_COST,
 } from './data.js';
 import { createGame, addBuilding, zoneOf } from './world.js';
 
-export { ERAS };
+export { ERAS, MOON_PREP_COST };
 export const bus = new EventTarget();
 const emit = (type, detail) => bus.dispatchEvent(new CustomEvent(type, { detail }));
 const toast = (text, good = false) => emit('toast', { text, good });
@@ -30,11 +31,15 @@ export const tierOf = (b) => (b.lvl >= 20 ? 3 : b.lvl >= 10 ? 2 : b.lvl >= 5 ? 1
 export const mainOut = (type) => Object.keys(BUILDINGS[type].prod || {})[0] || null;
 export const outRes = (b) => mainOut(b.type);
 
-export const stages = (S) => (S.site === 'cadarache' ? STAGES : plantStages(S.site));
+export const stages = (S) => (S.site === 'cadarache' ? STAGES : S.site === 'lune' ? moonStages() : plantStages(S.site));
 export const curStage = (S) => stages(S)[S.stage] || null;
 export const era = (S) => (curStage(S) || stages(S)[stages(S).length - 1]).era;
 export const unlockLevel = (S) => (S.site === 'cadarache' ? S.stage : 9 + S.stage * 2);
-export const unlocked = (S, type) => (type === 'port' ? S.site !== 'cadarache' : (BUILDINGS[type].unlock ?? 99) <= unlockLevel(S));
+const MOON_ONLY = new Set(['dome', 'extracteur', 'raffinerie_helium']);
+export const unlocked = (S, type) => (type === 'port' ? S.site !== 'cadarache'
+  : MOON_ONLY.has(type) ? S.site === 'lune'
+  : (BUILDINGS[type].unlock ?? 99) <= unlockLevel(S));
+export const hasDome = (S) => S.buildings.some((b) => b.type === 'dome');
 export const zoneOwned = (S, z) => S.zones.includes(z);
 export const zoneBuyable = (S, z) => !zoneOwned(S, z) && ZONES[z].era <= era(S);
 
@@ -101,6 +106,7 @@ const TER_NAME = { foret: 'forêt', colline: 'colline', sable: 'banc de sable', 
 export function placeError(S, type, c, r, ignore = null) {
   const d = BUILDINGS[type]; const s = sizeOfType(type);
   const occ = net(S).occ;
+  if (S.site === 'lune' && type !== 'dome' && type !== 'route' && !hasDome(S)) return 'il faut d’abord un dôme pressurisé';
   if (type === 'route') {
     const t = tileAt(S, c, r);
     if (!t) return 'hors carte';
@@ -192,7 +198,7 @@ export function build(S, type, c, r) {
   if (S.free?.[type]) S.free[type] -= 1;
   const b = addBuilding(S, type, c, r);
   b.spent = { ...cost };
-  if (d.time) b.busy = { left: d.time, total: d.time };
+  if (d.time) { const t = d.time * (mods(S).lowGrav ? 0.75 : 1); b.busy = { left: t, total: t }; }
   S.stats.built[type] = (S.stats.built[type] || 0) + 1;
   for (const k of Object.keys(d.prod || {})) know(S, k);
   emit('sfx', 'build'); emit('built', { b });
@@ -267,7 +273,7 @@ export function harvest(S, c, r) {
   return { res, n };
 }
 // Dernière étape d'une centrale à l'étranger : il faut un port pour expédier la centrale terminée.
-export const needsPort = (S) => S.site !== 'cadarache' && S.stage === stages(S).length - 1;
+export const needsPort = (S) => S.site !== 'cadarache' && S.site !== 'lune' && S.stage === stages(S).length - 1;
 export const hasPort = (S) => S.buildings.some((b) => b.type === 'port');
 export function stageReady(S) {
   const st = curStage(S);
@@ -283,7 +289,7 @@ export function payStage(S) {
 }
 // Échange de technologie : une offre unique par pays, proposée une fois la 1ʳᵉ étape de sa centrale finie.
 export function techOffer(S) {
-  if (S.site === 'cadarache' || S.techOfferUsed) return null;
+  if (S.site === 'cadarache' || S.site === 'lune' || S.techOfferUsed) return null;
   const st = curStage(S); if (!st) return null;
   const res = Object.keys(st.need)[0];
   const amount = Math.round(st.need[res] * 0.3);
@@ -397,10 +403,11 @@ export function tick(S, dt, quiet = false) {
     if (S.stageBusy.left <= 0) {
       const done = curStage(S); const before = unlockLevel(S); const eraBefore = era(S);
       S.stageBusy = null; S.stage += 1; S.rev += 1;
-      if (S.site !== 'cadarache') S.meta.rep[S.site] = (S.meta.rep[S.site] || 0) + 1;
+      if (S.site !== 'cadarache' && S.site !== 'lune') S.meta.rep[S.site] = (S.meta.rep[S.site] || 0) + 1;
       const fresh = Object.keys(BUILDINGS).filter((k) => { const u = BUILDINGS[k].unlock; return u != null && u > before && u <= unlockLevel(S); });
       const finished = !curStage(S);
-      const offer = (S.site !== 'cadarache' && S.stage === 1 && !S.techOfferUsed) ? techOffer(S) : null;
+      if (finished && S.site === 'lune') S.meta.moonDone = true;
+      const offer = (S.site !== 'cadarache' && S.site !== 'lune' && S.stage === 1 && !S.techOfferUsed) ? techOffer(S) : null;
       emit('stage', { stage: S.stage, name: done.name, era: era(S), newEra: !finished && era(S) !== eraBefore, finished, fresh, offer });
     }
   }
@@ -410,7 +417,7 @@ export function tick(S, dt, quiet = false) {
     else if ((S.bonus.next -= dt) <= 0) spawnBonus(S);
   }
   // Diplomatie (tensions / conseil international), pays seulement
-  if (!quiet && S.site !== 'cadarache') {
+  if (!quiet && S.site !== 'cadarache' && S.site !== 'lune') {
     if (S.diplo.active) { S.diplo.active.left -= dt; if (S.diplo.active.left <= 0) S.diplo.active = null; }
     else if (!S.diplo.choice && (S.diplo.next -= dt) <= 0) spawnDiplo(S);
   }
@@ -532,6 +539,15 @@ export function launchSatellite(S) {
   return true;
 }
 export const worldNetworkDone = (S) => !!S.meta.network?.satellite;
+
+// Phase 4 : départ vers la Lune, payé avec les crédits du réseau mondial (même réserve que le satellite).
+export const moonDone = (S) => !!S.meta.moonDone;
+export function canLaunchMoon(S) { return worldNetworkDone(S) && !moonDone(S) && networkState(S).credits >= MOON_PREP_COST; }
+export function launchMoon(S) {
+  if (!canLaunchMoon(S)) return false;
+  S.meta.network.spent += MOON_PREP_COST; emit('sfx', 'done');
+  return true;
+}
 
 // Prochaine centrale : une nouvelle partie dans un autre pays, avec un bonus de prestige.
 export function startSite(S, site) {

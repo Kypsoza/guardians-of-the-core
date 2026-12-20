@@ -31,6 +31,8 @@ export const RES = {
   deuterium: { name: 'Deutérium', img: 'assets/v2/i_deuterium.webp', color: 0x58a6ff, tier: 10 },
   lithium: { name: 'Lithium', img: 'assets/v2/i_lithium.webp', color: 0xd8e0ea, tier: 10 },
   tritium: { name: 'Tritium', img: 'assets/v2/i_tritium.webp', color: 0xff6ad5, tier: 11 },
+  regolithe: { name: 'Régolithe', img: 'assets/v5/i_regolithe.svg', color: 0x9b96a0, tier: 12 },
+  helium3: { name: 'Hélium-3', img: 'assets/v5/i_helium3.svg', color: 0xc389ff, tier: 13 },
 };
 
 // Terrains. ore : ressource du gisement (les gisements sont infinis).
@@ -62,6 +64,12 @@ export const BUILDINGS = {
     desc: 'Gratuite. Relie un bâtiment à un entrepôt et transporte le courant des centrales. Glisse le doigt pour en poser plusieurs. Sur la Durance, elle devient un pont.' },
   port: { kind: 'logi', cat: 'logi', name: 'Port d’expédition', cost: { beton: 3000, acier: 1500 }, growth: 1, time: 8,
     desc: 'Des conteneurs et une grue pour expédier la centrale terminée vers le reste du monde. Il en faut un pour finir la mise en service.' },
+  dome: { kind: 'logi', cat: 'logi', name: 'Dôme pressurisé', cost: { acier: 20000, verre: 8000 }, growth: 1.3, time: 14,
+    desc: 'Une bulle étanche et pressurisée. Rien d’autre ne peut se construire sur la Lune tant qu’un dôme n’est pas posé.' },
+  extracteur: { kind: 'gather', cat: 'gather', on: 'herbe', name: 'Extracteur de régolithe', cost: { acier: 8000, outils: 500 }, growth: 1.35, time: 8,
+    prod: { regolithe: 0.5 }, kw: 8, desc: 'Racle la poussière lunaire pour en tirer du régolithe.' },
+  raffinerie_helium: { kind: 'factory', cat: 'factory', name: 'Raffinerie d’hélium-3', cost: { acier: 30000, electronique: 4000 }, growth: 1.4, time: 12,
+    use: { regolithe: 3 }, prod: { helium3: 0.15 }, kw: 40, desc: 'Chauffe le régolithe à très haute température pour en extraire l’hélium-3, rarissime sur Terre.' },
 
   scierie: { kind: 'gather', cat: 'gather', unlock: 0, on: 'foret', name: 'Scierie', cost: { bois: 12 }, growth: 1.35, time: 3,
     prod: { bois: 0.5 }, desc: 'Se pose sur une forêt. Coupe du bois.' },
@@ -219,6 +227,23 @@ export const SITES = {
 };
 export const WORLD_ORDER = ['japon', 'inde', 'usa', 'chine', 'russie', 'coree', 'europe'];
 export const PRESTIGE_BONUS = 0.15; // +15 % de production par centrale terminée
+
+// Phase 4 : la Lune, une fois le réseau mondial en service. Mode à part, gravité réduite,
+// dôme obligatoire avant tout le reste, régolithe + hélium-3 comme ressources signature.
+export const SITES_LUNE = {
+  lune: { name: 'Lune', flag: '🌕', ground: 0xb7b2bb, flagColor: 0xe8e8ec, constraint: 'Gravité réduite : la construction va 25 % plus vite. Il faut d’abord un dôme pressurisé.', mods: { lowGrav: true, noRiver: true, noAir: true } },
+};
+Object.assign(SITES, SITES_LUNE);
+export const MOON_PREP_COST = 4000; // crédits de réseau pour préparer le départ vers la Lune
+
+// Base lunaire : 3 étapes (dôme, extraction, raffinerie + export de l'hélium-3).
+export function moonStages() {
+  return [
+    { era: 4, name: 'Lune : dôme principal', need: { acier: 20000, verre: 8000 }, model: 'moon0' },
+    { era: 4, name: 'Lune : extraction du régolithe', need: { regolithe: 15000, acier: 15000 }, model: 'moon1' },
+    { era: 4, name: 'Lune : raffinerie d’hélium-3', need: { helium3: 4000, acier: 30000 }, model: 'moon2' },
+  ];
+}
 
 // Centrale d'un pays : 3 étapes. On y arrive avec les technologies de l'ère « La recherche ».
 export function plantStages(site) {
