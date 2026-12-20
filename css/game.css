@@ -24,7 +24,7 @@ html.dark .l3.lock, html.dark .dest, html.dark .gorow, html.dark .say, html.dark
 html.dark .needs .need { border-color: #44506080 !important; }
 /* Beaucoup de panneaux gardent un fond clair fixe (alerte, info, états) même en mode sombre :
    on y fige un texte sombre pour qu'il reste lisible, plutôt que de suivre --encre (devenu clair). */
-html.dark .pill-stars.boost, html.dark #incident, html.dark .alert, html.dark .bcard.hint,
+html.dark .pill-stars.boost, html.dark .arow, html.dark .alert, html.dark .bcard.hint,
 html.dark .item.got, html.dark .prio .item.last, html.dark .card.login, html.dark .card.quiz,
 html.dark .fact, html.dark .site.ok, html.dark .l3.st.bad, html.dark .l3.st.warn,
 html.dark .rchip.neg, html.dark .rchip.warn, html.dark #hintbox, html.dark .staffrow,
@@ -34,7 +34,7 @@ html.dark .bcard.free, html.dark .l3.chantier.ready, html.dark .qcard .rwi, html
 html.dark #diplobox.choice .dh {
   color: #2a1f14;
 }
-html.dark .pill-stars.boost *, html.dark #incident *, html.dark .alert *, html.dark .bcard.hint *,
+html.dark .pill-stars.boost *, html.dark .arow *, html.dark .alert *, html.dark .bcard.hint *,
 html.dark .item.got *, html.dark .prio .item.last *, html.dark .card.login *, html.dark .card.quiz *,
 html.dark .fact *, html.dark .site.ok *, html.dark .l3.st.bad *, html.dark .l3.st.warn *,
 html.dark .rchip.neg b, html.dark .rchip.warn b, html.dark #hintbox *, html.dark .staffrow *,
@@ -503,6 +503,14 @@ html.dark, html.dark body { background: #0a1420; }
 #diplobox.good .dh i i { background: #3fb52a; }
 #diplobox.choice .dh { background: #fff6dd; }
 .dopt { display: block; width: 100%; text-align: left; background: var(--panel); border: 3px solid var(--trait); border-radius: 14px; padding: 8px 10px; box-shadow: 0 3px 0 var(--trait); margin-top: 6px; }
+/* Bulle d'alertes (haut à gauche) : regroupe les messages rouges, cliquables, au lieu d'un bandeau au centre */
+#alertbubble { position: absolute; left: 10px; top: var(--top); width: 44px; height: 44px; border-radius: 50%; z-index: 8;
+  background: var(--rouge); border: 3px solid var(--trait); box-shadow: 0 3px 0 var(--trait); font-size: 18px; display: grid; place-items: center; }
+#alertbubble span::before { content: '⚠️'; }
+#alertbubble b { position: absolute; top: -4px; right: -4px; background: #fff; color: var(--rouge); border: 2px solid var(--trait); border-radius: 10px; font-size: 11px; padding: 0 5px; line-height: 16px; }
+#alertlist { position: absolute; left: 10px; top: calc(var(--top) + 52px); width: min(300px, 80vw); max-height: 50vh; overflow: auto; z-index: 8;
+  background: var(--panel); border: 3px solid var(--trait); border-radius: 14px; box-shadow: 0 3px 0 var(--trait); padding: 6px; display: grid; gap: 4px; }
+.arow { display: flex; align-items: center; gap: 8px; text-align: left; background: #fff1d6; border: 2px solid var(--trait); border-radius: 10px; padding: 6px 8px; font-size: 13px; font-weight: 700; }
 .dopt b { display: block; font-size: 13.5px; }
 .dopt small { display: block; font-size: 11.5px; color: var(--muted); margin-top: 2px; }
 /* Réseau mondial (phase 3) */

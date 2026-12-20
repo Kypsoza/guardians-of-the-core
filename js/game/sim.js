@@ -7,7 +7,7 @@ import {
   MAP_N, RES, BUILDINGS, STAGES, STAGE_TIME, ZONES, UPGRADE_GROWTH, BONUS_STEP, OFFLINE_MAX, HARVEST,
   POLL_FREE, POLL_MAX_MALUS, POLL_SPAN, BONUSES, SITES, WORLD_ORDER, PRESTIGE_BONUS, plantStages, CLEAR_COST, CLEAR_GIFT, BRIDGE_COST, ERAS,
   moonStages, MOON_PREP_COST, marsStages, MARS_PREP_COST, SHOP_ITEMS,
-  STORAGE_BASE, STORAGE_GROWTH, NUCLEAR_GATE, DANGER_GATE, levelCap, GEM_RATE, GEM_BATCH,
+  STORAGE_BASE, STORAGE_GROWTH, NUCLEAR_GATE, DANGER_GATE, DANGEROUS, levelCap, GEM_RATE, GEM_BATCH,
 } from './data.js';
 import { createGame, addBuilding, zoneOf } from './world.js';
 
@@ -165,16 +165,22 @@ const scale = (cost, k) => Object.fromEntries(Object.entries(cost).map(([r, n]) 
 export const canAfford = (S, cost) => Object.entries(cost).every(([r, n]) => (S.stock[r] || 0) >= n - 1e-9);
 export const missing = (S, cost) => Object.entries(cost).filter(([r, n]) => (S.stock[r] || 0) < n).map(([r]) => r);
 function pay(S, cost) { for (const [r, n] of Object.entries(cost)) S.stock[r] = Math.max(0, (S.stock[r] || 0) - n); }
-// Capacité de stockage, la même pour toutes les ressources : chaque entrepôt construit (achevé)
-// ajoute sa propre capacité selon son niveau, et ça s'additionne entre plusieurs entrepôts.
-export function storageCap(S) {
+// Capacité de stockage : deux réserves séparées, chacune avec son propre niveau. Les matières
+// dangereuses (DANGEROUS) sont plafonnées par le(s) silo(s) blindé(s) ; tout le reste par
+// le(s) entrepôt(s). Chaque niveau du bâtiment concerné augmente sa propre capacité, et ça
+// s'additionne entre plusieurs exemplaires du même bâtiment.
+export function storageCap(S, res) {
+  const dangerous = DANGEROUS.includes(res);
   let total = 0;
-  for (const b of S.buildings) if (BUILDINGS[b.type].kind === 'warehouse' && !b.busy) total += STORAGE_BASE * STORAGE_GROWTH ** (b.lvl - 1);
+  for (const b of S.buildings) {
+    if (b.busy) continue;
+    const isCapBuilding = dangerous ? b.type === 'silo' : BUILDINGS[b.type].kind === 'warehouse';
+    if (isCapBuilding) total += STORAGE_BASE * STORAGE_GROWTH ** (b.lvl - 1);
+  }
   return total || STORAGE_BASE;
 }
 function give(S, gift) {
-  const cap = storageCap(S);
-  for (const [r, n] of Object.entries(gift)) { S.stock[r] = Math.min(cap, (S.stock[r] || 0) + n); know(S, r); }
+  for (const [r, n] of Object.entries(gift)) { const cap = storageCap(S, r); S.stock[r] = Math.min(cap, (S.stock[r] || 0) + n); know(S, r); }
 }
 const addTo = (acc, cost, k = 1) => { for (const [r, n] of Object.entries(cost)) acc[r] = (acc[r] || 0) + n * k; };
 export const buildCost = (S, type) => (S.free?.[type] ? {} : scale(BUILDINGS[type].cost || {}, BUILDINGS[type].growth ** count(S, type)));
@@ -413,7 +419,7 @@ export function solve(S, dt = 1) {
   const malus = POLL_MAX_MALUS * Math.max(0, Math.min(1, (poll - POLL_FREE) / POLL_SPAN));
   let prod = {}; let use = {}; let supply = 0; let demand = 0; let pr = 1;
   const cold = md.cold ? 1.3 : 1;
-  const cap = storageCap(S);
+  const cap = (res) => storageCap(S, res);
   for (let it = 0; it < 7; it += 1) {
     supply = 0; demand = 0;
     for (const x of st.values()) {
@@ -436,7 +442,7 @@ export function solve(S, dt = 1) {
     const capRatio = {};
     for (const [r, n] of Object.entries(prod)) {
       if (n <= 0) continue;
-      const headroom = Math.max(0, cap - (S.stock[r] || 0));
+      const headroom = Math.max(0, cap(r) - (S.stock[r] || 0));
       capRatio[r] = n * dt > headroom + 1e-9 ? headroom / (n * dt) : 1;
     }
     let changed = false;
@@ -466,7 +472,7 @@ export function tick(S, dt, quiet = false) {
   }
   const f = solve(S, dt);
   S._flow = f;
-  for (const [r, n] of Object.entries(f.prod)) { S.stock[r] = Math.min(f.cap, (S.stock[r] || 0) + n * dt); S.stats.made[r] = (S.stats.made[r] || 0) + n * dt; know(S, r); }
+  for (const [r, n] of Object.entries(f.prod)) { S.stock[r] = Math.min(f.cap(r), (S.stock[r] || 0) + n * dt); S.stats.made[r] = (S.stats.made[r] || 0) + n * dt; know(S, r); }
   for (const [r, n] of Object.entries(f.use)) S.stock[r] = Math.max(0, (S.stock[r] || 0) - n * dt);
   for (const x of f.st.values()) { x.b.e = x.e; const o = outRes(x.b); if (o && x.e > 0) x.b.made += (x.d.prod[o] * x.m * x.e) * dt; }
   S.pollution = f.poll;

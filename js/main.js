@@ -18,7 +18,7 @@ const esc = (v) => String(v).replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};
 
 export const VERSION = '4.1';
 let S = createGame();
-const ui = { tab: null, place: null, erase: false, selected: null, tile: null, panel: null, cat: 'gather', hint: null, netSel: null };
+const ui = { tab: null, place: null, erase: false, selected: null, tile: null, panel: null, cat: 'gather', hint: null, netSel: null, alertsOpen: false };
 // Jeu installé (PWA) : déjà en plein écran, pas besoin du bouton.
 const IS_PWA = (() => { try { return matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches || navigator.standalone === true; } catch { return false; } })();
 let renderer;
@@ -160,7 +160,7 @@ function renderResbar() {
   for (const k of G.knownRes(S)) {
     const net = (f.prod[k] || 0) - (f.use[k] || 0); const stock = S.stock[k] || 0;
     const starving = [...f.st.values()].some((x) => x.miss === k && x.eIn < 0.95);
-    const full = stock >= f.cap - 1e-6;
+    const full = stock >= f.cap(k) - 1e-6;
     const isNeg = starving || net < -1e-6; const isGoal = need[k] != null;
     const cls = (isNeg ? 'neg' : full ? 'warn' : !f.prod[k] && !f.use[k] ? 'none' : '') + (isGoal ? ' goal' : '');
     const bottom = isGoal && stock < need[k] ? `${fmt(stock)}/${fmt(need[k])}` : full ? `${fmt(stock)} plein` : fmt(stock);
@@ -180,35 +180,51 @@ function claimQuest(id) {
   toast(`Quête réussie : ${q.text}`, true);
   if (q.freeGift) toast(`Cadeau : 1 ${BUILDINGS[q.freeGift].name.toLowerCase()} gratuit(e) dans Construire !`, true);
 }
-// --- Diplomatie (pays) : bandeau de tension / conseil international --------------------------------------
+// --- Diplomatie (pays) : le conseil international demande un choix, affiché au centre.
+// Les états passifs (tension en cours, incident en cours) vont dans la bulle d'alertes à la place
+// d'un bandeau au centre de l'écran.
 let lastDiplo = '';
 function renderDiplo() {
   const el = $('diplobox');
-  if (S.site === 'cadarache' || (!S.diplo.active && !S.diplo.choice)) { if (!el.hidden) { el.hidden = true; lastDiplo = ''; } return; }
-  let html; let cls;
-  if (S.diplo.choice) {
-    cls = 'choice';
-    html = `<div class="dh"><b>🏛️ Conseil international</b><small>Choisis une priorité :</small></div>
+  if (S.site === 'cadarache' || !S.diplo.choice) { if (!el.hidden) { el.hidden = true; lastDiplo = ''; } return; }
+  const html = `<div class="dh"><b>🏛️ Conseil international</b><small>Choisis une priorité :</small></div>
       ${S.diplo.choice.options.map((o) => `<button class="dopt" type="button" data-act="diplo-pick" data-id="${o.id}"><b>${o.icon} ${esc(o.label)}</b><small>${esc(o.detail)}</small></button>`).join('')}`;
-  } else {
-    const a = S.diplo.active; const pct = Math.round(Math.max(0, Math.min(1, a.left / a.total)) * 100);
-    cls = a.kind === 'council' ? 'good' : 'bad';
-    html = `<div class="dh"><b>${a.kind === 'council' ? '⚡ Priorité du conseil' : '⚠️ Tension diplomatique'}</b><small>${a.kind === 'council' ? '+25 % production et courant' : 'Production ralentie (×0,7)'} · ${Math.ceil(a.left)} s</small><i><i style="width:${pct}%"></i></i></div>`;
-  }
-  const key = `${cls}|${html}`;
-  if (key !== lastDiplo) { el.innerHTML = html; el.className = cls; el.hidden = false; lastDiplo = key; }
+  if (html !== lastDiplo) { el.innerHTML = html; el.className = 'choice'; el.hidden = false; lastDiplo = html; }
 }
 
-// --- Risque des matières dangereuses : bandeau d'incident (silo manquant) ---------------------------------
+// --- Risque des matières dangereuses : toast à l'apparition/résolution, le reste va dans la bulle d'alertes.
 G.bus.addEventListener('hazmat', (e) => {
   if (e.detail.kind === 'incident') { toast('☣️ Incident : une matière dangereuse fuit sans silo pour la contenir. Production ralentie et pollution en hausse, reconstruis un silo blindé.'); sfx.play('error'); }
   else toast('✅ Silo reconstruit : l’incident est contenu, la production reprend normalement.', true);
 });
-function renderHazmat() {
-  const el = $('incident');
-  if (!S.hazmat?.incident) { if (!el.hidden) el.hidden = true; return; }
-  el.innerHTML = '☣️ Fuite de matière dangereuse : production ×0,6. Reconstruis un silo blindé.';
-  el.hidden = false;
+
+// --- Bulle d'alertes (haut à gauche) : regroupe tous les messages rouges/oranges, cliquables -------------
+function computeAlerts() {
+  const f = G.flow(S); const list = [];
+  if (f.pr < 0.95 && f.demand > 0) list.push({ k: 'power', icon: '⚡', text: `Courant insuffisant (${Math.round(f.pr * 100)} %)`, act: 'res', res: 'power', bad: true });
+  if (f.malus > 0.005) list.push({ k: 'poll', icon: '💨', text: `Pollution : production réduite de ${Math.round(f.malus * 100)} %`, act: 'res', res: 'poll', bad: true });
+  for (const k of G.knownRes(S)) {
+    const net = (f.prod[k] || 0) - (f.use[k] || 0);
+    const starving = [...f.st.values()].some((x) => x.miss === k && x.eIn < 0.95);
+    if (starving || net < -1e-6) list.push({ k: `neg-${k}`, icon: ic(k), text: `${esc(RES[k].name)} en déficit`, act: 'res', res: k, bad: true });
+  }
+  for (const x of f.st.values()) {
+    if (x.full && x.eIn < 0.95) list.push({ k: `full-${x.b.id}`, icon: '📦', text: `${esc(bname(x.b))} : stockage plein de ${esc(RES[x.full].name.toLowerCase())}`, act: 'goto', id: x.b.id, bad: true });
+  }
+  if (S.site !== 'cadarache' && S.diplo.active?.kind === 'tension') list.push({ k: 'diplo', icon: '🏛️', text: `Tension diplomatique : production ×0,7 (${Math.ceil(S.diplo.active.left)} s)`, act: 'res', res: 'power', bad: true });
+  if (S.hazmat?.incident) list.push({ k: 'hazmat', icon: '☣️', text: 'Fuite de matière dangereuse : production ×0,6, reconstruis un silo blindé.', act: 'place', type: 'silo', bad: true });
+  return list;
+}
+let lastAlerts = '';
+function renderAlerts() {
+  const list = computeAlerts();
+  const bubble = $('alertbubble');
+  if (!list.length) { bubble.hidden = true; if (!$('alertlist').hidden) { $('alertlist').hidden = true; ui.alertsOpen = false; } lastAlerts = ''; return; }
+  bubble.hidden = false;
+  setText('alertcount', String(list.length));
+  const html = `<div class="ph"><b>⚠️ Alertes</b></div>${list.map((a) => `<button class="arow" type="button" data-act="${a.act}" ${a.res ? `data-res="${a.res}"` : ''} ${a.id ? `data-id="${a.id}"` : ''} ${a.type ? `data-type="${a.type}"` : ''}>${a.icon} <span>${a.text}</span></button>`).join('')}`;
+  if (html !== lastAlerts) { $('alertlist').innerHTML = html; lastAlerts = html; }
+  $('alertlist').hidden = !ui.alertsOpen;
 }
 function questHint(id) {
   const q = Q.questList(S).find((x) => x.id === id);
@@ -258,7 +274,8 @@ function panelHtml(p) {
 function statusLine(b) {
   const d = BUILDINGS[b.type]; const x = G.status(S, b);
   if (b.busy) return `<div class="state work">${b.busy.kind ? '⬆ Amélioration' : '🔨 Construction'} : ${Math.ceil(b.busy.left)} s</div>`;
-  if (d.kind === 'warehouse') return `<div class="state ok">🏬 Tout ce qui le touche, ou qui y est relié par la route, va dans ton stock.</div><div class="state ok">📦 Capacité : ${fmt(G.STORAGE_BASE * G.STORAGE_GROWTH ** (b.lvl - 1))} par ressource (${fmt(G.flow(S).cap)} au total avec tes autres entrepôts).</div>`;
+  if (d.kind === 'warehouse') return `<div class="state ok">🏬 Tout ce qui le touche, ou qui y est relié par la route, va dans ton stock.</div><div class="state ok">📦 Capacité : ${fmt(G.STORAGE_BASE * G.STORAGE_GROWTH ** (b.lvl - 1))} par ressource non dangereuse (${fmt(G.flow(S).cap('bois'))} au total avec tes autres entrepôts).</div>`;
+  if (b.type === 'silo') return `<div class="state ok">☣️ Confinement obligatoire pour les matières dangereuses (uranium, combustible, deutérium, tritium, et sur la Lune/Mars le régolithe, l’hélium-3, la glace, le méthane).</div><div class="state ok">📦 Capacité : ${fmt(G.STORAGE_BASE * G.STORAGE_GROWTH ** (b.lvl - 1))} par matière dangereuse (${fmt(G.flow(S).cap('uranium'))} au total avec tes autres silos).</div>`;
   if (!x) return '';
   if (!x.conn) return '<div class="state bad">🛣️ Pas relié : il doit toucher un entrepôt, ou une route qui mène à un entrepôt.</div>';
   if (!x.cov) return '<div class="state bad">🔌 Pas de courant : relie-le par la route à un moulin ou une centrale (le courant passe par les routes).</div>';
@@ -276,7 +293,7 @@ function buildingPanel(b) {
   if (rt.kw) rows.push(`<div class="rate"><span>Courant</span><span class="cost">⚡ ${fmtR(rt.kw)} kW</span></div>`);
   if (rt.power) rows.push(`<div class="rate"><span>Électricité</span><span class="cost">⚡ +${fmtR(rt.power)} kW</span><small>par la route</small></div>`);
   const nextP = Object.fromEntries(Object.entries(rt.prod).map(([r, n]) => [r, n * 2]));
-  const NO_GROW_TYPES = ['dome', 'port', 'silo'];
+  const NO_GROW_TYPES = ['dome', 'port'];
   const grow = d.kind !== 'pylon' && !NO_GROW_TYPES.includes(b.type);
   const cap = G.levelCap(b.type); const atCap = b.lvl >= cap;
   const bon = d.prod && G.bonusUnlocked(S);
@@ -795,6 +812,8 @@ function bindInput() {
 
   const delegate = (id) => $(id).addEventListener('click', (e) => { const el = e.target.closest('[data-act]'); if (el && el.type !== 'checkbox' && el.dataset.act) { e.stopPropagation(); handleAct(el); } });
   for (const id of ['panel', 'placebar', 'resbar', 'diplobox']) delegate(id);
+  $('alertlist').addEventListener('click', (e) => { const el = e.target.closest('[data-act]'); if (el) { e.stopPropagation(); handleAct(el); ui.alertsOpen = false; $('alertlist').hidden = true; } });
+  $('alertbubble').addEventListener('click', (e) => { e.stopPropagation(); ui.alertsOpen = !ui.alertsOpen; renderAlerts(); });
   $('panel').addEventListener('pointerdown', () => { panelPointer = true; });
   window.addEventListener('pointerup', () => { setTimeout(() => { panelPointer = false; }, 0); });
   $('modal').addEventListener('click', (e) => { const el = e.target.closest('[data-act]'); if (el && el.type !== 'checkbox' && el.dataset.act) handleAct(el); });
@@ -859,7 +878,7 @@ function frame(now) {
   while (acc >= 0.1) { G.tick(S, 0.1); acc -= 0.1; }
   renderer.sync(S, ui, now);
   uiClock += dt;
-  if (uiClock > 0.3) { uiClock = 0; renderResbar(); renderPanel(); renderPlacebar(); updateTabs(); renderDiplo(); renderHazmat(); }
+  if (uiClock > 0.3) { uiClock = 0; renderResbar(); renderPanel(); renderPlacebar(); updateTabs(); renderDiplo(); renderAlerts(); }
   tipClock += dt;
   if (tipClock > 2) { tipClock = 0; checkTips(); }
   tutorial.update();
