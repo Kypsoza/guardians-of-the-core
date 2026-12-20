@@ -1,5 +1,8 @@
 // Authentification joueur via l'API REST de Stack Auth (fournisseur Neon Auth).
-// Pas de SDK : quelques appels fetch, cohérent avec le choix "vanilla sans bundler".
+// Email/mot de passe : quelques appels fetch, cohérent avec le choix "vanilla sans bundler".
+// Google : le protocole OAuth (PKCE, échange du code de retour) est délicat à refaire à la main
+// sans risquer une faille ou un flux cassé ; on charge seulement pour ça le SDK officiel
+// (@stackframe/js, via l'importmap de index.html -> CDN esm.sh, pas de build nécessaire).
 // Référence : https://docs.stack-auth.com/rest-api/overview
 //             https://docs.stack-auth.com/rest-api/client/password/sign-in-with-email-and-password
 
@@ -100,8 +103,63 @@ export async function signIn(email, password) {
 }
 
 /** Déconnecte le joueur courant (nettoyage local ; la session côté Stack Auth expire naturellement). */
-export function signOut() {
+export async function signOut() {
+  if (currentSession?.provider === 'google') {
+    const user = await loadStackApp().then((app) => app.getUser({ or: 'return-null' })).catch(() => null);
+    await user?.signOut().catch(() => {});
+  }
   currentSession = null;
   saveSession(null);
   notify();
 }
+
+// --- Google (OAuth via le SDK) ----------------------------------------------------------------
+// Chargé à la demande (import() dynamique) plutôt qu'au chargement de la page : si le CDN du SDK
+// est bloqué ou en panne, ça ne doit casser que le bouton Google, jamais le reste du jeu (le flux
+// email/mot de passe ci-dessus ne dépend d'aucun SDK).
+
+let stackAppPromise = null;
+function loadStackApp() {
+  if (!stackAppPromise) {
+    stackAppPromise = import('@stackframe/js').then(({ StackClientApp }) => new StackClientApp({
+      tokenStore: 'cookie',
+      projectId: CONFIG.STACK_PROJECT_ID,
+      publishableClientKey: CONFIG.STACK_PUBLISHABLE_CLIENT_KEY,
+      baseUrl: CONFIG.STACK_API_BASE.replace(/\/api\/v1$/, ''),
+      urls: { oauthCallback: window.location.origin + window.location.pathname },
+    }));
+  }
+  return stackAppPromise;
+}
+
+/** Démarre la connexion Google (redirige la page entière, puis revient ici une fois connecté). */
+export async function signInWithGoogle() {
+  const app = await loadStackApp();
+  return app.signInWithOAuth('google');
+}
+
+/**
+ * Au chargement de la page : si on revient tout juste du retour Google (query params ?code=...)
+ * ou qu'un cookie de session Google existe déjà, on la reprend dans notre session locale, avec la
+ * même forme que le flux email/mot de passe pour que le reste du jeu (save.js, getAccessToken...)
+ * n'ait rien à distinguer. Ne tente de charger le SDK que s'il y a une chance qu'il serve (retour
+ * Google détecté dans l'URL, ou une session Google déjà mémorisée localement) : pas de requête
+ * CDN inutile pour un joueur qui ne s'est jamais connecté avec Google.
+ */
+async function syncGoogleSession() {
+  const looksLikeOAuthReturn = /[?&](code|state)=/.test(window.location.search);
+  if (!looksLikeOAuthReturn && currentSession?.provider !== 'google') return;
+  try {
+    const app = await loadStackApp();
+    const user = await app.getUser({ or: 'return-null' });
+    if (!user) return;
+    const [access_token, refresh_token] = await Promise.all([user.getAccessToken(), user.getRefreshToken()]);
+    currentSession = { access_token, refresh_token, user_id: user.id, provider: 'google' };
+    saveSession(currentSession);
+    notify();
+  } catch {
+    // CDN injoignable ou session expirée : on reste sur la session locale existante (ou aucune),
+    // le jeu continue sans connexion cloud plutôt que de planter.
+  }
+}
+syncGoogleSession();
