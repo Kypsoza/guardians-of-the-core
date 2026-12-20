@@ -6,11 +6,11 @@
 import {
   MAP_N, RES, BUILDINGS, STAGES, STAGE_TIME, ZONES, UPGRADE_GROWTH, BONUS_STEP, OFFLINE_MAX, HARVEST,
   POLL_FREE, POLL_MAX_MALUS, POLL_SPAN, BONUSES, SITES, WORLD_ORDER, PRESTIGE_BONUS, plantStages, CLEAR_COST, CLEAR_GIFT, BRIDGE_COST, ERAS,
-  moonStages, MOON_PREP_COST, marsStages, MARS_PREP_COST,
+  moonStages, MOON_PREP_COST, marsStages, MARS_PREP_COST, SHOP_ITEMS,
 } from './data.js';
 import { createGame, addBuilding, zoneOf } from './world.js';
 
-export { ERAS, MOON_PREP_COST, MARS_PREP_COST };
+export { ERAS, MOON_PREP_COST, MARS_PREP_COST, SHOP_ITEMS };
 export const bus = new EventTarget();
 const emit = (type, detail) => bus.dispatchEvent(new CustomEvent(type, { detail }));
 const toast = (text, good = false) => emit('toast', { text, good });
@@ -321,6 +321,33 @@ export function claimBonus(S) {
   if (!list.length) { gift.bois = 30; gift.pierre = 30; }
   give(S, gift); emit('sfx', 'done');
   return { def, gift };
+}
+
+// --- Boutique (monnaie en jeu uniquement) -------------------------------------------------------------
+
+export function shopCost(S, item) {
+  const n = 1 + unlockLevel(S);
+  return { beton: Math.round(item.base * n * 2.2), acier: Math.round(item.base * n) };
+}
+export function buyShopItem(S, id) {
+  const item = SHOP_ITEMS.find((x) => x.id === id); if (!item) return false;
+  const cost = shopCost(S, item);
+  if (!canAfford(S, cost)) { toast(`Il manque : ${missing(S, cost).map((x) => RES[x].name).join(', ')}.`); emit('sfx', 'error'); return false; }
+  pay(S, cost);
+  if (item.kind === 'boost') S.boostLeft = (S.boostLeft || 0) + item.mins * 60;
+  else if (item.kind === 'skip') {
+    const secs = item.mins * 60;
+    for (const b of S.buildings) if (b.busy) b.busy.left = Math.max(0, b.busy.left - secs);
+    if (S.stageBusy) S.stageBusy.left = Math.max(0, S.stageBusy.left - secs);
+  } else if (item.kind === 'gift') {
+    const f = flow(S); const gift = {};
+    const list = Object.keys(f.prod).filter((r) => f.prod[r] > 0).sort((a, b) => RES[b].tier - RES[a].tier).slice(0, 4);
+    for (const r of list) gift[r] = Math.ceil(f.prod[r] * item.mins * 60);
+    if (!list.length) { gift.bois = 60; gift.pierre = 60; }
+    give(S, gift);
+  }
+  S.rev += 1; emit('sfx', 'done');
+  return true;
 }
 
 // --- Production -------------------------------------------------------------------------------------

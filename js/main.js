@@ -260,7 +260,7 @@ function renderPanel() {
   const html = panelHtml(ui.panel);
   if (html == null) { closePanel(); return; }
   $('panel').hidden = false;
-  $('panel').className = ['build', 'quests', 'chantier'].includes(ui.panel.kind) ? 'tall' : '';
+  $('panel').className = ['build', 'quests', 'chantier', 'shop'].includes(ui.panel.kind) ? 'tall' : '';
   if (html !== lastPanel) { const sc = $('panel-body').scrollTop; $('panel-body').innerHTML = html; $('panel-body').scrollTop = sc; lastPanel = html; }
 }
 function panelHtml(p) {
@@ -273,6 +273,7 @@ function panelHtml(p) {
     case 'quests': return questsPanel();
     case 'chantier': return chantierPanel();
     case 'chain': return chainPanel(p.res);
+    case 'shop': return shopPanel();
     default: return null;
   }
 }
@@ -397,6 +398,17 @@ function buildPanel() {
   return `<div class="ph"><b>🔨 Construire</b><small>Chaque nouvel exemplaire coûte un peu plus cher.</small></div>
     <div class="seg cats">${CATS.map((c) => `<button type="button" class="${ui.cat === c.id ? 'on' : ''}" data-act="cat" data-cat="${c.id}">${esc(c.name)}</button>`).join('')}</div>
     <div class="cards">${types.map(card).join('')}</div>`;
+}
+function shopPanel() {
+  const card = (item) => {
+    const cost = G.shopCost(S, item); const ok = G.canAfford(S, cost);
+    return `<button class="bcard" type="button" data-act="buy-shop" data-id="${item.id}" ${ok ? '' : 'disabled'}>
+      <b>${item.icon} ${esc(item.name)}</b>
+      <small>${esc(item.desc)}</small>
+      <span class="price">${costHtml(cost)}</span></button>`;
+  };
+  return `<div class="ph"><b>🛍️ Boutique</b><small>Des avantages payés avec tes ressources. Jamais d’argent réel.</small></div>
+    <div class="cards">${G.SHOP_ITEMS.map(card).join('')}</div>`;
 }
 function startPlace(type) {
   if (!G.unlocked(S, type)) { sfx.play('error'); return; }
@@ -661,6 +673,7 @@ function handleAct(el) {
     case 'goto': { const b = G.byId(S, id); if (b) selectBuilding(b); break; }
     case 'zone': { const z = Number(el.dataset.z); renderer.centerOn(...ZONE_CENTER(z)); openPanel({ kind: 'zone', z }); break; }
     case 'buy-zone': if (G.buyZone(S, Number(el.dataset.z))) closePanel(); break;
+    case 'buy-shop': if (G.buyShopItem(S, el.dataset.id)) { vibe(20); toast('Acheté !', true); renderPanel(); } break;
     case 'clear': { const c = Number(el.dataset.c); const r = Number(el.dataset.r); const gift = G.clearObstacle(S, c, r); if (gift) { closePanel(); renderer.popAt(c, r, Object.entries(gift).map(([k, n]) => `${ic(k)}<b>+${fmt(n)}</b>`).join(' ')); } break; }
     case 'pay-stage': if (G.payStage(S)) { vibe(30); toast('Étape payée : le chantier démarre !', true); } break;
     case 'quest-claim': claimQuest(el.dataset.q); break;

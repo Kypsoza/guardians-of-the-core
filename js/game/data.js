@@ -228,6 +228,13 @@ export const BONUSES = [
   { id: 'visite', name: 'Visite du ministre', icon: '🎩', desc: 'Tout le monde s’applique : production ×2 pendant 3 min.', boost: 2, duration: 180 },
 ];
 
+// Boutique : des avantages payés uniquement en ressources du jeu (jamais d'argent réel).
+export const SHOP_ITEMS = [
+  { id: 'boost_prod', icon: '⚡', name: 'Boost de production', desc: 'Production ×2 pendant 10 minutes.', kind: 'boost', mins: 10, base: 40 },
+  { id: 'boost_build', icon: '🚀', name: 'Chantiers accélérés', desc: 'Fait avancer tous les chantiers en cours de 10 minutes d’un coup.', kind: 'skip', mins: 10, base: 60 },
+  { id: 'prod_hour', icon: '⏩', name: '+1h de production', desc: 'Livre d’un coup ce que tes usines produiraient en 1 heure.', kind: 'gift', mins: 60, base: 90 },
+];
+
 // Sites du monde après DEMO : une nouvelle carte par pays, avec sa contrainte.
 export const SITES = {
   cadarache: { name: 'Cadarache', flag: '🇫🇷', ground: 0x58cc32, flagColor: 0x0055a4, x: 42, y: 44 },
