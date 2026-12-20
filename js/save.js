@@ -23,8 +23,13 @@ function localSave(gameState) {
 
 async function cloudRequest(path, options = {}) {
   const token = getAccessToken();
+  // keepalive : la requête de sauvegarde doit survivre même si la page est mise en
+  // arrière-plan ou fermée juste après l'appel (mobile/PWA). Les navigateurs limitent
+  // ces requêtes à ~64 Ko : on ne l'active que si le corps tient dans cette limite.
+  const keepalive = typeof options.body === 'string' && options.body.length < 60000;
   const response = await fetch(`${CONFIG.NEON_DATA_API_URL}${path}`, {
     ...options,
+    keepalive,
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${token}`,

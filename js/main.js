@@ -47,6 +47,7 @@ const perS = (obj, sign = '+') => Object.entries(obj).map(([r, n]) => `<span cla
 const duration = (s) => (s >= 3600 ? `${Math.floor(s / 3600)} h ${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}` : s >= 60 ? `${Math.floor(s / 60)} min` : `${Math.floor(s)} s`);
 const pref = (k, def) => { try { const v = localStorage.getItem(k); return v == null ? def : v; } catch { return def; } };
 const setPref = (k, v) => { try { localStorage.setItem(k, v); } catch { /* ignore */ } };
+const applyDark = () => { document.documentElement.classList.toggle('dark', pref('gotc_dark', '0') === '1'); };
 const vibe = (ms = 12) => { if (pref('gotc_vibe', '1') === '1') navigator.vibrate?.(ms); };
 
 const BICON = {
@@ -502,6 +503,7 @@ function settingsModal() {
       <label>🎵 Musique <input type="range" min="0" max="100" value="${Math.round(v.music * 100)}" data-vol="music" /></label>
       <label>🔊 Bruitages <input type="range" min="0" max="100" value="${Math.round(v.sfx * 100)}" data-vol="sfx" /></label>
       <label class="check"><input type="checkbox" data-act="vibe" ${pref('gotc_vibe', '1') === '1' ? 'checked' : ''} /> 📳 Vibrations légères</label>
+      <label class="check"><input type="checkbox" data-act="dark" ${pref('gotc_dark', '0') === '1' ? 'checked' : ''} /> 🌙 Mode sombre</label>
     </div>
     <div class="row center">
       ${IS_PWA ? '' : '<button class="secondary small" data-act="fullscreen">⛶ Plein écran</button>'}
@@ -686,6 +688,7 @@ function handleAct(el) {
     case 'update': forceUpdate(); break;
     case 'tuto-replay': closeModal(); stopPlace(); closePanel(); tutorial.start(0); break;
     case 'vibe': setPref('gotc_vibe', el.checked ? '1' : '0'); break;
+    case 'dark': setPref('gotc_dark', el.checked ? '1' : '0'); applyDark(); break;
     case 'save': persist(true); break;
     case 'signin': closeModal(); $('auth-modal').showModal(); break;
     case 'signout': signOut(); connected = false; closeModal(); break;
@@ -868,6 +871,7 @@ function askTutorial() {
 function centerStart() { const w = G.find(S, 'entrepot') || G.find(S, 'chantier'); renderer.centerOn(w.c + 1, w.r + 0.5, 0.5); }
 
 async function boot() {
+  applyDark();
   const assets = await loadAssets((p) => { $('load-pct').textContent = `${Math.round(p * 100)} %`; });
   const hadSave = await restore();
   renderer = await createRenderer($('stage'), assets);
@@ -876,6 +880,7 @@ async function boot() {
   onAuthChange((session) => { connected = !!session; });
   window.addEventListener('resize', () => setTimeout(() => renderer.fit(), 50));
   document.addEventListener('visibilitychange', () => { if (document.hidden) persist(); });
+  window.addEventListener('pagehide', () => { persist(); });
   setInterval(() => persist(), 15000);
   sfx.setMusicEra(Math.min(4, G.era(S)));
   centerStart();
