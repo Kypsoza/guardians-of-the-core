@@ -259,7 +259,7 @@ export async function createRenderer(host, assets) {
     bois: ['res/Wood_Log_Stack'], planches: ['res/Wood_Planks_Stack_Large'], pierre: ['res/Stone_Bricks_Stack_Large'], ble: ['res/Textiles_Stack_Large'],
     pain: ['res/Pallet_Wood_Covered_A'], sable: ['res/Stone_Chunks_Large', 0xf1c75b], beton: ['res/Stone_Bricks_Stack_Large', 0xe4e0d8], fer: ['res/Iron_Nuggets', 0xc0582e],
     charbon: ['res/Iron_Nuggets', 0x4a4c55], acier: ['res/Iron_Bars_Stack_Large'], outils: ['res/Parts_Pile_Large'], cuivre: ['res/Copper_Nuggets'],
-    fil: ['res/Copper_Bars_Stack_Large'], uranium: ['res/Gold_Nuggets', 0x7ad13b], combustible: ['res/Fuel_C_Barrels'], verre: ['res/Silver_Bars_Stack_Large', 0xbfe9ff],
+    fil: ['res/Copper_Bars_Stack_Large'], uranium: ['res/Fuel_C_Barrels', 0xb7d916], combustible: ['res/Fuel_C_Barrels'], verre: ['res/Silver_Bars_Stack_Large', 0xbfe9ff],
     electronique: ['fac/box-large', 0x2f9e5b], niobium: ['res/Silver_Nuggets', 0x8a7ad8], supra: ['fac/box-long', 0x5ab0ff], bobine: ['res/Fuel_B_Barrels', 0xff7a2f],
     deuterium: ['res/Fuel_B_Barrels'], lithium: ['res/Silver_Nuggets'], tritium: ['res/Fuel_A_Barrels', 0xff6ad5],
     regolithe: ['res/Stone_Chunks_Large', 0x9b96a0], helium3: ['res/Fuel_A_Barrels', 0xc389ff],
