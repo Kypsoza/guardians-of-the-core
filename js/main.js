@@ -18,7 +18,7 @@ const esc = (v) => String(v).replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};
 
 export const VERSION = '4.1';
 let S = createGame();
-const ui = { tab: null, place: null, erase: false, selected: null, tile: null, panel: null, cat: 'gather', hint: null, netSel: null, alertsOpen: false, terrainTool: null };
+const ui = { tab: null, place: null, erase: false, selected: null, tile: null, panel: null, cat: 'gather', hint: null, netSel: null, alertsOpen: false, terrainTool: null, marketOpen: false };
 // Jeu installé (PWA) : déjà en plein écran, pas besoin du bouton.
 const IS_PWA = (() => { try { return matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches || navigator.standalone === true; } catch { return false; } })();
 let renderer;
@@ -214,7 +214,6 @@ function computeAlerts() {
   }
   if (S.site !== 'cadarache' && S.diplo.active?.kind === 'tension') list.push({ k: 'diplo', icon: '🏛️', text: `Tension diplomatique : production ×0,7 (${Math.ceil(S.diplo.active.left)} s)`, act: 'res', res: 'power', bad: true });
   if (S.hazmat?.incident) list.push({ k: 'hazmat', icon: '☣️', text: 'Fuite de matière dangereuse : production ×0,6, reconstruis un silo blindé.', act: 'place', type: 'silo', bad: true });
-  if (S.market?.offer) { const cpt = S.buildings.find((x) => x.type === 'comptoir'); if (cpt) list.push({ k: 'market-offer', icon: '📜', text: `Contrat proposé au comptoir : ${esc(RES[S.market.offer.res].name)} à ${S.market.offer.price}/u`, act: 'goto', id: cpt.id, bad: false }); }
   return list;
 }
 let lastAlerts = '';
@@ -227,6 +226,24 @@ function renderAlerts() {
   const html = `<div class="ph"><b>⚠️ Alertes</b></div>${list.map((a) => `<button class="arow" type="button" data-act="${a.act}" ${a.res ? `data-res="${a.res}"` : ''} ${a.id ? `data-id="${a.id}"` : ''} ${a.type ? `data-type="${a.type}"` : ''}>${a.icon} <span>${a.text}</span></button>`).join('')}`;
   if (html !== lastAlerts) { $('alertlist').innerHTML = html; lastAlerts = html; }
   $('alertlist').hidden = !ui.alertsOpen;
+}
+function computeMarketAlerts() {
+  const list = []; const m = S.market; const cpt = S.buildings.find((x) => x.type === 'comptoir');
+  if (!cpt) return list;
+  if (m.offer) list.push({ k: 'offer', icon: '📜', text: `Contrat proposé : ${esc(RES[m.offer.res].name)} à ${m.offer.price} ${ic('argent')}/u pendant ${Math.ceil(m.offer.left)} s`, act: 'goto', id: cpt.id });
+  if (m.contract) list.push({ k: 'contract', icon: '📑', text: `Contrat en cours : ${esc(RES[m.contract.res].name)} à ${m.contract.price} ${ic('argent')}/u, encore ${Math.ceil(m.contract.left)} s`, act: 'goto', id: cpt.id });
+  return list;
+}
+let lastMarket = '';
+function renderMarketBubble() {
+  const list = computeMarketAlerts();
+  const bubble = $('marketbubble');
+  if (!list.length) { bubble.hidden = true; if (!$('marketlist').hidden) { $('marketlist').hidden = true; ui.marketOpen = false; } lastMarket = ''; return; }
+  bubble.hidden = false;
+  setText('marketcount', String(list.length));
+  const html = `<div class="ph"><b>🏦 Comptoir</b></div>${list.map((a) => `<button class="arow" type="button" data-act="${a.act}" ${a.id ? `data-id="${a.id}"` : ''}>${a.icon} <span>${a.text}</span></button>`).join('')}`;
+  if (html !== lastMarket) { $('marketlist').innerHTML = html; lastMarket = html; }
+  $('marketlist').hidden = !ui.marketOpen;
 }
 function questHint(id) {
   const q = Q.questList(S).find((x) => x.id === id);
@@ -319,17 +336,23 @@ function buildingTail(b) {
     </div>
     <p class="muted tiny">Vendre ou rétrograder rembourse 100 % de ce que tu as payé.</p>`;
 }
+const MARKET_QTY_STEPS = [10, 100, 1000, 10000, 100000, 1000000];
 function marketPanel(b) {
   const d = BUILDINGS[b.type]; const m = S.market;
+  ui.marketQty ??= {};
   const rows = G.knownRes(S).filter((r) => r !== 'argent' && r !== 'gemme').map((r) => {
     const price = G.marketPrice(S, r); const stock = Math.floor(S.stock[r] || 0);
-    const buyCost = Math.round(100 * price * 1.15);
+    const sel = ui.marketQty[r] || 100;
+    const sellQty = sel === 'max' ? stock : Math.min(sel, stock);
+    const buyQty = sel === 'max' ? Math.floor((S.stock.argent || 0) / (price * 1.15)) : sel;
+    const buyCost = Math.round(buyQty * price * 1.15);
+    const chip = (q) => `<button class="chip small${sel === q ? ' on' : ''}" type="button" data-act="market-qty" data-res="${r}" data-qty="${q}">${q === 'max' ? 'Max' : fmt(q)}</button>`;
     return `<div class="mrow">
       <span class="mres">${ic(r)} <b>${esc(RES[r].name)}</b><small>${price} ${ic('argent')}/u · stock ${fmt(stock)}</small></span>
+      <div class="mchips">${MARKET_QTY_STEPS.map(chip).join('')}${chip('max')}</div>
       <div class="mbtns">
-        <button class="ghost small" data-act="market-sell" data-res="${r}" data-qty="100" ${stock >= 1 ? '' : 'disabled'}>Vendre ${fmt(Math.min(100, stock))}</button>
-        <button class="ghost small" data-act="market-sell" data-res="${r}" data-qty="all" ${stock >= 1 ? '' : 'disabled'}>Vendre tout</button>
-        <button class="secondary small" data-act="market-buy" data-res="${r}" data-qty="100" ${G.canAfford(S, { argent: buyCost }) ? '' : 'disabled'}>Acheter 100 (${fmt(buyCost)})</button>
+        <button class="ghost small" data-act="market-sell" data-res="${r}" data-qty="${sel}" ${sellQty >= 1 ? '' : 'disabled'}>Vendre ${fmt(sellQty)}</button>
+        <button class="secondary small" data-act="market-buy" data-res="${r}" data-qty="${sel}" ${buyQty >= 1 && G.canAfford(S, { argent: buyCost }) ? '' : 'disabled'}>Acheter ${fmt(buyQty)} (${fmt(buyCost)})</button>
       </div></div>`;
   }).join('');
   const offerHtml = m.offer ? `<div class="state warn">📜 Contrat proposé : ${ic(m.offer.res)} ${esc(RES[m.offer.res].name)} à <b>${m.offer.price}</b> ${ic('argent')}/u pendant ${Math.ceil(m.offer.left)} s.
@@ -738,8 +761,9 @@ function handleAct(el) {
     case 'terrain-clear': ui.terrainTool = 'clear'; closePanel(); ui.tab = null; sfx.play('click', 0.3); break;
     case 'terrain-plant': ui.terrainTool = 'plant'; closePanel(); ui.tab = null; sfx.play('click', 0.3); break;
     case 'terrain-done': ui.terrainTool = null; break;
-    case 'market-sell': { const r = el.dataset.res; const qty = el.dataset.qty === 'all' ? Math.floor(S.stock[r] || 0) : Number(el.dataset.qty); const rev = G.sellAtMarket(S, r, qty); if (rev) { vibe(10); toast(`+${fmt(rev)} argent`, true); renderPanel(); } break; }
-    case 'market-buy': { const r = el.dataset.res; const qty = Number(el.dataset.qty); if (G.buyAtMarket(S, r, qty)) { vibe(10); toast(`+${fmt(qty)} ${RES[r].name.toLowerCase()}`, true); renderPanel(); } break; }
+    case 'market-qty': { ui.marketQty ??= {}; ui.marketQty[el.dataset.res] = el.dataset.qty === 'max' ? 'max' : Number(el.dataset.qty); renderPanel(); break; }
+    case 'market-sell': { const r = el.dataset.res; const qty = el.dataset.qty === 'max' ? Math.floor(S.stock[r] || 0) : Number(el.dataset.qty); const rev = G.sellAtMarket(S, r, qty); if (rev) { vibe(10); toast(`+${fmt(rev)} argent`, true); renderPanel(); } break; }
+    case 'market-buy': { const r = el.dataset.res; const qty = el.dataset.qty === 'max' ? Math.floor((S.stock.argent || 0) / (G.marketPrice(S, r) * 1.15)) : Number(el.dataset.qty); if (qty >= 1 && G.buyAtMarket(S, r, qty)) { vibe(10); toast(`+${fmt(qty)} ${RES[r].name.toLowerCase()}`, true); renderPanel(); } break; }
     case 'market-accept': if (G.acceptMarketOffer(S)) { vibe(20); renderPanel(); } break;
     case 'market-decline': G.declineMarketOffer(S); renderPanel(); break;
     case 'market-deliver': { const qty = el.dataset.qty === 'all' ? Math.floor(S.stock[S.market.contract?.res] || 0) : Number(el.dataset.qty); const rev = G.sellToContract(S, qty); if (rev) { vibe(10); toast(`+${fmt(rev)} argent`, true); renderPanel(); } break; }
@@ -870,6 +894,8 @@ function bindInput() {
   for (const id of ['panel', 'placebar', 'resbar', 'diplobox']) delegate(id);
   $('alertlist').addEventListener('click', (e) => { const el = e.target.closest('[data-act]'); if (el) { e.stopPropagation(); handleAct(el); ui.alertsOpen = false; $('alertlist').hidden = true; } });
   $('alertbubble').addEventListener('click', (e) => { e.stopPropagation(); ui.alertsOpen = !ui.alertsOpen; renderAlerts(); });
+  $('marketlist').addEventListener('click', (e) => { const el = e.target.closest('[data-act]'); if (el) { e.stopPropagation(); handleAct(el); ui.marketOpen = false; $('marketlist').hidden = true; } });
+  $('marketbubble').addEventListener('click', (e) => { e.stopPropagation(); ui.marketOpen = !ui.marketOpen; renderMarketBubble(); });
   $('panel').addEventListener('pointerdown', () => { panelPointer = true; });
   window.addEventListener('pointerup', () => { setTimeout(() => { panelPointer = false; }, 0); });
   $('modal').addEventListener('click', (e) => { const el = e.target.closest('[data-act]'); if (el && el.type !== 'checkbox' && el.dataset.act) handleAct(el); });
@@ -935,7 +961,7 @@ function frame(now) {
   while (acc >= 0.1) { G.tick(S, 0.1); acc -= 0.1; }
   renderer.sync(S, ui, now);
   uiClock += dt;
-  if (uiClock > 0.3) { uiClock = 0; renderResbar(); renderPanel(); renderPlacebar(); updateTabs(); renderDiplo(); renderAlerts(); }
+  if (uiClock > 0.3) { uiClock = 0; renderResbar(); renderPanel(); renderPlacebar(); updateTabs(); renderDiplo(); renderAlerts(); renderMarketBubble(); }
   tipClock += dt;
   if (tipClock > 2) { tipClock = 0; checkTips(); }
   tutorial.update();

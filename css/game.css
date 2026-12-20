@@ -511,6 +511,13 @@ html.dark, html.dark body { background: #0a1420; }
 #alertlist { position: absolute; left: 10px; top: calc(var(--top) + 104px); width: min(300px, 80vw); max-height: 50vh; overflow: auto; z-index: 8;
   background: var(--panel); border: 3px solid var(--trait); border-radius: 14px; box-shadow: 0 3px 0 var(--trait); padding: 6px; display: grid; gap: 4px; }
 .arow { display: flex; align-items: center; gap: 8px; text-align: left; background: #fff1d6; border: 2px solid var(--trait); border-radius: 10px; padding: 6px 8px; font-size: 13px; font-weight: 700; }
+/* Bulle du comptoir (offres/contrats), juste sous la bulle d'alertes */
+#marketbubble { position: absolute; left: 10px; top: calc(var(--top) + 152px); width: 44px; height: 44px; border-radius: 50%; z-index: 8;
+  background: var(--or); border: 3px solid var(--trait); box-shadow: 0 3px 0 var(--trait); font-size: 18px; display: grid; place-items: center; }
+#marketbubble span::before { content: '🏦'; }
+#marketbubble b { position: absolute; top: -4px; right: -4px; background: #fff; color: var(--or); border: 2px solid var(--trait); border-radius: 10px; font-size: 11px; padding: 0 5px; line-height: 16px; }
+#marketlist { position: absolute; left: 10px; top: calc(var(--top) + 200px); width: min(300px, 80vw); max-height: 50vh; overflow: auto; z-index: 8;
+  background: var(--panel); border: 3px solid var(--trait); border-radius: 14px; box-shadow: 0 3px 0 var(--trait); padding: 6px; display: grid; gap: 4px; }
 .dopt b { display: block; font-size: 13.5px; }
 .dopt small { display: block; font-size: 11.5px; color: var(--muted); margin-top: 2px; }
 /* Réseau mondial (phase 3) */
@@ -524,3 +531,6 @@ html.dark, html.dark body { background: #0a1420; }
 .mres { display: flex; align-items: center; gap: 6px; }
 .mres small { display: flex; gap: 6px; color: var(--muted); font-weight: 700; }
 .mbtns { display: flex; gap: 6px; flex-wrap: wrap; }
+.mchips { display: flex; gap: 4px; flex-wrap: wrap; margin: 2px 0; }
+.mchips .chip { font-size: 12px; padding: 3px 7px; }
+.mchips .chip.on { background: var(--or); border-color: var(--trait); }
