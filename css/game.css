@@ -523,12 +523,18 @@ html.dark, html.dark body { background: #0a1420; }
 #marketbubble b:empty { display: none; }
 #marketlist { position: absolute; right: 10px; bottom: calc(var(--bot) + 200px); width: min(300px, 80vw); max-height: 40vh; overflow: auto; z-index: 8;
   background: var(--panel); border: 3px solid var(--trait); border-radius: 14px; box-shadow: 0 3px 0 var(--trait); padding: 6px; display: grid; gap: 4px; }
-/* Bouton flottant « Problème suivant » : centre la caméra sur le prochain souci à chaque appui. */
-#fab-next { position: absolute; right: 14px; bottom: calc(var(--bot) + 86px); width: 52px; height: 52px; border-radius: 50%; z-index: 9;
-  background: linear-gradient(#ff8a5c, var(--rouge)); color: #fff; border: 3px solid var(--trait); box-shadow: 0 4px 0 var(--trait); font-size: 22px; display: grid; place-items: center;
+/* Grappe « Problème suivant » : un texte dit ce qui ne va pas, une flèche fait défiler les soucis
+   sans agir dessus (seul le bouton principal déclenche l'action, comme un clic dans la bulle d'alertes). */
+#fab-next { position: absolute; right: 14px; bottom: calc(var(--bot) + 86px); z-index: 9; display: flex; align-items: center; gap: 6px; max-width: calc(var(--col) - 90px); }
+#fab-main { display: flex; align-items: center; gap: 6px; max-width: 190px; background: linear-gradient(#ff8a5c, var(--rouge)); color: #fff;
+  border: 3px solid var(--trait); border-radius: 20px; box-shadow: 0 4px 0 var(--trait); padding: 8px 12px; font-size: 11.5px; font-weight: 800; text-align: left; line-height: 1.25;
   animation: fabPulse 1.4s ease-in-out infinite; }
-#fab-next .badge { top: -6px; right: -6px; }
-@keyframes fabPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.08); } }
+#fab-icon { font-size: 18px; flex: none; }
+#fab-text { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+#fab-arrow { position: relative; width: 38px; height: 38px; border-radius: 50%; background: #fff; color: var(--trait); border: 3px solid var(--trait);
+  box-shadow: 0 3px 0 var(--trait); font-size: 16px; display: grid; place-items: center; flex: none; }
+#fab-arrow .badge { top: -6px; right: -6px; }
+@keyframes fabPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.04); } }
 .dopt b { display: block; font-size: 13.5px; }
 .dopt small { display: block; font-size: 11.5px; color: var(--muted); margin-top: 2px; }
 /* Réseau mondial (phase 3) */

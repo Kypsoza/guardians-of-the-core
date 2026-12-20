@@ -262,23 +262,37 @@ function renderMarketBubble() {
   if (html !== lastMarket) { $('marketlist').innerHTML = html; lastMarket = html; }
   $('marketlist').hidden = !ui.marketOpen;
 }
-// --- Bouton flottant « Problème suivant » : parcourt un par un les soucis de la bulle d'alertes.
+// --- Grappe « Problème suivant » : un texte dit ce qui ne va pas, une flèche fait défiler les
+// soucis (sans agir dessus), le bouton principal déclenche l'action du souci affiché.
 let fabIdx = 0;
 function renderFab() {
   const list = computeAlerts().filter((a) => a.bad);
   const fab = $('fab-next');
-  if (!list.length || ui.place || ui.terrainTool || ui.panel) { fab.hidden = true; fabIdx = 0; return; }
+  if (!list.length) { fab.hidden = true; fabIdx = 0; return; }
+  // La grappe se cache pendant la pose/le rasage ou une fiche ouverte, mais garde sa position dans
+  // la liste (fabIdx n'est pas remis à zéro ici) pour ne pas revenir au premier souci à chaque fois.
+  if (ui.place || ui.terrainTool || ui.panel) { fab.hidden = true; return; }
   fab.hidden = false;
-  setText('fab-count', String(list.length));
+  if (fabIdx >= list.length) fabIdx = 0;
+  const a = list[fabIdx];
+  setText('fab-icon', a.icon);
+  setText('fab-text', a.text);
+  setText('fab-count', list.length > 1 ? String(list.length) : '');
 }
-function fabNext() {
+function fabResolve() {
   const list = computeAlerts().filter((a) => a.bad);
   if (!list.length) return;
   if (fabIdx >= list.length) fabIdx = 0;
   const a = list[fabIdx];
-  fabIdx = (fabIdx + 1) % list.length;
   sfx.unlock();
   handleAct({ dataset: { act: a.act, res: a.res ?? '', id: a.id != null ? String(a.id) : '', type: a.type ?? '' }, closest: () => null });
+}
+function fabAdvance() {
+  const list = computeAlerts().filter((a) => a.bad);
+  if (!list.length) return;
+  fabIdx = (fabIdx + 1) % list.length;
+  sfx.unlock(); sfx.play('click', 0.2);
+  renderFab();
 }
 function questHint(id) {
   const q = Q.questList(S).find((x) => x.id === id);
@@ -415,7 +429,8 @@ function laboPanel(b) {
     if (!ready) return '<small class="muted">🔒</small>';
     if (queue.includes(t)) return '<small class="muted">Dans la file</small>';
     if (active) return `<button class="secondary small" data-act="research-queue" data-type="${t}">➕ File d’attente</button>`;
-    return `<button class="primary small" data-act="research-start" data-type="${t}" ${G.canAfford(S, cost) ? '' : 'disabled'}>🔬 Rechercher</button>`;
+    const startAct = t === '__road__' ? 'research-road' : 'research-start';
+    return `<button class="primary small" data-act="${startAct}" data-type="${t}" ${G.canAfford(S, cost) ? '' : 'disabled'}>🔬 Rechercher</button>`;
   };
   const list = G.techList().filter((t) => !G.researched(S, t));
   const laboLvl = G.laboLevel(S);
@@ -1026,7 +1041,8 @@ function bindInput() {
   $('alertbubble').addEventListener('click', (e) => { e.stopPropagation(); ui.alertsOpen = !ui.alertsOpen; renderAlerts(); });
   $('marketlist').addEventListener('click', (e) => { const el = e.target.closest('[data-act]'); if (el) { e.stopPropagation(); handleAct(el); ui.marketOpen = false; $('marketlist').hidden = true; } });
   $('marketbubble').addEventListener('click', (e) => { e.stopPropagation(); ui.marketOpen = !ui.marketOpen; renderMarketBubble(); });
-  $('fab-next').addEventListener('click', (e) => { e.stopPropagation(); fabNext(); });
+  $('fab-main').addEventListener('click', (e) => { e.stopPropagation(); fabResolve(); });
+  $('fab-arrow').addEventListener('click', (e) => { e.stopPropagation(); fabAdvance(); });
   let panelPointerStart = null;
   $('panel').addEventListener('pointerdown', (e) => { panelPointer = true; panelPointerStart = { x: e.clientX, y: e.clientY }; });
   $('panel').addEventListener('pointermove', (e) => {
