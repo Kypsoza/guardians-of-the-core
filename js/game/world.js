@@ -41,6 +41,29 @@ function repairOreClusters(tiles, blocked = null) {
   }
 }
 
+// Après génération (ou réparation), une case isolée d'un terrain (gisement, forêt, colline) qui n'a
+// aucune voisine du même type ne sert à rien (une mine/scierie fait au moins 2x2) et bloque la case
+// pour rien : on la rend à l'herbe. Ne touche jamais une case déjà prise par un bâtiment/route.
+function pruneSingleTiles(tiles, types, blocked = null) {
+  const seen = new Array(tiles.length).fill(false);
+  for (let i = 0; i < tiles.length; i += 1) {
+    if (seen[i] || !types.includes(tiles[i].t)) continue;
+    const type = tiles[i].t;
+    const stack = [i]; seen[i] = true; const grp = [i];
+    while (stack.length) {
+      const idx = stack.pop();
+      const r = Math.floor(idx / N); const c = idx % N;
+      for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nc = c + dc; const nr = r + dr;
+        if (nc < 0 || nr < 0 || nc >= N || nr >= N) continue;
+        const ni = nr * N + nc;
+        if (!seen[ni] && tiles[ni].t === type) { seen[ni] = true; stack.push(ni); grp.push(ni); }
+      }
+    }
+    if (grp.length < 2 && grp.every((idx) => !blocked || !blocked.has(idx))) for (const idx of grp) tiles[idx].t = 'herbe';
+  }
+}
+
 export const zoneOf = (c, r) => Math.floor(r / ZONE) * 3 + Math.floor(c / ZONE);
 export const ZONE_CENTER = (z) => [(z % 3) * ZONE + ZONE / 2 - 0.5, Math.floor(z / 3) * ZONE + ZONE / 2 - 0.5];
 
@@ -107,13 +130,17 @@ function makeTiles(site) {
     7: [['uranium', 1.6, 1], ['cuivre', 1.2, 1], ['foret', 1.8, 1]],
     8: [['lithium', 1.8, 1], ['colline', 2, 1], ['charbon', 1.2, 1]],
   };
+  // Garde une marge autour des villages, pour qu'il reste la place de leur faire de jolies routes
+  // tout autour sans tomber sur un gisement ou une forêt collée au bord.
+  const TOWN_BUF = 2;
+  const nearTown = (cx, cr) => TOWNS.some((tw) => cx > tw.c - TOWN_BUF && cx < tw.c + TOWN_SIZE + TOWN_BUF && cr > tw.r - TOWN_BUF && cr < tw.r + TOWN_SIZE + TOWN_BUF);
   for (const [z, list] of Object.entries(feats)) {
     const zc = (Number(z) % 3) * ZONE; const zr = Math.floor(Number(z) / 3) * ZONE;
     for (const [t, rad, n] of list) {
       for (let k = 0; k < n; k += 1) {
         let cx; let cr; let tries = 0;
         do { cx = zc + 2 + rand() * (ZONE - 4); cr = zr + 2 + rand() * (ZONE - 4); tries += 1; }
-        while (tries < 30 && (T(Math.round(cx), Math.round(cr)).t !== 'herbe' || Math.abs(cr - riverRow(Math.round(cx))) < 3));
+        while (tries < 60 && (T(Math.round(cx), Math.round(cr)).t !== 'herbe' || Math.abs(cr - riverRow(Math.round(cx))) < 3 || nearTown(cx, cr)));
         blob(cx, cr, rad * 1.25, t, ['foret', 'colline'].includes(t) ? 0.85 : 0.95);
       }
     }
@@ -131,6 +158,7 @@ function makeTiles(site) {
   for (let r = ENTREPOT_AT.r; r < ENTREPOT_AT.r + 2; r += 1) for (let c = ENTREPOT_AT.c; c < ENTREPOT_AT.c + 2; c += 1) Object.assign(T(c, r), { t: 'herbe', obs: null });
 
   repairOreClusters(tiles);
+  pruneSingleTiles(tiles, [...ORES, 'foret', 'colline']);
   return tiles;
 }
 
@@ -187,5 +215,6 @@ export function hydrate(saved) {
     for (let r = b.r; r < b.r + s; r += 1) for (let c = b.c; c < b.c + s; c += 1) blocked.add(r * N + c);
   }
   repairOreClusters(saved.tiles, blocked);
+  pruneSingleTiles(saved.tiles, [...ORES, 'foret', 'colline'], blocked);
   return saved;
 }

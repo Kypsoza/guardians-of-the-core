@@ -11,7 +11,7 @@ import {
 } from './data.js';
 import { createGame, addBuilding, zoneOf } from './world.js';
 
-export { ERAS, MOON_PREP_COST, MARS_PREP_COST, SHOP_ITEMS, STORAGE_BASE, STORAGE_GROWTH, levelCap, GEM_RATE, GEM_BATCH };
+export { ERAS, MOON_PREP_COST, MARS_PREP_COST, SHOP_ITEMS, STORAGE_BASE, STORAGE_GROWTH, levelCap, GEM_RATE, GEM_BATCH, CLEAR_COST };
 export const bus = new EventTarget();
 const emit = (type, detail) => bus.dispatchEvent(new CustomEvent(type, { detail }));
 const toast = (text, good = false) => emit('toast', { text, good });
@@ -254,6 +254,17 @@ export function downgrade(S, b) {
   emit('sfx', 'click');
   return true;
 }
+// Rétrograde au plafond un bâtiment amélioré avant l'ajout des plafonds de niveau, et rembourse
+// tout ce que les niveaux au-delà du plafond avaient coûté (appelé une fois au chargement).
+export function capLevels(S) {
+  for (const b of S.buildings) {
+    const cap = levelCap(b.type);
+    if (!Number.isFinite(cap) || b.lvl <= cap) continue;
+    const refund = {};
+    for (let lv = cap; lv < b.lvl; lv += 1) addTo(refund, scale(BUILDINGS[b.type].cost, UPGRADE_GROWTH ** lv));
+    give(S, refund); addTo(b.spent, refund, -1); b.lvl = cap; S.rev += 1;
+  }
+}
 export const sellRefund = (b) => Object.fromEntries(Object.entries(b.spent || {}).filter(([, n]) => n > 0.5).map(([r, n]) => [r, Math.floor(n)]));
 export function sell(S, b) {
   if (BUILDINGS[b.type].fixed) return false;
@@ -277,6 +288,29 @@ export function buyZone(S, z) {
   return true;
 }
 export function giveZone(S, z) { if (!zoneOwned(S, z)) { S.zones.push(z); S.rev += 1; emit('zone', { z }); } }
+
+// --- Aménagement du terrain : raser une forêt/colline pour construire où on veut, ou replanter
+// une forêt sur la prairie pour choisir soi-même où poser une scierie. Les gisements de minerai ne
+// se rasent pas (ressource précieuse, pas juste du décor). Même coût que nettoyer un obstacle, selon
+// l'ère de la zone ; replanter coûte un peu de bois, fixe.
+export const CLEARABLE_TERRAIN = ['foret', 'colline'];
+export function terrainClearCost(S, c, r) { const t = tileAt(S, c, r); return CLEAR_COST[Math.min(CLEAR_COST.length - 1, ZONES[t.z].era)]; }
+export function clearTerrain(S, c, r) {
+  const t = tileAt(S, c, r);
+  if (!t || !CLEARABLE_TERRAIN.includes(t.t) || !zoneOwned(S, t.z) || net(S).occ.has(r * N + c)) return false;
+  const cost = terrainClearCost(S, c, r);
+  if (!canAfford(S, cost)) { toast(`Il manque : ${missing(S, cost).map((x) => RES[x].name).join(', ')}.`); emit('sfx', 'error'); return false; }
+  pay(S, cost); t.t = 'herbe'; S.rev += 1; emit('sfx', 'build');
+  return true;
+}
+export const PLANT_COST = { bois: 60 };
+export function plantForest(S, c, r) {
+  const t = tileAt(S, c, r);
+  if (!t || t.t !== 'herbe' || t.obs || t.road || !zoneOwned(S, t.z) || net(S).occ.has(r * N + c)) return false;
+  if (!canAfford(S, PLANT_COST)) { toast(`Il manque : ${missing(S, PLANT_COST).map((x) => RES[x].name).join(', ')}.`); emit('sfx', 'error'); return false; }
+  pay(S, PLANT_COST); t.t = 'foret'; S.rev += 1; emit('sfx', 'build');
+  return true;
+}
 export function clearObstacle(S, c, r) {
   const t = tileAt(S, c, r); if (!t?.obs || !zoneOwned(S, t.z)) return false;
   const cost = clearCost(S, c, r);

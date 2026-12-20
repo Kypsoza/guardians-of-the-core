@@ -18,7 +18,7 @@ const esc = (v) => String(v).replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};
 
 export const VERSION = '4.1';
 let S = createGame();
-const ui = { tab: null, place: null, erase: false, selected: null, tile: null, panel: null, cat: 'gather', hint: null, netSel: null, alertsOpen: false };
+const ui = { tab: null, place: null, erase: false, selected: null, tile: null, panel: null, cat: 'gather', hint: null, netSel: null, alertsOpen: false, terrainTool: null };
 // Jeu installé (PWA) : déjà en plein écran, pas besoin du bouton.
 const IS_PWA = (() => { try { return matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches || navigator.standalone === true; } catch { return false; } })();
 let renderer;
@@ -395,8 +395,13 @@ function buildPanel() {
       <small class="where">${esc(where)}${d.river ? ' · touche la Durance' : ''}</small>
       <span class="price">${S.free[t] ? '<span class="cost">🎁 Offert</span>' : costHtml(cost)}</span></button>`;
   };
+  const terrainTools = ui.cat === 'gather' ? `<div class="cards">
+      <button class="bcard" type="button" data-act="terrain-clear"><b>🪓 Raser une forêt/colline</b><small class="where">Coût : ${costHtml(G.CLEAR_COST[0])} selon l’ère</small></button>
+      <button class="bcard" type="button" data-act="terrain-plant"><b>🌳 Planter un arbre</b><small class="where">Coût : ${costHtml(G.PLANT_COST)}</small></button>
+    </div>` : '';
   return `<div class="ph"><b>🔨 Construire</b><small>Chaque nouvel exemplaire coûte un peu plus cher.</small></div>
     <div class="seg cats">${CATS.map((c) => `<button type="button" class="${ui.cat === c.id ? 'on' : ''}" data-act="cat" data-cat="${c.id}">${esc(c.name)}</button>`).join('')}</div>
+    ${terrainTools}
     <div class="cards">${types.map(card).join('')}</div>`;
 }
 function shopPanel() {
@@ -457,6 +462,14 @@ function confirmPlace() {
   if (b) { vibe(20); stopPlace(); }
 }
 function renderPlacebar() {
+  if (ui.terrainTool) {
+    $('placebar').hidden = false;
+    const html = ui.terrainTool === 'clear'
+      ? `<span><b>🪓 Raser une forêt/colline</b><small>Touche une forêt ou une colline. Coût selon l’ère.</small></span><button class="primary small" data-act="terrain-done">Terminé</button>`
+      : `<span><b>🌳 Planter un arbre</b><small>Touche une case d’herbe libre. ${costHtml(G.PLANT_COST)}</small></span><button class="primary small" data-act="terrain-done">Terminé</button>`;
+    if ($('placebar')._h !== html) { $('placebar').innerHTML = html; $('placebar')._h = html; }
+    return;
+  }
   const show = !!ui.place;
   $('placebar').hidden = !show;
   if (!show) return;
@@ -643,6 +656,11 @@ function focusBuilding(b) {
 }
 function onTap(c, r, bid) {
   vibe(6);
+  if (ui.terrainTool) {
+    const ok = ui.terrainTool === 'clear' ? G.clearTerrain(S, c, r) : G.plantForest(S, c, r);
+    if (ok) { vibe(15); renderer.popAt(c, r, ui.terrainTool === 'clear' ? '🪓' : '🌳'); }
+    return;
+  }
   if (ui.place) {
     if (ui.place === 'route') { if (ui.erase) G.removeRoad(S, c, r); else G.build(S, 'route', c, r); return; }
     const type = ui.place;
@@ -687,6 +705,9 @@ function handleAct(el) {
     case 'buy-zone': if (G.buyZone(S, Number(el.dataset.z))) closePanel(); break;
     case 'buy-shop': if (G.buyShopItem(S, el.dataset.id)) { vibe(20); toast('Acheté !', true); renderPanel(); } break;
     case 'exchange-gems': if (G.exchangeForGems(S, el.dataset.res)) { vibe(20); toast(`+${G.GEM_BATCH} gemmes`, true); renderPanel(); } break;
+    case 'terrain-clear': ui.terrainTool = 'clear'; closePanel(); ui.tab = null; sfx.play('click', 0.3); break;
+    case 'terrain-plant': ui.terrainTool = 'plant'; closePanel(); ui.tab = null; sfx.play('click', 0.3); break;
+    case 'terrain-done': ui.terrainTool = null; break;
     case 'clear': { const c = Number(el.dataset.c); const r = Number(el.dataset.r); const gift = G.clearObstacle(S, c, r); if (gift) { closePanel(); renderer.popAt(c, r, Object.entries(gift).map(([k, n]) => `${ic(k)}<b>+${fmt(n)}</b>`).join(' ')); } break; }
     case 'pay-stage': if (G.payStage(S)) { vibe(30); toast('Étape payée : le chantier démarre !', true); } break;
     case 'quest-claim': claimQuest(el.dataset.q); break;
@@ -861,6 +882,7 @@ async function restore() {
   try { saved = await loadGame(); } catch (err) { console.warn(err); }
   const s = hydrate(saved?.game_state);
   if (!s) return false;
+  G.capLevels(s);
   S = s;
   const away = (Date.now() - (S.savedAt || Date.now())) / 1000;
   if (away > 60) ui.pendingReturn = G.catchUp(S, away);
