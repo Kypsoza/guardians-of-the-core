@@ -36,6 +36,7 @@ export const RES = {
   glace: { name: 'Glace martienne', img: 'assets/v5/i_glace.svg', color: 0xbfe9ff, tier: 12 },
   methane: { name: 'Méthane', img: 'assets/v5/i_methane.svg', color: 0xff8a4a, tier: 13 },
   gemme: { name: 'Gemmes', img: 'assets/v5/i_gemme.svg', color: 0x5ab0ff, tier: 98 },
+  argent: { name: 'Argent', img: 'assets/v5/i_argent.svg', color: 0xf2c14e, tier: 99 },
 };
 
 // Change : convertir une ressource en gemmes, pour acheter dans la boutique sans que les prix
@@ -74,6 +75,8 @@ export const TERRAIN = {
 export const BUILDINGS = {
   entrepot: { kind: 'warehouse', cat: 'logi', unlock: 0, name: 'Entrepôt', cost: { bois: 20, pierre: 20 }, growth: 1.8, time: 3,
     desc: 'Tout ce qui arrive ici va dans ton stock commun. Les bâtiments doivent le toucher, ou y être reliés par une route.' },
+  comptoir: { kind: 'logi', cat: 'logi', unlock: 0, name: 'Comptoir', cost: { bois: 40, pierre: 30 }, growth: 1.6, time: 4,
+    desc: 'Vend tes ressources contre de l’argent à un prix qui varie, achète ce qui te manque, et propose parfois un contrat à prix fixe.' },
   route: { kind: 'road', cat: 'logi', unlock: 0, name: 'Route', size: 1, cost: {}, growth: 1, time: 0,
     desc: 'Gratuite. Relie un bâtiment à un entrepôt et transporte le courant des centrales. Glisse le doigt pour en poser plusieurs. Sur la Durance, elle devient un pont.' },
   port: { kind: 'logi', cat: 'logi', name: 'Port d’expédition', cost: { beton: 3000, acier: 1500 }, growth: 1, time: 8,
@@ -205,15 +208,15 @@ export const STAGE_TIME = 8; // secondes de construction d'une étape payée
 
 // Zones (index = ligne × 3 + colonne). era : ère qui ouvre la zone ; cost : prix d'achat.
 export const ZONES = [
-  { name: 'Les collines du nord-ouest', era: 2, cost: { acier: 8000, beton: 15000 } },
-  { name: 'Saint-Paul', era: 0, cost: { planches: 120, pierre: 150 } },
-  { name: 'Le plateau du nord-est', era: 3, cost: { electronique: 1500, acier: 50000 } },
-  { name: 'La vallée de l’ouest', era: 1, cost: { beton: 400, planches: 600 } },
+  { name: 'Les collines du nord-ouest', era: 2, cost: { acier: 8000, beton: 15000, argent: 2000 } },
+  { name: 'Saint-Paul', era: 0, cost: { planches: 120, pierre: 150, argent: 150 } },
+  { name: 'Le plateau du nord-est', era: 3, cost: { electronique: 1500, acier: 50000, argent: 6000 } },
+  { name: 'La vallée de l’ouest', era: 1, cost: { beton: 400, planches: 600, argent: 500 } },
   { name: 'Cadarache', era: 0, cost: {} },
-  { name: 'Les mines de l’est', era: 1, cost: { beton: 500, planches: 1200 } },
-  { name: 'Le bois du sud-ouest', era: 3, cost: { electronique: 3000, acier: 80000 } },
-  { name: 'Vinon', era: 2, cost: { acier: 12000, fil: 3000 } },
-  { name: 'La plaine d’Aix', era: 4, cost: { supra: 5000, acier: 400000 } },
+  { name: 'Les mines de l’est', era: 1, cost: { beton: 500, planches: 1200, argent: 500 } },
+  { name: 'Le bois du sud-ouest', era: 3, cost: { electronique: 3000, acier: 80000, argent: 6000 } },
+  { name: 'Vinon', era: 2, cost: { acier: 12000, fil: 3000, argent: 2000 } },
+  { name: 'La plaine d’Aix', era: 4, cost: { supra: 5000, acier: 400000, argent: 20000 } },
 ];
 export const START_ZONE = 4;
 
@@ -236,6 +239,45 @@ export function levelCap(type) {
   if (d.kind === 'gather') return 12;
   return 10;
 }
+
+// Coûts de construction progressifs : à partir du niveau MONEY_START_LEVEL, chaque amélioration
+// demande en plus une ressource plus avancée (choisie logiquement : la première ressource, dans
+// l'ordre des tiers, au-dessus de ce que le bâtiment coûte déjà, qu'il ne produit ni ne consomme
+// déjà) et de l'argent, gagné au comptoir. Avant ce niveau, rien ne change (comme avant).
+export const MONEY_START_LEVEL = 5;
+const TIER_CHAIN = Object.keys(RES).filter((r) => r !== 'gemme' && r !== 'argent').sort((a, b) => RES[a].tier - RES[b].tier);
+export function upgradeSecondary(type) {
+  const d = BUILDINGS[type];
+  const base = Object.keys(d.cost || {});
+  const skip = new Set([...base, ...Object.keys(d.prod || {}), ...Object.keys(d.use || {})]);
+  const maxTier = Math.max(0, ...base.map((r) => RES[r].tier));
+  return TIER_CHAIN.find((r) => RES[r].tier > maxTier && !skip.has(r)) || null;
+}
+// lvl = niveau qu'on est en train de payer (celui qu'on va atteindre).
+export function upgradeExtra(type, lvl) {
+  if (lvl < MONEY_START_LEVEL) return {};
+  const d = BUILDINGS[type];
+  const over = lvl - MONEY_START_LEVEL;
+  const extra = {};
+  const sec = upgradeSecondary(type);
+  if (sec) {
+    const totalBase = Object.values(d.cost || {}).reduce((a, n) => a + n, 0) || 10;
+    extra[sec] = Math.ceil(Math.max(5, totalBase * 0.08) * UPGRADE_GROWTH ** over);
+  }
+  extra.argent = Math.ceil(30 * 2 ** (d.unlock || 0) * UPGRADE_GROWTH ** over);
+  return extra;
+}
+
+// Comptoir : prix de base par ressource (plus une ressource est avancée, plus elle vaut cher à
+// l'unité), et dynamique de marché (une vente fait baisser son prix, un achat le fait monter,
+// il revient tout seul vers son prix de base avec le temps si on arrête d'y toucher).
+export function priceBase(res) {
+  const t = Math.min(RES[res].tier, 13);
+  return Math.round(2 * 1.5 ** t);
+}
+export const MARKET_RECOVER_TIME = 90; // secondes pour revenir à mi-chemin du prix de base
+export const MARKET_OFFER_DURATION = 90; // secondes pendant lesquelles une offre de contrat reste valable
+export const MARKET_CONTRACT_DURATION = 90; // durée du contrat une fois accepté
 
 // Capacité de stockage : chaque entrepôt construit ajoute sa propre capacité (par ressource,
 // toutes les ressources pareil), qui s'additionne entre plusieurs entrepôts. Beaucoup de niveaux

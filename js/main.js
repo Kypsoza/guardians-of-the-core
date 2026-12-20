@@ -58,6 +58,7 @@ const BICON = {
   port: '🚢', dome: '🫧', extracteur: '🌑', raffinerie_helium: '🧊',
   reforestation: '🌳', filtre_air: '🌬️', filtre_avance: '♻️',
   extracteur_glace: '🧊', usine_methane: '🔥',
+  comptoir: '🏦',
 };
 const bname = (b) => BUILDINGS[b.type].name;
 
@@ -213,6 +214,7 @@ function computeAlerts() {
   }
   if (S.site !== 'cadarache' && S.diplo.active?.kind === 'tension') list.push({ k: 'diplo', icon: '🏛️', text: `Tension diplomatique : production ×0,7 (${Math.ceil(S.diplo.active.left)} s)`, act: 'res', res: 'power', bad: true });
   if (S.hazmat?.incident) list.push({ k: 'hazmat', icon: '☣️', text: 'Fuite de matière dangereuse : production ×0,6, reconstruis un silo blindé.', act: 'place', type: 'silo', bad: true });
+  if (S.market?.offer) { const cpt = S.buildings.find((x) => x.type === 'comptoir'); if (cpt) list.push({ k: 'market-offer', icon: '📜', text: `Contrat proposé au comptoir : ${esc(RES[S.market.offer.res].name)} à ${S.market.offer.price}/u`, act: 'goto', id: cpt.id, bad: false }); }
   return list;
 }
 let lastAlerts = '';
@@ -259,7 +261,7 @@ function renderPanel() {
 }
 function panelHtml(p) {
   switch (p.kind) {
-    case 'building': { const b = G.byId(S, p.id); return b ? (b.type === 'chantier' ? chantierPanel() : buildingPanel(b)) : null; }
+    case 'building': { const b = G.byId(S, p.id); return b ? (b.type === 'chantier' ? chantierPanel() : b.type === 'comptoir' ? marketPanel(b) : buildingPanel(b)) : null; }
     case 'res': return p.res === 'power' ? powerPanel() : p.res === 'poll' ? pollPanel() : resPanel(p.res);
     case 'zone': return zonePanel(p.z);
     case 'tile': return tilePanel(p.tile);
@@ -306,12 +308,40 @@ function buildingPanel(b) {
       <button class="primary small" data-act="upgrade" data-id="${b.id}" ${G.canAfford(S, up) && !b.busy ? '' : 'disabled'}>⬆ Améliorer</button></div>`) : ''}
     ${bon ? `<div class="uprow"><div class="grow"><small>Bonus +5 % sans consommer plus (niveau ${S.bonusUp[b.type] || 0}, pour toutes les ${esc(d.name.toLowerCase())}s)</small><div>${costHtml(G.bonusCost(S, b.type))}</div></div>
       <button class="secondary small" data-act="bonus-up" data-type="${b.type}" ${G.canAfford(S, G.bonusCost(S, b.type)) ? '' : 'disabled'}>✨ +5 %</button></div>` : ''}
-    <div class="row between sellrow">
+    ${buildingTail(b)}`;
+}
+function buildingTail(b) {
+  const d = BUILDINGS[b.type]; const down = G.downgradeRefund(S, b); const refund = G.sellRefund(b);
+  return `<div class="row between sellrow">
       ${b.lvl > 1 ? `<button class="ghost small" data-act="downgrade" data-id="${b.id}" ${b.busy ? 'disabled' : ''}>⬇ Rétrograder <span class="refund">${costHtml(down, false)}</span></button>` : '<span></span>'}
       ${!d.fixed && !b.busy ? `<button class="ghost small" data-act="move" data-id="${b.id}">↔ Déplacer</button>` : ''}
       <button class="danger small" data-act="sell" data-id="${b.id}">${ui.confirm === `sell${b.id}` ? 'Vraiment vendre ?' : '🗑 Vendre'} <span class="refund">${costHtml(refund, false)}</span></button>
     </div>
     <p class="muted tiny">Vendre ou rétrograder rembourse 100 % de ce que tu as payé.</p>`;
+}
+function marketPanel(b) {
+  const d = BUILDINGS[b.type]; const m = S.market;
+  const rows = G.knownRes(S).filter((r) => r !== 'argent' && r !== 'gemme').map((r) => {
+    const price = G.marketPrice(S, r); const stock = Math.floor(S.stock[r] || 0);
+    const buyCost = Math.round(100 * price * 1.15);
+    return `<div class="mrow">
+      <span class="mres">${ic(r)} <b>${esc(RES[r].name)}</b><small>${price} ${ic('argent')}/u · stock ${fmt(stock)}</small></span>
+      <div class="mbtns">
+        <button class="ghost small" data-act="market-sell" data-res="${r}" data-qty="100" ${stock >= 1 ? '' : 'disabled'}>Vendre ${fmt(Math.min(100, stock))}</button>
+        <button class="ghost small" data-act="market-sell" data-res="${r}" data-qty="all" ${stock >= 1 ? '' : 'disabled'}>Vendre tout</button>
+        <button class="secondary small" data-act="market-buy" data-res="${r}" data-qty="100" ${G.canAfford(S, { argent: buyCost }) ? '' : 'disabled'}>Acheter 100 (${fmt(buyCost)})</button>
+      </div></div>`;
+  }).join('');
+  const offerHtml = m.offer ? `<div class="state warn">📜 Contrat proposé : ${ic(m.offer.res)} ${esc(RES[m.offer.res].name)} à <b>${m.offer.price}</b> ${ic('argent')}/u pendant ${Math.ceil(m.offer.left)} s.
+    <div class="row"><button class="primary small" data-act="market-accept">Accepter</button><button class="ghost small" data-act="market-decline">Refuser</button></div></div>` : '';
+  const contractHtml = m.contract ? `<div class="state ok">📑 Contrat en cours : ${ic(m.contract.res)} ${esc(RES[m.contract.res].name)} à <b>${m.contract.price}</b> ${ic('argent')}/u, encore ${Math.ceil(m.contract.left)} s.
+    <div class="row"><button class="primary small" data-act="market-deliver" data-qty="100" ${(S.stock[m.contract.res] || 0) >= 1 ? '' : 'disabled'}>Livrer 100</button><button class="primary small" data-act="market-deliver" data-qty="all" ${(S.stock[m.contract.res] || 0) >= 1 ? '' : 'disabled'}>Livrer tout</button></div></div>` : '';
+  return `<div class="ph"><b>🏦 ${esc(d.name)} <span class="lv">Nv ${b.lvl}</span></b><small>${esc(d.desc)}</small></div>
+    <div class="state ok">${ic('argent')} Tu as <b>${fmt(S.stock.argent || 0)}</b> argent.</div>
+    ${offerHtml}${contractHtml}
+    <p class="muted tiny">Vendre fait un peu baisser le prix, acheter le fait monter ; les deux reviennent seuls vers le prix de base avec le temps.</p>
+    <div class="mlist">${rows || '<p class="muted">Débloque une ressource pour pouvoir la vendre.</p>'}</div>
+    ${buildingTail(b)}`;
 }
 const goRow = (b, right) => `<button class="gorow" data-act="goto" data-id="${b.id}"><span>${BICON[b.type] || ''} ${esc(bname(b))} · Nv ${b.lvl}</span><small>${right}</small></button>`;
 function resPanel(res) {
@@ -708,6 +738,11 @@ function handleAct(el) {
     case 'terrain-clear': ui.terrainTool = 'clear'; closePanel(); ui.tab = null; sfx.play('click', 0.3); break;
     case 'terrain-plant': ui.terrainTool = 'plant'; closePanel(); ui.tab = null; sfx.play('click', 0.3); break;
     case 'terrain-done': ui.terrainTool = null; break;
+    case 'market-sell': { const r = el.dataset.res; const qty = el.dataset.qty === 'all' ? Math.floor(S.stock[r] || 0) : Number(el.dataset.qty); const rev = G.sellAtMarket(S, r, qty); if (rev) { vibe(10); toast(`+${fmt(rev)} argent`, true); renderPanel(); } break; }
+    case 'market-buy': { const r = el.dataset.res; const qty = Number(el.dataset.qty); if (G.buyAtMarket(S, r, qty)) { vibe(10); toast(`+${fmt(qty)} ${RES[r].name.toLowerCase()}`, true); renderPanel(); } break; }
+    case 'market-accept': if (G.acceptMarketOffer(S)) { vibe(20); renderPanel(); } break;
+    case 'market-decline': G.declineMarketOffer(S); renderPanel(); break;
+    case 'market-deliver': { const qty = el.dataset.qty === 'all' ? Math.floor(S.stock[S.market.contract?.res] || 0) : Number(el.dataset.qty); const rev = G.sellToContract(S, qty); if (rev) { vibe(10); toast(`+${fmt(rev)} argent`, true); renderPanel(); } break; }
     case 'clear': { const c = Number(el.dataset.c); const r = Number(el.dataset.r); const gift = G.clearObstacle(S, c, r); if (gift) { closePanel(); renderer.popAt(c, r, Object.entries(gift).map(([k, n]) => `${ic(k)}<b>+${fmt(n)}</b>`).join(' ')); } break; }
     case 'pay-stage': if (G.payStage(S)) { vibe(30); toast('Étape payée : le chantier démarre !', true); } break;
     case 'quest-claim': claimQuest(el.dataset.q); break;

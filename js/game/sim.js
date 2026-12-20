@@ -8,10 +8,14 @@ import {
   POLL_FREE, POLL_MAX_MALUS, POLL_SPAN, BONUSES, SITES, WORLD_ORDER, PRESTIGE_BONUS, plantStages, CLEAR_COST, CLEAR_GIFT, BRIDGE_COST, ERAS,
   moonStages, MOON_PREP_COST, marsStages, MARS_PREP_COST, SHOP_ITEMS,
   STORAGE_BASE, STORAGE_GROWTH, NUCLEAR_GATE, DANGER_GATE, DANGEROUS, levelCap, GEM_RATE, GEM_BATCH,
+  MONEY_START_LEVEL, upgradeExtra, priceBase, MARKET_RECOVER_TIME, MARKET_OFFER_DURATION, MARKET_CONTRACT_DURATION,
 } from './data.js';
 import { createGame, addBuilding, zoneOf } from './world.js';
 
-export { ERAS, MOON_PREP_COST, MARS_PREP_COST, SHOP_ITEMS, STORAGE_BASE, STORAGE_GROWTH, levelCap, GEM_RATE, GEM_BATCH, CLEAR_COST };
+export {
+  ERAS, MOON_PREP_COST, MARS_PREP_COST, SHOP_ITEMS, STORAGE_BASE, STORAGE_GROWTH, levelCap, GEM_RATE, GEM_BATCH, CLEAR_COST,
+  priceBase,
+};
 export const bus = new EventTarget();
 const emit = (type, detail) => bus.dispatchEvent(new CustomEvent(type, { detail }));
 const toast = (text, good = false) => emit('toast', { text, good });
@@ -45,6 +49,7 @@ export const unlocked = (S, type) => (type === 'port' ? S.site !== 'cadarache' &
   : (BUILDINGS[type].unlock ?? 99) <= unlockLevel(S));
 export const hasDome = (S) => S.buildings.some((b) => b.type === 'dome');
 export const hasSilo = (S) => S.buildings.some((b) => b.type === 'silo');
+export const hasComptoir = (S) => S.buildings.some((b) => b.type === 'comptoir');
 export const zoneOwned = (S, z) => S.zones.includes(z);
 export const zoneBuyable = (S, z) => !zoneOwned(S, z) && ZONES[z].era <= era(S);
 
@@ -184,8 +189,17 @@ function give(S, gift) {
 }
 const addTo = (acc, cost, k = 1) => { for (const [r, n] of Object.entries(cost)) acc[r] = (acc[r] || 0) + n * k; };
 export const buildCost = (S, type) => (S.free?.[type] ? {} : scale(BUILDINGS[type].cost || {}, BUILDINGS[type].growth ** count(S, type)));
-export const upgradeCost = (S, b) => scale(BUILDINGS[b.type].cost, UPGRADE_GROWTH ** b.lvl);
-export const downgradeRefund = (S, b) => (b.lvl > 1 ? scale(BUILDINGS[b.type].cost, UPGRADE_GROWTH ** (b.lvl - 1)) : {});
+export function upgradeCost(S, b) {
+  const cost = scale(BUILDINGS[b.type].cost, UPGRADE_GROWTH ** b.lvl);
+  addTo(cost, upgradeExtra(b.type, b.lvl + 1));
+  return cost;
+}
+export function downgradeRefund(S, b) {
+  if (b.lvl <= 1) return {};
+  const cost = scale(BUILDINGS[b.type].cost, UPGRADE_GROWTH ** (b.lvl - 1));
+  addTo(cost, upgradeExtra(b.type, b.lvl));
+  return cost;
+}
 export const levelMult = (b) => 2 ** (b.lvl - 1);
 const RARE = ['outils', 'electronique', 'supra'];
 export function bonusCost(S, type) {
@@ -261,7 +275,7 @@ export function capLevels(S) {
     const cap = levelCap(b.type);
     if (!Number.isFinite(cap) || b.lvl <= cap) continue;
     const refund = {};
-    for (let lv = cap; lv < b.lvl; lv += 1) addTo(refund, scale(BUILDINGS[b.type].cost, UPGRADE_GROWTH ** lv));
+    for (let lv = cap; lv < b.lvl; lv += 1) { addTo(refund, scale(BUILDINGS[b.type].cost, UPGRADE_GROWTH ** lv)); addTo(refund, upgradeExtra(b.type, lv + 1)); }
     give(S, refund); addTo(b.spent, refund, -1); b.lvl = cap; S.rev += 1;
   }
 }
@@ -540,6 +554,7 @@ export function tick(S, dt, quiet = false) {
   // Risque des matières dangereuses : jamais au hasard, seulement si des bâtiments dangereux
   // tournent sans silo pour les contenir (silo vendu, ou jamais reconstruit après démolition).
   hazmatTick(S, dt, quiet);
+  marketTick(S, dt, quiet);
 }
 const HAZMAT_DELAY = 20; // secondes sans silo avant que l'incident ne se déclenche
 export function hazmatTick(S, dt, quiet = false) {
@@ -560,6 +575,84 @@ export function hazmatTick(S, dt, quiet = false) {
   }
   if (h.poll > 0) h.poll = Math.max(0, h.poll - dt * (8 / 150));
 }
+
+// --- Comptoir (vente/achat contre de l'argent, prix dynamique, contrats) --------------------------
+
+const MARKET_BUY_MARKUP = 1.15; // acheter coûte un peu plus cher que vendre, pour éviter l'aller-retour gratuit
+const marketable = (res) => res !== 'argent' && res !== 'gemme';
+export function marketMult(S, res) { return S.market.mult[res] ?? 1; }
+export function marketPrice(S, res) { return Math.max(1, Math.round(priceBase(res) * marketMult(S, res))); }
+function nudgeMarket(S, res, qty, dir) {
+  const impactScale = Math.max(20, priceBase(res) * 15);
+  const delta = Math.min(0.5, (qty / impactScale) * 0.15) * dir;
+  S.market.mult[res] = Math.max(0.35, Math.min(2.5, marketMult(S, res) + delta));
+}
+export function sellAtMarket(S, res, qty) {
+  if (!hasComptoir(S) || !marketable(res)) return 0;
+  qty = Math.min(qty, S.stock[res] || 0);
+  if (qty <= 0) return 0;
+  const revenue = Math.round(qty * marketPrice(S, res));
+  S.stock[res] = Math.max(0, (S.stock[res] || 0) - qty);
+  give(S, { argent: revenue }); nudgeMarket(S, res, qty, -1); know(S, 'argent'); S.rev += 1;
+  emit('sfx', 'click');
+  return revenue;
+}
+export function buyAtMarket(S, res, qty) {
+  if (!hasComptoir(S) || !marketable(res)) return 0;
+  const cost = Math.round(qty * marketPrice(S, res) * MARKET_BUY_MARKUP);
+  if (!canAfford(S, { argent: cost })) { toast('Pas assez d’argent.'); emit('sfx', 'error'); return 0; }
+  pay(S, { argent: cost }); give(S, { [res]: qty }); nudgeMarket(S, res, qty, 1); S.rev += 1;
+  emit('sfx', 'build');
+  return qty;
+}
+export function acceptMarketOffer(S) {
+  if (!S.market.offer) return false;
+  const { res, price } = S.market.offer;
+  S.market.contract = { res, price, left: MARKET_CONTRACT_DURATION, total: MARKET_CONTRACT_DURATION };
+  S.market.offer = null; S.rev += 1;
+  emit('sfx', 'confirm');
+  return true;
+}
+export function declineMarketOffer(S) {
+  if (!S.market.offer) return false;
+  S.market.offer = null; S.market.offerTimer = 60; S.rev += 1;
+  return true;
+}
+export function sellToContract(S, qty) {
+  const c = S.market.contract;
+  if (!c) return 0;
+  qty = Math.min(qty, S.stock[c.res] || 0);
+  if (qty <= 0) return 0;
+  const revenue = Math.round(qty * c.price);
+  S.stock[c.res] = Math.max(0, (S.stock[c.res] || 0) - qty);
+  give(S, { argent: revenue }); know(S, 'argent'); S.rev += 1;
+  emit('sfx', 'click');
+  return revenue;
+}
+export function marketTick(S, dt, quiet = false) {
+  S.market ??= { mult: {}, offer: null, contract: null, offerTimer: 60 };
+  const m = S.market;
+  for (const r of Object.keys(m.mult)) m.mult[r] += (1 - m.mult[r]) * Math.min(1, dt / MARKET_RECOVER_TIME);
+  if (m.contract) { m.contract.left -= dt; if (m.contract.left <= 0) { m.contract = null; m.offerTimer = 60; } }
+  if (quiet || !hasComptoir(S)) return;
+  if (m.contract) return;
+  if (m.offer) {
+    m.offer.left -= dt;
+    if (m.offer.left <= 0) { m.offer = null; m.offerTimer = 60; }
+    return;
+  }
+  m.offerTimer -= dt;
+  if (m.offerTimer <= 0) {
+    const pool = knownRes(S).filter((r) => marketable(r));
+    if (pool.length) {
+      const res = pool[Math.floor(Math.random() * pool.length)];
+      m.offer = { res, price: Math.round(marketPrice(S, res) * 1.25), left: MARKET_OFFER_DURATION };
+      emit('market', { kind: 'offer' });
+    }
+    m.offerTimer = 120 + Math.random() * 120;
+  }
+}
+
 // Diplomatie : tensions (auto, malus temporaire) ou conseil international (choix du joueur), pays seulement.
 export function spawnDiplo(S) {
   S.diplo.next = 150 + Math.random() * 120;

@@ -519,3 +519,8 @@ html.dark, html.dark body { background: #0a1420; }
 .worldmap.net svg .selc { fill: none; stroke: #fff; stroke-width: 0.8; }
 .pin.net.sel { outline: 3px solid var(--or); animation: pulse .8s infinite alternate; }
 .netcredits { font-size: 16px; font-weight: 800; gap: 6px; }
+.mlist { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+.mrow { background: var(--panel); border: 2px solid var(--trait); border-radius: 12px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.mres { display: flex; align-items: center; gap: 6px; }
+.mres small { display: flex; gap: 6px; color: var(--muted); font-weight: 700; }
+.mbtns { display: flex; gap: 6px; flex-wrap: wrap; }
