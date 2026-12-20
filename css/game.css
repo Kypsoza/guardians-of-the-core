@@ -22,6 +22,30 @@ html.dark #modal { background: rgba(0,0,0,.6); }
 html.dark .item, html.dark .lrow, html.dark .l3.zone, html.dark .l3.work, html.dark .l3.chantier,
 html.dark .l3.lock, html.dark .dest, html.dark .gorow, html.dark .say, html.dark .chain .cn,
 html.dark .needs .need { border-color: #44506080 !important; }
+/* Beaucoup de panneaux gardent un fond clair fixe (alerte, info, états) même en mode sombre :
+   on y fige un texte sombre pour qu'il reste lisible, plutôt que de suivre --encre (devenu clair). */
+html.dark .pill-stars.boost, html.dark #incident, html.dark .alert, html.dark .bcard.hint,
+html.dark .item.got, html.dark .prio .item.last, html.dark .card.login, html.dark .card.quiz,
+html.dark .fact, html.dark .site.ok, html.dark .l3.st.bad, html.dark .l3.st.warn,
+html.dark .rchip.neg, html.dark .rchip.warn, html.dark #hintbox, html.dark .staffrow,
+html.dark .lrow.blocked, html.dark .need-line, html.dark .chip.full, html.dark .qcard.ready,
+html.dark .state.ok, html.dark .state.bad, html.dark .state.warn, html.dark .state.work,
+html.dark .bcard.free, html.dark .l3.chantier.ready, html.dark .qcard .rwi, html.dark .offer,
+html.dark #diplobox.choice .dh {
+  color: #2a1f14;
+}
+html.dark .pill-stars.boost *, html.dark #incident *, html.dark .alert *, html.dark .bcard.hint *,
+html.dark .item.got *, html.dark .prio .item.last *, html.dark .card.login *, html.dark .card.quiz *,
+html.dark .fact *, html.dark .site.ok *, html.dark .l3.st.bad *, html.dark .l3.st.warn *,
+html.dark .rchip.neg b, html.dark .rchip.warn b, html.dark #hintbox *, html.dark .staffrow *,
+html.dark .lrow.blocked b, html.dark .need-line *, html.dark .chip.full *, html.dark .qcard.ready b,
+html.dark .state.ok *, html.dark .state.bad *, html.dark .state.warn *, html.dark .state.work *,
+html.dark .bcard.free *, html.dark .l3.chantier.ready *, html.dark .offer *, html.dark #diplobox.choice .dh * {
+  color: #2a1f14;
+}
+/* La barre de ressources garde un fond sombre normalement (bon contraste), mais son petit texte
+   vert (le débit "+x/s") est illisible sur fond sombre avec son vert d'origine prévu pour le blanc. */
+html.dark .rchip:not(.neg):not(.warn) small { color: #6be89a; }
 * { box-sizing: border-box; min-width: 0; }
 [hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; }

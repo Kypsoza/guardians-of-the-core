@@ -18,7 +18,7 @@ const esc = (v) => String(v).replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};
 
 export const VERSION = '4.1';
 let S = createGame();
-const ui = { tab: null, place: null, erase: false, selected: null, tile: null, panel: null, cat: 'gather', hint: null, questsOpen: false, netSel: null };
+const ui = { tab: null, place: null, erase: false, selected: null, tile: null, panel: null, cat: 'gather', hint: null, netSel: null };
 // Jeu installé (PWA) : déjà en plein écran, pas besoin du bouton.
 const IS_PWA = (() => { try { return matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches || navigator.standalone === true; } catch { return false; } })();
 let renderer;
@@ -172,48 +172,13 @@ function renderResbar() {
   if (html !== lastRes) { $('resbar').innerHTML = html; lastRes = html; }
 }
 
-// --- Quêtes en haut à droite ----------------------------------------------------------------------------
-
-let lastQuests = '';
-const rewardHtml = (q) => {
-  const parts = Object.entries(q.reward || {}).map(([r, n]) => `<span class="rwi">${ic(r)}+${fmt(n)} ${esc(RES[r].name.toLowerCase())}</span>`);
-  if (q.freeGift) parts.push(`<span class="rwi">🎁 1 ${esc(BUILDINGS[q.freeGift].name.toLowerCase())} offert(e)</span>`);
-  if (q.zoneGift != null) parts.push(`<span class="rwi">🎁 la zone ${esc(ZONES[q.zoneGift].name)}</span>`);
-  return parts.length ? `<small class="rw">Récompense : ${parts.join(' ')}</small>` : '';
-};
-function renderQuests() {
-  const show = !ui.place && !ui.tab;
-  const list = Q.activeQuests(S);
-  const ready = list.filter((q) => Q.questReady(S, q)).length;
-  const bub = $('qbubble');
-  bub.hidden = !show || !list.length;
-  bub.classList.toggle('ready', ready > 0); bub.classList.toggle('open', ui.questsOpen);
-  $('qbadge').hidden = !ready; setText('qbadge', String(ready));
-  const p0 = list[0] ? Math.round(list[0].progress(S) * 100) : 0;
-  bub.style.setProperty('--p', `${p0}%`);
-  $('quests').hidden = !show || !ui.questsOpen;
-  if ($('quests').hidden) return;
-  const ids = list.map((q) => q.id).join('|');
-  const root = $('quests');
-  if (ids !== lastQuests) { root.innerHTML = list.map((q) => `<div class="qcard" data-act="quest-hint" data-q="${q.id}"></div>`).join(''); lastQuests = ids; }
-  list.forEach((q, i) => {
-    const el = root.children[i]; if (!el) return;
-    const rd = Q.questReady(S, q); const p = Math.round(q.progress(S) * 100);
-    const html = `<span class="qi">${q.icon}</span><span class="qb"><b>${esc(q.text)}</b>
-      ${q.deliver ? `<small>À livrer : ${costHtml(q.deliver)}</small>` : `<i class="bar"><i style="width:${p}%"></i></i>`}
-      ${rewardHtml(q)}</span>
-      ${rd ? `<button class="claim" type="button" data-act="quest-claim" data-q="${q.id}">${q.deliver ? 'Livrer' : 'Récupérer'}</button>` : ''}`;
-    el.classList.toggle('ready', rd);
-    if (el._h !== html) { el.innerHTML = html; el._h = html; }
-  });
-}
+// La bulle de quêtes en haut à droite a été retirée (redondante avec l'onglet Quêtes du bas).
 function claimQuest(id) {
   const q = Q.questList(S).find((x) => x.id === id);
   if (!q || !Q.claim(S, q)) { sfx.play('error'); return; }
   sfx.play('coin'); vibe(20);
   toast(`Quête réussie : ${q.text}`, true);
   if (q.freeGift) toast(`Cadeau : 1 ${BUILDINGS[q.freeGift].name.toLowerCase()} gratuit(e) dans Construire !`, true);
-  lastQuests = '';
 }
 // --- Diplomatie (pays) : bandeau de tension / conseil international --------------------------------------
 let lastDiplo = '';
@@ -299,7 +264,7 @@ function buildingPanel(b) {
   if (rt.kw) rows.push(`<div class="rate"><span>Courant</span><span class="cost">⚡ ${fmtR(rt.kw)} kW</span></div>`);
   if (rt.power) rows.push(`<div class="rate"><span>Électricité</span><span class="cost">⚡ +${fmtR(rt.power)} kW</span><small>par la route</small></div>`);
   const nextP = Object.fromEntries(Object.entries(rt.prod).map(([r, n]) => [r, n * 2]));
-  const grow = d.kind !== 'warehouse' && d.kind !== 'pylon';
+  const grow = d.kind !== 'warehouse' && d.kind !== 'pylon' && d.cat !== 'green';
   const bon = d.prod && G.bonusUnlocked(S);
   return `<div class="ph"><b>${BICON[b.type] || ''} ${esc(d.name)} <span class="lv">Nv ${b.lvl}</span></b><small>${esc(d.desc)}</small></div>
     ${statusLine(b)}
@@ -712,8 +677,8 @@ function handleAct(el) {
     case 'reset': if (!ui.confirmReset) { ui.confirmReset = true; settingsModal(); } else resetAll(); break;
     default: break;
   }
-  lastPanel = ''; lastQuests = '';
-  renderPanel(); renderQuests();
+  lastPanel = '';
+  renderPanel();
 }
 
 async function forceUpdate() {
@@ -802,7 +767,7 @@ function bindInput() {
   }, { passive: false });
 
   const delegate = (id) => $(id).addEventListener('click', (e) => { const el = e.target.closest('[data-act]'); if (el && el.type !== 'checkbox' && el.dataset.act) { e.stopPropagation(); handleAct(el); } });
-  for (const id of ['panel', 'quests', 'placebar', 'resbar', 'diplobox']) delegate(id);
+  for (const id of ['panel', 'placebar', 'resbar', 'diplobox']) delegate(id);
   $('panel').addEventListener('pointerdown', () => { panelPointer = true; });
   window.addEventListener('pointerup', () => { setTimeout(() => { panelPointer = false; }, 0); });
   $('modal').addEventListener('click', (e) => { const el = e.target.closest('[data-act]'); if (el && el.type !== 'checkbox' && el.dataset.act) handleAct(el); });
@@ -812,7 +777,6 @@ function bindInput() {
   $('btn-settings').addEventListener('click', () => { sfx.unlock(); ui.confirmReset = false; settingsModal(); });
   $('btn-full').addEventListener('click', toggleFullscreen);
   if (IS_PWA) $('btn-full').hidden = true;
-  $('qbubble').addEventListener('click', () => { ui.questsOpen = !ui.questsOpen; lastQuests = ''; sfx.play('click', 0.3); renderQuests(); });
   $('story-next').addEventListener('click', nextStory);
   $('tip-ok').addEventListener('click', () => { sfx.unlock(); $('tip').hidden = true; });
   window.addEventListener('keydown', (e) => { if (e.key === 'Escape') { if (!$('modal').hidden) closeModal(); else if (ui.place) stopPlace(); else closePanel(); } });
@@ -868,7 +832,7 @@ function frame(now) {
   while (acc >= 0.1) { G.tick(S, 0.1); acc -= 0.1; }
   renderer.sync(S, ui, now);
   uiClock += dt;
-  if (uiClock > 0.3) { uiClock = 0; renderResbar(); renderQuests(); renderPanel(); renderPlacebar(); updateTabs(); renderDiplo(); }
+  if (uiClock > 0.3) { uiClock = 0; renderResbar(); renderPanel(); renderPlacebar(); updateTabs(); renderDiplo(); }
   tipClock += dt;
   if (tipClock > 2) { tipClock = 0; checkTips(); }
   tutorial.update();

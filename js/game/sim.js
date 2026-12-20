@@ -408,7 +408,11 @@ export function solve(S, dt = 1) {
   }
   // Pollution (douce) : d'après les bâtiments qui tournent au tour précédent.
   const pollK = md.cleanAir ? 2 : 1;
-  let poll = 0; for (const b of list) poll += (BUILDINGS[b.type].poll || 0) * levelMult(b) * (b.e || 0) * pollK;
+  // Les bâtiments « Environnement » (cat green) ne gagnent rien à être améliorés niveau par niveau :
+  // sinon un seul reboisement poussé à haut niveau annule toute la pollution à lui seul, sans rien
+  // consommer. Pour réduire plus, il faut en construire plusieurs (donc occuper de la place).
+  let poll = 0;
+  for (const b of list) { const bd = BUILDINGS[b.type]; poll += (bd.poll || 0) * (bd.cat === 'green' ? 1 : levelMult(b)) * (b.e || 0) * pollK; }
   const malus = POLL_MAX_MALUS * Math.max(0, Math.min(1, (poll - POLL_FREE) / POLL_SPAN));
   let prod = {}; let use = {}; let supply = 0; let demand = 0; let pr = 1;
   const cold = md.cold ? 1.3 : 1;
