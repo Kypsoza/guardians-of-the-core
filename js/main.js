@@ -156,6 +156,7 @@ function checkTips() {
 
 function setText(id, text) { const el = $(id); if (el.textContent !== text) el.textContent = text; }
 let lastRes = '';
+let lastResDrop = '';
 function renderResbar() {
   const f = G.flow(S);
   const sel = ui.panel?.kind === 'res' ? ui.panel.res : null;
@@ -178,9 +179,15 @@ function renderResbar() {
   const toggle = rest.length
     ? `<button class="rchip toggle" type="button" data-act="res-toggle" role="listitem"><span class="re">${ui.resExpanded ? '▲' : '▼'}</span><span><b>${ui.resExpanded ? 'Réduire' : `+${rest.length}`}</b><small>${ui.resExpanded ? '' : 'autres'}</small></span></button>`
     : '';
-  const parts = ui.resExpanded ? [...neg, ...goal, toggle, ...rest] : [...neg, ...goal, toggle];
+  const parts = [...neg, ...goal, toggle];
   const html = parts.join('');
   if (html !== lastRes) { $('resbar').innerHTML = html; lastRes = html; }
+  const dropHtml = ui.resExpanded && rest.length ? rest.join('') : '';
+  if (dropHtml !== lastResDrop) {
+    $('resdrop').innerHTML = dropHtml;
+    $('resdrop').hidden = !dropHtml;
+    lastResDrop = dropHtml;
+  }
 }
 
 // La bulle de quêtes en haut à droite a été retirée (redondante avec l'onglet Quêtes du bas).
@@ -1075,10 +1082,20 @@ function bindInput() {
     } catch (err) { $('auth-error').textContent = err.message; }
   });
   document.querySelector('[data-close-auth]').addEventListener('click', () => $('auth-modal').close());
-  $('auth-google').addEventListener('click', async () => {
+  $('auth-google').addEventListener('click', async (e) => {
     sfx.unlock();
     $('auth-error').textContent = '';
-    try { await signInWithGoogle(); } catch { $('auth-error').textContent = 'Connexion Google indisponible pour le moment.'; }
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    btn.textContent = 'Connexion en cours…';
+    try {
+      await signInWithGoogle();
+    } catch (err) {
+      console.error('Connexion Google impossible :', err);
+      $('auth-error').textContent = `Connexion Google impossible : ${err?.message || err || 'erreur inconnue'}. Regarde la console (F12) pour les détails, ou vérifie qu'aucun bloqueur de pub/traqueur n'empêche la page de rediriger.`;
+      btn.disabled = false;
+      btn.textContent = '🔑 Continuer avec Google';
+    }
   });
 }
 
