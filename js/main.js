@@ -74,6 +74,7 @@ G.bus.addEventListener('builddone', (e) => { sfx.play('confirm', 0.4); const b =
 G.bus.addEventListener('zone', (e) => { toast(`Nouvelle zone : ${ZONES[e.detail.z].name} !`, true); renderer?.resetGround(); vibe(30); });
 G.bus.addEventListener('bonus', (e) => { const d = BONUSES.find((x) => x.id === e.detail.id); toast(`${d.icon} ${d.name} ! ${d.desc}`, true); tip('bonus'); });
 G.bus.addEventListener('stage', (e) => onStage(e.detail));
+G.bus.addEventListener('diplo', (e) => { if (e.detail.kind === 'tension') { toast(`⚠️ Tension diplomatique : ${esc(SITES[S.site].name)} réduit son aide, production ralentie 70 s.`); sfx.play('error'); } lastDiplo = ''; });
 
 function onStage({ stage, name, newEra, finished, fresh, offer }) {
   sfx.play('done', 0.8); vibe(60);
@@ -209,6 +210,24 @@ function claimQuest(id) {
   toast(`Quête réussie : ${q.text}`, true);
   if (q.freeGift) toast(`Cadeau : 1 ${BUILDINGS[q.freeGift].name.toLowerCase()} gratuit(e) dans Construire !`, true);
   lastQuests = '';
+}
+// --- Diplomatie (pays) : bandeau de tension / conseil international --------------------------------------
+let lastDiplo = '';
+function renderDiplo() {
+  const el = $('diplobox');
+  if (S.site === 'cadarache' || (!S.diplo.active && !S.diplo.choice)) { if (!el.hidden) { el.hidden = true; lastDiplo = ''; } return; }
+  let html; let cls;
+  if (S.diplo.choice) {
+    cls = 'choice';
+    html = `<div class="dh"><b>🏛️ Conseil international</b><small>Choisis une priorité :</small></div>
+      ${S.diplo.choice.options.map((o) => `<button class="dopt" type="button" data-act="diplo-pick" data-id="${o.id}"><b>${o.icon} ${esc(o.label)}</b><small>${esc(o.detail)}</small></button>`).join('')}`;
+  } else {
+    const a = S.diplo.active; const pct = Math.round(Math.max(0, Math.min(1, a.left / a.total)) * 100);
+    cls = a.kind === 'council' ? 'good' : 'bad';
+    html = `<div class="dh"><b>${a.kind === 'council' ? '⚡ Priorité du conseil' : '⚠️ Tension diplomatique'}</b><small>${a.kind === 'council' ? '+25 % production et courant' : 'Production ralentie (×0,7)'} · ${Math.ceil(a.left)} s</small><i><i style="width:${pct}%"></i></i></div>`;
+  }
+  const key = `${cls}|${html}`;
+  if (key !== lastDiplo) { el.innerHTML = html; el.className = cls; el.hidden = false; lastDiplo = key; }
 }
 function questHint(id) {
   const q = Q.questList(S).find((x) => x.id === id);
@@ -602,6 +621,7 @@ function handleAct(el) {
     case 'bonus': { const r = G.claimBonus(S); if (r) { vibe(30); toast(r.gift ? `${r.def.icon} ${Object.entries(r.gift).map(([k, n]) => `+${fmt(n)} ${RES[k].name.toLowerCase()}`).join(', ')}` : `${r.def.icon} Production ×2 pendant 3 min !`, true); } break; }
     case 'era-intro': closeModal(); eraIntro(); break;
     case 'world': worldModal(); break;
+    case 'diplo-pick': { if (G.pickDiplo(S, el.dataset.id)) { vibe(20); lastDiplo = ''; } break; }
     case 'tech-accept': { G.acceptTechOffer(S); runNext(el.dataset.next); persist(); break; }
     case 'tech-decline': { G.declineTechOffer(S); runNext(el.dataset.next); persist(); break; }
     case 'site': { const k = el.dataset.site; if (!SITES[k]) break; S = G.startSite(S, k); renderer.resetGround(); closeModal(); closePanel(); renderer.fit(); centerStart(); sfx.setMusicEra(4); eraIntro(); persist(); break; }
@@ -707,7 +727,7 @@ function bindInput() {
   }, { passive: false });
 
   const delegate = (id) => $(id).addEventListener('click', (e) => { const el = e.target.closest('[data-act]'); if (el && el.type !== 'checkbox' && el.dataset.act) { e.stopPropagation(); handleAct(el); } });
-  for (const id of ['panel', 'quests', 'placebar', 'resbar']) delegate(id);
+  for (const id of ['panel', 'quests', 'placebar', 'resbar', 'diplobox']) delegate(id);
   $('panel').addEventListener('pointerdown', () => { panelPointer = true; });
   window.addEventListener('pointerup', () => { setTimeout(() => { panelPointer = false; }, 0); });
   $('modal').addEventListener('click', (e) => { const el = e.target.closest('[data-act]'); if (el && el.type !== 'checkbox' && el.dataset.act) handleAct(el); });
@@ -773,7 +793,7 @@ function frame(now) {
   while (acc >= 0.1) { G.tick(S, 0.1); acc -= 0.1; }
   renderer.sync(S, ui, now);
   uiClock += dt;
-  if (uiClock > 0.3) { uiClock = 0; renderResbar(); renderQuests(); renderPanel(); renderPlacebar(); updateTabs(); }
+  if (uiClock > 0.3) { uiClock = 0; renderResbar(); renderQuests(); renderPanel(); renderPlacebar(); updateTabs(); renderDiplo(); }
   tipClock += dt;
   if (tipClock > 2) { tipClock = 0; checkTips(); }
   tutorial.update();

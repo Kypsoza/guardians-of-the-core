@@ -454,3 +454,16 @@ html, body { color-scheme: only light; background: #7fd3f7; }
 .offer p { margin: 0 0 8px; font-size: 13.5px; }
 .offer .row { gap: 8px; }
 .site .rep { color: #e9a400; letter-spacing: 1px; }
+/* Diplomatie (pays) : tension / conseil international */
+#diplobox { position: absolute; left: 50%; transform: translateX(-50%); top: calc(var(--top) + 52px); width: min(300px, 86vw); z-index: 7; display: grid; gap: 6px; }
+#diplobox .dh { background: #fff; border: 3px solid var(--trait); border-radius: 14px; padding: 8px 10px; box-shadow: 0 3px 0 var(--trait); text-align: center; }
+#diplobox .dh b { display: block; font-size: 13.5px; }
+#diplobox .dh small { display: block; font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+#diplobox .dh i { display: block; height: 6px; border-radius: 3px; background: #e6dccb; margin-top: 6px; overflow: hidden; }
+#diplobox .dh i i { display: block; height: 100%; background: var(--or); }
+#diplobox.bad .dh i i { background: var(--rouge); }
+#diplobox.good .dh i i { background: #3fb52a; }
+#diplobox.choice .dh { background: #fff6dd; }
+.dopt { display: block; width: 100%; text-align: left; background: #fff; border: 3px solid var(--trait); border-radius: 14px; padding: 8px 10px; box-shadow: 0 3px 0 var(--trait); margin-top: 6px; }
+.dopt b { display: block; font-size: 13.5px; }
+.dopt small { display: block; font-size: 11.5px; color: var(--muted); margin-top: 2px; }

@@ -319,7 +319,7 @@ export function claimBonus(S) {
 function know(S, r) { if (!S.known.includes(r)) S.known.push(r); }
 export const knownRes = (S) => [...S.known].sort((a, b) => RES[a].tier - RES[b].tier);
 const prodMult = (S, b, malus) => {
-  let m = (1 - malus) * (S.boostLeft > 0 ? 2 : 1) * (1 + BONUS_STEP * (S.bonusUp[b.type] || 0)) * (1 + PRESTIGE_BONUS * (S.meta.points || 0));
+  let m = (1 - malus) * (S.boostLeft > 0 ? 2 : 1) * (1 + BONUS_STEP * (S.bonusUp[b.type] || 0)) * (1 + PRESTIGE_BONUS * (S.meta.points || 0)) * (S.diplo?.active?.mult ?? 1);
   if (mods(S).monsoon && b.type === 'ferme') m *= 2;
   if (mods(S).stellarator) m *= 1.2;
   return m;
@@ -409,6 +409,32 @@ export function tick(S, dt, quiet = false) {
     if (S.bonus.active) { S.bonus.active.left -= dt; if (S.bonus.active.left <= 0) S.bonus.active = null; }
     else if ((S.bonus.next -= dt) <= 0) spawnBonus(S);
   }
+  // Diplomatie (tensions / conseil international), pays seulement
+  if (!quiet && S.site !== 'cadarache') {
+    if (S.diplo.active) { S.diplo.active.left -= dt; if (S.diplo.active.left <= 0) S.diplo.active = null; }
+    else if (!S.diplo.choice && (S.diplo.next -= dt) <= 0) spawnDiplo(S);
+  }
+}
+// Diplomatie : tensions (auto, malus temporaire) ou conseil international (choix du joueur), pays seulement.
+export function spawnDiplo(S) {
+  S.diplo.next = 150 + Math.random() * 120;
+  if (Math.random() < 0.35) {
+    S.diplo.active = { kind: 'tension', left: 70, total: 70, mult: 0.7 };
+    emit('diplo', { kind: 'tension' });
+  } else {
+    S.diplo.choice = { options: [
+      { id: 'boost', label: 'Accélérer la production', icon: '⚡', detail: '+25 % de production et de courant pendant 90 s' },
+      { id: 'gift', label: 'Livraison immédiate', icon: '🎁', detail: 'Du béton et de l’acier tout de suite' },
+    ] };
+    emit('diplo', { kind: 'council' });
+  }
+}
+export function pickDiplo(S, id) {
+  const c = S.diplo.choice; if (!c || !c.options.some((o) => o.id === id)) return false;
+  if (id === 'boost') S.diplo.active = { kind: 'council', left: 90, total: 90, mult: 1.25 };
+  else give(S, { beton: 800, acier: 400 });
+  S.diplo.choice = null; S.rev += 1; emit('sfx', 'done');
+  return true;
 }
 function spawnBonus(S) {
   S.bonus.next = 180 + Math.random() * 240;
