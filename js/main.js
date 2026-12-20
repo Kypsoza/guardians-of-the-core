@@ -470,17 +470,20 @@ function shopPanel() {
   };
   const exch = (res) => {
     const rate = G.GEM_RATE[res]; const ok = G.canExchangeGems(S, res);
+    const cd = G.gemCooldownLeft(S, res);
+    const why = cd > 0 ? `Réessaie dans ${Math.ceil(cd)} s` : (S.stock[res] || 0) < rate ? `Il manque ${fmt(rate - (S.stock[res] || 0))}` : null;
     return `<button class="bcard" type="button" data-act="exchange-gems" data-res="${res}" ${ok ? '' : 'disabled'}>
       <b>${ic(res)} ${esc(RES[res].name)}</b>
       <small class="where">${fmt(rate)} ${esc(RES[res].name.toLowerCase())} → ${ic('gemme')}${G.GEM_BATCH}</small>
-      <small class="where">Tu as : ${fmt(S.stock[res] || 0)}</small></button>`;
+      <small class="where">Tu as : ${fmt(S.stock[res] || 0)}${why ? ` · ${esc(why)}` : ''}</small></button>`;
   };
   const exchangeable = G.knownRes(S).filter((r) => G.GEM_RATE[r]);
+  const windowLeft = Math.max(0, G.GEM_HOURLY_CAP - (S.gemWindow?.amount || 0));
   return `<div class="ph"><b>🛍️ Boutique</b><small>Des avantages payés en gemmes. Jamais d’argent réel.</small></div>
     <div class="state ok">${ic('gemme')} Tu as <b>${fmt(S.stock.gemme || 0)}</b> gemmes.</div>
     <div class="cards">${G.SHOP_ITEMS.map(card).join('')}</div>
     <h3>Changer des ressources en gemmes</h3>
-    <p class="muted tiny">Taux fixe, ne monte jamais : plus la ressource est avancée, moins il en faut pour le même lot de gemmes.</p>
+    <p class="muted tiny">Taux fixe, ne monte jamais : plus la ressource est avancée, moins il en faut pour le même lot de gemmes. Une ressource ne se réchange que toutes les 10 min, et au plus ${fmt(G.GEM_HOURLY_CAP)} gemmes par heure (encore ${fmt(windowLeft)} possibles cette heure-ci).</p>
     <div class="cards">${exchangeable.map(exch).join('') || '<p class="muted">Pas encore de ressource à changer.</p>'}</div>`;
 }
 function startPlace(type) {

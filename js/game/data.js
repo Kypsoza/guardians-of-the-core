@@ -43,6 +43,11 @@ export const RES = {
 // n'explosent (plus une ressource est avancée, moins il en faut pour le même lot de gemmes).
 // Le taux est fixe, il n'augmente jamais avec les achats ou le temps.
 export const GEM_BATCH = 100; // gemmes données à chaque échange
+// Un seul échange par ressource toutes les GEM_COOLDOWN secondes, et au plus GEM_HOURLY_CAP gemmes
+// obtenues par échange sur une fenêtre glissante d'une heure (empêche de vider un stock immense
+// d'un coup contre une pile de gemmes).
+export const GEM_COOLDOWN = 600; // 10 min
+export const GEM_HOURLY_CAP = 600;
 export const GEM_RATE = {
   bois: 100000, pierre: 100000, planches: 50000, ble: 50000, sable: 50000, pain: 50000, beton: 50000,
   fer: 20000, charbon: 20000, acier: 10000, outils: 10000, cuivre: 5000, uranium: 5000,

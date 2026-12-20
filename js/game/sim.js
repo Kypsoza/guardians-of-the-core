@@ -9,12 +9,13 @@ import {
   moonStages, MOON_PREP_COST, marsStages, MARS_PREP_COST, SHOP_ITEMS,
   STORAGE_BASE, STORAGE_GROWTH, NUCLEAR_GATE, DANGER_GATE, DANGEROUS, levelCap, GEM_RATE, GEM_BATCH,
   MONEY_START_LEVEL, upgradeExtra, priceBase, MARKET_RECOVER_TIME, MARKET_OFFER_DURATION, MARKET_CONTRACT_DURATION,
+  GEM_COOLDOWN, GEM_HOURLY_CAP,
 } from './data.js';
 import { createGame, addBuilding, zoneOf } from './world.js';
 
 export {
   ERAS, MOON_PREP_COST, MARS_PREP_COST, SHOP_ITEMS, STORAGE_BASE, STORAGE_GROWTH, levelCap, GEM_RATE, GEM_BATCH, CLEAR_COST,
-  priceBase,
+  priceBase, GEM_HOURLY_CAP,
 };
 export const bus = new EventTarget();
 const emit = (type, detail) => bus.dispatchEvent(new CustomEvent(type, { detail }));
@@ -395,13 +396,33 @@ export function claimBonus(S) {
 
 // Change une ressource contre un lot fixe de gemmes. Le taux ne bouge jamais (ni avec le temps,
 // ni avec le nombre d'échanges déjà faits) : plus la ressource est avancée, moins il en faut.
+// Pour éviter de vider un stock immense d'un coup contre une pile de gemmes : un seul échange par
+// ressource toutes les GEM_COOLDOWN secondes, et un plafond de gemmes par échange sur 1 h glissante.
 export function gemRateOf(res) { return GEM_RATE[res] || null; }
-export function canExchangeGems(S, res) { const rate = gemRateOf(res); return rate != null && (S.stock[res] || 0) >= rate; }
+function gemWindow(S) {
+  S.gemWindow ??= { amount: 0, since: S.time };
+  if (S.time - S.gemWindow.since >= 3600) S.gemWindow = { amount: 0, since: S.time };
+  return S.gemWindow;
+}
+export function gemCooldownLeft(S, res) { S.gemCooldown ??= {}; return Math.max(0, (S.gemCooldown[res] || 0) - S.time); }
+export function canExchangeGems(S, res) {
+  const rate = gemRateOf(res);
+  if (rate == null || (S.stock[res] || 0) < rate) return false;
+  if (gemCooldownLeft(S, res) > 0) return false;
+  if (gemWindow(S).amount + GEM_BATCH > GEM_HOURLY_CAP) return false;
+  return true;
+}
 export function exchangeForGems(S, res) {
   const rate = gemRateOf(res);
   if (rate == null || (S.stock[res] || 0) < rate) { toast('Pas assez pour cet échange.'); emit('sfx', 'error'); return false; }
+  S.gemCooldown ??= {};
+  if (gemCooldownLeft(S, res) > 0) { toast(`Encore ${Math.ceil(gemCooldownLeft(S, res))} s avant de rééchanger cette ressource.`); emit('sfx', 'error'); return false; }
+  const w = gemWindow(S);
+  if (w.amount + GEM_BATCH > GEM_HOURLY_CAP) { toast('Plafond de gemmes atteint pour cette heure : reviens plus tard.'); emit('sfx', 'error'); return false; }
   S.stock[res] -= rate;
   give(S, { gemme: GEM_BATCH });
+  S.gemCooldown[res] = S.time + GEM_COOLDOWN;
+  w.amount += GEM_BATCH;
   S.rev += 1; emit('sfx', 'done');
   return true;
 }
