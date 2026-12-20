@@ -504,11 +504,11 @@ html.dark, html.dark body { background: #0a1420; }
 #diplobox.choice .dh { background: #fff6dd; }
 .dopt { display: block; width: 100%; text-align: left; background: var(--panel); border: 3px solid var(--trait); border-radius: 14px; padding: 8px 10px; box-shadow: 0 3px 0 var(--trait); margin-top: 6px; }
 /* Bulle d'alertes (haut à gauche) : regroupe les messages rouges, cliquables, au lieu d'un bandeau au centre */
-#alertbubble { position: absolute; left: 10px; top: var(--top); width: 44px; height: 44px; border-radius: 50%; z-index: 8;
+#alertbubble { position: absolute; left: 10px; top: calc(var(--top) + 56px); width: 44px; height: 44px; border-radius: 50%; z-index: 8;
   background: var(--rouge); border: 3px solid var(--trait); box-shadow: 0 3px 0 var(--trait); font-size: 18px; display: grid; place-items: center; }
 #alertbubble span::before { content: '⚠️'; }
 #alertbubble b { position: absolute; top: -4px; right: -4px; background: #fff; color: var(--rouge); border: 2px solid var(--trait); border-radius: 10px; font-size: 11px; padding: 0 5px; line-height: 16px; }
-#alertlist { position: absolute; left: 10px; top: calc(var(--top) + 52px); width: min(300px, 80vw); max-height: 50vh; overflow: auto; z-index: 8;
+#alertlist { position: absolute; left: 10px; top: calc(var(--top) + 104px); width: min(300px, 80vw); max-height: 50vh; overflow: auto; z-index: 8;
   background: var(--panel); border: 3px solid var(--trait); border-radius: 14px; box-shadow: 0 3px 0 var(--trait); padding: 6px; display: grid; gap: 4px; }
 .arow { display: flex; align-items: center; gap: 8px; text-align: left; background: #fff1d6; border: 2px solid var(--trait); border-radius: 10px; padding: 6px 8px; font-size: 13px; font-weight: 700; }
 .dopt b { display: block; font-size: 13.5px; }
