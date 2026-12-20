@@ -10,13 +10,13 @@ import {
   STORAGE_BASE, STORAGE_GROWTH, NUCLEAR_GATE, DANGER_GATE, DANGEROUS, levelCap, GEM_RATE, GEM_BATCH,
   MONEY_START_LEVEL, upgradeExtra, priceBase, MARKET_RECOVER_TIME, MARKET_OFFER_DURATION, MARKET_CONTRACT_DURATION,
   GEM_COOLDOWN, GEM_HOURLY_CAP, BREAKDOWN_MIN_GAP, BREAKDOWN_MAX_GAP, repairResource,
-  FREE_RESEARCH, techList, techPrereqs, researchCost, researchTime, ROAD_TIERS,
+  FREE_RESEARCH, techList, techPrereqs, researchCost, researchTime, ROAD_TIERS, researchLabLevel,
 } from './data.js';
 import { createGame, addBuilding, zoneOf } from './world.js';
 
 export {
   ERAS, MOON_PREP_COST, MARS_PREP_COST, SHOP_ITEMS, STORAGE_BASE, STORAGE_GROWTH, levelCap, GEM_RATE, GEM_BATCH, CLEAR_COST,
-  priceBase, GEM_HOURLY_CAP, techList, techPrereqs, researchCost, researchTime, ROAD_TIERS,
+  priceBase, GEM_HOURLY_CAP, techList, techPrereqs, researchCost, researchTime, ROAD_TIERS, researchLabLevel,
 };
 export const bus = new EventTarget();
 const emit = (type, detail) => bus.dispatchEvent(new CustomEvent(type, { detail }));
@@ -52,8 +52,10 @@ export function researched(S, type) {
   return !!S.research?.done.includes(type);
 }
 export const hasLabo = (S) => S.buildings.some((b) => b.type === 'labo');
+export const laboLevel = (S) => Math.max(0, ...S.buildings.filter((b) => b.type === 'labo' && !b.busy).map((b) => b.lvl));
 export function techReady(S, type) {
   if (researched(S, type) || S.research?.active) return false;
+  if (laboLevel(S) < researchLabLevel(type)) return false;
   return techPrereqs(type).every((p) => researched(S, p));
 }
 export function startResearch(S, type) {

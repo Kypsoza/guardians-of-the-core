@@ -945,6 +945,7 @@ export async function createRenderer(host, assets) {
     if (lod !== 'far' || sel) { const el = label(`${key}:lv`, `lvl${sel ? ' sel' : ''}`, `${b.lvl}`); el.dataset.bid = b.id; place(el, x - 1.55, 0.6, z + 1.55); }
   }
   function alertOf(S, b, d) {
+    if (b.broken) return ['bad broken', '🔧'];
     const x = G.status(S, b);
     if (!x) return null;
     if (!x.conn) return ['bad', '🛣️'];

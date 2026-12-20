@@ -321,6 +321,13 @@ export function researchTime(type) {
   const maxTier = Math.max(0, ...tiers);
   return Math.min(300, Math.round(Math.max(30, (d.time || 4) * 6) + maxTier * 20)); // 30 s à 5 min max
 }
+// Les recherches les plus avancées exigent un labo d'un certain niveau (pas juste construit).
+export function researchLabLevel(type) {
+  const d = BUILDINGS[type];
+  const tiers = [...Object.keys(d.cost || {}), ...Object.keys(d.use || {})].map((r) => RES[r].tier);
+  const maxTier = Math.max(0, ...tiers);
+  return 1 + Math.floor(maxTier / 3);
+}
 
 // Routes à paliers : un vrai avantage global de production (logistique plus rapide), pas juste
 // cosmétique, débloqué au labo (une seule chaîne, pas liée à un bâtiment précis).

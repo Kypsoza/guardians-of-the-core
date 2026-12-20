@@ -390,12 +390,16 @@ function laboPanel(b) {
     return `<button class="primary small" data-act="research-start" data-type="${t}" ${G.canAfford(S, cost) ? '' : 'disabled'}>🔬 Rechercher</button>`;
   };
   const list = G.techList().filter((t) => !G.researched(S, t));
+  const laboLvl = G.laboLevel(S);
   const rows = list.map((t) => {
     const td = BUILDINGS[t]; const ready = G.techReady(S, t); const cost = G.researchCost(t); const time = G.researchTime(t);
     const missing = G.techPrereqs(t).filter((p) => !G.researched(S, p));
+    const needLabLvl = G.researchLabLevel(t); const labLocked = laboLvl < needLabLvl;
+    const reqLine = missing.length ? `Requiert : ${missing.map((p) => esc(BUILDINGS[p].name)).join(', ')}`
+      : labLocked ? `Labo niveau ${needLabLvl} requis (actuel : ${laboLvl})` : '';
     return `<div class="item two"><span class="vi">${BICON[t] || '🔬'}</span><span><b>${esc(td.name)}</b>
       <small>${duration(time)} · ${costHtml(cost)}</small>
-      ${missing.length ? `<small class="muted">Requiert : ${missing.map((p) => esc(BUILDINGS[p].name)).join(', ')}</small>` : ''}</span>
+      ${reqLine ? `<small class="muted">${reqLine}</small>` : ''}</span>
       <div class="row">${actionBtn(t, ready, cost)}</div></div>`;
   }).join('');
   const tier = S.research.roadTier || 0;
@@ -407,9 +411,13 @@ function laboPanel(b) {
       <div class="row">${actionBtn('__road__', roadReady, nextRoad.cost)}</div></div>` : '';
   const queueHtml = queue.length ? `<h3>File d’attente</h3><div class="list">${queue.map((t, i) => `<div class="item two"><span class="vi">${t === '__road__' ? '🛣️' : BICON[t] || '🔬'}</span><span><b>${esc(techName(t))}</b></span>
       <div class="row"><button class="ghost small" data-act="research-dequeue" data-i="${i}">✕ Retirer</button></div></div>`).join('')}</div>` : '';
+  const up = G.upgradeCost(S, b); const cap = G.levelCap(b.type); const atCap = b.lvl >= cap;
+  const upHtml = atCap ? '' : `<div class="uprow"><div class="grow"><small>Niveau ${b.lvl + 1}${Number.isFinite(cap) ? ` / ${cap}` : ''} : débloque les recherches qui exigent un labo plus avancé.</small><div>${costHtml(up)}</div></div>
+      <button class="primary small" data-act="upgrade" data-id="${b.id}" ${G.canAfford(S, up) && !b.busy ? '' : 'disabled'}>⬆ Améliorer</button></div>`;
   return `<div class="ph"><b>${BICON[b.type] || ''} ${esc(d.name)} <span class="lv">Nv ${b.lvl}</span></b><small>${esc(d.desc)}</small></div>
     ${active ? `<div class="state work">🔬 Recherche en cours : ${esc(active.road ? G.ROAD_TIERS[(S.research.roadTier || 0) + 1].name : BUILDINGS[active.type].name)} — ${Math.ceil(active.left)} s
       <button class="link" data-act="research-cancel">Annuler</button></div>` : ''}
+    ${upHtml}
     ${queueHtml}
     <h3>Réseau routier</h3>
     <div class="list">${roadHtml || '<p class="muted">Réseau routier au maximum.</p>'}</div>
@@ -502,7 +510,9 @@ function buildPanel() {
     if (!ok) {
       if (!G.researched(S, t)) {
         const miss = G.techPrereqs(t).filter((p) => !G.researched(S, p));
-        const txt = miss.length ? `Recherche d’abord : ${miss.map((p) => esc(BUILDINGS[p].name)).join(', ')}` : 'À rechercher au laboratoire';
+        const needLabLvl = G.researchLabLevel(t); const labLocked = G.laboLevel(S) < needLabLvl;
+        const txt = miss.length ? `Recherche d’abord : ${miss.map((p) => esc(BUILDINGS[p].name)).join(', ')}`
+          : labLocked ? `Labo niveau ${needLabLvl} requis` : 'À rechercher au laboratoire';
         return `<div class="bcard locked"><b>🔒 ${esc(d.name)}</b><small>${txt}</small></div>`;
       }
       return `<div class="bcard locked"><b>🔒 ${esc(d.name)}</b><small>Pas accessible ici pour l’instant.</small></div>`;
