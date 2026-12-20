@@ -96,6 +96,30 @@ function makeTiles(site) {
   // Le chantier et l'entrepôt de départ sont sur de la prairie dégagée.
   for (let r = CHANTIER_AT.r; r < CHANTIER_AT.r + 4; r += 1) for (let c = CHANTIER_AT.c; c < CHANTIER_AT.c + 4; c += 1) Object.assign(T(c, r), { t: 'herbe', obs: null });
   for (let r = ENTREPOT_AT.r; r < ENTREPOT_AT.r + 2; r += 1) for (let c = ENTREPOT_AT.c; c < ENTREPOT_AT.c + 2; c += 1) Object.assign(T(c, r), { t: 'herbe', obs: null });
+
+  // Garantie : un gisement doit toujours offrir au moins 2 cases voisines (une mine 2×2 tient dessus).
+  // Vérifiée en tout dernier : un village ou un obstacle peut avoir rongé un gisement posé plus tôt.
+  const ORE_ADJ = [[0, 0], [1, 0], [0, 1], [1, 1]];
+  const hasBuildableCluster = (zc, zr, t) => {
+    for (let r = zr; r < zr + ZONE - 1; r += 1) for (let c = zc; c < zc + ZONE - 1; c += 1) {
+      let n = 0; for (const [dc, dr] of ORE_ADJ) if (T(c + dc, r + dr)?.t === t) n += 1;
+      if (n >= 2) return true;
+    }
+    return false;
+  };
+  const forceCluster = (zc, zr, t) => {
+    for (let r = zr + 1; r < zr + ZONE - 2; r += 1) for (let c = zc + 1; c < zc + ZONE - 2; c += 1) {
+      const ok = ORE_ADJ.every(([dc, dr]) => T(c + dc, r + dr)?.t === 'herbe' && !T(c + dc, r + dr)?.obs);
+      if (ok) { for (const [dc, dr] of ORE_ADJ) T(c + dc, r + dr).t = t; return; }
+    }
+  };
+  for (const [z, list] of Object.entries(feats)) {
+    const zc = (Number(z) % 3) * ZONE; const zr = Math.floor(Number(z) / 3) * ZONE;
+    for (const [t] of list) {
+      if (['foret', 'colline'].includes(t)) continue;
+      if (!hasBuildableCluster(zc, zr, t)) forceCluster(zc, zr, t);
+    }
+  }
   return tiles;
 }
 
