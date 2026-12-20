@@ -3,7 +3,7 @@
 // La Durance traverse la carte d'ouest en est. Forêts, collines, bancs de sable et gisements sont des
 // terrains : les bâtiments de récolte se posent dessus. Les villages sont du décor (et des quêtes).
 
-import { MAP_N, ZONE, RES, SITES, START_STOCK, START_ZONE, BUILDINGS } from './data.js';
+import { MAP_N, ZONE, RES, SITES, START_STOCK, START_ZONE, BUILDINGS, FREE_RESEARCH, techList } from './data.js';
 
 export const SCHEMA = 8;
 const N = MAP_N;
@@ -172,6 +172,8 @@ export function createGame(meta = { points: 0, done: [] }, site = 'cadarache') {
     diplo: { next: 150, active: null, choice: null },
     hazmat: { risk: 0, incident: null, poll: 0 },
     market: { mult: {}, offer: null, contract: null, offerTimer: 60 },
+    research: { done: [], active: null, roadTier: 0 },
+    challenge: { active: null, cooldown: 0 },
     quests: { done: [], claimed: [] }, deliveries: {}, stats: { made: {}, harvest: 0, built: {} },
     seen: {}, story: [], tutorial: null, savedAt: null, rev: 1,
   };
@@ -206,6 +208,16 @@ export function hydrate(saved) {
   saved.diplo ??= { next: 150, active: null, choice: null };
   saved.hazmat ??= { risk: 0, incident: null, poll: 0 };
   saved.market ??= { mult: {}, offer: null, contract: null, offerTimer: 60 };
+  saved.challenge ??= { active: null, cooldown: 0 };
+  // v4.5 : le labo de recherche remplace le déblocage par étapes. Pour une sauvegarde existante, on
+  // considère déjà découvert tout ce qu'elle avait déjà construit, et tout ce que son ancien niveau
+  // de déblocage (étapes du chantier) lui donnait déjà : personne ne perd l'accès à ce qu'il avait.
+  if (!saved.research) {
+    const already = new Set(saved.buildings.map((b) => b.type));
+    const oldUnlockLevel = saved.site === 'cadarache' ? saved.stage : 9 + saved.stage * 2;
+    for (const t of techList()) if ((BUILDINGS[t].unlock ?? 99) <= oldUnlockLevel) already.add(t);
+    saved.research = { done: techList().filter((t) => already.has(t)), active: null, roadTier: 0 };
+  }
   // v4.1 : le courant passe par les routes, les pylônes disparaissent (remboursés à 100 %).
   for (const b of saved.buildings.filter((x) => x.type === 'pylone')) for (const [r, n] of Object.entries(b.spent || {})) saved.stock[r] = (saved.stock[r] || 0) + n;
   saved.buildings = saved.buildings.filter((x) => x.type !== 'pylone');

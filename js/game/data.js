@@ -82,6 +82,8 @@ export const BUILDINGS = {
     desc: 'Tout ce qui arrive ici va dans ton stock commun. Les bâtiments doivent le toucher, ou y être reliés par une route.' },
   comptoir: { kind: 'logi', cat: 'logi', unlock: 0, name: 'Comptoir', cost: { bois: 40, pierre: 30 }, growth: 1.6, time: 4,
     desc: 'Vend tes ressources contre de l’argent à un prix qui varie, achète ce qui te manque, et propose parfois un contrat à prix fixe.' },
+  labo: { kind: 'logi', cat: 'logi', unlock: 0, name: 'Laboratoire de recherche', cost: { bois: 60, pierre: 60 }, growth: 1.5, time: 5,
+    desc: 'Chaque bâtiment doit être découvert ici avant de pouvoir être construit. Paie une recherche d’un coup, puis attends qu’elle aboutisse.' },
   route: { kind: 'road', cat: 'logi', unlock: 0, name: 'Route', size: 1, cost: {}, growth: 1, time: 0,
     desc: 'Gratuite. Relie un bâtiment à un entrepôt et transporte le courant des centrales. Glisse le doigt pour en poser plusieurs. Sur la Durance, elle devient un pont.' },
   port: { kind: 'logi', cat: 'logi', name: 'Port d’expédition', cost: { beton: 3000, acier: 1500 }, growth: 1, time: 8,
@@ -285,6 +287,50 @@ export function repairResource(type) {
   const pool = maxTier >= 8 ? ['supra', 'electronique', 'outils', 'planches'] : maxTier >= 5 ? ['electronique', 'outils', 'planches', 'pierre'] : ['outils', 'planches', 'pierre', 'bois'];
   return pool.find((r) => !skip.has(r)) || 'planches';
 }
+
+// Labo de recherche : remplace le déblocage par étapes du chantier. Chaque bâtiment (sauf les
+// quelques-uns fournis dès le départ) doit être recherché avant de pouvoir être construit, payé
+// d'un coup puis en attente comme une étape de chantier. Les prérequis se déduisent tout seuls de
+// la chaîne de production (il faut avoir découvert ce qui fabrique les ressources que ce bâtiment
+// coûte ou consomme), donc ça couvre Cadarache, les 7 pays, la Lune et Mars sans table à la main.
+export const FREE_RESEARCH = new Set(['entrepot', 'route', 'labo', 'scierie', 'carriere', 'moulin', 'comptoir', 'chantier']);
+export function techList() {
+  return Object.keys(BUILDINGS).filter((t) => !FREE_RESEARCH.has(t));
+}
+export function techPrereqs(type) {
+  const d = BUILDINGS[type];
+  const res = new Set([...Object.keys(d.cost || {}), ...Object.keys(d.use || {})]);
+  const prereqs = new Set();
+  for (const r of res) {
+    for (const [t2, d2] of Object.entries(BUILDINGS)) {
+      if (t2 === type || FREE_RESEARCH.has(t2)) continue;
+      if (d2.prod?.[r]) prereqs.add(t2);
+    }
+  }
+  return [...prereqs];
+}
+export function researchCost(type) {
+  const d = BUILDINGS[type];
+  const cost = {};
+  for (const [r, n] of Object.entries(d.cost || {})) cost[r] = Math.ceil(n * 2);
+  return cost;
+}
+export function researchTime(type) {
+  const d = BUILDINGS[type];
+  const tiers = [...Object.keys(d.cost || {}), ...Object.keys(d.use || {})].map((r) => RES[r].tier);
+  const maxTier = Math.max(0, ...tiers);
+  return Math.min(1500, Math.round(Math.max(30, (d.time || 4) * 6) + maxTier * 45)); // 30 s à 25 min
+}
+
+// Routes à paliers : un vrai avantage global de production (logistique plus rapide), pas juste
+// cosmétique, débloqué au labo (une seule chaîne, pas liée à un bâtiment précis).
+export const ROAD_TIERS = [
+  { id: 'chemin', name: 'Chemin de terre', mult: 1 },
+  { id: 'route', name: 'Route asphaltée', cost: { beton: 2000, acier: 500 }, time: 600, mult: 1.08,
+    desc: 'Un vrai revêtement sur tout le réseau : la logistique est plus rapide, +8 % de production partout.' },
+  { id: 'autoroute', name: 'Autoroute automatisée', cost: { acier: 30000, electronique: 3000 }, time: 1200, mult: 1.15,
+    desc: 'Camions autonomes et flux optimisé sur tout le réseau : encore +15 % de production partout.' },
+];
 
 // Comptoir : prix de base par ressource (plus une ressource est avancée, plus elle vaut cher à
 // l'unité), et dynamique de marché (une vente fait baisser son prix, un achat le fait monter,

@@ -296,6 +296,12 @@ export async function createRenderer(host, assets) {
         if (tier >= 1) add(model('res/Silver_Nuggets', 0.6), -0.4, 1.3);
         if (tier >= 2) add(model('fan/cart-high', 1.0, { rotY: Math.PI / 2 }), 1.3, -0.9);
         break;
+      case 'labo':
+        main('com/building-h', 2.4, 'turquoise');
+        add(model('fac/robot-arm-a', 0.9), 1.2, 1.2);
+        if (tier >= 1) add(model('ind/detail-tank', 0.7, { pal: 'bleu' }), -1.2, 1.2);
+        if (tier >= 2) add(model('fac/machine', 1.0), -1.2, -0.9);
+        break;
       case 'dome': {
         const dome = mesh(geo('domeShell', () => new THREE.SphereGeometry(1.5, 20, 12, 0, Math.PI * 2, 0, Math.PI / 1.9)), mat(0xeaf4ff, { roughness: 0.15, transparent: true, opacity: 0.55 }), 0, 0.05, 0);
         add(dome, 0, 0);

@@ -10,12 +10,13 @@ import {
   STORAGE_BASE, STORAGE_GROWTH, NUCLEAR_GATE, DANGER_GATE, DANGEROUS, levelCap, GEM_RATE, GEM_BATCH,
   MONEY_START_LEVEL, upgradeExtra, priceBase, MARKET_RECOVER_TIME, MARKET_OFFER_DURATION, MARKET_CONTRACT_DURATION,
   GEM_COOLDOWN, GEM_HOURLY_CAP, BREAKDOWN_MIN_GAP, BREAKDOWN_MAX_GAP, repairResource,
+  FREE_RESEARCH, techList, techPrereqs, researchCost, researchTime, ROAD_TIERS,
 } from './data.js';
 import { createGame, addBuilding, zoneOf } from './world.js';
 
 export {
   ERAS, MOON_PREP_COST, MARS_PREP_COST, SHOP_ITEMS, STORAGE_BASE, STORAGE_GROWTH, levelCap, GEM_RATE, GEM_BATCH, CLEAR_COST,
-  priceBase, GEM_HOURLY_CAP,
+  priceBase, GEM_HOURLY_CAP, techList, techPrereqs, researchCost, researchTime, ROAD_TIERS,
 };
 export const bus = new EventTarget();
 const emit = (type, detail) => bus.dispatchEvent(new CustomEvent(type, { detail }));
@@ -43,11 +44,53 @@ export const era = (S) => (curStage(S) || stages(S)[stages(S).length - 1]).era;
 export const unlockLevel = (S) => (S.site === 'cadarache' ? S.stage : 9 + S.stage * 2);
 const MOON_ONLY = new Set(['extracteur', 'raffinerie_helium']);
 const MARS_ONLY = new Set(['extracteur_glace', 'usine_methane']);
-export const unlocked = (S, type) => (type === 'port' ? S.site !== 'cadarache' && S.site !== 'lune' && S.site !== 'mars'
-  : type === 'dome' ? S.site === 'lune' || S.site === 'mars'
-  : MOON_ONLY.has(type) ? S.site === 'lune'
-  : MARS_ONLY.has(type) ? S.site === 'mars'
-  : (BUILDINGS[type].unlock ?? 99) <= unlockLevel(S));
+// Labo de recherche : remplace le déblocage par étapes. Chaque bâtiment (sauf ceux fournis dès le
+// départ) doit être recherché au labo avant de pouvoir être construit ; les sites (pays/Lune/Mars)
+// gardent en plus leur propre contrainte de lieu, qui se cumule avec la recherche.
+export function researched(S, type) {
+  if (FREE_RESEARCH.has(type)) return true;
+  return !!S.research?.done.includes(type);
+}
+export const hasLabo = (S) => S.buildings.some((b) => b.type === 'labo');
+export function techReady(S, type) {
+  if (researched(S, type) || S.research?.active) return false;
+  return techPrereqs(type).every((p) => researched(S, p));
+}
+export function startResearch(S, type) {
+  if (!hasLabo(S)) { toast('Il faut un laboratoire de recherche.'); emit('sfx', 'error'); return false; }
+  if (!techReady(S, type)) return false;
+  const cost = researchCost(type);
+  if (!canAfford(S, cost)) { toast(`Il manque : ${missing(S, cost).map((x) => RES[x].name).join(', ')}.`); emit('sfx', 'error'); return false; }
+  pay(S, cost);
+  const t = researchTime(type);
+  S.research.active = { type, left: t, total: t };
+  S.rev += 1; emit('sfx', 'build');
+  return true;
+}
+export function roadTechReady(S) {
+  const next = (S.research?.roadTier ?? 0) + 1;
+  return !S.research?.active && next < ROAD_TIERS.length;
+}
+export function startRoadResearch(S) {
+  if (!hasLabo(S)) { toast('Il faut un laboratoire de recherche.'); emit('sfx', 'error'); return false; }
+  if (!roadTechReady(S)) return false;
+  const tier = ROAD_TIERS[S.research.roadTier + 1];
+  if (!canAfford(S, tier.cost)) { toast(`Il manque : ${missing(S, tier.cost).map((x) => RES[x].name).join(', ')}.`); emit('sfx', 'error'); return false; }
+  pay(S, tier.cost);
+  S.research.active = { road: true, left: tier.time, total: tier.time };
+  S.rev += 1; emit('sfx', 'build');
+  return true;
+}
+export function roadMult(S) {
+  const tier = S.research?.roadTier || 0;
+  let m = 1; for (let i = 1; i <= tier; i += 1) m *= ROAD_TIERS[i].mult;
+  return m;
+}
+export const unlocked = (S, type) => (type === 'port' ? (S.site !== 'cadarache' && S.site !== 'lune' && S.site !== 'mars') && researched(S, type)
+  : type === 'dome' ? (S.site === 'lune' || S.site === 'mars') && researched(S, type)
+  : MOON_ONLY.has(type) ? S.site === 'lune' && researched(S, type)
+  : MARS_ONLY.has(type) ? S.site === 'mars' && researched(S, type)
+  : researched(S, type));
 export const hasDome = (S) => S.buildings.some((b) => b.type === 'dome');
 export const hasSilo = (S) => S.buildings.some((b) => b.type === 'silo');
 export const hasComptoir = (S) => S.buildings.some((b) => b.type === 'comptoir');
@@ -503,7 +546,7 @@ export function weatherTick(S, dt, quiet = false) {
   }
 }
 const prodMult = (S, b, malus) => {
-  let m = (1 - malus) * (S.boostLeft > 0 ? 2 : 1) * (1 + BONUS_STEP * (S.bonusUp[b.type] || 0)) * (1 + PRESTIGE_BONUS * (S.meta.points || 0)) * (S.diplo?.active?.mult ?? 1) * (S.hazmat?.incident?.mult ?? 1) * (S.site !== 'cadarache' ? 1.05 : 1) * clusterBonus(S, b) * weatherMult(S, b);
+  let m = (1 - malus) * (S.boostLeft > 0 ? 2 : 1) * (1 + BONUS_STEP * (S.bonusUp[b.type] || 0)) * (1 + PRESTIGE_BONUS * (S.meta.points || 0)) * (S.diplo?.active?.mult ?? 1) * (S.hazmat?.incident?.mult ?? 1) * (S.site !== 'cadarache' ? 1.05 : 1) * clusterBonus(S, b) * weatherMult(S, b) * roadMult(S);
   if (mods(S).monsoon && b.type === 'ferme') m *= 2;
   if (mods(S).stellarator) m *= 1.2;
   return m;
@@ -624,6 +667,19 @@ export function tick(S, dt, quiet = false) {
   marketTick(S, dt, quiet);
   breakdownTick(S, dt, quiet);
   weatherTick(S, dt, quiet);
+  challengeTick(S, dt, quiet);
+  // Labo de recherche
+  S.research ??= { done: [], active: null, roadTier: 0 };
+  if (S.research.active) {
+    S.research.active.left -= dt;
+    if (S.research.active.left <= 0) {
+      const done = S.research.active;
+      if (done.road) S.research.roadTier = (S.research.roadTier || 0) + 1;
+      else S.research.done.push(done.type);
+      S.research.active = null; S.rev += 1;
+      if (!quiet) emit('research', { road: !!done.road, type: done.type });
+    }
+  }
 }
 // Pannes aléatoires : un bâtiment en activité tombe en panne de temps en temps (jamais plus d'un
 // à la fois), et doit être réparé avec une ressource qu'il ne produit/n'utilise pas lui-même.
@@ -769,6 +825,41 @@ export function claimDaily(S, kind) {
   return true;
 }
 
+// Défi chronométré (B3) : un coup de collier volontaire pour combler un temps d'attente, pas une
+// corvée imposée. Le joueur choisit quand le lancer ; il choisit une ressource qu'il produit déjà
+// et doit en sortir nettement plus que son rythme de croisière en 90 s pour gagner des gemmes.
+export const CHALLENGE_DURATION = 90;
+export const CHALLENGE_COOLDOWN = 150;
+export function challengeReady(S) { return !S.challenge?.active && !(S.challenge?.cooldown > 0); }
+export function startChallenge(S, res) {
+  if (!challengeReady(S)) return false;
+  const rate = flow(S).prod[res] || 0;
+  if (rate <= 0) { toast('Il faut déjà produire cette ressource.'); emit('sfx', 'error'); return false; }
+  const target = Math.ceil(rate * CHALLENGE_DURATION * 1.8);
+  S.challenge = { active: { res, target, start: S.stats.made[res] || 0, left: CHALLENGE_DURATION, total: CHALLENGE_DURATION }, cooldown: 0 };
+  S.rev += 1; emit('sfx', 'build');
+  return true;
+}
+export function challengeTick(S, dt, quiet = false) {
+  S.challenge ??= { active: null, cooldown: 0 };
+  const c = S.challenge;
+  if (c.cooldown > 0) c.cooldown = Math.max(0, c.cooldown - dt);
+  if (!c.active) return;
+  c.active.left -= dt;
+  const made = (S.stats.made[c.active.res] || 0) - c.active.start;
+  if (made >= c.active.target) {
+    const tier = Math.min(RES[c.active.res].tier, 10);
+    give(S, { gemme: 15 + tier * 3 });
+    if (!quiet) emit('challenge', { kind: 'success', res: c.active.res });
+    c.active = null; c.cooldown = CHALLENGE_COOLDOWN; S.rev += 1;
+    return;
+  }
+  if (c.active.left <= 0) {
+    if (!quiet) emit('challenge', { kind: 'fail', res: c.active.res });
+    c.active = null; c.cooldown = CHALLENGE_COOLDOWN; S.rev += 1;
+  }
+}
+
 // Diplomatie : tensions (auto, malus temporaire) ou conseil international (choix du joueur), pays seulement.
 export function spawnDiplo(S) {
   S.diplo.next = 150 + Math.random() * 120;
@@ -910,6 +1001,7 @@ export function startSite(S, site) {
   const done = [...new Set([...(S.meta.done || []), S.site])];
   const N2 = createGame({ points: (S.meta.points || 0) + 1, done }, site);
   N2.seen = S.seen; N2.story = S.story; N2.quests = { done: [], claimed: [] };
+  N2.research = S.research; // les technologies découvertes restent acquises partout (pays, Lune, Mars)
   return N2;
 }
 export { zoneOf };

@@ -35,7 +35,7 @@ export function createTutorial({ getS, G, ui, onTap, openTab, closePanel, render
       until: () => ui.place === 'scierie' || !!has('scierie'), back: () => (ui.tab !== 'build' && !ui.place ? 0 : null) },
     { target: forest, enter: () => { const f = forest(); renderer.centerOn(f.tile[0] + 0.5, f.tile[1] + 0.5, 0.45); }, text: 'Pose-la sur la forêt, collée à l’entrepôt : tout ce qu’elle coupe ira dans ton stock.',
       until: () => !!has('scierie'), back: () => (ui.place !== 'scierie' && !has('scierie') ? 0 : null) },
-    { enter: () => closePanel(), text: 'Bravo ! Regarde ton bois monter en haut de l’écran. Suis les quêtes en haut à droite, je t’expliquerai chaque nouveauté.', button: 'À toi de jouer !' },
+    { enter: () => closePanel(), text: 'Bravo ! Regarde ton bois monter en haut de l’écran. Construis vite un laboratoire de recherche : chaque nouveau bâtiment doit d’abord y être découvert. Suis les quêtes en haut à droite, je t’expliquerai chaque nouveauté.', button: 'À toi de jouer !' },
   ];
   let entered = -1;
   let current = null;

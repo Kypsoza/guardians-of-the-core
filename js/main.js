@@ -58,7 +58,7 @@ const BICON = {
   port: '🚢', dome: '🫧', extracteur: '🌑', raffinerie_helium: '🧊',
   reforestation: '🌳', filtre_air: '🌬️', filtre_avance: '♻️',
   extracteur_glace: '🧊', usine_methane: '🔥',
-  comptoir: '🏦',
+  comptoir: '🏦', labo: '🔬',
 };
 const bname = (b) => BUILDINGS[b.type].name;
 
@@ -79,12 +79,16 @@ G.bus.addEventListener('zone', (e) => { toast(`Nouvelle zone : ${ZONES[e.detail.
 G.bus.addEventListener('bonus', (e) => { const d = BONUSES.find((x) => x.id === e.detail.id); toast(`${d.icon} ${d.name} ! ${d.desc}`, true); tip('bonus'); });
 G.bus.addEventListener('stage', (e) => onStage(e.detail));
 G.bus.addEventListener('diplo', (e) => { if (e.detail.kind === 'tension') { toast(`⚠️ Tension diplomatique : ${esc(SITES[S.site].name)} réduit son aide, production ralentie 70 s.`); sfx.play('error'); } lastDiplo = ''; });
+G.bus.addEventListener('challenge', (e) => { if (e.detail.kind === 'success') toast(`⏱️ Défi réussi ! +gemmes ${ic('gemme')}`, true); else toast('⏱️ Défi manqué, retente plus tard.'); });
+G.bus.addEventListener('research', (e) => { const name = e.detail.road ? G.ROAD_TIERS[S.research.roadTier].name : BUILDINGS[e.detail.type].name; toast(`🔬 Recherche terminée : ${esc(name)} !`, true); });
+G.bus.addEventListener('breakdown', (e) => { toast(`🔧 ${esc(bname(e.detail.b))} est tombé en panne.`); tip('repair'); });
+G.bus.addEventListener('weather', (e) => { const w = G.WEATHER_TYPES[e.detail.type]; toast(`${w.icon} ${e.detail.kind === 'warn' ? `${w.name} annoncée` : `${w.name} en cours`}`); });
 
 function onStage({ stage, name, newEra, finished, fresh, offer }) {
   sfx.play('done', 0.8); vibe(60);
   const line = S.site === 'cadarache' ? STAGE_LINES[stage - 1] : null;
   const fact = FACTS[(stage - 1) % FACTS.length];
-  const unl = fresh.filter((t) => t !== 'chantier');
+  const unl = fresh.filter((t) => t !== 'chantier' && !G.researched(S, t));
   const next = finished ? 'world' : newEra ? 'era-intro' : 'modal-close';
   const offerHtml = offer ? `<div class="offer">
     <b>🤝 ${esc(SITES[S.site].name)} te propose un transfert de technologie</b>
@@ -93,7 +97,7 @@ function onStage({ stage, name, newEra, finished, fresh, offer }) {
     <button class="ghost small" data-act="tech-decline" data-next="${next}">Refuser</button></div></div>` : '';
   showModal(`<div class="celebrate">🎉</div><h2>${esc(name)} : terminé !</h2>
     ${line ? `<div class="say">${avatarHtml(line[0])}<p><b>${CAST[line[0]].name}</b> ${esc(line[1])}</p></div>` : ''}
-    ${unl.length ? `<p class="muted"><b>Nouveaux bâtiments :</b></p><div class="unl">${unl.map((t) => `<span class="chip">${BICON[t] || '🏠'} ${esc(BUILDINGS[t].name)}</span>`).join('')}</div>` : ''}
+    ${unl.length ? `<p class="muted"><b>Conviennent à cette ère (à rechercher au labo) :</b></p><div class="unl">${unl.map((t) => `<span class="chip">${BICON[t] || '🏠'} ${esc(BUILDINGS[t].name)}</span>`).join('')}</div>` : ''}
     ${newEra ? `<p><b>Nouvelle ère : ${ERAS[G.era(S)].icon} ${esc(ERAS[G.era(S)].name)}</b>. Une nouvelle zone est à vendre.</p>` : ''}
     ${offerHtml}
     <div class="fact"><b>Le savais-tu ?</b> ${esc(fact)}</div>
@@ -114,9 +118,11 @@ const TIPS = {
   chantier: 'Tu as tout ce qu’il faut pour l’étape du chantier ! Ouvre l’onglet Chantier pour la payer.',
   zone: 'Une nouvelle zone est à vendre : touche le 🛒 sur la carte.',
   bonus: 'Un bonus est apparu sur la carte : touche-le vite, il ne reste pas longtemps.',
-  unlock: 'De nouveaux bâtiments sont arrivés dans Construire. Le chantier débloque la suite à chaque étape.',
+  unlock: 'De nouveaux bâtiments conviennent à cette ère. Va les rechercher au laboratoire pour pouvoir les construire.',
   power2: 'Il n’y a pas assez de courant pour tout le monde : tout ce qui est branché ralentit. Améliore ta centrale ou construis-en une autre.',
   obstacle: 'Les rochers, buissons et souches bloquent la place. Touche-les pour les nettoyer contre quelques ressources.',
+  labo: 'Construis un laboratoire de recherche : chaque nouveau bâtiment doit d’abord y être découvert (payé d’un coup, puis une attente avant d’être prêt). Commence par la Menuiserie, il te faut des planches.',
+  repair: 'Un bâtiment tombe parfois en panne : répare-le avec la ressource indiquée dans sa fiche (jamais celle qu’il produit ou consomme lui-même).',
 };
 function tip(id) {
   if (S.seen[id] || S.tutorial != null || !$('tip').hidden) return;
@@ -130,6 +136,7 @@ function tip(id) {
 function checkTips() {
   if (S.tutorial != null) return;
   if (!S.seen.harvest && S.time > 3) { tip('harvest'); return; }
+  if (!S.seen.labo && !G.hasLabo(S) && S.buildings.some((b) => b.type === 'scierie' || b.type === 'carriere')) { tip('labo'); return; }
   const f = G.flow(S);
   for (const x of f.st.values()) {
     if (x.b.busy) continue;
@@ -284,7 +291,7 @@ function renderPanel() {
 }
 function panelHtml(p) {
   switch (p.kind) {
-    case 'building': { const b = G.byId(S, p.id); return b ? (b.type === 'chantier' ? chantierPanel() : b.type === 'comptoir' ? marketPanel(b) : buildingPanel(b)) : null; }
+    case 'building': { const b = G.byId(S, p.id); return b ? (b.type === 'chantier' ? chantierPanel() : b.type === 'comptoir' ? marketPanel(b) : b.type === 'labo' ? laboPanel(b) : buildingPanel(b)) : null; }
     case 'res': return p.res === 'power' ? powerPanel() : p.res === 'poll' ? pollPanel() : resPanel(p.res);
     case 'zone': return zonePanel(p.z);
     case 'tile': return tilePanel(p.tile);
@@ -373,7 +380,41 @@ function marketPanel(b) {
     <div class="mlist">${rows || '<p class="muted">Débloque une ressource pour pouvoir la vendre.</p>'}</div>
     ${buildingTail(b)}`;
 }
+function laboPanel(b) {
+  const d = BUILDINGS[b.type]; const active = S.research.active;
+  const list = G.techList().filter((t) => !G.researched(S, t));
+  const rows = list.map((t) => {
+    const td = BUILDINGS[t]; const ready = G.techReady(S, t); const cost = G.researchCost(t); const time = G.researchTime(t);
+    const missing = G.techPrereqs(t).filter((p) => !G.researched(S, p));
+    return `<div class="item two"><span class="vi">${BICON[t] || '🔬'}</span><span><b>${esc(td.name)}</b>
+      <small>${duration(time)} · ${costHtml(cost)}</small>
+      ${missing.length ? `<small class="muted">Requiert : ${missing.map((p) => esc(BUILDINGS[p].name)).join(', ')}</small>` : ''}</span>
+      <div class="row">${ready ? `<button class="primary small" data-act="research-start" data-type="${t}" ${!active && G.canAfford(S, cost) ? '' : 'disabled'}>🔬 Rechercher</button>` : '<small class="muted">🔒</small>'}</div></div>`;
+  }).join('');
+  const tier = S.research.roadTier || 0;
+  const nextRoad = G.ROAD_TIERS[tier + 1];
+  const roadHtml = nextRoad ? `<div class="item two"><span class="vi">🛣️</span><span><b>${esc(nextRoad.name)}</b>
+      <small>${duration(nextRoad.time)} · ${costHtml(nextRoad.cost)}</small>
+      <small class="muted">${esc(nextRoad.desc)}</small></span>
+      <div class="row"><button class="primary small" data-act="research-road" ${!active && G.canAfford(S, nextRoad.cost) ? '' : 'disabled'}>🔬 Rechercher</button></div></div>` : '';
+  return `<div class="ph"><b>${BICON[b.type] || ''} ${esc(d.name)} <span class="lv">Nv ${b.lvl}</span></b><small>${esc(d.desc)}</small></div>
+    ${active ? `<div class="state work">🔬 Recherche en cours : ${esc(active.road ? G.ROAD_TIERS[(S.research.roadTier || 0) + 1].name : BUILDINGS[active.type].name)} — ${Math.ceil(active.left)} s</div>` : ''}
+    <h3>Réseau routier</h3>
+    <div class="list">${roadHtml || '<p class="muted">Réseau routier au maximum.</p>'}</div>
+    <h3>Bâtiments à découvrir</h3>
+    <div class="list">${rows || '<p class="muted">Tout est déjà découvert !</p>'}</div>
+    ${buildingTail(b)}`;
+}
 const goRow = (b, right) => `<button class="gorow" data-act="goto" data-id="${b.id}"><span>${BICON[b.type] || ''} ${esc(bname(b))} · Nv ${b.lvl}</span><small>${right}</small></button>`;
+function challengeHtml(res) {
+  const c = S.challenge?.active;
+  if (c && c.res === res) return `<div class="state work">⏱️ Défi en cours : ${fmt(Math.max(0, c.target - ((S.stats.made[res] || 0) - c.start)))} ${esc(RES[res].name.toLowerCase())} à produire encore, ${Math.ceil(c.left)} s restantes.</div>`;
+  if (c) return '';
+  if (S.challenge?.cooldown > 0) return `<p class="muted tiny">Défi chronométré : encore ${Math.ceil(S.challenge.cooldown)} s avant d’en relancer un.</p>`;
+  const rate = G.flow(S).prod[res] || 0;
+  if (rate <= 0) return '';
+  return `<div class="row"><button class="secondary small" data-act="challenge-start" data-res="${res}">⏱️ Défi chronométré : produis plus en 90 s, gagne des gemmes</button></div>`;
+}
 function resPanel(res) {
   const fl = G.resFlow(S, res); const net = fl.prod - fl.use;
   const makers = G.makersOf(res);
@@ -381,7 +422,8 @@ function resPanel(res) {
     <h3>Produit par (+${fmtR(fl.prod)}/s)</h3>${fl.makers.map((m) => goRow(m.b, `+${fmtR(m.rate)}/s`)).join('') || '<p class="muted">Personne pour l’instant.</p>'}
     <h3>Consommé par (−${fmtR(fl.use)}/s)</h3>${fl.users.map((m) => goRow(m.b, `−${fmtR(m.rate)}/s`)).join('') || '<p class="muted">Personne.</p>'}
     <div class="row">${makers.map((t) => `<button class="secondary small" data-act="place" data-type="${t}" ${G.unlocked(S, t) ? '' : 'disabled'}>${BICON[t] || ''} Construire : ${esc(BUILDINGS[t].name)}</button>`).join('')}</div>
-    <button class="ghost small wide" data-act="chain" data-res="${res}">🔗 Voir la chaîne complète</button>`;
+    <button class="ghost small wide" data-act="chain" data-res="${res}">🔗 Voir la chaîne complète</button>
+    ${challengeHtml(res)}`;
 }
 function chainPanel(res) {
   const seen = new Set();
@@ -445,7 +487,14 @@ function buildPanel() {
   const types = Object.keys(BUILDINGS).filter((t) => BUILDINGS[t].cat === ui.cat && !BUILDINGS[t].fixed);
   const card = (t) => {
     const d = BUILDINGS[t]; const ok = G.unlocked(S, t);
-    if (!ok) { const k = d.unlock - (S.site === 'cadarache' ? 0 : 9); const st = G.stages(S)[Math.max(0, Math.ceil(k / (S.site === 'cadarache' ? 1 : 2)) - 1)]; return `<div class="bcard locked"><b>🔒 ${esc(d.name)}</b><small>Débloqué par l’étape « ${esc(st?.name || '…')} »</small></div>`; }
+    if (!ok) {
+      if (!G.researched(S, t)) {
+        const miss = G.techPrereqs(t).filter((p) => !G.researched(S, p));
+        const txt = miss.length ? `Recherche d’abord : ${miss.map((p) => esc(BUILDINGS[p].name)).join(', ')}` : 'À rechercher au laboratoire';
+        return `<div class="bcard locked"><b>🔒 ${esc(d.name)}</b><small>${txt}</small></div>`;
+      }
+      return `<div class="bcard locked"><b>🔒 ${esc(d.name)}</b><small>Pas accessible ici pour l’instant.</small></div>`;
+    }
     const cost = G.buildCost(S, t);
     const where = d.on ? `sur ${({ foret: 'une forêt', colline: 'une colline', sable: 'un banc de sable', herbe: 'la prairie' })[d.on] || `un gisement de ${RES[d.on].name.toLowerCase()}`}` : 'sur la prairie';
     return `<button class="bcard${S.free[t] ? ' free' : ''}" type="button" data-act="place" data-type="${t}">
@@ -581,7 +630,7 @@ function chantierPanel() {
   const all = G.stages(S);
   const eraDots = S.site === 'cadarache' ? `<div class="eras">${ERAS.map((e, i) => `${i ? '<i></i>' : ''}<span class="${i < G.era(S) ? 'done' : i === G.era(S) ? 'cur' : ''}" title="${esc(e.name)}">${e.icon}</span>`).join('')}</div>` : '';
   if (!st) return `<div class="ph"><b>🏁 Chantier terminé !</b><small>${esc(SITES[S.site].name)}</small></div>${eraDots}<div class="row center"><button class="primary" data-act="world">🌍 Et maintenant ?</button></div>`;
-  const next = Object.keys(BUILDINGS).filter((t) => { const u = BUILDINGS[t].unlock; const lv = G.unlockLevel(S); return u != null && u > lv && u <= lv + (S.site === 'cadarache' ? 1 : 2); });
+  const next = Object.keys(BUILDINGS).filter((t) => { const u = BUILDINGS[t].unlock; const lv = G.unlockLevel(S); return u != null && u > lv && u <= lv + (S.site === 'cadarache' ? 1 : 2) && !G.researched(S, t); });
   const needs = Object.entries(st.need).map(([r, n]) => {
     const have = S.stock[r] || 0; const p = Math.min(1, have / n); const fl = G.resFlow(S, r); const net = fl.prod - fl.use;
     const eta = have < n && net > 0 ? ` · ${duration((n - have) / net)}` : '';
@@ -592,7 +641,7 @@ function chantierPanel() {
     ${eraDots}
     <div class="needs">${needs}</div>
     ${S.stageBusy ? `<div class="state work">🏗️ Construction : ${Math.ceil(S.stageBusy.left)} s</div>` : `<button class="primary wide" data-act="pay-stage" ${G.stageReady(S) ? '' : 'disabled'}>${G.stageReady(S) ? '✅ Payer l’étape' : 'Il manque encore des ressources'}</button>`}
-    ${next.length ? `<p class="muted">Débloque : ${next.map((t) => `${BICON[t] || ''} ${esc(BUILDINGS[t].name)}`).join(', ')}</p>` : ''}
+    ${next.length ? `<p class="muted">À rechercher au labo pour cette ère : ${next.map((t) => `${BICON[t] || ''} ${esc(BUILDINGS[t].name)}`).join(', ')}</p>` : ''}
     ${zones ? `<h3>Zones à vendre</h3>${zones}` : ''}`;
 }
 function openTab(tab) {
@@ -794,6 +843,9 @@ function handleAct(el) {
     case 'quest-claim': claimQuest(el.dataset.q); break;
     case 'repair': { const b = G.byId(S, id); if (b && G.repairBuilding(S, b.id)) { vibe(20); toast('Réparé !', true); } break; }
     case 'daily-claim': { if (G.claimDaily(S, el.dataset.kind)) { vibe(20); toast('Récompense récupérée !', true); } break; }
+    case 'research-start': { if (G.startResearch(S, el.dataset.type)) { vibe(20); toast('Recherche lancée !', true); } break; }
+    case 'research-road': { if (G.startRoadResearch(S)) { vibe(20); toast('Recherche lancée !', true); } break; }
+    case 'challenge-start': { if (G.startChallenge(S, el.dataset.res)) { vibe(20); toast('Défi lancé !', true); } break; }
     case 'quest-hint': questHint(el.dataset.q); break;
     case 'bonus': { const r = G.claimBonus(S); if (r) { vibe(30); toast(r.gift ? `${r.def.icon} ${Object.entries(r.gift).map(([k, n]) => `+${fmt(n)} ${RES[k].name.toLowerCase()}`).join(', ')}` : `${r.def.icon} Production ×2 pendant 3 min !`, true); } break; }
     case 'era-intro': closeModal(); eraIntro(); break;
