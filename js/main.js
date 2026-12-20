@@ -18,7 +18,7 @@ const esc = (v) => String(v).replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};
 
 export const VERSION = '4.1';
 let S = createGame();
-const ui = { tab: null, place: null, erase: false, selected: null, tile: null, panel: null, cat: 'gather', hint: null, netSel: null, alertsOpen: false, terrainTool: null, marketOpen: false };
+const ui = { tab: null, place: null, erase: false, selected: null, tile: null, panel: null, cat: 'gather', hint: null, netSel: null, alertsOpen: false, terrainTool: null, marketOpen: false, resExpanded: false };
 // Jeu installé (PWA) : déjà en plein écran, pas besoin du bouton.
 const IS_PWA = (() => { try { return matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches || navigator.standalone === true; } catch { return false; } })();
 let renderer;
@@ -175,7 +175,10 @@ function renderResbar() {
     const c = chip(k, cls, ic(k), bottom, !f.prod[k] && !f.use[k] ? '—' : `${net >= 0 ? '+' : ''}${fmtR(net)}/s`);
     (isNeg ? neg : isGoal ? goal : rest).push(c);
   }
-  const parts = [...neg, ...goal, ...rest];
+  const toggle = rest.length
+    ? `<button class="rchip toggle" type="button" data-act="res-toggle" role="listitem"><span class="re">${ui.resExpanded ? '▲' : '▼'}</span><span><b>${ui.resExpanded ? 'Réduire' : `+${rest.length}`}</b><small>${ui.resExpanded ? '' : 'autres'}</small></span></button>`
+    : '';
+  const parts = ui.resExpanded ? [...neg, ...goal, toggle, ...rest] : [...neg, ...goal, toggle];
   const html = parts.join('');
   if (html !== lastRes) { $('resbar').innerHTML = html; lastRes = html; }
 }
@@ -886,6 +889,7 @@ function handleAct(el) {
     case 'sell': { const b = G.byId(S, id); if (!b) break; if (ui.confirm !== `sell${id}`) { ui.confirm = `sell${id}`; break; } ui.confirm = null; G.sell(S, b); closePanel(); break; }
     case 'bonus-up': G.buyBonus(S, el.dataset.type); break;
     case 'res': if (ui.panel?.kind === 'res' && ui.panel.res === el.dataset.res && el.closest('#resbar')) closePanel(); else { stopPlace(); openPanel({ kind: 'res', res: el.dataset.res }); } break;
+    case 'res-toggle': ui.resExpanded = !ui.resExpanded; lastRes = ''; renderResbar(); break;
     case 'chain': openPanel({ kind: 'chain', res: el.dataset.res }); break;
     case 'goto': { const b = G.byId(S, id); if (b) selectBuilding(b); break; }
     case 'zone': { const z = Number(el.dataset.z); renderer.centerOn(...ZONE_CENTER(z)); openPanel({ kind: 'zone', z }); break; }

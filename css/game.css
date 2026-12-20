@@ -337,6 +337,8 @@ dialog#auth-modal { border: 4px solid var(--trait); border-radius: 20px; padding
 .rchip.warn { background: #fff1b8; } .rchip.warn small { color: #9a6200; }
 .rchip.none small { color: var(--muted); font-weight: 700; }
 .rchip.sel { outline: 3px solid var(--or); }
+.rchip.toggle { background: transparent; border-style: dashed; }
+.rchip.toggle small { color: var(--muted); font-weight: 700; }
 #questbar .help { width: 34px; height: 34px; border-radius: 50%; background: linear-gradient(#9ee6ff, var(--cyan)); border: 3px solid var(--trait); box-shadow: 0 2px 0 var(--trait); display: grid; place-items: center; font-weight: 900; font-size: 18px; color: #06263f; flex: none; }
 #questbar .help.pulse { animation: glowh 0.8s infinite alternate; }
 @keyframes glowh { to { box-shadow: 0 2px 0 var(--trait), 0 0 14px #35b8e6; transform: scale(1.08); } }
