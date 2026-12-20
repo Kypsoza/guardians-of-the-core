@@ -972,7 +972,14 @@ function bindInput() {
   $('alertbubble').addEventListener('click', (e) => { e.stopPropagation(); ui.alertsOpen = !ui.alertsOpen; renderAlerts(); });
   $('marketlist').addEventListener('click', (e) => { const el = e.target.closest('[data-act]'); if (el) { e.stopPropagation(); handleAct(el); ui.marketOpen = false; $('marketlist').hidden = true; } });
   $('marketbubble').addEventListener('click', (e) => { e.stopPropagation(); ui.marketOpen = !ui.marketOpen; renderMarketBubble(); });
-  $('panel').addEventListener('pointerdown', () => { panelPointer = true; });
+  let panelPointerStart = null;
+  $('panel').addEventListener('pointerdown', (e) => { panelPointer = true; panelPointerStart = { x: e.clientX, y: e.clientY }; });
+  $('panel').addEventListener('pointermove', (e) => {
+    if (!panelPointer || !panelPointerStart) return;
+    // Un vrai scroll (déplacement du doigt) ne doit pas figer l'affichage (chronos, etc.) : on ne
+    // protège du re-rendu que le doigt posé sans bouger, le temps de viser un bouton à toucher.
+    if (Math.abs(e.clientX - panelPointerStart.x) > 6 || Math.abs(e.clientY - panelPointerStart.y) > 6) panelPointer = false;
+  });
   window.addEventListener('pointerup', () => { setTimeout(() => { panelPointer = false; }, 0); });
   $('modal').addEventListener('click', (e) => { const el = e.target.closest('[data-act]'); if (el && el.type !== 'checkbox' && el.dataset.act) handleAct(el); });
   $('modal').addEventListener('change', (e) => { const el = e.target.closest('[data-act]'); if (el) handleAct(el); });

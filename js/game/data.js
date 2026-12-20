@@ -46,7 +46,7 @@ export const GEM_BATCH = 100; // gemmes données à chaque échange
 // Un seul échange par ressource toutes les GEM_COOLDOWN secondes, et au plus GEM_HOURLY_CAP gemmes
 // obtenues par échange sur une fenêtre glissante d'une heure (empêche de vider un stock immense
 // d'un coup contre une pile de gemmes).
-export const GEM_COOLDOWN = 600; // 10 min
+export const GEM_COOLDOWN = 300; // 5 min
 export const GEM_HOURLY_CAP = 600;
 export const GEM_RATE = {
   bois: 100000, pierre: 100000, planches: 50000, ble: 50000, sable: 50000, pain: 50000, beton: 50000,
@@ -278,8 +278,8 @@ export function upgradeExtra(type, lvl) {
 // Pannes : un bâtiment tombe en panne au hasard de temps en temps, et doit être réparé avec une
 // ressource qu'il ne produit ET n'utilise PAS lui-même (sinon le réparer reviendrait à piocher
 // dans son propre stock), prise dans une famille d'outils/matières adaptée à son niveau technique.
-export const BREAKDOWN_MIN_GAP = 180; // secondes mini entre deux pannes
-export const BREAKDOWN_MAX_GAP = 360; // secondes maxi entre deux pannes
+export const BREAKDOWN_MIN_GAP = 150; // secondes mini entre deux pannes
+export const BREAKDOWN_MAX_GAP = 300; // secondes maxi entre deux pannes
 export function repairResource(type) {
   const d = BUILDINGS[type];
   const skip = new Set([...Object.keys(d.prod || {}), ...Object.keys(d.use || {})]);
@@ -319,16 +319,16 @@ export function researchTime(type) {
   const d = BUILDINGS[type];
   const tiers = [...Object.keys(d.cost || {}), ...Object.keys(d.use || {})].map((r) => RES[r].tier);
   const maxTier = Math.max(0, ...tiers);
-  return Math.min(1500, Math.round(Math.max(30, (d.time || 4) * 6) + maxTier * 45)); // 30 s à 25 min
+  return Math.min(300, Math.round(Math.max(30, (d.time || 4) * 6) + maxTier * 20)); // 30 s à 5 min max
 }
 
 // Routes à paliers : un vrai avantage global de production (logistique plus rapide), pas juste
 // cosmétique, débloqué au labo (une seule chaîne, pas liée à un bâtiment précis).
 export const ROAD_TIERS = [
   { id: 'chemin', name: 'Chemin de terre', mult: 1 },
-  { id: 'route', name: 'Route asphaltée', cost: { beton: 2000, acier: 500 }, time: 600, mult: 1.08,
+  { id: 'route', name: 'Route asphaltée', cost: { beton: 2000, acier: 500 }, time: 180, mult: 1.08,
     desc: 'Un vrai revêtement sur tout le réseau : la logistique est plus rapide, +8 % de production partout.' },
-  { id: 'autoroute', name: 'Autoroute automatisée', cost: { acier: 30000, electronique: 3000 }, time: 1200, mult: 1.15,
+  { id: 'autoroute', name: 'Autoroute automatisée', cost: { acier: 30000, electronique: 3000 }, time: 300, mult: 1.15,
     desc: 'Camions autonomes et flux optimisé sur tout le réseau : encore +15 % de production partout.' },
 ];
 
