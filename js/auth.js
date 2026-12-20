@@ -132,6 +132,17 @@ function loadStackApp() {
   return stackAppPromise;
 }
 
+/**
+ * Précharge le SDK Google en tâche de fond (ex. dès l'ouverture de la fenêtre de compte), pour que
+ * le clic sur « Continuer avec Google » n'ait plus de chargement réseau entre le clic et la
+ * redirection : certains navigateurs annulent silencieusement une redirection/fenêtre d'un site
+ * tiers si elle n'est pas déclenchée immédiatement par le clic (aucune erreur visible, juste rien
+ * qui se passe), d'où le besoin de charger le SDK à l'avance plutôt qu'au moment du clic lui-même.
+ */
+export function preloadGoogleSignIn() {
+  loadStackApp().catch(() => {});
+}
+
 /** Démarre la connexion Google (redirige la page entière, puis revient ici une fois connecté). */
 export async function signInWithGoogle() {
   const app = await loadStackApp();

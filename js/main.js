@@ -2,7 +2,7 @@
 // haut montre le stock et le bilan par seconde. Trois quêtes en haut à droite, trois onglets en bas
 // (Construire, Quêtes, Chantier). On touche un bâtiment pour l'améliorer, le rétrograder ou le vendre.
 
-import { onAuthChange, signIn, signUp, signOut, signInWithGoogle } from './auth.js';
+import { onAuthChange, signIn, signUp, signOut, signInWithGoogle, preloadGoogleSignIn } from './auth.js';
 import { loadGame, saveGame } from './save.js';
 import { RES, BUILDINGS, ERAS, SITES, WORLD_ORDER, CATS, ZONES, TERRAIN, BONUSES, POLL_FREE } from './game/data.js';
 import { createGame, hydrate, TOWNS, ZONE_CENTER } from './game/world.js';
@@ -939,7 +939,7 @@ function handleAct(el) {
     case 'vibe': setPref('gotc_vibe', el.checked ? '1' : '0'); break;
     case 'dark': setPref('gotc_dark', el.checked ? '1' : '0'); applyDark(); break;
     case 'save': persist(true); break;
-    case 'signin': closeModal(); $('auth-modal').showModal(); break;
+    case 'signin': closeModal(); $('auth-modal').showModal(); preloadGoogleSignIn(); break;
     case 'signout': signOut(); connected = false; closeModal(); break;
     case 'reset': if (!ui.confirmReset) { ui.confirmReset = true; settingsModal(); } else resetAll(); break;
     default: break;
