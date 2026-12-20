@@ -142,6 +142,7 @@ export function createGame(meta = { points: 0, done: [] }, site = 'cadarache') {
     bonusUp: {}, free: {}, pollution: 0, boostLeft: 0, buildBoostLeft: 0, techOfferUsed: false,
     bonus: { next: 240, active: null },
     diplo: { next: 150, active: null, choice: null },
+    hazmat: { risk: 0, incident: null, poll: 0 },
     quests: { done: [], claimed: [] }, deliveries: {}, stats: { made: {}, harvest: 0, built: {} },
     seen: {}, story: [], tutorial: null, savedAt: null, rev: 1,
   };
@@ -174,6 +175,7 @@ export function hydrate(saved) {
   saved.techOfferUsed ??= false;
   saved.buildBoostLeft ??= 0;
   saved.diplo ??= { next: 150, active: null, choice: null };
+  saved.hazmat ??= { risk: 0, incident: null, poll: 0 };
   // v4.1 : le courant passe par les routes, les pylônes disparaissent (remboursés à 100 %).
   for (const b of saved.buildings.filter((x) => x.type === 'pylone')) for (const [r, n] of Object.entries(b.spent || {})) saved.stock[r] = (saved.stock[r] || 0) + n;
   saved.buildings = saved.buildings.filter((x) => x.type !== 'pylone');

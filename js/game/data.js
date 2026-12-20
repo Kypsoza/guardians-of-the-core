@@ -35,6 +35,18 @@ export const RES = {
   helium3: { name: 'Hélium-3', img: 'assets/v5/i_helium3.svg', color: 0xc389ff, tier: 13 },
   glace: { name: 'Glace martienne', img: 'assets/v5/i_glace.svg', color: 0xbfe9ff, tier: 12 },
   methane: { name: 'Méthane', img: 'assets/v5/i_methane.svg', color: 0xff8a4a, tier: 13 },
+  gemme: { name: 'Gemmes', img: 'assets/v5/i_gemme.svg', color: 0x5ab0ff, tier: 98 },
+};
+
+// Change : convertir une ressource en gemmes, pour acheter dans la boutique sans que les prix
+// n'explosent (plus une ressource est avancée, moins il en faut pour le même lot de gemmes).
+// Le taux est fixe, il n'augmente jamais avec les achats ou le temps.
+export const GEM_BATCH = 100; // gemmes données à chaque échange
+export const GEM_RATE = {
+  bois: 100000, pierre: 100000, planches: 50000, ble: 50000, sable: 50000, pain: 50000, beton: 50000,
+  fer: 20000, charbon: 20000, acier: 10000, outils: 10000, cuivre: 5000, uranium: 5000,
+  fil: 2000, combustible: 2000, verre: 2000, electronique: 2000, niobium: 2000, supra: 1000,
+  bobine: 500, deuterium: 500, lithium: 500, tritium: 500, regolithe: 200, glace: 200, helium3: 100, methane: 100,
 };
 
 // Terrains. ore : ressource du gisement (les gisements sont infinis).
@@ -231,9 +243,15 @@ export function levelCap(type) {
 export const STORAGE_BASE = 900;
 export const STORAGE_GROWTH = 2.2;
 
-// Matières radioactives : un silo blindé est obligatoire avant d'en extraire ou d'en fabriquer.
+// Matières dangereuses : un silo blindé est obligatoire avant d'en extraire ou d'en fabriquer.
+// Règle de Bastien : une matière dangereuse sur Terre le reste si on la réutilise ailleurs, et une
+// matière propre à un seul endroit (Lune ou Mars, nulle part ailleurs) y est dangereuse par nature.
+// Donc sur Terre : les matières nucléaires. Sur la Lune : le régolithe et l'hélium-3 (n'existent
+// qu'là-bas). Sur Mars : la glace et le méthane (n'existent qu'là-bas, le méthane est inflammable).
 export const RADIOACTIVE = ['uranium', 'combustible', 'deuterium', 'tritium'];
+export const DANGEROUS = ['uranium', 'combustible', 'deuterium', 'tritium', 'regolithe', 'helium3', 'glace', 'methane'];
 export const NUCLEAR_GATE = ['mine_uranium', 'usine_combustible', 'centrale_fission', 'usine_deuterium', 'usine_tritium', 'centrale_fusion'];
+export const DANGER_GATE = [...NUCLEAR_GATE, 'extracteur', 'raffinerie_helium', 'extracteur_glace', 'usine_methane'];
 export const BONUS_STEP = 0.05; // amélioration bonus : +5 % par niveau, sans consommation en plus
 export const OFFLINE_MAX = 8 * 3600;
 export const HARVEST = 1; // récolte à la main : +1 par toucher
@@ -258,13 +276,14 @@ export const BONUSES = [
   { id: 'visite', name: 'Visite du ministre', icon: '🎩', desc: 'Tout le monde s’applique : production ×2 pendant 3 min.', boost: 2, duration: 180 },
 ];
 
-// Boutique : des avantages payés uniquement en ressources du jeu (jamais d'argent réel).
+// Boutique : des avantages payés en gemmes (jamais d'argent réel), à prix fixe qui n'augmente
+// jamais, pour éviter l'écart qui rendait les achats suivants hors de portée.
 export const SHOP_ITEMS = [
-  { id: 'boost_prod', icon: '⚡', name: 'Boost de production', desc: 'Production ×2 pendant 10 minutes.', kind: 'boost', mins: 10, base: 40 },
-  { id: 'boost_speed', icon: '🏗️', name: 'Chantiers en vitesse', desc: 'Tout ce qui est en construction avance 2× plus vite pendant 10 minutes.', kind: 'buildboost', mins: 10, base: 50 },
-  { id: 'boost_build', icon: '🚀', name: 'Avance d’un coup', desc: 'Fait avancer tous les chantiers en cours de 10 minutes d’un coup.', kind: 'skip', mins: 10, base: 60 },
-  { id: 'prod_hour', icon: '⏩', name: '+1h de production', desc: 'Livre d’un coup ce que tes usines produiraient en 1 heure (toutes les ressources).', kind: 'gift', mins: 60, base: 90 },
-  { id: 'stage_materiaux', icon: '📦', name: 'Livraison de matériaux', desc: 'Reçois tout de suite 20 % de ce qu’il manque pour l’étape en cours.', kind: 'stage_gift', mins: 0, base: 70 },
+  { id: 'boost_prod', icon: '⚡', name: 'Boost de production', desc: 'Production ×2 pendant 10 minutes.', kind: 'boost', mins: 10, gems: 150 },
+  { id: 'boost_speed', icon: '🏗️', name: 'Chantiers en vitesse', desc: 'Tout ce qui est en construction avance 2× plus vite pendant 10 minutes.', kind: 'buildboost', mins: 10, gems: 150 },
+  { id: 'boost_build', icon: '🚀', name: 'Avance d’un coup', desc: 'Fait avancer tous les chantiers en cours de 10 minutes d’un coup.', kind: 'skip', mins: 10, gems: 200 },
+  { id: 'prod_hour', icon: '⏩', name: '+1h de production', desc: 'Livre d’un coup ce que tes usines produiraient en 1 heure (toutes les ressources).', kind: 'gift', mins: 60, gems: 300 },
+  { id: 'stage_materiaux', icon: '📦', name: 'Livraison de matériaux', desc: 'Reçois tout de suite 20 % de ce qu’il manque pour l’étape en cours.', kind: 'stage_gift', mins: 0, gems: 250 },
 ];
 
 // Sites du monde après DEMO : une nouvelle carte par pays, avec sa contrainte.

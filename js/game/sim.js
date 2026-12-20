@@ -7,11 +7,11 @@ import {
   MAP_N, RES, BUILDINGS, STAGES, STAGE_TIME, ZONES, UPGRADE_GROWTH, BONUS_STEP, OFFLINE_MAX, HARVEST,
   POLL_FREE, POLL_MAX_MALUS, POLL_SPAN, BONUSES, SITES, WORLD_ORDER, PRESTIGE_BONUS, plantStages, CLEAR_COST, CLEAR_GIFT, BRIDGE_COST, ERAS,
   moonStages, MOON_PREP_COST, marsStages, MARS_PREP_COST, SHOP_ITEMS,
-  STORAGE_BASE, STORAGE_GROWTH, NUCLEAR_GATE, levelCap,
+  STORAGE_BASE, STORAGE_GROWTH, NUCLEAR_GATE, DANGER_GATE, levelCap, GEM_RATE, GEM_BATCH,
 } from './data.js';
 import { createGame, addBuilding, zoneOf } from './world.js';
 
-export { ERAS, MOON_PREP_COST, MARS_PREP_COST, SHOP_ITEMS, STORAGE_BASE, STORAGE_GROWTH, levelCap };
+export { ERAS, MOON_PREP_COST, MARS_PREP_COST, SHOP_ITEMS, STORAGE_BASE, STORAGE_GROWTH, levelCap, GEM_RATE, GEM_BATCH };
 export const bus = new EventTarget();
 const emit = (type, detail) => bus.dispatchEvent(new CustomEvent(type, { detail }));
 const toast = (text, good = false) => emit('toast', { text, good });
@@ -112,7 +112,7 @@ export function placeError(S, type, c, r, ignore = null) {
   const d = BUILDINGS[type]; const s = sizeOfType(type);
   const occ = net(S).occ;
   if ((S.site === 'lune' || S.site === 'mars') && type !== 'dome' && type !== 'route' && !hasDome(S)) return 'il faut d’abord un dôme pressurisé';
-  if (NUCLEAR_GATE.includes(type) && !hasSilo(S)) return 'il faut d’abord un silo blindé pour les matières radioactives';
+  if (DANGER_GATE.includes(type) && !hasSilo(S)) return 'il faut d’abord un silo blindé pour les matières dangereuses';
   if (type === 'route') {
     const t = tileAt(S, c, r);
     if (!t) return 'hors carte';
@@ -337,31 +337,25 @@ export function claimBonus(S) {
   return { def, gift };
 }
 
-// --- Boutique (monnaie en jeu uniquement) -------------------------------------------------------------
+// --- Gemmes et boutique (monnaie en jeu uniquement) ---------------------------------------------------
 
-// La monnaie de la boutique suit toujours ce qui compte vraiment en ce moment, jamais une
-// ressource que le site actuel ne produit plus (ex : le béton sur la Lune ou Mars).
-export function shopCost(S, item) {
-  const n = 1 + unlockLevel(S);
-  const picks = (() => {
-    if (item.kind === 'boost' || item.kind === 'buildboost' || item.kind === 'skip') {
-      const need = Object.keys(curStage(S)?.need || {});
-      return need.length ? need.slice(0, 2) : null;
-    }
-    return null;
-  })() || (() => {
-    const f = flow(S);
-    const top = Object.keys(f.prod).filter((r) => f.prod[r] > 0).sort((a, b) => RES[b].tier - RES[a].tier).slice(0, 2);
-    return top.length ? top : ['bois', 'pierre'];
-  })();
-  const cost = {};
-  picks.forEach((r, i) => { cost[r] = Math.round(item.base * n * (i === 0 ? 2.2 : 1)); });
-  return cost;
+// Change une ressource contre un lot fixe de gemmes. Le taux ne bouge jamais (ni avec le temps,
+// ni avec le nombre d'échanges déjà faits) : plus la ressource est avancée, moins il en faut.
+export function gemRateOf(res) { return GEM_RATE[res] || null; }
+export function canExchangeGems(S, res) { const rate = gemRateOf(res); return rate != null && (S.stock[res] || 0) >= rate; }
+export function exchangeForGems(S, res) {
+  const rate = gemRateOf(res);
+  if (rate == null || (S.stock[res] || 0) < rate) { toast('Pas assez pour cet échange.'); emit('sfx', 'error'); return false; }
+  S.stock[res] -= rate;
+  give(S, { gemme: GEM_BATCH });
+  S.rev += 1; emit('sfx', 'done');
+  return true;
 }
+
 export function buyShopItem(S, id) {
   const item = SHOP_ITEMS.find((x) => x.id === id); if (!item) return false;
-  const cost = shopCost(S, item);
-  if (!canAfford(S, cost)) { toast(`Il manque : ${missing(S, cost).map((x) => RES[x].name).join(', ')}.`); emit('sfx', 'error'); return false; }
+  const cost = { gemme: item.gems };
+  if (!canAfford(S, cost)) { toast(`Il manque ${item.gems - Math.floor(S.stock.gemme || 0)} gemmes.`); emit('sfx', 'error'); return false; }
   pay(S, cost);
   if (item.kind === 'boost') S.boostLeft = (S.boostLeft || 0) + item.mins * 60;
   else if (item.kind === 'buildboost') S.buildBoostLeft = (S.buildBoostLeft || 0) + item.mins * 60;
@@ -388,7 +382,7 @@ export function buyShopItem(S, id) {
 function know(S, r) { if (!S.known.includes(r)) S.known.push(r); }
 export const knownRes = (S) => [...S.known].sort((a, b) => RES[a].tier - RES[b].tier);
 const prodMult = (S, b, malus) => {
-  let m = (1 - malus) * (S.boostLeft > 0 ? 2 : 1) * (1 + BONUS_STEP * (S.bonusUp[b.type] || 0)) * (1 + PRESTIGE_BONUS * (S.meta.points || 0)) * (S.diplo?.active?.mult ?? 1) * (S.site !== 'cadarache' ? 1.05 : 1);
+  let m = (1 - malus) * (S.boostLeft > 0 ? 2 : 1) * (1 + BONUS_STEP * (S.bonusUp[b.type] || 0)) * (1 + PRESTIGE_BONUS * (S.meta.points || 0)) * (S.diplo?.active?.mult ?? 1) * (S.hazmat?.incident?.mult ?? 1) * (S.site !== 'cadarache' ? 1.05 : 1);
   if (mods(S).monsoon && b.type === 'ferme') m *= 2;
   if (mods(S).stellarator) m *= 1.2;
   return m;
@@ -414,7 +408,7 @@ export function solve(S, dt = 1) {
   // et plafonnée. Les filtres (qui consomment de l'électricité) gardent le doublement normal par
   // niveau : les améliorer force à faire grandir le réseau électrique en retour.
   const greenMult = (b) => (b.type === 'reforestation' ? Math.min(3, 1 + (b.lvl - 1) * 0.2) : levelMult(b));
-  let poll = 0;
+  let poll = S.hazmat?.poll || 0;
   for (const b of list) { const bd = BUILDINGS[b.type]; poll += (bd.poll || 0) * (bd.cat === 'green' ? greenMult(b) : levelMult(b)) * (b.e || 0) * pollK; }
   const malus = POLL_MAX_MALUS * Math.max(0, Math.min(1, (poll - POLL_FREE) / POLL_SPAN));
   let prod = {}; let use = {}; let supply = 0; let demand = 0; let pr = 1;
@@ -503,6 +497,28 @@ export function tick(S, dt, quiet = false) {
     if (S.diplo.active) { S.diplo.active.left -= dt; if (S.diplo.active.left <= 0) S.diplo.active = null; }
     else if (!S.diplo.choice && (S.diplo.next -= dt) <= 0) spawnDiplo(S);
   }
+  // Risque des matières dangereuses : jamais au hasard, seulement si des bâtiments dangereux
+  // tournent sans silo pour les contenir (silo vendu, ou jamais reconstruit après démolition).
+  hazmatTick(S, dt, quiet);
+}
+const HAZMAT_DELAY = 20; // secondes sans silo avant que l'incident ne se déclenche
+export function hazmatTick(S, dt, quiet = false) {
+  S.hazmat ??= { risk: 0, incident: null, poll: 0 };
+  const h = S.hazmat;
+  const danger = S.buildings.some((b) => DANGER_GATE.includes(b.type));
+  const silo = hasSilo(S);
+  if (danger && !silo) {
+    h.risk += dt;
+    if (h.risk >= HAZMAT_DELAY && !h.incident) {
+      h.incident = { mult: 0.6 };
+      h.poll = (h.poll || 0) + 8;
+      if (!quiet) emit('hazmat', { kind: 'incident' });
+    }
+  } else {
+    h.risk = 0;
+    if (silo && h.incident) { h.incident = null; if (!quiet) emit('hazmat', { kind: 'resolved' }); }
+  }
+  if (h.poll > 0) h.poll = Math.max(0, h.poll - dt * (8 / 150));
 }
 // Diplomatie : tensions (auto, malus temporaire) ou conseil international (choix du joueur), pays seulement.
 export function spawnDiplo(S) {

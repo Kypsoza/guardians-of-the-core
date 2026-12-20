@@ -198,6 +198,18 @@ function renderDiplo() {
   const key = `${cls}|${html}`;
   if (key !== lastDiplo) { el.innerHTML = html; el.className = cls; el.hidden = false; lastDiplo = key; }
 }
+
+// --- Risque des matières dangereuses : bandeau d'incident (silo manquant) ---------------------------------
+G.bus.addEventListener('hazmat', (e) => {
+  if (e.detail.kind === 'incident') { toast('☣️ Incident : une matière dangereuse fuit sans silo pour la contenir. Production ralentie et pollution en hausse, reconstruis un silo blindé.'); sfx.play('error'); }
+  else toast('✅ Silo reconstruit : l’incident est contenu, la production reprend normalement.', true);
+});
+function renderHazmat() {
+  const el = $('incident');
+  if (!S.hazmat?.incident) { if (!el.hidden) el.hidden = true; return; }
+  el.innerHTML = '☣️ Fuite de matière dangereuse : production ×0,6. Reconstruis un silo blindé.';
+  el.hidden = false;
+}
 function questHint(id) {
   const q = Q.questList(S).find((x) => x.id === id);
   if (!q) return;
@@ -371,17 +383,27 @@ function buildPanel() {
     <div class="cards">${types.map(card).join('')}</div>`;
 }
 function shopPanel() {
-  const have = (cost) => Object.entries(cost).map(([r, n]) => `<span class="cost${(S.stock[r] || 0) < n ? ' miss' : ''}">${ic(r)}${fmt(S.stock[r] || 0)}</span>`).join(' ');
   const card = (item) => {
-    const cost = G.shopCost(S, item); const ok = G.canAfford(S, cost);
+    const cost = { gemme: item.gems }; const ok = G.canAfford(S, cost);
     return `<button class="bcard" type="button" data-act="buy-shop" data-id="${item.id}" ${ok ? '' : 'disabled'}>
       <b>${item.icon} ${esc(item.name)}</b>
       <small>${esc(item.desc)}</small>
-      <small class="where">Coût : ${costHtml(cost)}</small>
-      <small class="where">Tu as : ${have(cost)}</small></button>`;
+      <small class="where">Coût : ${ic('gemme')}${fmt(item.gems)}</small></button>`;
   };
-  return `<div class="ph"><b>🛍️ Boutique</b><small>Des avantages payés avec tes ressources. Jamais d’argent réel.</small></div>
-    <div class="cards">${G.SHOP_ITEMS.map(card).join('')}</div>`;
+  const exch = (res) => {
+    const rate = G.GEM_RATE[res]; const ok = G.canExchangeGems(S, res);
+    return `<button class="bcard" type="button" data-act="exchange-gems" data-res="${res}" ${ok ? '' : 'disabled'}>
+      <b>${ic(res)} ${esc(RES[res].name)}</b>
+      <small class="where">${fmt(rate)} ${esc(RES[res].name.toLowerCase())} → ${ic('gemme')}${G.GEM_BATCH}</small>
+      <small class="where">Tu as : ${fmt(S.stock[res] || 0)}</small></button>`;
+  };
+  const exchangeable = G.knownRes(S).filter((r) => G.GEM_RATE[r]);
+  return `<div class="ph"><b>🛍️ Boutique</b><small>Des avantages payés en gemmes. Jamais d’argent réel.</small></div>
+    <div class="state ok">${ic('gemme')} Tu as <b>${fmt(S.stock.gemme || 0)}</b> gemmes.</div>
+    <div class="cards">${G.SHOP_ITEMS.map(card).join('')}</div>
+    <h3>Changer des ressources en gemmes</h3>
+    <p class="muted tiny">Taux fixe, ne monte jamais : plus la ressource est avancée, moins il en faut pour le même lot de gemmes.</p>
+    <div class="cards">${exchangeable.map(exch).join('') || '<p class="muted">Pas encore de ressource à changer.</p>'}</div>`;
 }
 function startPlace(type) {
   if (!G.unlocked(S, type)) { sfx.play('error'); return; }
@@ -647,6 +669,7 @@ function handleAct(el) {
     case 'zone': { const z = Number(el.dataset.z); renderer.centerOn(...ZONE_CENTER(z)); openPanel({ kind: 'zone', z }); break; }
     case 'buy-zone': if (G.buyZone(S, Number(el.dataset.z))) closePanel(); break;
     case 'buy-shop': if (G.buyShopItem(S, el.dataset.id)) { vibe(20); toast('Acheté !', true); renderPanel(); } break;
+    case 'exchange-gems': if (G.exchangeForGems(S, el.dataset.res)) { vibe(20); toast(`+${G.GEM_BATCH} gemmes`, true); renderPanel(); } break;
     case 'clear': { const c = Number(el.dataset.c); const r = Number(el.dataset.r); const gift = G.clearObstacle(S, c, r); if (gift) { closePanel(); renderer.popAt(c, r, Object.entries(gift).map(([k, n]) => `${ic(k)}<b>+${fmt(n)}</b>`).join(' ')); } break; }
     case 'pay-stage': if (G.payStage(S)) { vibe(30); toast('Étape payée : le chantier démarre !', true); } break;
     case 'quest-claim': claimQuest(el.dataset.q); break;
@@ -836,7 +859,7 @@ function frame(now) {
   while (acc >= 0.1) { G.tick(S, 0.1); acc -= 0.1; }
   renderer.sync(S, ui, now);
   uiClock += dt;
-  if (uiClock > 0.3) { uiClock = 0; renderResbar(); renderPanel(); renderPlacebar(); updateTabs(); renderDiplo(); }
+  if (uiClock > 0.3) { uiClock = 0; renderResbar(); renderPanel(); renderPlacebar(); updateTabs(); renderDiplo(); renderHazmat(); }
   tipClock += dt;
   if (tipClock > 2) { tipClock = 0; checkTips(); }
   tutorial.update();
