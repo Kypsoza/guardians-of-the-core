@@ -230,6 +230,9 @@ let lastAlerts = '';
 function renderAlerts() {
   const list = computeAlerts();
   const bubble = $('alertbubble');
+  // La grappe d'action (ergonomie pouce) se cache quand une fiche de bâtiment est ouverte, pour ne
+  // pas se superposer à son contenu : la fiche occupe alors la même zone basse de l'écran.
+  if (ui.panel) { bubble.hidden = true; $('alertlist').hidden = true; ui.alertsOpen = false; return; }
   if (!list.length) { bubble.hidden = true; if (!$('alertlist').hidden) { $('alertlist').hidden = true; ui.alertsOpen = false; } lastAlerts = ''; return; }
   bubble.hidden = false;
   setText('alertcount', String(list.length));
@@ -248,6 +251,7 @@ let lastMarket = '';
 function renderMarketBubble() {
   const cpt = S.buildings.find((x) => x.type === 'comptoir');
   const bubble = $('marketbubble');
+  if (ui.panel) { bubble.hidden = true; $('marketlist').hidden = true; ui.marketOpen = false; return; }
   if (!cpt) { bubble.hidden = true; if (!$('marketlist').hidden) { $('marketlist').hidden = true; ui.marketOpen = false; } lastMarket = ''; return; }
   bubble.hidden = false;
   const list = computeMarketAlerts();
@@ -263,7 +267,7 @@ let fabIdx = 0;
 function renderFab() {
   const list = computeAlerts().filter((a) => a.bad);
   const fab = $('fab-next');
-  if (!list.length || ui.place || ui.terrainTool) { fab.hidden = true; fabIdx = 0; return; }
+  if (!list.length || ui.place || ui.terrainTool || ui.panel) { fab.hidden = true; fabIdx = 0; return; }
   fab.hidden = false;
   setText('fab-count', String(list.length));
 }

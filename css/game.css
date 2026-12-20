@@ -505,21 +505,23 @@ html.dark, html.dark body { background: #0a1420; }
 #diplobox.good .dh i i { background: #3fb52a; }
 #diplobox.choice .dh { background: #fff6dd; }
 .dopt { display: block; width: 100%; text-align: left; background: var(--panel); border: 3px solid var(--trait); border-radius: 14px; padding: 8px 10px; box-shadow: 0 3px 0 var(--trait); margin-top: 6px; }
-/* Bulle d'alertes (haut à gauche) : regroupe les messages rouges, cliquables, au lieu d'un bandeau au centre */
-#alertbubble { position: absolute; left: 10px; top: calc(var(--top) + 56px); width: 44px; height: 44px; border-radius: 50%; z-index: 8;
+/* Grappe d'action « ergonomie pouce » (planche 10) : tous les boutons fréquents (alertes, comptoir,
+   problème suivant) regroupés en bas à droite, dans la zone que le pouce atteint en tenant le
+   téléphone à une main, au-dessus de la barre d'onglets. Le haut de l'écran ne garde que l'affichage. */
+#alertbubble { position: absolute; right: 14px; bottom: calc(var(--bot) + 204px); width: 44px; height: 44px; border-radius: 50%; z-index: 8;
   background: var(--rouge); border: 3px solid var(--trait); box-shadow: 0 3px 0 var(--trait); font-size: 18px; display: grid; place-items: center; }
 #alertbubble span::before { content: '⚠️'; }
 #alertbubble b { position: absolute; top: -4px; right: -4px; background: #fff; color: var(--rouge); border: 2px solid var(--trait); border-radius: 10px; font-size: 11px; padding: 0 5px; line-height: 16px; }
-#alertlist { position: absolute; left: 10px; top: calc(var(--top) + 104px); width: min(300px, 80vw); max-height: 50vh; overflow: auto; z-index: 8;
+#alertlist { position: absolute; right: 10px; bottom: calc(var(--bot) + 254px); width: min(300px, 80vw); max-height: 40vh; overflow: auto; z-index: 8;
   background: var(--panel); border: 3px solid var(--trait); border-radius: 14px; box-shadow: 0 3px 0 var(--trait); padding: 6px; display: grid; gap: 4px; }
 .arow { display: flex; align-items: center; gap: 8px; text-align: left; background: #fff1d6; border: 2px solid var(--trait); border-radius: 10px; padding: 6px 8px; font-size: 13px; font-weight: 700; }
-/* Bulle du comptoir (offres/contrats), juste sous la bulle d'alertes */
-#marketbubble { position: absolute; left: 10px; top: calc(var(--top) + 108px); width: 44px; height: 44px; border-radius: 50%; z-index: 8;
+/* Bulle du comptoir (offres/contrats), juste au-dessus de la bulle d'alertes dans la grappe */
+#marketbubble { position: absolute; right: 14px; bottom: calc(var(--bot) + 150px); width: 44px; height: 44px; border-radius: 50%; z-index: 8;
   background: var(--or); border: 3px solid var(--trait); box-shadow: 0 3px 0 var(--trait); font-size: 18px; display: grid; place-items: center; }
 #marketbubble span::before { content: '🏦'; }
 #marketbubble b { position: absolute; top: -4px; right: -4px; background: #fff; color: var(--or); border: 2px solid var(--trait); border-radius: 10px; font-size: 11px; padding: 0 5px; line-height: 16px; }
 #marketbubble b:empty { display: none; }
-#marketlist { position: absolute; left: 10px; top: calc(var(--top) + 156px); width: min(300px, 80vw); max-height: 50vh; overflow: auto; z-index: 8;
+#marketlist { position: absolute; right: 10px; bottom: calc(var(--bot) + 200px); width: min(300px, 80vw); max-height: 40vh; overflow: auto; z-index: 8;
   background: var(--panel); border: 3px solid var(--trait); border-radius: 14px; box-shadow: 0 3px 0 var(--trait); padding: 6px; display: grid; gap: 4px; }
 /* Bouton flottant « Problème suivant » : centre la caméra sur le prochain souci à chaque appui. */
 #fab-next { position: absolute; right: 14px; bottom: calc(var(--bot) + 86px); width: 52px; height: 52px; border-radius: 50%; z-index: 9;
