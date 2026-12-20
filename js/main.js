@@ -214,6 +214,9 @@ function computeAlerts() {
   }
   if (S.site !== 'cadarache' && S.diplo.active?.kind === 'tension') list.push({ k: 'diplo', icon: '🏛️', text: `Tension diplomatique : production ×0,7 (${Math.ceil(S.diplo.active.left)} s)`, act: 'res', res: 'power', bad: true });
   if (S.hazmat?.incident) list.push({ k: 'hazmat', icon: '☣️', text: 'Fuite de matière dangereuse : production ×0,6, reconstruis un silo blindé.', act: 'place', type: 'silo', bad: true });
+  for (const b of S.buildings) if (b.broken) list.push({ k: `broken-${b.id}`, icon: '🔧', text: `${esc(bname(b))} en panne : ${fmt(b.broken.cost)} ${esc(RES[b.broken.res].name.toLowerCase())} pour réparer`, act: 'goto', id: b.id, bad: true });
+  if (S.weather?.upcoming) { const w = G.WEATHER_TYPES[S.weather.upcoming.kind]; list.push({ k: 'weather-warn', icon: w.icon, text: `${w.name} dans ${Math.ceil(S.weather.upcoming.left)} s`, act: 'res', res: 'power' }); }
+  if (S.weather?.active) { const w = G.WEATHER_TYPES[S.weather.active.kind]; list.push({ k: 'weather-active', icon: w.icon, text: `${w.name} en cours (${Math.ceil(S.weather.active.left)} s)`, act: 'res', res: 'power' }); }
   return list;
 }
 let lastAlerts = '';
@@ -298,6 +301,7 @@ function statusLine(b) {
   if (b.busy) return `<div class="state work">${b.busy.kind ? '⬆ Amélioration' : '🔨 Construction'} : ${Math.ceil(b.busy.left)} s</div>`;
   if (d.kind === 'warehouse') return `<div class="state ok">🏬 Tout ce qui le touche, ou qui y est relié par la route, va dans ton stock.</div><div class="state ok">📦 Capacité : ${fmt(G.STORAGE_BASE * G.STORAGE_GROWTH ** (b.lvl - 1))} par ressource non dangereuse (${fmt(G.flow(S).cap('bois'))} au total avec tes autres entrepôts).</div>`;
   if (b.type === 'silo') return `<div class="state ok">☣️ Confinement obligatoire pour les matières dangereuses (uranium, combustible, deutérium, tritium, et sur la Lune/Mars le régolithe, l’hélium-3, la glace, le méthane).</div><div class="state ok">📦 Capacité : ${fmt(G.STORAGE_BASE * G.STORAGE_GROWTH ** (b.lvl - 1))} par matière dangereuse (${fmt(G.flow(S).cap('uranium'))} au total avec tes autres silos).</div>`;
+  if (b.broken) return `<div class="state bad">🔧 En panne : il faut ${ic(b.broken.res)} ${fmt(b.broken.cost)} ${esc(RES[b.broken.res].name.toLowerCase())} pour réparer. <button class="link" data-act="repair" data-id="${b.id}">Réparer</button></div>`;
   if (!x) return '';
   if (!x.conn) return '<div class="state bad">🛣️ Pas relié : il doit toucher un entrepôt, ou une route qui mène à un entrepôt.</div>';
   if (!x.cov) return '<div class="state bad">🔌 Pas de courant : relie-le par la route à un moulin ou une centrale (le courant passe par les routes).</div>';
@@ -548,9 +552,21 @@ function renderPlacebar() {
 
 // --- Quêtes et chantier (onglets) ---------------------------------------------------------------------
 
+function dailyPanel() {
+  const d = G.dailyCheck(S);
+  const rows = Object.keys(G.DAILY_TARGETS).map((k) => {
+    const target = G.DAILY_TARGETS[k]; const have = d[k] || 0; const done = have >= target; const claimed = d.claimed.includes(k);
+    return `<div class="item two${claimed ? ' got' : ''}"><span class="vi">${k === 'sell' ? '🏦' : k === 'build' ? '🏗️' : '⬆'}</span><span><b>${esc(G.DAILY_LABEL[k])}</b>
+      <i class="bar"><i style="width:${Math.round(Math.min(1, have / target) * 100)}%"></i></i>
+      <small>${fmt(Math.min(have, target))} / ${fmt(target)} · Récompense : ${Object.entries(G.DAILY_REWARD[k]).map(([r, n]) => `${ic(r)}${fmt(n)}`).join(' ')}</small></span>
+      <div class="row">${claimed ? '<small class="muted">✅</small>' : done ? `<button class="primary small" data-act="daily-claim" data-kind="${k}">Récupérer</button>` : ''}</div></div>`;
+  }).join('');
+  return `<h3>Quêtes du jour</h3><div class="list">${rows}</div>`;
+}
 function questsPanel() {
   const all = Q.questList(S); const done = S.quests.claimed.length;
   return `<div class="ph"><b>📜 Quêtes</b><small>${done} réussies sur ${all.length}</small></div>
+    ${dailyPanel()}
     <div class="list">${Q.activeQuests(S).map((q) => {
     const ready = Q.questReady(S, q);
     return `<div class="item two${ready ? ' got' : ''}"><span class="vi">${q.icon}</span><span><b>${esc(q.text)}</b>
@@ -776,6 +792,8 @@ function handleAct(el) {
     case 'clear': { const c = Number(el.dataset.c); const r = Number(el.dataset.r); const gift = G.clearObstacle(S, c, r); if (gift) { closePanel(); renderer.popAt(c, r, Object.entries(gift).map(([k, n]) => `${ic(k)}<b>+${fmt(n)}</b>`).join(' ')); } break; }
     case 'pay-stage': if (G.payStage(S)) { vibe(30); toast('Étape payée : le chantier démarre !', true); } break;
     case 'quest-claim': claimQuest(el.dataset.q); break;
+    case 'repair': { const b = G.byId(S, id); if (b && G.repairBuilding(S, b.id)) { vibe(20); toast('Réparé !', true); } break; }
+    case 'daily-claim': { if (G.claimDaily(S, el.dataset.kind)) { vibe(20); toast('Récompense récupérée !', true); } break; }
     case 'quest-hint': questHint(el.dataset.q); break;
     case 'bonus': { const r = G.claimBonus(S); if (r) { vibe(30); toast(r.gift ? `${r.def.icon} ${Object.entries(r.gift).map(([k, n]) => `+${fmt(n)} ${RES[k].name.toLowerCase()}`).join(', ')}` : `${r.def.icon} Production ×2 pendant 3 min !`, true); } break; }
     case 'era-intro': closeModal(); eraIntro(); break;

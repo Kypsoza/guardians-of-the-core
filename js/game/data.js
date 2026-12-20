@@ -273,6 +273,19 @@ export function upgradeExtra(type, lvl) {
   return extra;
 }
 
+// Pannes : un bâtiment tombe en panne au hasard de temps en temps, et doit être réparé avec une
+// ressource qu'il ne produit ET n'utilise PAS lui-même (sinon le réparer reviendrait à piocher
+// dans son propre stock), prise dans une famille d'outils/matières adaptée à son niveau technique.
+export const BREAKDOWN_MIN_GAP = 180; // secondes mini entre deux pannes
+export const BREAKDOWN_MAX_GAP = 360; // secondes maxi entre deux pannes
+export function repairResource(type) {
+  const d = BUILDINGS[type];
+  const skip = new Set([...Object.keys(d.prod || {}), ...Object.keys(d.use || {})]);
+  const maxTier = Math.max(0, ...Object.keys(d.cost || {}).map((r) => RES[r].tier));
+  const pool = maxTier >= 8 ? ['supra', 'electronique', 'outils', 'planches'] : maxTier >= 5 ? ['electronique', 'outils', 'planches', 'pierre'] : ['outils', 'planches', 'pierre', 'bois'];
+  return pool.find((r) => !skip.has(r)) || 'planches';
+}
+
 // Comptoir : prix de base par ressource (plus une ressource est avancée, plus elle vaut cher à
 // l'unité), et dynamique de marché (une vente fait baisser son prix, un achat le fait monter,
 // il revient tout seul vers son prix de base avec le temps si on arrête d'y toucher).

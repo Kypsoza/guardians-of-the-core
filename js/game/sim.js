@@ -9,7 +9,7 @@ import {
   moonStages, MOON_PREP_COST, marsStages, MARS_PREP_COST, SHOP_ITEMS,
   STORAGE_BASE, STORAGE_GROWTH, NUCLEAR_GATE, DANGER_GATE, DANGEROUS, levelCap, GEM_RATE, GEM_BATCH,
   MONEY_START_LEVEL, upgradeExtra, priceBase, MARKET_RECOVER_TIME, MARKET_OFFER_DURATION, MARKET_CONTRACT_DURATION,
-  GEM_COOLDOWN, GEM_HOURLY_CAP,
+  GEM_COOLDOWN, GEM_HOURLY_CAP, BREAKDOWN_MIN_GAP, BREAKDOWN_MAX_GAP, repairResource,
 } from './data.js';
 import { createGame, addBuilding, zoneOf } from './world.js';
 
@@ -237,6 +237,7 @@ export function build(S, type, c, r) {
   b.spent = { ...cost };
   if (d.time) { const t = d.time * (mods(S).lowGrav ? 0.75 : 1); b.busy = { left: t, total: t }; }
   S.stats.built[type] = (S.stats.built[type] || 0) + 1;
+  dailyCheck(S).build += 1;
   for (const k of Object.keys(d.prod || {})) know(S, k);
   emit('sfx', 'build'); emit('built', { b });
   return b;
@@ -259,6 +260,7 @@ export function upgrade(S, b) {
   pay(S, cost); addTo(b.spent, cost); b.lvl += 1;
   b.busy = { left: Math.min(10, 1 + b.lvl * 0.5), total: Math.min(10, 1 + b.lvl * 0.5), kind: 'up' };
   S.rev += 1;
+  dailyCheck(S).upgrade += 1;
   emit('sfx', 'upgrade'); emit('upgraded', { b });
   return true;
 }
@@ -456,8 +458,52 @@ export function buyShopItem(S, id) {
 
 function know(S, r) { if (!S.known.includes(r)) S.known.push(r); }
 export const knownRes = (S) => [...S.known].sort((a, b) => RES[a].tier - RES[b].tier);
+// Bonus de grappe : des bâtiments du même type construits les uns près des autres se boostent
+// un peu entre eux (jusqu'à 3 voisins), pour encourager à regrouper plutôt qu'à tout disperser.
+const CLUSTER_RADIUS = 3;
+const CLUSTER_STEP = 0.1;
+const CLUSTER_MAX = 3;
+function clusterBonus(S, b) {
+  const c0 = center(b);
+  let n = 0;
+  for (const o of S.buildings) {
+    if (o === b || o.type !== b.type || o.broken) continue;
+    const c1 = center(o);
+    if (Math.max(Math.abs(c0.c - c1.c), Math.abs(c0.r - c1.r)) <= CLUSTER_RADIUS) n += 1;
+    if (n >= CLUSTER_MAX) break;
+  }
+  return 1 + CLUSTER_STEP * Math.min(CLUSTER_MAX, n);
+}
+// Météo : des passages ponctuels et annoncés à l'avance qui boostent ou freinent les bâtiments
+// liés à l'eau et à l'agriculture, purement décoratif pour tous les autres.
+export const WEATHER_TYPES = {
+  pluie: { name: 'Pluie', icon: '🌧️', mult: { ferme: 1.3, moulin: 1.2, barrage: 1.2 } },
+  secheresse: { name: 'Sécheresse', icon: '☀️', mult: { ferme: 0.6, moulin: 0.8, barrage: 0.8 } },
+};
+const WEATHER_WARN = 60; // secondes d'annonce avant l'arrivée
+const WEATHER_DURATION = 150;
+function weatherMult(S, b) { const w = S.weather?.active; return w ? (WEATHER_TYPES[w.kind]?.mult[b.type] ?? 1) : 1; }
+export function weatherTick(S, dt, quiet = false) {
+  S.weather ??= { active: null, upcoming: null, next: 150 + Math.random() * 150 };
+  const w = S.weather;
+  if (w.active) { w.active.left -= dt; if (w.active.left <= 0) { w.active = null; w.next = 240 + Math.random() * 240; } return; }
+  if (w.upcoming) {
+    w.upcoming.left -= dt;
+    if (w.upcoming.left <= 0) {
+      const kind = w.upcoming.kind; w.active = { kind, left: WEATHER_DURATION, total: WEATHER_DURATION }; w.upcoming = null;
+      if (!quiet) emit('weather', { kind: 'start', type: kind });
+    }
+    return;
+  }
+  if (S.site !== 'cadarache') return; // décor local à Cadarache pour l'instant
+  if ((w.next -= dt) <= 0) {
+    const kinds = Object.keys(WEATHER_TYPES); const kind = kinds[Math.floor(Math.random() * kinds.length)];
+    w.upcoming = { kind, left: WEATHER_WARN, total: WEATHER_WARN };
+    if (!quiet) emit('weather', { kind: 'warn', type: kind });
+  }
+}
 const prodMult = (S, b, malus) => {
-  let m = (1 - malus) * (S.boostLeft > 0 ? 2 : 1) * (1 + BONUS_STEP * (S.bonusUp[b.type] || 0)) * (1 + PRESTIGE_BONUS * (S.meta.points || 0)) * (S.diplo?.active?.mult ?? 1) * (S.hazmat?.incident?.mult ?? 1) * (S.site !== 'cadarache' ? 1.05 : 1);
+  let m = (1 - malus) * (S.boostLeft > 0 ? 2 : 1) * (1 + BONUS_STEP * (S.bonusUp[b.type] || 0)) * (1 + PRESTIGE_BONUS * (S.meta.points || 0)) * (S.diplo?.active?.mult ?? 1) * (S.hazmat?.incident?.mult ?? 1) * (S.site !== 'cadarache' ? 1.05 : 1) * clusterBonus(S, b) * weatherMult(S, b);
   if (mods(S).monsoon && b.type === 'ferme') m *= 2;
   if (mods(S).stellarator) m *= 1.2;
   return m;
@@ -473,7 +519,7 @@ export function solve(S, dt = 1) {
     const d = BUILDINGS[b.type];
     const conn = !needsConn(d) || nt.conn.has(b.id);
     const cov = !d.kw || isCovered(S, b);
-    const ok = !b.busy && conn && cov;
+    const ok = !b.busy && !b.broken && conn && cov;
     st.set(b.id, { b, d, m: levelMult(b), conn, cov, eIn: ok ? 1 : 0, e: 0, miss: null, pr: 1 });
   }
   // Pollution (douce) : d'après les bâtiments qui tournent au tour précédent.
@@ -576,6 +622,34 @@ export function tick(S, dt, quiet = false) {
   // tournent sans silo pour les contenir (silo vendu, ou jamais reconstruit après démolition).
   hazmatTick(S, dt, quiet);
   marketTick(S, dt, quiet);
+  breakdownTick(S, dt, quiet);
+  weatherTick(S, dt, quiet);
+}
+// Pannes aléatoires : un bâtiment en activité tombe en panne de temps en temps (jamais plus d'un
+// à la fois), et doit être réparé avec une ressource qu'il ne produit/n'utilise pas lui-même.
+const BREAKDOWN_EXEMPT_CAT = new Set(['green', 'logi']);
+export function breakdownTick(S, dt, quiet = false) {
+  S.breakdown ??= { next: BREAKDOWN_MIN_GAP + Math.random() * (BREAKDOWN_MAX_GAP - BREAKDOWN_MIN_GAP) };
+  const bk = S.breakdown;
+  if (S.buildings.some((b) => b.broken)) return;
+  if ((bk.next -= dt) > 0) return;
+  bk.next = BREAKDOWN_MIN_GAP + Math.random() * (BREAKDOWN_MAX_GAP - BREAKDOWN_MIN_GAP);
+  const candidates = S.buildings.filter((b) => !b.broken && !b.busy && ACTIVE.has(BUILDINGS[b.type].kind) && !BREAKDOWN_EXEMPT_CAT.has(BUILDINGS[b.type].cat));
+  if (!candidates.length) return;
+  const b = candidates[Math.floor(Math.random() * candidates.length)];
+  const res = repairResource(b.type);
+  const cost = Math.max(10, Math.round(20 * 1.4 ** (b.lvl - 1)));
+  b.broken = { res, cost };
+  if (!quiet) emit('breakdown', { b });
+}
+export function repairBuilding(S, id) {
+  const b = S.buildings.find((x) => x.id === id);
+  if (!b?.broken) return false;
+  const { res, cost } = b.broken;
+  if ((S.stock[res] || 0) < cost) { toast(`Il manque ${Math.ceil(cost - (S.stock[res] || 0))} ${RES[res].name.toLowerCase()} pour réparer.`); emit('sfx', 'error'); return false; }
+  S.stock[res] -= cost; b.broken = null; S.rev += 1;
+  emit('sfx', 'done'); emit('repaired', { b });
+  return true;
 }
 const HAZMAT_DELAY = 20; // secondes sans silo avant que l'incident ne se déclenche
 export function hazmatTick(S, dt, quiet = false) {
@@ -615,6 +689,7 @@ export function sellAtMarket(S, res, qty) {
   const revenue = Math.round(qty * marketPrice(S, res));
   S.stock[res] = Math.max(0, (S.stock[res] || 0) - qty);
   give(S, { argent: revenue }); nudgeMarket(S, res, qty, -1); know(S, 'argent'); S.rev += 1;
+  dailyCheck(S).sell += revenue;
   emit('sfx', 'click');
   return revenue;
 }
@@ -647,6 +722,7 @@ export function sellToContract(S, qty) {
   const revenue = Math.round(qty * c.price);
   S.stock[c.res] = Math.max(0, (S.stock[c.res] || 0) - qty);
   give(S, { argent: revenue }); know(S, 'argent'); S.rev += 1;
+  dailyCheck(S).sell += revenue;
   emit('sfx', 'click');
   return revenue;
 }
@@ -672,6 +748,25 @@ export function marketTick(S, dt, quiet = false) {
     }
     m.offerTimer = 120 + Math.random() * 120;
   }
+}
+
+// Quêtes du jour : 3 objectifs simples qui se remettent à zéro chaque jour civil (calendrier réel,
+// pas le temps de jeu), pour donner un petit coup de pouce régulier sans dépendre de la progression.
+export const DAILY_TARGETS = { sell: 500, build: 1, upgrade: 3 };
+export const DAILY_REWARD = { sell: { argent: 200 }, build: { bois: 300, pierre: 300 }, upgrade: { gemme: 20 } };
+export const DAILY_LABEL = { sell: 'Vendre pour 500 argent au comptoir', build: 'Construire 1 bâtiment', upgrade: 'Améliorer 3 fois' };
+const today = () => new Date().toISOString().slice(0, 10);
+export function dailyCheck(S) {
+  const d = today();
+  if (!S.daily || S.daily.day !== d) S.daily = { day: d, sell: 0, build: 0, upgrade: 0, claimed: [] };
+  return S.daily;
+}
+export function claimDaily(S, kind) {
+  const d = dailyCheck(S);
+  if (d.claimed.includes(kind) || (d[kind] || 0) < DAILY_TARGETS[kind]) return false;
+  give(S, DAILY_REWARD[kind]); d.claimed.push(kind); S.rev += 1;
+  emit('sfx', 'done');
+  return true;
 }
 
 // Diplomatie : tensions (auto, malus temporaire) ou conseil international (choix du joueur), pays seulement.
