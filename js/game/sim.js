@@ -63,7 +63,7 @@ export function startResearch(S, type) {
   if (!canAfford(S, cost)) { toast(`Il manque : ${missing(S, cost).map((x) => RES[x].name).join(', ')}.`); emit('sfx', 'error'); return false; }
   pay(S, cost);
   const t = researchTime(type);
-  S.research.active = { type, left: t, total: t };
+  S.research.active = { type, left: t, total: t, cost };
   S.rev += 1; emit('sfx', 'build');
   return true;
 }
@@ -77,7 +77,7 @@ export function startRoadResearch(S) {
   const tier = ROAD_TIERS[S.research.roadTier + 1];
   if (!canAfford(S, tier.cost)) { toast(`Il manque : ${missing(S, tier.cost).map((x) => RES[x].name).join(', ')}.`); emit('sfx', 'error'); return false; }
   pay(S, tier.cost);
-  S.research.active = { road: true, left: tier.time, total: tier.time };
+  S.research.active = { road: true, left: tier.time, total: tier.time, cost: tier.cost };
   S.rev += 1; emit('sfx', 'build');
   return true;
 }
@@ -85,6 +85,37 @@ export function roadMult(S) {
   const tier = S.research?.roadTier || 0;
   let m = 1; for (let i = 1; i <= tier; i += 1) m *= ROAD_TIERS[i].mult;
   return m;
+}
+// Annuler une recherche en cours (remboursée en entier, rien n'avait encore été produit), et une
+// file d'attente pour enchaîner plusieurs recherches sans revenir cliquer à chaque fois.
+export function cancelResearch(S) {
+  if (!S.research?.active) return false;
+  give(S, S.research.active.cost || {});
+  S.research.active = null; S.rev += 1;
+  emit('sfx', 'click');
+  processResearchQueue(S);
+  return true;
+}
+export function queueResearch(S, type) {
+  if (!hasLabo(S)) { toast('Il faut un laboratoire de recherche.'); emit('sfx', 'error'); return false; }
+  S.research.queue ??= [];
+  if (type === '__road__') {
+    if ((S.research.roadTier || 0) + 1 >= ROAD_TIERS.length || S.research.queue.includes('__road__')) return false;
+  } else if (researched(S, type) || S.research.queue.includes(type)) return false;
+  if (!S.research.active) return type === '__road__' ? startRoadResearch(S) : startResearch(S, type);
+  S.research.queue.push(type); S.rev += 1; emit('sfx', 'click');
+  return true;
+}
+export function dequeueResearch(S, i) {
+  S.research?.queue?.splice(i, 1); S.rev += 1;
+}
+function processResearchQueue(S) {
+  S.research.queue ??= [];
+  while (!S.research.active && S.research.queue.length) {
+    const next = S.research.queue.shift();
+    const ok = next === '__road__' ? startRoadResearch(S) : startResearch(S, next);
+    if (!ok) toast(`Recherche ignorée (pas prête ou pas assez de ressources) : ${next === '__road__' ? 'palier de route' : (BUILDINGS[next]?.name || next)}.`);
+  }
 }
 export const unlocked = (S, type) => (type === 'port' ? (S.site !== 'cadarache' && S.site !== 'lune' && S.site !== 'mars') && researched(S, type)
   : type === 'dome' ? (S.site === 'lune' || S.site === 'mars') && researched(S, type)
@@ -669,7 +700,8 @@ export function tick(S, dt, quiet = false) {
   weatherTick(S, dt, quiet);
   challengeTick(S, dt, quiet);
   // Labo de recherche
-  S.research ??= { done: [], active: null, roadTier: 0 };
+  S.research ??= { done: [], active: null, roadTier: 0, queue: [] };
+  S.research.queue ??= [];
   if (S.research.active) {
     S.research.active.left -= dt;
     if (S.research.active.left <= 0) {
@@ -678,6 +710,7 @@ export function tick(S, dt, quiet = false) {
       else S.research.done.push(done.type);
       S.research.active = null; S.rev += 1;
       if (!quiet) emit('research', { road: !!done.road, type: done.type });
+      processResearchQueue(S);
     }
   }
 }

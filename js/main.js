@@ -381,7 +381,14 @@ function marketPanel(b) {
     ${buildingTail(b)}`;
 }
 function laboPanel(b) {
-  const d = BUILDINGS[b.type]; const active = S.research.active;
+  const d = BUILDINGS[b.type]; const active = S.research.active; const queue = S.research.queue || [];
+  const techName = (t) => (t === '__road__' ? (G.ROAD_TIERS[(S.research.roadTier || 0) + 1]?.name || 'Route') : BUILDINGS[t]?.name || t);
+  const actionBtn = (t, ready, cost) => {
+    if (!ready) return '<small class="muted">🔒</small>';
+    if (queue.includes(t)) return '<small class="muted">Dans la file</small>';
+    if (active) return `<button class="secondary small" data-act="research-queue" data-type="${t}">➕ File d’attente</button>`;
+    return `<button class="primary small" data-act="research-start" data-type="${t}" ${G.canAfford(S, cost) ? '' : 'disabled'}>🔬 Rechercher</button>`;
+  };
   const list = G.techList().filter((t) => !G.researched(S, t));
   const rows = list.map((t) => {
     const td = BUILDINGS[t]; const ready = G.techReady(S, t); const cost = G.researchCost(t); const time = G.researchTime(t);
@@ -389,16 +396,21 @@ function laboPanel(b) {
     return `<div class="item two"><span class="vi">${BICON[t] || '🔬'}</span><span><b>${esc(td.name)}</b>
       <small>${duration(time)} · ${costHtml(cost)}</small>
       ${missing.length ? `<small class="muted">Requiert : ${missing.map((p) => esc(BUILDINGS[p].name)).join(', ')}</small>` : ''}</span>
-      <div class="row">${ready ? `<button class="primary small" data-act="research-start" data-type="${t}" ${!active && G.canAfford(S, cost) ? '' : 'disabled'}>🔬 Rechercher</button>` : '<small class="muted">🔒</small>'}</div></div>`;
+      <div class="row">${actionBtn(t, ready, cost)}</div></div>`;
   }).join('');
   const tier = S.research.roadTier || 0;
   const nextRoad = G.ROAD_TIERS[tier + 1];
+  const roadReady = !!nextRoad && !queue.includes('__road__');
   const roadHtml = nextRoad ? `<div class="item two"><span class="vi">🛣️</span><span><b>${esc(nextRoad.name)}</b>
       <small>${duration(nextRoad.time)} · ${costHtml(nextRoad.cost)}</small>
       <small class="muted">${esc(nextRoad.desc)}</small></span>
-      <div class="row"><button class="primary small" data-act="research-road" ${!active && G.canAfford(S, nextRoad.cost) ? '' : 'disabled'}>🔬 Rechercher</button></div></div>` : '';
+      <div class="row">${actionBtn('__road__', roadReady, nextRoad.cost)}</div></div>` : '';
+  const queueHtml = queue.length ? `<h3>File d’attente</h3><div class="list">${queue.map((t, i) => `<div class="item two"><span class="vi">${t === '__road__' ? '🛣️' : BICON[t] || '🔬'}</span><span><b>${esc(techName(t))}</b></span>
+      <div class="row"><button class="ghost small" data-act="research-dequeue" data-i="${i}">✕ Retirer</button></div></div>`).join('')}</div>` : '';
   return `<div class="ph"><b>${BICON[b.type] || ''} ${esc(d.name)} <span class="lv">Nv ${b.lvl}</span></b><small>${esc(d.desc)}</small></div>
-    ${active ? `<div class="state work">🔬 Recherche en cours : ${esc(active.road ? G.ROAD_TIERS[(S.research.roadTier || 0) + 1].name : BUILDINGS[active.type].name)} — ${Math.ceil(active.left)} s</div>` : ''}
+    ${active ? `<div class="state work">🔬 Recherche en cours : ${esc(active.road ? G.ROAD_TIERS[(S.research.roadTier || 0) + 1].name : BUILDINGS[active.type].name)} — ${Math.ceil(active.left)} s
+      <button class="link" data-act="research-cancel">Annuler</button></div>` : ''}
+    ${queueHtml}
     <h3>Réseau routier</h3>
     <div class="list">${roadHtml || '<p class="muted">Réseau routier au maximum.</p>'}</div>
     <h3>Bâtiments à découvrir</h3>
@@ -845,6 +857,9 @@ function handleAct(el) {
     case 'daily-claim': { if (G.claimDaily(S, el.dataset.kind)) { vibe(20); toast('Récompense récupérée !', true); } break; }
     case 'research-start': { if (G.startResearch(S, el.dataset.type)) { vibe(20); toast('Recherche lancée !', true); } break; }
     case 'research-road': { if (G.startRoadResearch(S)) { vibe(20); toast('Recherche lancée !', true); } break; }
+    case 'research-cancel': { if (G.cancelResearch(S)) { vibe(10); toast('Recherche annulée, ressources remboursées.'); } break; }
+    case 'research-queue': { if (G.queueResearch(S, el.dataset.type)) { vibe(10); toast('Ajouté à la file d’attente.', true); } break; }
+    case 'research-dequeue': { G.dequeueResearch(S, Number(el.dataset.i)); break; }
     case 'challenge-start': { if (G.startChallenge(S, el.dataset.res)) { vibe(20); toast('Défi lancé !', true); } break; }
     case 'quest-hint': questHint(el.dataset.q); break;
     case 'bonus': { const r = G.claimBonus(S); if (r) { vibe(30); toast(r.gift ? `${r.def.icon} ${Object.entries(r.gift).map(([k, n]) => `+${fmt(n)} ${RES[k].name.toLowerCase()}`).join(', ')}` : `${r.def.icon} Production ×2 pendant 3 min !`, true); } break; }
