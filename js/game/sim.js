@@ -5,7 +5,7 @@
 
 import {
   MAP_N, RES, BUILDINGS, STAGES, STAGE_TIME, ZONES, UPGRADE_GROWTH, BONUS_STEP, OFFLINE_MAX, HARVEST,
-  POLL_FREE, POLL_MAX_MALUS, POLL_SPAN, BONUSES, SITES, PRESTIGE_BONUS, plantStages, CLEAR_COST, CLEAR_GIFT, BRIDGE_COST, ERAS,
+  POLL_FREE, POLL_MAX_MALUS, POLL_SPAN, BONUSES, SITES, WORLD_ORDER, PRESTIGE_BONUS, plantStages, CLEAR_COST, CLEAR_GIFT, BRIDGE_COST, ERAS,
 } from './data.js';
 import { createGame, addBuilding, zoneOf } from './world.js';
 
@@ -486,6 +486,52 @@ export function rates(S, b) {
 /** Les bâtiments qui fabriquent une ressource (pour la chaîne). */
 export const makersOf = (res) => Object.keys(BUILDINGS).filter((k) => BUILDINGS[k].prod?.[res]);
 export function power(S) { const f = flow(S); return { supply: f.supply, demand: f.demand, ratio: f.pr }; }
+
+// --- Réseau mondial (phase 3) : relier les 8 sites (Cadarache + les 7 pays) sur la carte du monde -------
+// Crédits de réseau accumulés en continu (toutes centrales confondues) une fois les 7 pays finis,
+// à dépenser pour construire des lignes entre deux sites puis, une fois tous reliés, le satellite.
+const NET_NODES = ['cadarache', ...WORLD_ORDER];
+const NET_RATE = 14; // crédits par seconde
+const NET_CAP_H = 4; // plafond d'accumulation (façon gains hors ligne)
+export const SATELLITE_COST = 6000;
+export function worldAllDone(S) { return WORLD_ORDER.every((k) => (S.meta.done || []).includes(k)); }
+export function networkState(S) {
+  if (!S.meta.network) S.meta.network = { linked: [], spent: 0, satellite: false, startedAt: Date.now() };
+  const net = S.meta.network;
+  if (!net.startedAt) net.startedAt = Date.now();
+  const elapsed = Math.min(NET_CAP_H * 3600, Math.max(0, (Date.now() - net.startedAt) / 1000));
+  return { linked: net.linked, satellite: net.satellite, credits: Math.max(0, Math.floor(elapsed * NET_RATE) - net.spent) };
+}
+export const linkKey = (a, b) => [a, b].sort().join('|');
+export function linkCost(a, b) {
+  const sa = SITES[a]; const sb = SITES[b];
+  const dx = (sa.x ?? 50) - (sb.x ?? 50); const dy = (sa.y ?? 50) - (sb.y ?? 50);
+  return Math.round(Math.hypot(dx, dy) * 6) + 60;
+}
+export const isLinked = (S, a, b) => (S.meta.network?.linked || []).includes(linkKey(a, b));
+export function buildLink(S, a, b) {
+  if (a === b || isLinked(S, a, b)) return false;
+  const cost = linkCost(a, b); const st = networkState(S);
+  if (st.credits < cost) { toast('Pas assez de crédits de réseau.'); return false; }
+  networkState(S); S.meta.network.linked.push(linkKey(a, b)); S.meta.network.spent += cost; S.rev += 1; emit('sfx', 'build');
+  return true;
+}
+export function networkConnected(S) {
+  const links = S.meta.network?.linked || [];
+  const parent = Object.fromEntries(NET_NODES.map((n) => [n, n]));
+  const find = (x) => (parent[x] === x ? x : (parent[x] = find(parent[x])));
+  for (const k of links) { const [a, b] = k.split('|'); const ra = find(a); const rb = find(b); if (ra !== rb) parent[ra] = rb; }
+  const root = find(NET_NODES[0]);
+  return NET_NODES.every((n) => find(n) === root);
+}
+export function launchSatellite(S) {
+  if (S.meta.network?.satellite || !networkConnected(S)) return false;
+  const st = networkState(S);
+  if (st.credits < SATELLITE_COST) { toast('Pas assez de crédits de réseau.'); return false; }
+  S.meta.network.spent += SATELLITE_COST; S.meta.network.satellite = true; S.rev += 1; emit('sfx', 'done');
+  return true;
+}
+export const worldNetworkDone = (S) => !!S.meta.network?.satellite;
 
 // Prochaine centrale : une nouvelle partie dans un autre pays, avec un bonus de prestige.
 export function startSite(S, site) {

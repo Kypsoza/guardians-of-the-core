@@ -208,7 +208,7 @@ export const BONUSES = [
 
 // Sites du monde après DEMO : une nouvelle carte par pays, avec sa contrainte.
 export const SITES = {
-  cadarache: { name: 'Cadarache', flag: '🇫🇷', ground: 0x58cc32, flagColor: 0x0055a4 },
+  cadarache: { name: 'Cadarache', flag: '🇫🇷', ground: 0x58cc32, flagColor: 0x0055a4, x: 42, y: 44 },
   japon: { name: 'Japon', flag: '🇯🇵', ground: 0x6bcf5a, x: 86, y: 38, constraint: 'Peu de place : beaucoup de collines et d’obstacles.', mods: { crowded: true }, flagColor: 0xbc002d },
   inde: { name: 'Inde', flag: '🇮🇳', ground: 0x9ccf4a, x: 70, y: 50, constraint: 'Mousson : les fermes produisent double.', mods: { monsoon: true }, flagColor: 0xff9933 },
   usa: { name: 'États-Unis', flag: '🇺🇸', ground: 0xe3c27a, x: 22, y: 38, constraint: 'Désert : pas de rivière, donc ni moulin, ni barrage.', mods: { noRiver: true }, flagColor: 0x3c3b6e },

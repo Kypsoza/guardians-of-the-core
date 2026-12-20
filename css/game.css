@@ -134,7 +134,7 @@ body.panel-open #buildbar { display: none; }
 .bcard small { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 3px; flex-wrap: wrap; }
 .bcard.hint { background: #fff6cf; animation: pulse .8s infinite alternate; }
 .bcard.locked { opacity: .6; box-shadow: none; border-style: dashed; }
-@keyframes pulse { to { transform: scale(1.03); } }
+@keyframes pulse { to { transform: translate(-50%, -50%) scale(1.03); } }
 .needs { display: grid; gap: 8px; margin: 8px 0; }
 .need { display: grid; grid-template-columns: 26px 1fr 90px; gap: 8px; align-items: center; font-size: 14px; }
 .need small { display: block; font-size: 12px; color: var(--muted); }
@@ -467,3 +467,9 @@ html, body { color-scheme: only light; background: #7fd3f7; }
 .dopt { display: block; width: 100%; text-align: left; background: #fff; border: 3px solid var(--trait); border-radius: 14px; padding: 8px 10px; box-shadow: 0 3px 0 var(--trait); margin-top: 6px; }
 .dopt b { display: block; font-size: 13.5px; }
 .dopt small { display: block; font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+/* Réseau mondial (phase 3) */
+.worldmap.net svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.worldmap.net svg line { stroke: #ffd23a; stroke-width: 1.1; }
+.worldmap.net svg .selc { fill: none; stroke: #fff; stroke-width: 0.8; }
+.pin.net.sel { outline: 3px solid var(--or); animation: pulse .8s infinite alternate; }
+.netcredits { font-size: 16px; font-weight: 800; gap: 6px; }

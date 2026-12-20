@@ -18,7 +18,7 @@ const esc = (v) => String(v).replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};
 
 export const VERSION = '4.1';
 let S = createGame();
-const ui = { tab: null, place: null, erase: false, selected: null, tile: null, panel: null, cat: 'gather', hint: null, questsOpen: false };
+const ui = { tab: null, place: null, erase: false, selected: null, tile: null, panel: null, cat: 'gather', hint: null, questsOpen: false, netSel: null };
 // Jeu installé (PWA) : déjà en plein écran, pas besoin du bouton.
 const IS_PWA = (() => { try { return matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches || navigator.standalone === true; } catch { return false; } })();
 let renderer;
@@ -522,13 +522,31 @@ function returnModal(res) {
 function worldModal() {
   const done = new Set([...(S.meta.done || []), ...(G.curStage(S) ? [] : [S.site])]);
   const worldDone = WORLD_ORDER.every((k) => done.has(k));
+  if (worldDone && !G.worldNetworkDone(S)) { networkModal(); return; }
   const pin = (k) => { const s = SITES[k]; const ok = done.has(k); return `<button class="pin ${ok ? 'ok' : ''}" style="left:${s.x}%;top:${s.y}%" data-act="${ok ? '' : 'site'}" data-site="${k}">${s.flag}</button>`; };
   const stars = (k) => { const n = ok3(k); return n ? `<small class="rep">${'⭐'.repeat(n)}${'☆'.repeat(3 - n)}</small>` : ''; };
   const ok3 = (k) => Math.min(3, (S.meta.rep || {})[k] || (done.has(k) ? 3 : 0));
   const card = (k) => { const s = SITES[k]; const ok = done.has(k); return `<button class="site ${ok ? 'ok' : ''}" data-act="${ok ? '' : 'site'}" data-site="${k}" ${ok ? 'disabled' : ''}><span>${s.flag}</span><span><b>${esc(s.name)}${ok ? ' ✓' : ''}</b><small>${esc(s.constraint)}</small>${stars(k)}</span></button>`; };
   showModal(`<h2>${worldDone ? '🌐 Le réseau mondial !' : '🌍 Des centrales dans le monde'}</h2>
-    <p class="muted">${worldDone ? 'Les 7 centrales sont reliées en un super-réseau mondial. Bravo ! La suite (la Lune, Mars) arrive bientôt.' : 'Choisis un pays membre d’ITER : nouvelle carte, avec sa contrainte. Chaque centrale finie donne +15 % de production pour toujours.'}</p>
+    <p class="muted">${worldDone ? 'Le réseau mondial est en place, le satellite est lancé. La suite (la Lune) arrive bientôt.' : 'Choisis un pays membre d’ITER : nouvelle carte, avec sa contrainte. Chaque centrale finie donne +15 % de production pour toujours.'}</p>
     ${worldDone ? '' : `<div class="worldmap">${WORLD_ORDER.map(pin).join('')}</div><div class="sites">${WORLD_ORDER.map(card).join('')}</div>`}
+    <div class="row center"><button class="ghost" data-act="modal-close">Plus tard</button></div>`, 'wide');
+}
+// --- Réseau mondial (phase 3) : relier les 8 sites sur la carte, puis lancer le satellite -----------
+function networkModal() {
+  const nodes = ['cadarache', ...WORLD_ORDER];
+  const st = G.networkState(S);
+  const connected = G.networkConnected(S);
+  const pin = (k) => { const s = SITES[k]; const sel = ui.netSel === k; return `<button class="pin net ${sel ? 'sel' : ''}" style="left:${s.x}%;top:${s.y}%" data-act="net-pin" data-site="${k}">${s.flag}</button>`; };
+  const lines = [];
+  for (const k of st.linked) { const [a, b] = k.split('|'); const sa = SITES[a]; const sb = SITES[b]; lines.push(`<line x1="${sa.x}" y1="${sa.y}" x2="${sb.x}" y2="${sb.y}" />`); }
+  if (ui.netSel) { const sa = SITES[ui.netSel]; lines.push(`<circle class="selc" cx="${sa.x}" cy="${sa.y}" r="3" />`); }
+  showModal(`<h2>🌐 Réseau mondial</h2>
+    <p class="muted">Relie les 8 sites entre eux avec les crédits de réseau, générés en continu par les centrales finies. Une fois tout connecté, lance le satellite de communication.</p>
+    <div class="row center netcredits">🔌 <b>${fmt(st.credits)}</b> crédits de réseau</div>
+    <div class="worldmap net"><svg viewBox="0 0 100 100" preserveAspectRatio="none">${lines.join('')}</svg>${nodes.map(pin).join('')}</div>
+    ${ui.netSel ? `<p class="muted center">Touche un autre site pour tracer une ligne depuis ${esc(SITES[ui.netSel].name)}.</p>` : '<p class="muted center">Touche un premier site pour commencer une liaison.</p>'}
+    ${connected ? `<div class="row center"><button class="primary wide" data-act="net-satellite" ${st.credits >= G.SATELLITE_COST ? '' : 'disabled'}>🛰️ Lancer le satellite (${fmt(G.SATELLITE_COST)})</button></div>` : ''}
     <div class="row center"><button class="ghost" data-act="modal-close">Plus tard</button></div>`, 'wide');
 }
 let storyLines = null; let storyIdx = 0; let storyThen = null;
@@ -622,6 +640,14 @@ function handleAct(el) {
     case 'era-intro': closeModal(); eraIntro(); break;
     case 'world': worldModal(); break;
     case 'diplo-pick': { if (G.pickDiplo(S, el.dataset.id)) { vibe(20); lastDiplo = ''; } break; }
+    case 'net-pin': {
+      const k = el.dataset.site;
+      if (!ui.netSel) { ui.netSel = k; networkModal(); }
+      else if (ui.netSel === k) { ui.netSel = null; networkModal(); }
+      else { if (G.buildLink(S, ui.netSel, k)) vibe(30); ui.netSel = null; networkModal(); persist(); }
+      break;
+    }
+    case 'net-satellite': { if (G.launchSatellite(S)) { vibe(40); closeModal(); toast('🛰️ Satellite de communication lancé : le réseau mondial est en service !', true); } persist(); break; }
     case 'tech-accept': { G.acceptTechOffer(S); runNext(el.dataset.next); persist(); break; }
     case 'tech-decline': { G.declineTechOffer(S); runNext(el.dataset.next); persist(); break; }
     case 'site': { const k = el.dataset.site; if (!SITES[k]) break; S = G.startSite(S, k); renderer.resetGround(); closeModal(); closePanel(); renderer.fit(); centerStart(); sfx.setMusicEra(4); eraIntro(); persist(); break; }
