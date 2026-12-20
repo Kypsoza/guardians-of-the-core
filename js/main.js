@@ -236,12 +236,15 @@ function computeMarketAlerts() {
 }
 let lastMarket = '';
 function renderMarketBubble() {
-  const list = computeMarketAlerts();
+  const cpt = S.buildings.find((x) => x.type === 'comptoir');
   const bubble = $('marketbubble');
-  if (!list.length) { bubble.hidden = true; if (!$('marketlist').hidden) { $('marketlist').hidden = true; ui.marketOpen = false; } lastMarket = ''; return; }
+  if (!cpt) { bubble.hidden = true; if (!$('marketlist').hidden) { $('marketlist').hidden = true; ui.marketOpen = false; } lastMarket = ''; return; }
   bubble.hidden = false;
-  setText('marketcount', String(list.length));
-  const html = `<div class="ph"><b>🏦 Comptoir</b></div>${list.map((a) => `<button class="arow" type="button" data-act="${a.act}" ${a.id ? `data-id="${a.id}"` : ''}>${a.icon} <span>${a.text}</span></button>`).join('')}`;
+  const list = computeMarketAlerts();
+  setText('marketcount', list.length ? String(list.length) : '');
+  const html = list.length
+    ? `<div class="ph"><b>🏦 Comptoir</b></div>${list.map((a) => `<button class="arow" type="button" data-act="${a.act}" ${a.id ? `data-id="${a.id}"` : ''}>${a.icon} <span>${a.text}</span></button>`).join('')}`
+    : `<div class="ph"><b>🏦 Comptoir</b></div><button class="arow" type="button" data-act="goto" data-id="${cpt.id}">🏦 <span>Ouvrir le comptoir</span></button>`;
   if (html !== lastMarket) { $('marketlist').innerHTML = html; lastMarket = html; }
   $('marketlist').hidden = !ui.marketOpen;
 }
