@@ -295,7 +295,7 @@ function questHint(id) {
 // --- Fiches (en bas) -----------------------------------------------------------------------------------
 
 function openPanel(p) {
-  ui.panel = p; ui.selected = p.kind === 'building' ? p.id : null; ui.tile = p.tile || null;
+  ui.panel = p; ui.selected = p.kind === 'building' ? p.id : null; ui.tile = p.tile || null; ui.panelTab = 'info';
   if (p.kind !== 'chantier' && p.kind !== 'build' && p.kind !== 'quests') ui.tab = null;
   lastPanel = ''; renderPanel();
 }
@@ -341,7 +341,7 @@ function statusLine(b) {
 }
 function buildingPanel(b) {
   const d = BUILDINGS[b.type]; const rt = G.rates(S, b);
-  const up = G.upgradeCost(S, b); const down = G.downgradeRefund(S, b); const refund = G.sellRefund(b);
+  const up = G.upgradeCost(S, b);
   const rows = [];
   if (Object.keys(rt.prod).length) rows.push(`<div class="rate"><span>Produit</span>${perS(rt.prod)}</div>`);
   if (Object.keys(rt.use).length) rows.push(`<div class="rate"><span>Consomme</span>${perS(rt.use, '−')}</div>`);
@@ -352,16 +352,22 @@ function buildingPanel(b) {
   const grow = d.kind !== 'pylon' && !NO_GROW_TYPES.includes(b.type);
   const cap = G.levelCap(b.type); const atCap = b.lvl >= cap;
   const bon = d.prod && G.bonusUnlocked(S);
-  return `<div class="ph"><b>${BICON[b.type] || ''} ${esc(d.name)} <span class="lv">Nv ${b.lvl}${Number.isFinite(cap) ? ` / ${cap}` : ''}</span></b><small>${esc(d.desc)}</small></div>
-    ${statusLine(b)}
+  const tab = ui.panelTab === 'manage' ? 'manage' : 'info';
+  const infoTab = `${statusLine(b)}
     <div class="rates">${rows.join('')}</div>
     ${grow ? (atCap
       ? `<div class="uprow"><div class="grow"><small>Niveau maximum ici (${cap}). Construis-en un autre ailleurs pour produire plus.</small></div></div>`
       : `<div class="uprow"><div class="grow"><small>Niveau ${b.lvl + 1}${Number.isFinite(cap) ? ` / ${cap}` : ''} : production ×2${Object.keys(rt.use).length || rt.kw ? ' et consommation ×2' : ''}${Object.keys(nextP).length ? ` → ${perS(nextP)}` : ''}</small><div>${costHtml(up)}</div></div>
-      <button class="primary small" data-act="upgrade" data-id="${b.id}" ${G.canAfford(S, up) && !b.busy ? '' : 'disabled'}>⬆ Améliorer</button></div>`) : ''}
-    ${bon ? `<div class="uprow"><div class="grow"><small>Bonus +5 % sans consommer plus (niveau ${S.bonusUp[b.type] || 0}, pour toutes les ${esc(d.name.toLowerCase())}s)</small><div>${costHtml(G.bonusCost(S, b.type))}</div></div>
+      <button class="primary small" data-act="upgrade" data-id="${b.id}" ${G.canAfford(S, up) && !b.busy ? '' : 'disabled'}>⬆ Améliorer</button></div>`) : ''}`;
+  const manageTab = `${bon ? `<div class="uprow"><div class="grow"><small>Bonus +5 % sans consommer plus (niveau ${S.bonusUp[b.type] || 0}, pour toutes les ${esc(d.name.toLowerCase())}s)</small><div>${costHtml(G.bonusCost(S, b.type))}</div></div>
       <button class="secondary small" data-act="bonus-up" data-type="${b.type}" ${G.canAfford(S, G.bonusCost(S, b.type)) ? '' : 'disabled'}>✨ +5 %</button></div>` : ''}
     ${buildingTail(b)}`;
+  return `<div class="ph"><b>${BICON[b.type] || ''} ${esc(d.name)} <span class="lv">Nv ${b.lvl}${Number.isFinite(cap) ? ` / ${cap}` : ''}</span></b><small>${esc(d.desc)}</small></div>
+    <div class="seg cats">
+      <button type="button" class="${tab === 'info' ? 'on' : ''}" data-act="panel-tab" data-tab="info">Infos</button>
+      <button type="button" class="${tab === 'manage' ? 'on' : ''}" data-act="panel-tab" data-tab="manage">Gérer</button>
+    </div>
+    ${tab === 'info' ? infoTab : manageTab}`;
 }
 function buildingTail(b) {
   const d = BUILDINGS[b.type]; const down = G.downgradeRefund(S, b); const refund = G.sellRefund(b);
@@ -857,6 +863,7 @@ function handleAct(el) {
     case 'close': closePanel(); break;
     case 'modal-close': closeModal(); break;
     case 'cat': ui.cat = el.dataset.cat; break;
+    case 'panel-tab': ui.panelTab = el.dataset.tab; renderPanel(); break;
     case 'place': startPlace(el.dataset.type); break;
     case 'place-done': stopPlace(); break;
     case 'place-ok': confirmPlace(); break;
