@@ -127,7 +127,9 @@ function loadStackApp() {
       projectId: CONFIG.STACK_PROJECT_ID,
       publishableClientKey: CONFIG.STACK_PUBLISHABLE_CLIENT_KEY,
       baseUrl: CONFIG.STACK_API_BASE.replace(/\/api\/v1$/, ''),
-      urls: { oauthCallback: window.location.origin + window.location.pathname },
+      // L'URL de retour OAuth doit être relative (le SDK refuse une URL absolue avec
+      // "OAuth callback URLs must be relative", erreur réelle observée en production).
+      urls: { oauthCallback: window.location.pathname },
     })).catch((err) => {
       stackAppPromise = null; // permet un nouvel essai au prochain clic plutôt que de rester cassé
       throw err;
