@@ -258,6 +258,24 @@ function renderMarketBubble() {
   if (html !== lastMarket) { $('marketlist').innerHTML = html; lastMarket = html; }
   $('marketlist').hidden = !ui.marketOpen;
 }
+// --- Bouton flottant « Problème suivant » : parcourt un par un les soucis de la bulle d'alertes.
+let fabIdx = 0;
+function renderFab() {
+  const list = computeAlerts().filter((a) => a.bad);
+  const fab = $('fab-next');
+  if (!list.length || ui.place || ui.terrainTool) { fab.hidden = true; fabIdx = 0; return; }
+  fab.hidden = false;
+  setText('fab-count', String(list.length));
+}
+function fabNext() {
+  const list = computeAlerts().filter((a) => a.bad);
+  if (!list.length) return;
+  if (fabIdx >= list.length) fabIdx = 0;
+  const a = list[fabIdx];
+  fabIdx = (fabIdx + 1) % list.length;
+  sfx.unlock();
+  handleAct({ dataset: { act: a.act, res: a.res ?? '', id: a.id != null ? String(a.id) : '', type: a.type ?? '' }, closest: () => null });
+}
 function questHint(id) {
   const q = Q.questList(S).find((x) => x.id === id);
   if (!q) return;
@@ -997,6 +1015,7 @@ function bindInput() {
   $('alertbubble').addEventListener('click', (e) => { e.stopPropagation(); ui.alertsOpen = !ui.alertsOpen; renderAlerts(); });
   $('marketlist').addEventListener('click', (e) => { const el = e.target.closest('[data-act]'); if (el) { e.stopPropagation(); handleAct(el); ui.marketOpen = false; $('marketlist').hidden = true; } });
   $('marketbubble').addEventListener('click', (e) => { e.stopPropagation(); ui.marketOpen = !ui.marketOpen; renderMarketBubble(); });
+  $('fab-next').addEventListener('click', (e) => { e.stopPropagation(); fabNext(); });
   let panelPointerStart = null;
   $('panel').addEventListener('pointerdown', (e) => { panelPointer = true; panelPointerStart = { x: e.clientX, y: e.clientY }; });
   $('panel').addEventListener('pointermove', (e) => {
@@ -1069,17 +1088,23 @@ function frame(now) {
   while (acc >= 0.1) { G.tick(S, 0.1); acc -= 0.1; }
   renderer.sync(S, ui, now);
   uiClock += dt;
-  if (uiClock > 0.3) { uiClock = 0; renderResbar(); renderPanel(); renderPlacebar(); updateTabs(); renderDiplo(); renderAlerts(); renderMarketBubble(); }
+  if (uiClock > 0.3) { uiClock = 0; renderResbar(); renderPanel(); renderPlacebar(); updateTabs(); renderDiplo(); renderAlerts(); renderMarketBubble(); renderFab(); }
   tipClock += dt;
   if (tipClock > 2) { tipClock = 0; checkTips(); }
   tutorial.update();
   requestAnimationFrame(frame);
 }
+function labIdle() {
+  if (!G.hasLabo(S) || S.research?.active || S.research?.queue?.length) return false;
+  return G.techList().some((t) => G.techReady(S, t) && G.canAfford(S, G.researchCost(t)));
+}
 function updateTabs() {
   document.querySelectorAll('#tabs .tab').forEach((b) => b.classList.toggle('on', b.dataset.tab === ui.tab));
+  const broken = S.buildings.filter((b) => b.broken).length;
+  $('badge-build').hidden = !broken; setText('badge-build', String(broken));
   const ready = Q.activeQuests(S).filter((q) => Q.questReady(S, q)).length;
   $('badge-quests').hidden = !ready; setText('badge-quests', String(ready));
-  $('badge-chantier').hidden = !G.stageReady(S);
+  $('badge-chantier').hidden = !(G.stageReady(S) || labIdle());
   $('tabs').hidden = !!ui.place;
 }
 function askTutorial() {

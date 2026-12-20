@@ -521,6 +521,12 @@ html.dark, html.dark body { background: #0a1420; }
 #marketbubble b:empty { display: none; }
 #marketlist { position: absolute; left: 10px; top: calc(var(--top) + 156px); width: min(300px, 80vw); max-height: 50vh; overflow: auto; z-index: 8;
   background: var(--panel); border: 3px solid var(--trait); border-radius: 14px; box-shadow: 0 3px 0 var(--trait); padding: 6px; display: grid; gap: 4px; }
+/* Bouton flottant « Problème suivant » : centre la caméra sur le prochain souci à chaque appui. */
+#fab-next { position: absolute; right: 14px; bottom: calc(var(--bot) + 86px); width: 52px; height: 52px; border-radius: 50%; z-index: 9;
+  background: linear-gradient(#ff8a5c, var(--rouge)); color: #fff; border: 3px solid var(--trait); box-shadow: 0 4px 0 var(--trait); font-size: 22px; display: grid; place-items: center;
+  animation: fabPulse 1.4s ease-in-out infinite; }
+#fab-next .badge { top: -6px; right: -6px; }
+@keyframes fabPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.08); } }
 .dopt b { display: block; font-size: 13.5px; }
 .dopt small { display: block; font-size: 11.5px; color: var(--muted); margin-top: 2px; }
 /* Réseau mondial (phase 3) */
