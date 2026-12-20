@@ -3,10 +3,43 @@
 // La Durance traverse la carte d'ouest en est. Forêts, collines, bancs de sable et gisements sont des
 // terrains : les bâtiments de récolte se posent dessus. Les villages sont du décor (et des quêtes).
 
-import { MAP_N, ZONE, RES, SITES, START_STOCK, START_ZONE } from './data.js';
+import { MAP_N, ZONE, RES, SITES, START_STOCK, START_ZONE, BUILDINGS } from './data.js';
 
 export const SCHEMA = 8;
 const N = MAP_N;
+const ORES = ['fer', 'charbon', 'cuivre', 'uranium', 'niobium', 'lithium'];
+const ORE_ADJ = [[0, 0], [1, 0], [0, 1], [1, 1]];
+
+// Garantie : un gisement doit toujours offrir au moins 2 cases voisines (une mine 2×2 tient dessus).
+// Un village ou un obstacle peut ronger un gisement posé plus tôt ; blocked marque les cases prises
+// par un bâtiment ou une route existants (pour réparer une sauvegarde sans rien écraser).
+function repairOreClusters(tiles, blocked = null) {
+  const T = (c, r) => (c >= 0 && r >= 0 && c < N && r < N ? tiles[r * N + c] : null);
+  const hasBuildableCluster = (zc, zr, t) => {
+    for (let r = zr; r < zr + ZONE - 1; r += 1) for (let c = zc; c < zc + ZONE - 1; c += 1) {
+      let n = 0; for (const [dc, dr] of ORE_ADJ) if (T(c + dc, r + dr)?.t === t) n += 1;
+      if (n >= 2) return true;
+    }
+    return false;
+  };
+  const forceCluster = (zc, zr, t) => {
+    for (let r = zr + 1; r < zr + ZONE - 2; r += 1) for (let c = zc + 1; c < zc + ZONE - 2; c += 1) {
+      const ok = ORE_ADJ.every(([dc, dr]) => {
+        const x = T(c + dc, r + dr); if (!x || x.t !== 'herbe' || x.obs || x.road) return false;
+        return !blocked || !blocked.has((r + dr) * N + (c + dc));
+      });
+      if (ok) { for (const [dc, dr] of ORE_ADJ) T(c + dc, r + dr).t = t; return; }
+    }
+  };
+  for (let z = 0; z < 9; z += 1) {
+    const zc = (z % 3) * ZONE; const zr = Math.floor(z / 3) * ZONE;
+    for (const t of ORES) {
+      let count = 0;
+      for (let r = zr; r < zr + ZONE; r += 1) for (let c = zc; c < zc + ZONE; c += 1) if (T(c, r)?.t === t) count += 1;
+      if (count > 0 && !hasBuildableCluster(zc, zr, t)) forceCluster(zc, zr, t);
+    }
+  }
+}
 
 export const zoneOf = (c, r) => Math.floor(r / ZONE) * 3 + Math.floor(c / ZONE);
 export const ZONE_CENTER = (z) => [(z % 3) * ZONE + ZONE / 2 - 0.5, Math.floor(z / 3) * ZONE + ZONE / 2 - 0.5];
@@ -97,29 +130,7 @@ function makeTiles(site) {
   for (let r = CHANTIER_AT.r; r < CHANTIER_AT.r + 4; r += 1) for (let c = CHANTIER_AT.c; c < CHANTIER_AT.c + 4; c += 1) Object.assign(T(c, r), { t: 'herbe', obs: null });
   for (let r = ENTREPOT_AT.r; r < ENTREPOT_AT.r + 2; r += 1) for (let c = ENTREPOT_AT.c; c < ENTREPOT_AT.c + 2; c += 1) Object.assign(T(c, r), { t: 'herbe', obs: null });
 
-  // Garantie : un gisement doit toujours offrir au moins 2 cases voisines (une mine 2×2 tient dessus).
-  // Vérifiée en tout dernier : un village ou un obstacle peut avoir rongé un gisement posé plus tôt.
-  const ORE_ADJ = [[0, 0], [1, 0], [0, 1], [1, 1]];
-  const hasBuildableCluster = (zc, zr, t) => {
-    for (let r = zr; r < zr + ZONE - 1; r += 1) for (let c = zc; c < zc + ZONE - 1; c += 1) {
-      let n = 0; for (const [dc, dr] of ORE_ADJ) if (T(c + dc, r + dr)?.t === t) n += 1;
-      if (n >= 2) return true;
-    }
-    return false;
-  };
-  const forceCluster = (zc, zr, t) => {
-    for (let r = zr + 1; r < zr + ZONE - 2; r += 1) for (let c = zc + 1; c < zc + ZONE - 2; c += 1) {
-      const ok = ORE_ADJ.every(([dc, dr]) => T(c + dc, r + dr)?.t === 'herbe' && !T(c + dc, r + dr)?.obs);
-      if (ok) { for (const [dc, dr] of ORE_ADJ) T(c + dc, r + dr).t = t; return; }
-    }
-  };
-  for (const [z, list] of Object.entries(feats)) {
-    const zc = (Number(z) % 3) * ZONE; const zr = Math.floor(Number(z) / 3) * ZONE;
-    for (const [t] of list) {
-      if (['foret', 'colline'].includes(t)) continue;
-      if (!hasBuildableCluster(zc, zr, t)) forceCluster(zc, zr, t);
-    }
-  }
+  repairOreClusters(tiles);
   return tiles;
 }
 
@@ -166,5 +177,12 @@ export function hydrate(saved) {
   for (const b of saved.buildings.filter((x) => x.type === 'pylone')) for (const [r, n] of Object.entries(b.spent || {})) saved.stock[r] = (saved.stock[r] || 0) + n;
   saved.buildings = saved.buildings.filter((x) => x.type !== 'pylone');
   if (saved.free) delete saved.free.pylone;
+  // v4.4 : un gisement trop clairsemé (village qui l'a rongé) bloquait une mine ; on répare les sauvegardes existantes.
+  const blocked = new Set();
+  for (const b of saved.buildings) {
+    const s = BUILDINGS[b.type]?.size || 2;
+    for (let r = b.r; r < b.r + s; r += 1) for (let c = b.c; c < b.c + s; c += 1) blocked.add(r * N + c);
+  }
+  repairOreClusters(saved.tiles, blocked);
   return saved;
 }
