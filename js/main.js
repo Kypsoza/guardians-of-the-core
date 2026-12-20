@@ -264,13 +264,17 @@ function buildingPanel(b) {
   if (rt.kw) rows.push(`<div class="rate"><span>Courant</span><span class="cost">⚡ ${fmtR(rt.kw)} kW</span></div>`);
   if (rt.power) rows.push(`<div class="rate"><span>Électricité</span><span class="cost">⚡ +${fmtR(rt.power)} kW</span><small>par la route</small></div>`);
   const nextP = Object.fromEntries(Object.entries(rt.prod).map(([r, n]) => [r, n * 2]));
-  const grow = d.kind !== 'warehouse' && d.kind !== 'pylon' && d.cat !== 'green';
+  const NO_GROW_TYPES = ['dome', 'port', 'silo'];
+  const grow = d.kind !== 'pylon' && !NO_GROW_TYPES.includes(b.type);
+  const cap = G.levelCap(b.type); const atCap = b.lvl >= cap;
   const bon = d.prod && G.bonusUnlocked(S);
-  return `<div class="ph"><b>${BICON[b.type] || ''} ${esc(d.name)} <span class="lv">Nv ${b.lvl}</span></b><small>${esc(d.desc)}</small></div>
+  return `<div class="ph"><b>${BICON[b.type] || ''} ${esc(d.name)} <span class="lv">Nv ${b.lvl}${Number.isFinite(cap) ? ` / ${cap}` : ''}</span></b><small>${esc(d.desc)}</small></div>
     ${statusLine(b)}
     <div class="rates">${rows.join('')}</div>
-    ${grow ? `<div class="uprow"><div class="grow"><small>Niveau ${b.lvl + 1} : production ×2${Object.keys(rt.use).length || rt.kw ? ' et consommation ×2' : ''}${Object.keys(nextP).length ? ` → ${perS(nextP)}` : ''}</small><div>${costHtml(up)}</div></div>
-      <button class="primary small" data-act="upgrade" data-id="${b.id}" ${G.canAfford(S, up) && !b.busy ? '' : 'disabled'}>⬆ Améliorer</button></div>` : ''}
+    ${grow ? (atCap
+      ? `<div class="uprow"><div class="grow"><small>Niveau maximum ici (${cap}). Construis-en un autre ailleurs pour produire plus.</small></div></div>`
+      : `<div class="uprow"><div class="grow"><small>Niveau ${b.lvl + 1}${Number.isFinite(cap) ? ` / ${cap}` : ''} : production ×2${Object.keys(rt.use).length || rt.kw ? ' et consommation ×2' : ''}${Object.keys(nextP).length ? ` → ${perS(nextP)}` : ''}</small><div>${costHtml(up)}</div></div>
+      <button class="primary small" data-act="upgrade" data-id="${b.id}" ${G.canAfford(S, up) && !b.busy ? '' : 'disabled'}>⬆ Améliorer</button></div>`) : ''}
     ${bon ? `<div class="uprow"><div class="grow"><small>Bonus +5 % sans consommer plus (niveau ${S.bonusUp[b.type] || 0}, pour toutes les ${esc(d.name.toLowerCase())}s)</small><div>${costHtml(G.bonusCost(S, b.type))}</div></div>
       <button class="secondary small" data-act="bonus-up" data-type="${b.type}" ${G.canAfford(S, G.bonusCost(S, b.type)) ? '' : 'disabled'}>✨ +5 %</button></div>` : ''}
     <div class="row between sellrow">

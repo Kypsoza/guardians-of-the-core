@@ -207,6 +207,24 @@ export const START_ZONE = 4;
 
 export const UPGRADE_GROWTH = 2.2; // prix d'un niveau : prix de base × 2,2^niveau
 
+// Plafond de niveau par bâtiment : sans lui, un seul exemplaire poussé à fond suffit à tout
+// produire (chaque niveau double la prod). Pour forcer à occuper plusieurs zones de la carte :
+// - mines sur gisement rare (fer/charbon/cuivre/uranium/niobium/lithium) : plafond bas (6), la carte
+//   n'a de toute façon la place que pour 3 à 5 mines par minerai, autant répartir la montée en charge.
+// - récolte sur terrain abondant (bois/pierre/sable/blé/régolithe/glace) : plafond un peu plus haut (12).
+// - usines, centrales et autres : plafond intermédiaire (10).
+// - entrepôt, dôme, port, silo, environnement (reboisement/filtres) : pas de plafond (cas particuliers
+//   gérés ailleurs : l'entrepôt doit suivre le stockage de fin de jeu, le reboisement est déjà amorti).
+const ORE_MINES = ['mine_fer', 'mine_charbon', 'mine_cuivre', 'mine_uranium', 'mine_niobium', 'mine_lithium'];
+const NO_CAP = ['entrepot', 'dome', 'port', 'silo', 'route', 'chantier'];
+export function levelCap(type) {
+  const d = BUILDINGS[type];
+  if (!d || NO_CAP.includes(type) || d.cat === 'green') return Infinity;
+  if (ORE_MINES.includes(type)) return 6;
+  if (d.kind === 'gather') return 12;
+  return 10;
+}
+
 // Capacité de stockage : chaque entrepôt construit ajoute sa propre capacité (par ressource,
 // toutes les ressources pareil), qui s'additionne entre plusieurs entrepôts. Beaucoup de niveaux
 // sont nécessaires pour suivre les besoins de fin de jeu (jusqu'à plusieurs millions).

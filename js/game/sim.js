@@ -7,11 +7,11 @@ import {
   MAP_N, RES, BUILDINGS, STAGES, STAGE_TIME, ZONES, UPGRADE_GROWTH, BONUS_STEP, OFFLINE_MAX, HARVEST,
   POLL_FREE, POLL_MAX_MALUS, POLL_SPAN, BONUSES, SITES, WORLD_ORDER, PRESTIGE_BONUS, plantStages, CLEAR_COST, CLEAR_GIFT, BRIDGE_COST, ERAS,
   moonStages, MOON_PREP_COST, marsStages, MARS_PREP_COST, SHOP_ITEMS,
-  STORAGE_BASE, STORAGE_GROWTH, NUCLEAR_GATE,
+  STORAGE_BASE, STORAGE_GROWTH, NUCLEAR_GATE, levelCap,
 } from './data.js';
 import { createGame, addBuilding, zoneOf } from './world.js';
 
-export { ERAS, MOON_PREP_COST, MARS_PREP_COST, SHOP_ITEMS, STORAGE_BASE, STORAGE_GROWTH };
+export { ERAS, MOON_PREP_COST, MARS_PREP_COST, SHOP_ITEMS, STORAGE_BASE, STORAGE_GROWTH, levelCap };
 export const bus = new EventTarget();
 const emit = (type, detail) => bus.dispatchEvent(new CustomEvent(type, { detail }));
 const toast = (text, good = false) => emit('toast', { text, good });
@@ -232,6 +232,7 @@ export function removeRoad(S, c, r) { const t = tileAt(S, c, r); if (t?.road) { 
 
 export function upgrade(S, b) {
   if (b.busy) return false;
+  if (b.lvl >= levelCap(b.type)) { toast('Niveau maximum atteint ici : construis-en un autre ailleurs.'); emit('sfx', 'error'); return false; }
   const cost = upgradeCost(S, b);
   if (!canAfford(S, cost)) { toast(`Il manque : ${missing(S, cost).map((x) => RES[x].name).join(', ')}.`); emit('sfx', 'error'); return false; }
   pay(S, cost); addTo(b.spent, cost); b.lvl += 1;
@@ -408,11 +409,13 @@ export function solve(S, dt = 1) {
   }
   // Pollution (douce) : d'après les bâtiments qui tournent au tour précédent.
   const pollK = md.cleanAir ? 2 : 1;
-  // Les bâtiments « Environnement » (cat green) ne gagnent rien à être améliorés niveau par niveau :
-  // sinon un seul reboisement poussé à haut niveau annule toute la pollution à lui seul, sans rien
-  // consommer. Pour réduire plus, il faut en construire plusieurs (donc occuper de la place).
+  // Le reboisement (gratuit, aucune consommation) ne doit presque rien gagner à monter en niveau,
+  // sinon un seul exemplaire poussé à fond annule toute la pollution à lui seul : montée très lente
+  // et plafonnée. Les filtres (qui consomment de l'électricité) gardent le doublement normal par
+  // niveau : les améliorer force à faire grandir le réseau électrique en retour.
+  const greenMult = (b) => (b.type === 'reforestation' ? Math.min(3, 1 + (b.lvl - 1) * 0.2) : levelMult(b));
   let poll = 0;
-  for (const b of list) { const bd = BUILDINGS[b.type]; poll += (bd.poll || 0) * (bd.cat === 'green' ? 1 : levelMult(b)) * (b.e || 0) * pollK; }
+  for (const b of list) { const bd = BUILDINGS[b.type]; poll += (bd.poll || 0) * (bd.cat === 'green' ? greenMult(b) : levelMult(b)) * (b.e || 0) * pollK; }
   const malus = POLL_MAX_MALUS * Math.max(0, Math.min(1, (poll - POLL_FREE) / POLL_SPAN));
   let prod = {}; let use = {}; let supply = 0; let demand = 0; let pr = 1;
   const cold = md.cold ? 1.3 : 1;
