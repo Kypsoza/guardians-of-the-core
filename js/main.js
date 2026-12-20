@@ -53,7 +53,7 @@ const vibe = (ms = 12) => { if (pref('gotc_vibe', '1') === '1') navigator.vibrat
 const BICON = {
   entrepot: '🏬', route: '🛣️', scierie: '🪓', carriere: '⛏️', menuiserie: '🪚', moulin: '💧', ferme: '🌾', boulangerie: '🥖',
   sabliere: '🏖️', cimenterie: '🧱', mine_fer: '⛏️', mine_charbon: '⛏️', acierie: '🔥', centrale_charbon: '🏭', atelier: '🔧', barrage: '🌊',
-  mine_cuivre: '⛏️', mine_uranium: '☢️', trefilerie: '🧵', usine_combustible: '⚛️', centrale_fission: '⚛️', verrerie: '🫙', electronique: '💾',
+  mine_cuivre: '⛏️', mine_uranium: '☢️', silo: '☣️', trefilerie: '🧵', usine_combustible: '⚛️', centrale_fission: '⚛️', verrerie: '🫙', electronique: '💾',
   mine_niobium: '⛏️', usine_supra: '🧲', bobinage: '🌀', usine_deuterium: '💧', mine_lithium: '⛏️', usine_tritium: '🧪', centrale_fusion: '☀️', chantier: '🏗️',
   port: '🚢', dome: '🫧', extracteur: '🌑', raffinerie_helium: '🧊',
   reforestation: '🌳', filtre_air: '🌬️', filtre_avance: '♻️',
@@ -160,9 +160,10 @@ function renderResbar() {
   for (const k of G.knownRes(S)) {
     const net = (f.prod[k] || 0) - (f.use[k] || 0); const stock = S.stock[k] || 0;
     const starving = [...f.st.values()].some((x) => x.miss === k && x.eIn < 0.95);
+    const full = stock >= f.cap - 1e-6;
     const isNeg = starving || net < -1e-6; const isGoal = need[k] != null;
-    const cls = (isNeg ? 'neg' : !f.prod[k] && !f.use[k] ? 'none' : '') + (isGoal ? ' goal' : '');
-    const bottom = isGoal && stock < need[k] ? `${fmt(stock)}/${fmt(need[k])}` : fmt(stock);
+    const cls = (isNeg ? 'neg' : full ? 'warn' : !f.prod[k] && !f.use[k] ? 'none' : '') + (isGoal ? ' goal' : '');
+    const bottom = isGoal && stock < need[k] ? `${fmt(stock)}/${fmt(need[k])}` : full ? `${fmt(stock)} plein` : fmt(stock);
     const c = chip(k, cls, ic(k), bottom, !f.prod[k] && !f.use[k] ? '—' : `${net >= 0 ? '+' : ''}${fmtR(net)}/s`);
     (isNeg ? neg : isGoal ? goal : rest).push(c);
   }
@@ -280,10 +281,11 @@ function panelHtml(p) {
 function statusLine(b) {
   const d = BUILDINGS[b.type]; const x = G.status(S, b);
   if (b.busy) return `<div class="state work">${b.busy.kind ? '⬆ Amélioration' : '🔨 Construction'} : ${Math.ceil(b.busy.left)} s</div>`;
-  if (d.kind === 'warehouse') return '<div class="state ok">🏬 Tout ce qui le touche, ou qui y est relié par la route, va dans ton stock.</div>';
+  if (d.kind === 'warehouse') return `<div class="state ok">🏬 Tout ce qui le touche, ou qui y est relié par la route, va dans ton stock.</div><div class="state ok">📦 Capacité : ${fmt(G.STORAGE_BASE * G.STORAGE_GROWTH ** (b.lvl - 1))} par ressource (${fmt(G.flow(S).cap)} au total avec tes autres entrepôts).</div>`;
   if (!x) return '';
   if (!x.conn) return '<div class="state bad">🛣️ Pas relié : il doit toucher un entrepôt, ou une route qui mène à un entrepôt.</div>';
   if (!x.cov) return '<div class="state bad">🔌 Pas de courant : relie-le par la route à un moulin ou une centrale (le courant passe par les routes).</div>';
+  if (x.full && x.eIn < 0.95) return `<div class="state bad">📦 Stockage plein de ${esc(RES[x.full].name.toLowerCase())} : il tourne à ${Math.round(x.e * 100)} %. <button class="link" data-act="res" data-res="${x.full}">Voir</button></div>`;
   if (x.miss && x.eIn < 0.95) return `<div class="state bad">${ic(x.miss)} Il manque ${esc(RES[x.miss].name.toLowerCase())} : il tourne à ${Math.round(x.e * 100)} %. <button class="link" data-act="res" data-res="${x.miss}">Voir</button></div>`;
   if (d.kw && x.pr < 0.95) return `<div class="state warn">⚡ Courant insuffisant : ${Math.round(x.pr * 100)} %. <button class="link" data-act="res" data-res="power">Voir</button></div>`;
   return '<div class="state ok">✅ En marche</div>';

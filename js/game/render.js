@@ -296,6 +296,13 @@ export async function createRenderer(host, assets) {
         add(model('road/light-square', 0.6), -1.1, 1.2);
         break;
       }
+      case 'silo': {
+        const bunker = mesh(geo('siloShell', () => new THREE.SphereGeometry(1.3, 20, 12, 0, Math.PI * 2, 0, Math.PI / 1.9)), mat(0x7d8088, { roughness: 0.85 }), 0, 0.05, 0);
+        add(bunker, 0, 0);
+        add(model('ind/detail-tank', 0.8, { tint: 0xd9d94a }), 1.1, 1.0);
+        add(model('road/light-square', 0.6), -1.1, 1.2);
+        break;
+      }
       case 'extracteur':
         main('ind/building-h', 2.2, null, -0.3, -0.3, { tint: 0xc7c2cc });
         add(model('fac/robot-arm-a', 0.6, { h: 1.3 }), 1.2, -0.3);

@@ -118,6 +118,8 @@ export const BUILDINGS = {
 
   mine_cuivre: { kind: 'gather', cat: 'gather', unlock: 4, on: 'cuivre', name: 'Mine de cuivre', cost: { acier: 300, beton: 500 }, growth: 1.35, time: 6,
     prod: { cuivre: 0.5 }, use: { pain: 0.1, outils: 0.02 }, kw: 4, poll: 0.2, desc: 'Se pose sur un gisement de cuivre.' },
+  silo: { kind: 'logi', cat: 'green', unlock: 3, name: 'Silo blindé', cost: { beton: 2000, acier: 1200 }, growth: 1, time: 10,
+    desc: 'Confinement obligatoire avant toute matière radioactive : uranium, combustible, deutérium, tritium. Rien de tout ça ne peut être extrait ou fabriqué sans lui.' },
   mine_uranium: { kind: 'gather', cat: 'gather', unlock: 4, on: 'uranium', name: 'Mine d’uranium', cost: { acier: 500, beton: 800 }, growth: 1.35, time: 6,
     prod: { uranium: 0.2 }, use: { pain: 0.1, outils: 0.04 }, kw: 6, poll: 0.2, desc: 'Se pose sur un gisement d’uranium.' },
   trefilerie: { kind: 'factory', cat: 'factory', unlock: 4, name: 'Tréfilerie', cost: { acier: 400, beton: 600 }, growth: 1.4, time: 6,
@@ -204,6 +206,16 @@ export const ZONES = [
 export const START_ZONE = 4;
 
 export const UPGRADE_GROWTH = 2.2; // prix d'un niveau : prix de base × 2,2^niveau
+
+// Capacité de stockage : chaque entrepôt construit ajoute sa propre capacité (par ressource,
+// toutes les ressources pareil), qui s'additionne entre plusieurs entrepôts. Beaucoup de niveaux
+// sont nécessaires pour suivre les besoins de fin de jeu (jusqu'à plusieurs millions).
+export const STORAGE_BASE = 900;
+export const STORAGE_GROWTH = 2.2;
+
+// Matières radioactives : un silo blindé est obligatoire avant d'en extraire ou d'en fabriquer.
+export const RADIOACTIVE = ['uranium', 'combustible', 'deuterium', 'tritium'];
+export const NUCLEAR_GATE = ['mine_uranium', 'usine_combustible', 'centrale_fission', 'usine_deuterium', 'usine_tritium', 'centrale_fusion'];
 export const BONUS_STEP = 0.05; // amélioration bonus : +5 % par niveau, sans consommation en plus
 export const OFFLINE_MAX = 8 * 3600;
 export const HARVEST = 1; // récolte à la main : +1 par toucher

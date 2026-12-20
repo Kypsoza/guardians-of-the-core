@@ -7,10 +7,11 @@ import {
   MAP_N, RES, BUILDINGS, STAGES, STAGE_TIME, ZONES, UPGRADE_GROWTH, BONUS_STEP, OFFLINE_MAX, HARVEST,
   POLL_FREE, POLL_MAX_MALUS, POLL_SPAN, BONUSES, SITES, WORLD_ORDER, PRESTIGE_BONUS, plantStages, CLEAR_COST, CLEAR_GIFT, BRIDGE_COST, ERAS,
   moonStages, MOON_PREP_COST, marsStages, MARS_PREP_COST, SHOP_ITEMS,
+  STORAGE_BASE, STORAGE_GROWTH, NUCLEAR_GATE,
 } from './data.js';
 import { createGame, addBuilding, zoneOf } from './world.js';
 
-export { ERAS, MOON_PREP_COST, MARS_PREP_COST, SHOP_ITEMS };
+export { ERAS, MOON_PREP_COST, MARS_PREP_COST, SHOP_ITEMS, STORAGE_BASE, STORAGE_GROWTH };
 export const bus = new EventTarget();
 const emit = (type, detail) => bus.dispatchEvent(new CustomEvent(type, { detail }));
 const toast = (text, good = false) => emit('toast', { text, good });
@@ -43,6 +44,7 @@ export const unlocked = (S, type) => (type === 'port' ? S.site !== 'cadarache' &
   : MARS_ONLY.has(type) ? S.site === 'mars'
   : (BUILDINGS[type].unlock ?? 99) <= unlockLevel(S));
 export const hasDome = (S) => S.buildings.some((b) => b.type === 'dome');
+export const hasSilo = (S) => S.buildings.some((b) => b.type === 'silo');
 export const zoneOwned = (S, z) => S.zones.includes(z);
 export const zoneBuyable = (S, z) => !zoneOwned(S, z) && ZONES[z].era <= era(S);
 
@@ -110,6 +112,7 @@ export function placeError(S, type, c, r, ignore = null) {
   const d = BUILDINGS[type]; const s = sizeOfType(type);
   const occ = net(S).occ;
   if ((S.site === 'lune' || S.site === 'mars') && type !== 'dome' && type !== 'route' && !hasDome(S)) return 'il faut d’abord un dôme pressurisé';
+  if (NUCLEAR_GATE.includes(type) && !hasSilo(S)) return 'il faut d’abord un silo blindé pour les matières radioactives';
   if (type === 'route') {
     const t = tileAt(S, c, r);
     if (!t) return 'hors carte';
@@ -162,7 +165,17 @@ const scale = (cost, k) => Object.fromEntries(Object.entries(cost).map(([r, n]) 
 export const canAfford = (S, cost) => Object.entries(cost).every(([r, n]) => (S.stock[r] || 0) >= n - 1e-9);
 export const missing = (S, cost) => Object.entries(cost).filter(([r, n]) => (S.stock[r] || 0) < n).map(([r]) => r);
 function pay(S, cost) { for (const [r, n] of Object.entries(cost)) S.stock[r] = Math.max(0, (S.stock[r] || 0) - n); }
-function give(S, gift) { for (const [r, n] of Object.entries(gift)) { S.stock[r] = (S.stock[r] || 0) + n; know(S, r); } }
+// Capacité de stockage, la même pour toutes les ressources : chaque entrepôt construit (achevé)
+// ajoute sa propre capacité selon son niveau, et ça s'additionne entre plusieurs entrepôts.
+export function storageCap(S) {
+  let total = 0;
+  for (const b of S.buildings) if (BUILDINGS[b.type].kind === 'warehouse' && !b.busy) total += STORAGE_BASE * STORAGE_GROWTH ** (b.lvl - 1);
+  return total || STORAGE_BASE;
+}
+function give(S, gift) {
+  const cap = storageCap(S);
+  for (const [r, n] of Object.entries(gift)) { S.stock[r] = Math.min(cap, (S.stock[r] || 0) + n); know(S, r); }
+}
 const addTo = (acc, cost, k = 1) => { for (const [r, n] of Object.entries(cost)) acc[r] = (acc[r] || 0) + n * k; };
 export const buildCost = (S, type) => (S.free?.[type] ? {} : scale(BUILDINGS[type].cost || {}, BUILDINGS[type].growth ** count(S, type)));
 export const upgradeCost = (S, b) => scale(BUILDINGS[b.type].cost, UPGRADE_GROWTH ** b.lvl);
@@ -399,6 +412,7 @@ export function solve(S, dt = 1) {
   const malus = POLL_MAX_MALUS * Math.max(0, Math.min(1, (poll - POLL_FREE) / POLL_SPAN));
   let prod = {}; let use = {}; let supply = 0; let demand = 0; let pr = 1;
   const cold = md.cold ? 1.3 : 1;
+  const cap = storageCap(S);
   for (let it = 0; it < 7; it += 1) {
     supply = 0; demand = 0;
     for (const x of st.values()) {
@@ -416,17 +430,26 @@ export function solve(S, dt = 1) {
     }
     const ratio = {};
     for (const [r, u] of Object.entries(use)) { const avail = (S.stock[r] || 0) / dt + (prod[r] || 0); ratio[r] = avail >= u - 1e-9 ? 1 : Math.max(0, avail / u); }
+    // Stockage plein : une production qui ferait dépasser la capacité de l'entrepôt est freinée,
+    // exactement comme une entrée qui manque.
+    const capRatio = {};
+    for (const [r, n] of Object.entries(prod)) {
+      if (n <= 0) continue;
+      const headroom = Math.max(0, cap - (S.stock[r] || 0));
+      capRatio[r] = n * dt > headroom + 1e-9 ? headroom / (n * dt) : 1;
+    }
     let changed = false;
     for (const x of st.values()) {
-      if (x.eIn <= 0 || !x.d.use) continue;
-      let k = 1; let miss = null;
-      for (const r of Object.keys(x.d.use)) if (ratio[r] < k) { k = ratio[r]; miss = r; }
-      if (k < 0.999) { x.eIn *= k; x.miss = miss; changed = true; }
+      if (x.eIn <= 0) continue;
+      let k = 1; let miss = null; let full = null;
+      if (x.d.use) for (const r of Object.keys(x.d.use)) if (ratio[r] < k) { k = ratio[r]; miss = r; }
+      if (x.d.prod) for (const r of Object.keys(x.d.prod)) if ((capRatio[r] ?? 1) < k) { k = capRatio[r]; full = r; }
+      if (k < 0.999) { x.eIn *= k; x.miss = miss; x.full = full; changed = true; }
     }
     if (!changed) break;
   }
   for (const x of st.values()) x.pr = x.d.kw ? pr : 1;
-  return { st, prod, use, supply, demand, pr, poll, malus };
+  return { st, prod, use, supply, demand, pr, poll, malus, cap };
 }
 export function flow(S) { if (!S._flow) S._flow = solve(S, 0.1); return S._flow; }
 export const status = (S, b) => flow(S).st.get(b.id) || null;
@@ -442,7 +465,7 @@ export function tick(S, dt, quiet = false) {
   }
   const f = solve(S, dt);
   S._flow = f;
-  for (const [r, n] of Object.entries(f.prod)) { S.stock[r] = (S.stock[r] || 0) + n * dt; S.stats.made[r] = (S.stats.made[r] || 0) + n * dt; know(S, r); }
+  for (const [r, n] of Object.entries(f.prod)) { S.stock[r] = Math.min(f.cap, (S.stock[r] || 0) + n * dt); S.stats.made[r] = (S.stats.made[r] || 0) + n * dt; know(S, r); }
   for (const [r, n] of Object.entries(f.use)) S.stock[r] = Math.max(0, (S.stock[r] || 0) - n * dt);
   for (const x of f.st.values()) { x.b.e = x.e; const o = outRes(x.b); if (o && x.e > 0) x.b.made += (x.d.prod[o] * x.m * x.e) * dt; }
   S.pollution = f.poll;
