@@ -20,6 +20,7 @@ export const failText = (e) => (e.error === 'credits' ? t('e_credits', { n: num(
 export const whyText = (w) => (w.startsWith('terrain:') ? t('p_terrain', { x: t(`z_${w.slice(8)}`) }) : t(`p_${w}`));
 const fixBtn = (S, f, cls = 'soft') => { if (f.roads) return btn('roads', t('road_t'), { v: f.roads, cls, icon: 'route' }); if (f.build) return btn('build', t('x_build', { x: t(f.build) }), { v: f.build, cls, icon: 'build' }); if (f.idle) return btn('select', t('x_idle', { x: t(C.find(S, f.idle)?.type || 'x_open') }), { v: f.idle, cls }); return btn('open', t('x_open'), { v: f.open, cls }); };
 export const alertText = (a) => t(a.soon ? `a_${a.id}_soon` : `a_${a.id}`, { n: num(a.n), m: num(a.min || 0) }) + (SERVICES[a.id] && a.min ? ` ${t('relief_s', { n: num(a.min) })}` : '');
+export const iconOf = (b) => { const d = E.def(b); if (b.type === 'residence') return b.act === 2 ? 'home2' : 'home'; if (d.out) return Object.keys(d.out)[0]; if (d.serv) return Object.keys(d.serv)[0]; return { mairie: 'hall', marche: 'shop', parc: 'tree', labo: 'pr', entrepot: 'stock' }[b.type]; };
 export const ALERT_ICON = { repas: 'repas', route: 'route', commerce: 'pop', eau: 'eau', courant: 'courant', dechets: 'dechets', entretien: 'entretien', air: 'air', jobs_o: 'o', jobs_t: 't', solde: 'credits', stock: 'stock' };
 /** Tableaux des bulles du haut : ressources, services, vitesse du temps. */
 const amount = (n) => num(n, Math.abs(n) < 10 ? 1 : 0);
@@ -30,7 +31,7 @@ export const alertRows = (S) => alerts(S).map((a) => `<div class="alert ${a.big 
 
 export function buildPanel(S, ui, thumb) {
   const list = Object.keys(BUILDINGS).filter((k) => BUILDINGS[k].cat === ui.cat && !BUILDINGS[k].fixed);
-  return { title: t('build'), tabs: CATS.map((c) => ['cat', c, t(`cat_${c}`)]), tab: ui.cat, body: `<button type="button" class="card row roads" data-a="roads">${ic('route')}<span class="ct"><b>${t('roads')}</b><small>${t('roads_d')}</small></span>${ic('chevron')}</button><div class="cards">${list.map((k) => { const d = BUILDINGS[k]; const f = ui.fore?.[k]; return `<button type="button" class="card ${ui.hint === k ? 'hint' : ''}" data-a="build" data-v="${k}"><img alt="" src="${thumb(k)}" width="96" height="84"><span class="ct"><b>${t(k)}</b><small>${t(`d_${k}`)}</small><span class="meta">${flowText(d)}${jobText(d.jobs)}${useText(d)}${d.poll > 0 ? `<span>${ic('air')}${t('pollutes')}</span>` : ''}${f != null ? `<span class="${tone(f)}">${ic('credits')}${signed(f)}${t('permin')}</span>` : ''}</span>${price(S, d)}</span></button>`; }).join('')}</div>` };
+  return { title: t('build'), tabs: CATS.map((c) => ['cat', c, t(`cat_${c}`)]), tab: ui.cat, body: `<button type="button" class="card row roads" data-a="roads">${ic('route')}<span class="ct"><b>${t('roads')}</b><small>${t('roads_d')}</small></span>${ic('chevron')}</button><div class="cards">${list.map((k) => { const d = BUILDINGS[k]; const f = ui.fore?.[k]; return `<button type="button" class="card ${ui.hint === k ? 'hint' : ''}" data-a="build" data-v="${k}"><img alt="" src="${thumb(k)}" width="96" height="84"><span class="ct"><b>${ic(iconOf({ type: k, act: 1, lvl: 1 }))}${t(k)}</b><small>${t(`d_${k}`)}</small><span class="meta">${flowText(d)}${jobText(d.jobs)}${useText(d)}${d.poll > 0 ? `<span>${ic('air')}${t('pollutes')}</span>` : ''}${f != null ? `<span class="${tone(f)}">${ic('credits')}${signed(f)}${t('permin')}</span>` : ''}</span>${price(S, d)}</span></button>`; }).join('')}</div>` };
 }
 
 function causeRows(S, b, f) {
@@ -69,7 +70,7 @@ export function buildingPanel(S, id, ui) {
     acts.push(E.running(b) ? btn('pause', t('pauseb'), { v: id, cls: 'soft', icon: 'pause' }) : btn('pause', t('resume'), { v: id, cls: 'main', icon: 'play' }));
   }
   if (!d.fixed) acts.push(btn('move', t('move'), { v: id, cls: 'soft', icon: 'move' }), btn('demolish', ui.sure === `d${id}` ? t('demolish2', { n: num(C.scrapOf(b)) }) : t('demolish'), { v: id, cls: 'danger', icon: 'trash' }));
-  return { title: t(b.type), sub: d.fixed ? 'Cadarache' : t('level', { n: d.homes ? b.act : b.lvl }), body: `${h}<div class="acts">${acts.join('')}</div>` };
+  return { title: t(b.type), icon: iconOf(b), sub: d.fixed ? 'Cadarache' : t('level', { n: d.homes ? b.act : b.lvl }), body: `${h}<div class="acts">${acts.join('')}</div>` };
 }
 const needs = (S, air = null) => `<div class="needs"><h3>${t('needs')}</h3>${['repas', 'eau', 'commerce', ...(S.flow.hab[1] > 0 ? ['courant'] : []), 'dechets'].map((n) => `<div><span>${t(`n_${n}`)}</span>${bar(S.sat[n], S.sat[n] < NEEDS.ok ? 'warn' : '')}<b>${num(S.sat[n] * 100)} %</b></div>`).join('')}${S.flow.hab[1] > 0 ? `<div><span>${t('n_mobilier')}</span>${bar(S.flow.cov.mobilier, 'soft')}<b>${num(S.flow.cov.mobilier * 100)} %</b></div>` : ''}${air != null ? `<div><span>${t('n_air')}</span>${bar(1 - air, air > AIR.bad ? 'warn' : '')}<b>${num((1 - air) * 100)} %</b></div>` : ''}</div>`;
 

@@ -76,6 +76,15 @@ export function createScene(host, models, hooks = {}) {
   const kindAt = (c, r) => (inside(c, r) ? terrain(S.seed)[key(c, r)] : c >= edgeOf(r) && c < edgeOf(r) + 5 ? 'eau' : 'herbe');
   const TINT = { herbe: 0xa9d160, pierre: 0xeadcb6, fer: 0xd49a72, foret: 0x7db64c, champ: 0xdcc873, eau: 0xe9dcbc };
   function hill(c, r) { const d = Math.max(-c, -r, r - N, c < 12 ? 0 : c - (edgeOf(r) + 6.5), 0); return d <= 0 ? 0 : smooth(0, 9, d) * (1.5 + noise(c / 5, r / 5, S.seed) * 7.5) + noise(c / 2, r / 2, S.seed) * Math.min(0.5, d * 0.2); }
+  /** Limite du terrain constructible : muret de pierre sur la terre, bouées sur la Durance. */
+  function limits() {
+    const g = new Shape(); const e = N * T; const o = -HALF;
+    for (let i = 0; i < N; i += 1) for (const [c, r, x, z, alongX] of [[i, -1, o + (i + 0.5) * T, o - 0.2, 1], [i, N, o + (i + 0.5) * T, o + e + 0.2, 1], [-1, i, o - 0.2, o + (i + 0.5) * T, 0], [N, i, o + e + 0.2, o + (i + 0.5) * T, 0]]) {
+      const ci = Math.min(N - 1, Math.max(0, c)); const ri = Math.min(N - 1, Math.max(0, r)); if (kindAt(ci, ri) === 'eau' || kindAt(c, r) === 'eau') { if (i % 2 === 0) g.cyl(x, -0.5, z, 0.3, 0.3, 0.35, 0xffffff, 10).cyl(x, -0.15, z, 0.3, 0.12, 0.5, 0xf0503c, 10); continue; }
+      g.box(x, -0.1, z, alongX ? T : 0.42, 0.62, alongX ? 0.42 : T, 0xf3e6c8, 0.05).box(x, 0.52, z, alongX ? T : 0.56, 0.14, alongX ? 0.56 : T, 0xd8663a, 0.03); if (i % 4 === 0) g.box(x - (alongX ? T / 2 : 0), -0.1, z - (alongX ? 0 : T / 2), 0.72, 1.05, 0.72, 0xfff3d8, 0.05).box(x - (alongX ? T / 2 : 0), 0.95, z - (alongX ? 0 : T / 2), 0.86, 0.16, 0.86, 0xffb61b, 0.04);
+    }
+    return g;
+  }
   function drawLand() {
     for (const o of [...landGroup.children]) { landGroup.remove(o); o.geometry.dispose(); }
     const pad = 22; const a = -pad; const b = N + pad; const w = b - a + 1; const pos = []; const col = []; const idx = []; const cc = new THREE.Color(); const c2 = new THREE.Color();
@@ -83,14 +92,15 @@ export function createScene(host, models, hooks = {}) {
       const near = [[c, r], [c - 1, r], [c, r - 1], [c - 1, r - 1]].map(([x, y]) => kindAt(x, y)); const wet = near.filter((k) => k === 'eau').length; const jx = !inside(c, r) || wet ? hash(c, r, 3) * 0.7 - 0.35 : 0;
       const h = wet === 4 ? -1.5 : wet ? -0.12 : hill(c, r); pos.push(wx(c) + jx * T * 0.5, h, wx(r) + jx * 0.6);
       cc.setRGB(0, 0, 0); for (const k of near) { c2.set(TINT[k]); cc.r += c2.r / 4; cc.g += c2.g / 4; cc.b += c2.b / 4; }
-      if (wet) cc.set(0xf0e4c6); const v = 0.9 + noise(c / 2.6, r / 2.6, 5) * 0.2 - (h > 3 ? 0.05 : 0); if (h > 6.2) cc.lerp(c2.set(0xe9dcbc), 0.75); col.push(cc.r * v, cc.g * v, cc.b * v * 0.98);
+      if (wet) cc.set(0xf0e4c6); const v = 0.9 + noise(c / 2.6, r / 2.6, 5) * 0.2 - (h > 3 ? 0.05 : 0); if (h > 6.2) cc.lerp(c2.set(0xe9dcbc), 0.75); const out = Math.max(-c, -r, c - N, r - N); if (out > 0) { const k = Math.min(1, out) * 0.55; cc.lerp(c2.set(0x5f7f74), k); } // au-delà des limites, le sol s'éteint
+      col.push(cc.r * v, cc.g * v, cc.b * v * 0.98);
     }
     for (let r = a; r < b; r += 1) for (let c = a; c < b; c += 1) {
       if (c >= SITE.c && r >= SITE.r && c < SITE.c + SITE.size && r < SITE.r + SITE.size) continue;
       const i = (r - a) * w + (c - a); if ((c + r) % 2) idx.push(i, i + w, i + 1, i + 1, i + w, i + w + 1); else idx.push(i, i + w, i + w + 1, i, i + w + 1, i + 1);
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
-    landMesh = new THREE.Mesh(g, paint); landMesh.receiveShadow = true; landGroup.add(landMesh);
+    landMesh = new THREE.Mesh(g, paint); landMesh.receiveShadow = true; landGroup.add(landMesh); const w2 = new THREE.Mesh(limits().geometry(), paint); w2.castShadow = true; w2.receiveShadow = true; landGroup.add(w2);
   }
   const water = new THREE.Mesh(new THREE.PlaneGeometry(40, 150).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
     uniforms: { t: { value: 0 }, fogc: { value: new THREE.Color(SKY) } },
@@ -252,10 +262,11 @@ export function createScene(host, models, hooks = {}) {
   const screen = new THREE.Vector3();
   function place(el, x, y, z) { screen.set(x, y, z).project(camera); const px = (screen.x * 0.5 + 0.5) * size.w; const py = (0.5 - screen.y * 0.5) * size.h; const ok = px > -40 && px < size.w + 40 && py > -20 && py < size.h + 40; el.style.display = ok ? '' : 'none'; if (ok) el.style.transform = `translate(${px.toFixed(1)}px,${py.toFixed(1)}px) translate(-50%,-100%)`; }
   function drawTags() {
+    labels.classList.toggle('far', cam.d > 58);
     for (const t of tags.values()) t.on = false;
     if (!ghost && hooks.tagOf) for (const b of S.buildings) { const h = hooks.tagOf(b); if (h) { const [x, z] = center(b); const t = tag(b.id, h.cls, h.html); place(t.el, x, 2.9, z); } }
     for (const [id, t] of tags) if (!t.on) { t.el.remove(); tags.delete(id); }
-    for (const f of pool) place(f.el, f.x, 2.2 + f.t * 1.5, f.z);
+    for (const f of pool) place(f.el, f.x, 3.5 + f.t * 1.5, f.z);
   }
   function float(b, html) { if (pool.length > 9) return; const el = document.createElement('div'); el.className = 'gain'; el.innerHTML = html; labels.appendChild(el); const [x, z] = b ? center(b) : siteAt; pool.push({ el, x, z, t: 0 }); }
 

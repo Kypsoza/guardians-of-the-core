@@ -126,7 +126,7 @@ function roadBar() {
 function drawRoad(cells, first, last) {
   if (!ui.road) return; if (first) ui.road.bad = null; const far = S.buildings.filter((b) => b.far); if (cells.length) { const keep = !first && S.undo?.roads; const r = C.editRoads(S, cells, !ui.road.erase, !!keep); if (r.n) { dirty = true; ui.road.did = true; view.sync(); play('click', 0.25); } else if (r.error) ui.road.bad = r; }
   const cut = S.buildings.filter((b) => b.far && !far.includes(b)); if (cut.length) toast(t('road_cut', { x: t(cut[0].type) }), 'bad', [t('road_undo'), () => act('undo')]);
-  const now = far.filter((b) => !b.far); if (now.length) { play('ok'); toast(t('road_ok', { x: t(now[0].type) }), 'good'); for (const b of now) view.pop(b.id); } if (last) { if (ui.road.bad && !ui.road.did) fail(ui.road.bad); ui.road.did = false; } placeBar(); hud();
+  const now = far.filter((b) => !b.far); if (now.length) { settle(); play('ok'); toast(t('road_ok', { x: t(now[0].type) }), 'good'); for (const b of now) view.pop(b.id); } if (last) { if (ui.road.bad && !ui.road.did) fail(ui.road.bad); ui.road.did = false; } placeBar(); hud();
 }
 function endPlace() { ui.place = null; view.setGhost(null); placeBar(); hud(); inset(); }
 
@@ -148,9 +148,12 @@ function skip() {
 }
 function modal(html) { modalOpen = true; $('modal').hidden = false; $('mbox').innerHTML = html; ($('mbox').querySelector('.hint') || $('mbox').querySelector('button'))?.focus({ preventScroll: true }); }
 function closeModal() { modalOpen = false; $('modal').hidden = true; }
+/** Ce qui freine un bâtiment, montré à côté de son icône. */
+function trouble(b) { if (b.far) return { cls: 'bad', html: ic('route') }; if (b.susp) return { cls: 'bad', html: ic('zzz') }; if (b.paused) return { cls: 'calm', html: ic('pause') }; const f = S.flow?.b.get(b.id); const c = f?.causes[0]; if (!c || c.k === 'demande') return null; if (SERVICES[c.k] && c.v < 0.95) return { cls: 'warn', html: ic(c.k) }; if (c.k === 'travail' && c.v < 0.95) return { cls: 'warn', html: ic(Object.keys(f.jobs)[0]) }; if (c.k === 'intrant' && c.v < 0.6 && f.want > 0.5) return { cls: 'warn', html: ic(c.res) }; return null; }
+function settle() { const ev = E.settle(S); if (ev.length) tell([ev[0]]); }
 function select(id) { const b = C.find(S, id); if (!b) return; const from = ui.panel && ui.panel.k !== 'building' ? ui.panel : null; if (b.type === 'carriere') S.flags.carriere = true; openPanel({ k: 'building', id, from }); view.select(id); view.lookAt(b); play('click', 0.3); hud(); }
 
-const after = (r, sound = 'ok') => { if (r.error) return fail(r); play(sound); dirty = true; view.sync(); prepare(); hud(); draw(true); return true; };
+const after = (r, sound = 'ok') => { if (r.error) return fail(r); play(sound); dirty = true; settle(); view.sync(); prepare(); hud(); draw(true); return true; };
 function act(a, v, w, el) {
   if (a !== 'demolish' && a !== 'newgame' && a !== 'restore') ui.sure = ''; if (ui.road && !['pen', 'undo', 'endroad', 'roads', 'drop', 'speed', 'turn', 'guide-next', 'guide-skip'].includes(a)) endRoad();
   switch (a) {
@@ -160,7 +163,7 @@ function act(a, v, w, el) {
     case 'close': closePanel(); break; case 'back': { const f = ui.panel.from; openPanel(f); break; }
     case 'cat': ui.cat = v; ui.hint = ''; prepare(); draw(true); $('pbody').scrollTop = 0; break; case 'page': ui.page = v; ui.importing = false; draw(true); $('pbody').scrollTop = 0; break;
     case 'build': startPlace(v); break; case 'move': startPlace(C.find(S, +v).type, +v); break; case 'noplace': endPlace(); break;
-    case 'place': { const p = ui.place; if (!p) break; const r = p.id ? C.move(S, p.id, p.c, p.r) : C.build(S, p.type, p.c, p.r); if (r.error) return fail(r); endPlace(); view.sync(); play('build', 0.35); dirty = true; hud(); const b = p.id ? C.find(S, p.id) : r.b; if (b.far) { startRoad(b.id); break; } if (!p.id && !guide.on) toast(t(p.type), 'good', [t('undo'), () => act('undo')]); break; }
+    case 'place': { const p = ui.place; if (!p) break; const r = p.id ? C.move(S, p.id, p.c, p.r) : C.build(S, p.type, p.c, p.r); if (r.error) return fail(r); endPlace(); settle(); view.sync(); play('build', 0.35); dirty = true; hud(); const b = p.id ? C.find(S, p.id) : r.b; if (b.far) { startRoad(b.id); break; } if (!p.id && !guide.on) toast(t(p.type), 'good', [t('undo'), () => act('undo')]); break; }
     case 'roads': startRoad(+v || 0); break; case 'endroad': endRoad(); break; case 'pen': ui.road.erase = v === '1'; placeBar(); break; case 'undo': { const u = C.undo(S); if (!u.error) { view.sync(); play('click'); dirty = true; if (ui.road) placeBar(); hud(); } break; }
     case 'guide-next': guide.next(); play('click', 0.3); hud(); break; case 'guide-skip': guide.skip(); hud(); break; case 'guide-ok': guide.ok(); hud(); break; case 'replay': guide.restart(); closePanel(); hud(); break;
     case 'drop': if (ui.panel && !wide()) { closePanel(); ui.drop = v; } else ui.drop = ui.drop === v ? '' : v; prefs.drop = ui.drop === 'time' ? '' : ui.drop; Store.prefs.set('prefs', prefs); play('click', 0.3); hud(); break;
@@ -242,7 +245,9 @@ const hooks = {
   onTap(hit) { if (hit.id) select(hit.id); else if (hit.site) { if (ui.panel?.k !== 'site') act('tab', 'site'); } else closePanel(); },
   onGhost(c, r) { if (!ui.place) return; ui.place.c = c; ui.place.r = r; view.setGhost(ui.place); placeBar(); }, fpsCap: () => (prefs.saver ? 30 : 60),
   calm: () => prefs.calm,
-  tagOf(b) { if (b.far) return { cls: 'bad', html: ic('route') }; if (b.susp) return { cls: 'bad', html: ic('zzz') }; if (b.paused) return { cls: 'calm', html: ic('pause') }; const f = S.flow?.b.get(b.id); const c = f?.causes[0]; if (!c || c.k === 'demande') return null; if (SERVICES[c.k] && c.v < 0.95) return { cls: 'warn', html: ic(c.k) }; if (c.k === 'travail' && c.v < 0.95) return { cls: 'warn', html: ic(Object.keys(f.jobs)[0]) }; if (c.k === 'intrant' && c.v < 0.6 && f.want > 0.5) return { cls: 'warn', html: ic(c.res) }; return null; },
+  tagOf(b) {
+    const id = P.iconOf(b); const a = trouble(b); return { cls: a ? a.cls : 'id', html: ic(id) + (a ? `<i>${a.html}</i>` : '') };
+  },
   onPulse() { const list = S.buildings.filter((b) => S.flow.b.get(b.id)?.rate > 0.5 && BUILDINGS[b.type].out); if (!list.length) return; const b = list[Math.floor(Math.random() * list.length)]; const r = Object.keys(BUILDINGS[b.type].out)[0]; view.float(b, `${ic(r)}<b>+${num(Math.max(0.1, S.flow.b.get(b.id).rate / 10), 1)}</b>`); },
 };
 async function boot() {

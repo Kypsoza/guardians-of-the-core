@@ -1,7 +1,7 @@
 // Données de jeu (GDD V5.1). Aucun rendu ici : tout l'équilibrage se règle dans ce fichier.
 // Unités : quantités par minute simulée, argent en crédits, recherche en points (PR).
 
-export const VERSION = '5.2.0';
+export const VERSION = '5.2.1';
 export const N = 24; // grille de Cadarache (24 × 24 cases), extensible aux lots suivants
 export const SITE = { c: 9, r: 9, size: 6 }; // chantier central
 
