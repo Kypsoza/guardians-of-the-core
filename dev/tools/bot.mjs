@@ -15,7 +15,7 @@ export function play(seed, mode = 'normal', log = false) {
     for (const t of ['ind1', 'aut1', 'env1', 'sci1', 'ind2']) if (C.techState(S, t) === 'prete') C.research(S, t);
     if (S.credits > 200) for (const b of S.buildings) if (b.susp) C.setPaused(S, b.id, false);
     const type = PLAN[i]; if (!type) continue; const p = suggest(S, type); if (!p) { i += 1; continue; }
-    const r = C.build(S, type, p.c, p.r); if (r.ok) { if (log) console.log(`${(S.time / 60).toFixed(1)} min  + ${type}  solde ${S.flow.net.toFixed(0)}  hab ${S.flow.pop}  o ${S.flow.jobs.o.used.toFixed(0)}/${S.flow.jobs.o.have} t ${S.flow.jobs.t.used.toFixed(0)}/${S.flow.jobs.t.have}`); i += 1; }
+    const r = C.build(S, type, p.c, p.r); if (r.ok) { C.pave(S, r.b); if (log) console.log(`${(S.time / 60).toFixed(1)} min  + ${type}  solde ${S.flow.net.toFixed(0)}  hab ${S.flow.pop}  o ${S.flow.jobs.o.used.toFixed(0)}/${S.flow.jobs.o.have} t ${S.flow.jobs.t.used.toFixed(0)}/${S.flow.jobs.t.have}`); i += 1; }
     else if (r.error === 'matiere') C.buy(S, r.res, Math.min(20, r.lack));
     if (C.redressReady(S)) C.startRedress(S);
   }

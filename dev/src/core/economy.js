@@ -24,14 +24,14 @@ export function upkeepOf(S, b) {
   const m = LEVEL.upkeep[b.lvl - 1] * MODES[S.mode].cost * (has(S, 'env1') ? 0.85 : 1);
   return def(b).upkeep.map((v) => v * m);
 }
-export const homesOf = (b) => (def(b).homes ? def(b).homes[(b.act || 1) - 1] : 0);
+export const homesOf = (b) => (def(b).homes && !b.far ? def(b).homes[(b.act || 1) - 1] : 0);
 export const storeCap = (S) => BASE_STORE + S.buildings.reduce((n, b) => n + (def(b).store || 0) * LEVEL.out[b.lvl - 1], 0);
 export const stockTotal = (S) => RES_KEYS.reduce((n, r) => n + S.stock[r], 0);
 export const priceOf = (S, r) => { const i = RES_KEYS.indexOf(r); return RES[r].price * (1 + 0.15 * Math.sin(S.time / 420 + i * 1.7)); };
 export const buyPrice = (S, r) => RES[r].price * BUY_FACTOR;
 export const stageOf = (S) => STAGES[S.stage] || null;
 export const stageLeft = (S, r) => Math.max(0, (stageOf(S)?.need[r] || 0) - (S.site[r] || 0));
-export const running = (b) => !b.paused && !b.susp;
+export const running = (b) => !b.paused && !b.susp && !b.far;
 
 /** Réserves visées, ramenées à la place disponible pour que les entrepôts ne débordent jamais. */
 export function reserveOf(S, r) {

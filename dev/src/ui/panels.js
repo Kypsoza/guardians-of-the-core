@@ -12,21 +12,22 @@ const btn = (a, label, o = {}) => `<button type="button" class="btn ${o.cls || '
 const sw = (a, on, label, sub = '', v = '') => `<button type="button" class="switch" role="switch" aria-checked="${on}" data-a="${a}" data-v="${v}"><span><b>${label}</b>${sub ? `<small>${sub}</small>` : ''}</span><i></i></button>`;
 const bar = (x, cls = '') => `<span class="bar ${cls}"><i style="width:${Math.max(0, Math.min(100, x * 100)).toFixed(0)}%"></i></span>`;
 const tone = (n) => (n < -0.05 ? 'neg' : n > 0.05 ? 'pos' : '');
-const price = (S, d) => `<span class="price"><span class="${S.credits < d.cost ? 'neg' : ''}">${ic('credits')}${num(d.cost)}</span>${Object.entries(d.mats || {}).map(([r, q]) => `<span class="${S.stock[r] < q ? 'neg' : ''}">${ic(r)}${q}</span>`).join('')}</span>`;
+const price = (S, d) => `<span class="price"><span class="${S.credits < d.cost ? 'neg' : ''}">${ic('credits')}${num(d.cost)}</span>${Object.entries(d.mats || {}).map(([r, q]) => `<span class="${S.stock[r] < q ? 'neg' : ''}">${ic(r)}${S.stock[r] < q ? `${num(Math.floor(S.stock[r]))} / ${q}` : q}</span>`).join('')}</span>`;
 const jobText = (jobs) => Object.entries(jobs).filter(([, n]) => n).map(([k, n]) => `<span>${ic(k)}${num(n, 1)}</span>`).join('');
 const flowText = (d) => `${Object.entries(d.in || {}).map(([r, q]) => `<span>${ic(r)}${q}</span>`).join('')}${d.in ? `<em>${ic('chevron')}</em>` : ''}${Object.entries(d.out || {}).map(([r, q]) => `<span>${ic(r)}${q}</span>`).join('')}`;
 export const failText = (e) => (e.error === 'credits' ? t('e_credits', { n: num(e.lack) }) : e.error === 'matiere' ? t('e_matiere', { n: num(e.lack), x: t(`r_${e.res}`).toLowerCase() }) : e.error === 'recherche' ? t('e_recherche', { x: t(e.tech) }) : e.error === 'promotion' ? t(`w_${e.why}`) : t(`e_${e.error}`));
 export const whyText = (w) => (w.startsWith('terrain:') ? t('p_terrain', { x: t(`z_${w.slice(8)}`) }) : t(`p_${w}`));
-const fixBtn = (S, f, cls = 'soft') => { if (f.build) return btn('build', t('x_build', { x: t(f.build) }), { v: f.build, cls, icon: 'build' }); if (f.idle) return btn('select', t('x_idle', { x: t(C.find(S, f.idle)?.type || 'x_open') }), { v: f.idle, cls }); return btn('open', t('x_open'), { v: f.open, cls }); };
+const fixBtn = (S, f, cls = 'soft') => { if (f.roads) return btn('roads', t('road_t'), { v: f.roads, cls, icon: 'route' }); if (f.build) return btn('build', t('x_build', { x: t(f.build) }), { v: f.build, cls, icon: 'build' }); if (f.idle) return btn('select', t('x_idle', { x: t(C.find(S, f.idle)?.type || 'x_open') }), { v: f.idle, cls }); return btn('open', t('x_open'), { v: f.open, cls }); };
 export const alertText = (a) => t(`a_${a.id}`, { n: num(a.n), m: num(a.min || 0) });
 export const alertRows = (S) => alerts(S).map((a) => `<div class="alert ${a.big ? 'big' : ''}">${ic('alert')}<p>${alertText(a)}</p>${fixBtn(S, a.fix, 'soft small')}</div>`).join('');
 
 export function buildPanel(S, ui, thumb) {
   const list = Object.keys(BUILDINGS).filter((k) => BUILDINGS[k].cat === ui.cat && !BUILDINGS[k].fixed);
-  return { title: t('build'), tabs: CATS.map((c) => ['cat', c, t(`cat_${c}`)]), tab: ui.cat, body: `<div class="cards">${list.map((k) => { const d = BUILDINGS[k]; const f = ui.fore?.[k]; return `<button type="button" class="card ${ui.hint === k ? 'hint' : ''}" data-a="build" data-v="${k}"><img alt="" src="${thumb(k)}" width="96" height="84"><span class="ct"><b>${t(k)}</b><small>${t(`d_${k}`)}</small><span class="meta">${flowText(d)}${jobText(d.jobs)}${f != null ? `<span class="${tone(f)}">${ic('credits')}${signed(f)}${t('permin')}</span>` : ''}</span>${price(S, d)}</span></button>`; }).join('')}</div>` };
+  return { title: t('build'), tabs: CATS.map((c) => ['cat', c, t(`cat_${c}`)]), tab: ui.cat, body: `<button type="button" class="card row roads" data-a="roads">${ic('route')}<span class="ct"><b>${t('roads')}</b><small>${t('roads_d')}</small></span>${ic('chevron')}</button><div class="cards">${list.map((k) => { const d = BUILDINGS[k]; const f = ui.fore?.[k]; return `<button type="button" class="card ${ui.hint === k ? 'hint' : ''}" data-a="build" data-v="${k}"><img alt="" src="${thumb(k)}" width="96" height="84"><span class="ct"><b>${t(k)}</b><small>${t(`d_${k}`)}</small><span class="meta">${flowText(d)}${jobText(d.jobs)}${f != null ? `<span class="${tone(f)}">${ic('credits')}${signed(f)}${t('permin')}</span>` : ''}</span>${price(S, d)}</span></button>`; }).join('')}</div>` };
 }
 
 function causeRows(S, b, f) {
+  if (b.far) return `<div class="why warn"><p>${t('c_route')}</p></div>`;
   if (b.susp) return `<div class="why warn"><p>${t('c_susp')}</p></div>`; if (b.paused) return `<div class="why"><p>${t('c_pause')}</p></div>`; if (!f) return '';
   const d = E.def(b); const rows = f.causes.filter((c) => c.k !== 'demande'); const only = f.causes.find((c) => c.k === 'demande');
   if (!rows.length) return `<div class="why good"><p>${only ? (f.x < 0.01 ? t('c_nodemand') : t('c_demande', { n: num(f.x * 100) })) : t('c_ok')}</p></div>`;
@@ -39,7 +40,8 @@ const fact = (label, value, sub = '') => `<div class="fact"><small>${label}</sma
 
 export function buildingPanel(S, id, ui) {
   const b = C.find(S, id); if (!b) return null; const d = E.def(b); const f = S.flow.b.get(id); const F = S.flow; let h = ''; const acts = [];
-  if (d.homes) {
+  if (b.far) { h += causeRows(S, b, f); acts.push(btn('roads', t('road_go'), { v: id, cls: 'main', icon: 'route' })); }
+  else if (d.homes) {
     const people = E.homesOf(b) * S.occ; const lvl = (b.act || 1) - 1; const k = lvl ? 't' : 'o';
     h += `<div class="facts">${fact(t('pop'), `${num(people)} / ${E.homesOf(b)}`)}${fact(t(`jobs_${k}`), num(people / 2, 1))}${fact(t('income'), `${signed(people * [1.5, 2.6][lvl] || 0, 1)}`, t('permin'))}</div>${needs(S)}`;
     if (b.type === 'residence') {
@@ -102,8 +104,8 @@ const PAGES = {
     const p = ui.prefs; const q = ui.quality;
     return `${S.slot !== 'campagne' ? btn('campaign', t('back_campaign'), { cls: 'main wide', icon: 'back' }) : ''}<div class="box"><b>${t('save')}</b><p>${ui.saveText}</p><div class="acts">${btn('export', t('export'), { cls: 'soft' })}${btn('import', t('import'), { cls: 'soft' })}${ui.hasPrev ? btn('restore', t('restore'), { cls: 'soft' }) : ''}</div>${ui.importing ? `<textarea id="paste" rows="3" placeholder="${t('import_d')}" aria-label="${t('import_d')}"></textarea><div class="acts">${btn('import-go', t('ok'), { cls: 'main' })}</div>` : ''}</div>
       <div class="box"><b>${t('google')}</b><p>${t('google_d')}</p></div><h3>${t('mode')}</h3><div class="seg">${Object.keys(MODES).map((m) => `<button type="button" data-a="mode" data-v="${m}" aria-pressed="${S.mode === m}">${t(m)}</button>`).join('')}</div><p class="hintt">${t(`mode_d_${S.mode}`)}</p>
-      <h3>${t('settings')}</h3><div class="seg">${[['fr', 'Français'], ['en', 'English']].map(([l, n]) => `<button type="button" data-a="lang" data-v="${l}" aria-pressed="${getLang() === l}">${n}</button>`).join('')}</div>${sw('sound', p.sound, t('sound'))}${sw('saver', p.saver, t('saver'))}
-      <h3>${t('trials')}</h3><p class="hintt">${t('trials_d')}</p><div class="trials">${Object.keys(TRIALS).map((k) => `<button type="button" class="card row" data-a="trial" data-v="${k}"><span class="ct"><b>${t(`t_${k}`)}</b><small>${t(`t_${k}_d`)}</small></span>${ic('chevron')}</button>`).join('')}</div>
+      <h3>${t('settings')}</h3><div class="seg">${[['fr', 'Français'], ['en', 'English']].map(([l, n]) => `<button type="button" data-a="lang" data-v="${l}" aria-pressed="${getLang() === l}">${n}</button>`).join('')}</div>${sw('sound', p.sound, t('sound'))}${sw('music', p.music, t('music'))}${sw('saver', p.saver, t('saver'))}
+      ${S.slot === 'campagne' ? btn('replay', t('replay'), { cls: 'soft wide' }) : ''}<h3>${t('trials')}</h3><p class="hintt">${t('trials_d')}</p><div class="trials">${Object.keys(TRIALS).map((k) => `<button type="button" class="card row" data-a="trial" data-v="${k}"><span class="ct"><b>${t(`t_${k}`)}</b><small>${t(`t_${k}_d`)}</small></span>${ic('chevron')}</button>`).join('')}</div>
       ${S.slot === 'campagne' ? btn('newgame', t(ui.sure === 'new' ? 'newgame2' : 'newgame'), { cls: 'danger wide' }) : ''}<p class="hintt">${t('diag')} : ${t('diag_d', { f: num(q.fps), c: num(q.calls || 0), q: num(q.steps[q.i], 2) })}</p>`;
   },
 };

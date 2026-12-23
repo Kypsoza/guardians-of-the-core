@@ -1,6 +1,6 @@
 // Ordres du joueur. Chacun vérifie, applique puis renvoie { ok } ou { error }. Aucun ne dépend du rendu.
 import { BUILDINGS, RES, RES_KEYS, MODES, MONEY, TECHS, ORDERS, UPGRADE_COST, MAX_LEVEL, SCRAP, upgradeTech } from './data.js';
-import { rng, startRoads, placeError, connection, suggest } from './world.js';
+import { rng, startRoads, placeError, connection, suggest, network, linked, fixedRoad, roadError, occupancy, key } from './world.js';
 import { compute, has, priceOf, buyPrice, storeCap, stockTotal, promotionBlock, running, def } from './economy.js';
 
 const err = (error, data) => ({ error, ...data });
@@ -16,11 +16,13 @@ export function newGame({ mode = 'normal', seed = Math.floor(Math.random() * 1e9
   };
   const put = (type, c, r) => { const b = make(S, type, c, r); S.buildings.push(b); return b; };
   put('mairie', 12, 16); put('residence', 9, 16); put('residence', 9, 18); put('residence', 12, 18); put('marche', 14, 16);
-  const q = suggest(S, 'carriere', 8, 6); S.roads.push(...connection(S, q.c, q.r)); put('carriere', q.c, q.r);
+  const q = suggest(S, 'carriere', 8, 6); S.roads.push(...connection(S, q.c, q.r)); put('carriere', q.c, q.r); relink(S);
   refreshOrders(S); S.flow = compute(S);
   return S;
 }
 function make(S, type, c, r) { const b = { id: S.nextId++, type, c, r, lvl: 1 }; if (BUILDINGS[type].homes) b.act = 1; return b; }
+/** Met à jour l'accès de chaque bâtiment : sans route reliée au chantier, il attend. */
+export function relink(S) { const net = network(S.roads); for (const b of S.buildings) if (linked(net, b.c, b.r)) delete b.far; else b.far = true; }
 export const find = (S, id) => S.buildings.find((b) => b.id === id);
 
 export function canPay(S, credits, mats = {}) {
@@ -34,26 +36,37 @@ export function build(S, type, c, r) {
   const d = BUILDINGS[type]; if (!d || d.fixed) return err('type');
   const p = placeError(S, type, c, r); if (p) return err('place', { why: p });
   const can = canPay(S, d.cost, d.mats); if (can.error) return can;
-  const road = connection(S, c, r); pay(S, d.cost, d.mats); S.roads.push(...road);
-  const b = make(S, type, c, r); S.buildings.push(b);
-  S.undo = { id: b.id, road, time: S.time }; S.flow = compute(S);
+  pay(S, d.cost, d.mats);
+  const b = make(S, type, c, r); S.buildings.push(b); relink(S);
+  S.undo = { id: b.id }; S.flow = compute(S);
   return { ok: true, b };
 }
 /** Annule la dernière pose : remboursement intégral, tant qu'aucune autre action ne l'a suivie. */
 export function undo(S) {
-  const u = S.undo; const b = u && find(S, u.id); if (!b || b.lvl > 1) return err('rien');
+  const u = S.undo; if (u?.roads) { S.roads = u.roads; S.undo = null; relink(S); S.flow = compute(S); return { ok: true }; }
+  const b = u && find(S, u.id); if (!b || b.lvl > 1) return err('rien');
   const d = def(b); S.credits += d.cost; for (const [r, q] of Object.entries(d.mats || {})) S.stock[r] += q;
-  S.buildings.splice(S.buildings.indexOf(b), 1); dropRoads(S, u.road); S.undo = null; S.flow = compute(S);
+  S.buildings.splice(S.buildings.indexOf(b), 1); S.undo = null; S.flow = compute(S);
   return { ok: true };
 }
-// Ne retire une route que si plus aucune parcelle voisine n'en dépend.
-function dropRoads(S, cells) {
-  for (const k of cells) { const i = S.roads.indexOf(k); if (i < 0) continue; S.roads.splice(i, 1); if (S.buildings.some((b) => { const p = connection(S, b.c, b.r); return !p || p.length; })) S.roads.splice(i, 0, k); }
+/** Trace (on) ou efface des cases de route. Un bâtiment privé de route attend, sans rien perdre. */
+export function editRoads(S, cells, on = true, keepUndo = false) {
+  const before = S.roads; const occ = occupancy(S); const set = new Set(before); let n = 0; let why = null;
+  for (const [c, r] of cells) {
+    const k = key(c, r);
+    if (on) { const e = roadError(S, c, r, occ); if (e) why = e; else if (!set.has(k)) { set.add(k); n += 1; } continue; }
+    if (!set.has(k)) continue; if (fixedRoad(k)) { why = 'fixe'; continue; }
+    set.delete(k); n += 1;
+  }
+  if (!n) return why ? err('place', { why }) : { ok: true, n: 0 };
+  S.roads = [...set]; if (!keepUndo) S.undo = { roads: before }; relink(S); S.flow = compute(S); return { ok: true, n };
 }
+/** Raccorde un bâtiment au plus court. Réservé au joueur automatique et aux essais. */
+export function pave(S, b) { const p = connection(S, b.c, b.r); if (p?.length) { S.roads = [...S.roads, ...p]; relink(S); S.flow = compute(S); } return b; }
 export function move(S, id, c, r) {
   const b = find(S, id); if (!b || def(b).fixed) return err('type');
   const p = placeError(S, b.type, c, r, id); if (p) return err('place', { why: p });
-  b.c = c; b.r = r; const rest = { ...S, buildings: S.buildings.filter((x) => x !== b) }; S.roads.push(...connection(rest, c, r)); S.undo = null; S.flow = compute(S);
+  b.c = c; b.r = r; relink(S); S.undo = null; S.flow = compute(S);
   return { ok: true, b };
 }
 export function demolish(S, id) {

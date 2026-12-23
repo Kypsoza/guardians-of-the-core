@@ -26,11 +26,11 @@ Aucune installation ni compilation : des modules JavaScript servis tels quels.
 
 Règles à garder : le calcul avance par pas fixes d'une seconde et ne dépend pas de l'affichage ; les camions sont décoratifs, la production est livrée par le calcul ; tout changement de format de sauvegarde passe par `migrate` dans `save.js`.
 
-Les données du joueur utilisent leurs propres noms (`gotc5_`, base `gotc-v5`). La sauvegarde du jeu actuel n'est jamais lue ni modifiée.
+Les données du joueur utilisent leurs propres noms (`gotc5_`, base `gotc-v5`). La sauvegarde du jeu actuel n'est jamais ouverte ni modifiée : on regarde seulement si elle existe, pour offrir le cadeau de départ.
 
 ## Contenus tiers
 
 - Modèles 3D : Kenney et KayKit (CC0), regroupés par `tools/pack-models.py`. Les autres pièces sont dessinées par le code.
-- Sons : Kenney (CC0).
+- Sons : Kenney (CC0). Musique : composition originale jouée en direct par `src/ui/music.js`.
 - Police Nunito : SIL Open Font License 1.1.
 - Three.js 0.170 : MIT, voir `vendor/LICENSE-three`.
