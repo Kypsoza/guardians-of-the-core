@@ -16,6 +16,8 @@ const I = {
   entretien: `<path d="M27 8.500a7 7 0 0 1-9.500 8.500L9 25.500a3 3 0 0 1-4.500-4.500L13 12.500A7 7 0 0 1 21.500 3l-4 4 1 5 5 1z" fill="#ffb61b" ${O}/>`, air: `<path d="M9 26a6 6 0 0 1-1-12 8 8 0 0 1 15-2 6.500 6.500 0 0 1 1 13z" fill="#b9c3cf" ${O}/><path d="M10 20h6M13 15h7" fill="none" stroke="#7d8a9c" stroke-width="2.200" stroke-linecap="round"/>`,
   hand: '<path d="M12 30c-3-3-6-8-8-11-1-3 2-4 4-2l3 3V6c0-4 5-4 5 0v8c1-2 4-2 5 0 1-1 4-1 4 1 2-1 4 0 4 2 0 6-1 9-4 13z" fill="#fff" stroke="#12284a" stroke-width="2.2" stroke-linejoin="round"/>',
   // Jeu complet
+  monde: `<circle ${L} stroke-width="2.4" cx="16" cy="16" r="11.5"/><path ${L} stroke-width="2.2" d="M4.5 16h23M16 4.5c-7 7-7 16 0 23M16 4.5c7 7 7 16 0 23"/>`, cadenas: `<path d="M8 14h16v13H8z" fill="currentColor"/><path ${L} stroke-width="3" d="M11 14v-3a5 5 0 0 1 10 0v3"/>`,
+  france: '<path d="M3 7h9v18H3z" fill="#2350a8"/><path d="M12 7h8v18h-8z" fill="#fff"/><path d="M20 7h9v18h-9z" fill="#e0403c"/><path d="M3 7h26v18H3z" fill="none" stroke="#12284a" stroke-width="1.8" stroke-linejoin="round"/>',
   i: `<circle cx="16" cy="14" r="6" fill="#f3b98c" ${O}/><path d="M8 12a8 8 0 0 1 16 0zM6.5 12h19" fill="#f4f7fa" ${O}/><path d="M6 29c0-6 4-8 10-8s10 2 10 8z" fill="#8a63d2" ${O}/><path d="M13 21l3 4 3-4" fill="#fff" ${O}/>`,
   s: `<circle cx="16" cy="12" r="6.5" fill="#f3b98c" ${O}/><path d="M9 11c-1-8 15-8 14 0-3-3-11-3-14 0z" fill="#dfe6ee" ${O}/><path d="M6 29c0-6 4-8 10-8s10 2 10 8z" fill="#fff" ${O}/><path d="M16 21v8" ${O}/><path d="M19 25h4" stroke="#0f9f8f" stroke-width="2.4" stroke-linecap="round"/>`,
   sante: `<path d="M6 8h20v19H6z" fill="#fff" ${O}/><path d="M13.5 12h5v4h4v5h-4v4h-5v-4h-4v-5h4z" fill="#1fa88f" ${O}/>`,
