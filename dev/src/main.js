@@ -8,6 +8,8 @@ import { alerts, currentGoal, zoneFor, hasLand } from './core/goals.js';
 import * as Store from './core/save.js';
 import { TRIALS } from './core/trials.js';
 import { PROJECTS, SITE_GAIN } from './core/chapters.js';
+import * as Town from './core/town.js';
+import { taxText } from './ui/city.js';
 import { SANDBOX, townOf, cheat } from './core/tests.js';
 import * as A from './ui/after.js';
 import { bookPanel, bookText } from './ui/notebook.js';
@@ -41,13 +43,13 @@ function toast(text, cls = '', action = null) {
 }
 const fail = (r) => {
   play('error', 0.3); if (r.error !== 'matiere') return toast(r.error === 'place' ? P.whyText(r.why) : P.failText(r), 'bad');
-  const f = S.flow.r[r.res]; const gain = f.made - f.used; if (r.aside) return toast(P.failText(r), 'bad', [t('aside'), () => act('aside', r.aside)]); ui.need = r.res; ui.needAt = performance.now() + 7000; hud(); toast(P.failText(r) + (gain > 0.05 ? ` (${signed(gain, 1)}${t('permin')}, ${t('e_wait', { n: Math.max(1, Math.ceil(r.lack / gain)) })})` : ''), 'bad', [t('show'), () => act('res', r.res)]);
+  const f = S.flow.r[r.res]; const gain = f.made - f.used; if (r.aside) return toast(P.failText(r), 'bad', [t('aside'), () => act('aside', r.aside)]); ui.need = r.res; ui.needAt = performance.now() + 7000; hud(); toast(P.failText(r) + (gain > 0.05 ? ` (${t('e_wait', { n: Math.max(1, Math.ceil(r.lack / gain)) })})` : ''), 'bad', [t('show'), () => act('res', r.res)]);
 };
 
 // --- Sauvegarde ---------------------------------------------------------------------------------------------
 async function save() {
   if (!R || frozen) return; dirty = false; const env = Store.pack(R, device, meta.seen); const r = await Store.write(R.slot, env, meta.sum || null);
-  if (r.conflict) { frozen = true; toast(t('tab_conflict'), 'bad'); } else if (r.error) ui.saveText = t('savefail'); else { meta = { seen: env.seen, sum: env.sum }; ui.saveText = t('saved', { t: new Date(env.savedAt).toLocaleTimeString(getLang() === 'fr' ? 'fr-FR' : 'en-GB', { hour: '2-digit', minute: '2-digit' }) }); }
+  if (r.conflict) { frozen = true; toast(t('tab_conflict'), 'bad'); } else if (r.error) ui.saveText = t('savefail'); else { meta = { seen: env.seen, sum: env.sum }; if (R.mode === 'expert' && R.slot === 'campagne' && R.credits > 400 && R.flow.net > 0 && !R.broke) Store.write('campagne:sain', env); ui.saveText = t('saved', { t: new Date(env.savedAt).toLocaleTimeString(getLang() === 'fr' ? 'fr-FR' : 'en-GB', { hour: '2-digit', minute: '2-digit' }) }); }
 }
 let chainSave = Promise.resolve(); const queueSave = () => (chainSave = chainSave.then(save, save));
 function use(state, m = {}) {
@@ -125,13 +127,19 @@ function placeBar() {
 }
 // --- Tracé des routes : gratuit, à la main, avec retour arrière --------------------------------------------------
 function startRoad(id = 0) { ui.place = null; view.setGhost(null); closePanel(); ui.road = { erase: false }; view.setPen(true); const b = C.find(S, id); if (b) view.lookAt(b, Math.min(view.cam.td, 44)); placeBar(); hud(); inset(); }
+/** Dessin d'un quartier : même geste que les routes, avec un pinceau de deux cases. */
+function startLots() { ui.place = null; view.setGhost(null); closePanel(); ui.road = { erase: false, lots: true }; view.setPen('lots'); const b = suggest(S, 'residence', OFF + 9, OFF + 18) || S.buildings.find((x) => x.type === 'mairie'); if (b) view.lookAt(b, Math.max(46, Math.min(view.cam.td, 60))); placeBar(); hud(); inset(); }
+function drawLots(cells, first) {
+  if (first || !S.undo?.lots) S.undo = { lots: S.lots }; const wide2 = ui.road.erase ? cells : cells.flatMap(([c, r]) => [[c, r], [c + 1, r], [c, r + 1], [c + 1, r + 1]]); const r = Town.editLots(S, wide2, !ui.road.erase);
+  if (r.n) { dirty = true; ui.road.did = true; view.drawLots(); play('click', 0.2); } else if (r.error && first) fail(r); placeBar(); hud();
+}
 function endRoad() { ui.road = null; view.setPen(false); placeBar(); hud(); inset(); }
 function roadBar() {
-  const far = S.buildings.filter((b) => b.far); const seg = (e, k) => `<button type="button" data-a="pen" data-v="${e}" aria-pressed="${ui.road.erase === !!e}">${ic(e ? 'erase' : 'route')}<span>${t(k)}</span></button>`;
-  put('placebar', `<div class="pinfo"><b>${t('road_t')}</b><p>${far.length ? t('road_need', { x: [...new Set(far.map((b) => t(b.type)))].slice(0, 2).join(', ') }) : t('road_hint')}</p></div><div class="seg pens">${seg(0, 'road_draw')}${seg(1, 'road_erase')}</div><button type="button" class="btn soft" data-a="undo" ${S.undo ? '' : 'aria-disabled="true"'}>${ic('undo')}<span>${t('road_undo')}</span></button><button type="button" class="btn main" data-a="endroad">${ic('check')}<span>${t('road_end')}</span></button>`);
+  const lots = ui.road.lots; const far = lots ? [] : S.buildings.filter((b) => b.far); const seg = (e, k) => `<button type="button" data-a="pen" data-v="${e}" aria-pressed="${ui.road.erase === !!e}">${ic(e ? 'erase' : lots ? 'home' : 'route')}<span>${t(k)}</span></button>`;
+  put('placebar', `<div class="pinfo"><b>${t(lots ? 'quarter_t' : 'road_t')}</b><p>${lots ? t('quarter_hint') : far.length ? t('road_need', { x: [...new Set(far.map((b) => t(b.type)))].slice(0, 2).join(', ') }) : t('road_hint')}</p></div><div class="seg pens">${seg(0, lots ? 'quarter_draw' : 'road_draw')}${seg(1, 'road_erase')}</div><button type="button" class="btn soft" data-a="undo" ${S.undo ? '' : 'aria-disabled="true"'}>${ic('undo')}<span>${t('road_undo')}</span></button><button type="button" class="btn main" data-a="endroad">${ic('check')}<span>${t('road_end')}</span></button>`);
 }
 function drawRoad(cells, first, last) {
-  if (!ui.road) return; if (first) ui.road.bad = null; const far = S.buildings.filter((b) => b.far); if (cells.length) { const keep = !first && S.undo?.roads; const r = C.editRoads(S, cells, !ui.road.erase, !!keep); if (r.n) { dirty = true; ui.road.did = true; view.sync(); play('click', 0.25); } else if (r.error) ui.road.bad = r; }
+  if (!ui.road) return; if (ui.road.lots) return drawLots(cells, first); if (first) ui.road.bad = null; const far = S.buildings.filter((b) => b.far); if (cells.length) { const keep = !first && S.undo?.roads; const r = C.editRoads(S, cells, !ui.road.erase, !!keep); if (r.n) { dirty = true; ui.road.did = true; view.sync(); play('click', 0.25); } else if (r.error) ui.road.bad = r; }
   const cut = S.buildings.filter((b) => b.far && !far.includes(b)); if (cut.length) toast(t('road_cut', { x: t(cut[0].type) }), 'bad', [t('road_undo'), () => act('undo')]);
   const now = far.filter((b) => !b.far); if (now.length) { settle(); play('ok'); toast(t('road_ok', { x: t(now[0].type) }), 'good'); for (const b of now) view.pop(b.id); } if (last) { if (ui.road.bad && !ui.road.did) fail(ui.road.bad); ui.road.did = false; } placeBar(); hud();
 }
@@ -142,9 +150,9 @@ function tell(ev) {
   for (const e of ev) {
     dirty = true; if (e.land && e.land !== S.land && ['promotion', 'retour'].includes(e.type)) continue; // un autre territoire : on ne signale que ce qui demande d'agir
     const go = (fn) => () => { if ((e.land || null) !== (S.land || null)) visit(e.land || ''); fn(); }; const from = e.land ? `${t(e.land)} : ` : '';
-    if (e.type === 'jalon') { if (S.land) visit(''); music.era(S.stage); play('done', 0.6); view.lookSite(44); for (let i = 0; i < 3; i += 1) setTimeout(() => view.float(null, ic('credits')), i * 250); toast(t('m_jalon', { x: t(`s_${e.id}`), n: num(e.credits) }), 'good'); if (e.id !== 'tokamak') later = { icon: 'site', small: t('mo_stage', { n: S.stage }), title: t(`s_${e.id}`), text: t(`sf_${e.id}`), next: t('mo_next', { x: t(`s_${STAGES[S.stage].id}`) }) }; }
-    else if (e.type === 'projet') { if (S.land) visit(''); play('done', 0.6); view.lookSite(44); toast(t('m_projet', { x: t(`x_${e.id}`), n: num(e.credits) }), 'good'); later = { icon: A.projectIcon(e.id), small: t(`ch_${PROJECTS[e.id].ch}`), title: t(`x_${e.id}`), text: t(`xd_${e.id}`), next: `${t('pj_perk')} : ${A.perkText(E.perkOf(R, e.id))}`, end: e.id === 'releve' }; }
-    else if (e.type === 'commande') { play('coin'); toast(t('m_commande', { n: num(e.credits) }), 'good'); C.refreshOrders(S); } else if (e.type === 'promotion') { play('ok'); toast(from + t(`m_promotion_${e.to}`), 'good'); } else if (e.type === 'depart') { play('error', 0.35); toast(from + t('m_depart', { x: t(`n_${e.res}`).toLowerCase() }), 'bad', [t('show'), go(() => act('open', 'habitants'))]); } else if (e.type === 'recul') { play('error', 0.25); toast(from + t('m_recul'), 'bad', [t('show'), go(() => act('open', 'habitants'))]); } else if (e.type === 'provisoire') toast(t('m_provisoire'), alerts(S).some((a) => SERVICES[a.id]) ? 'bad' : '', [t('show'), () => act('open', 'services')]); else if (e.type === 'retour') toast(t('m_retour'), 'good'); else if (e.type === 'veille') toast(from + t('m_veille', { x: t(e.building) }), 'bad', [t('show'), go(() => select(e.id))]); else if (e.type === 'annonce') play('click', 0.4); else if (e.type === 'fin') { play(e.win ? 'coin' : 'click', 0.4); toast(e.win ? t('ev_win', { n: num(e.credits), m: e.pr }) : e.need ? t('ev_lost') : t('ev_end', { x: t(`ev_${e.id}`) }), e.win ? 'good' : ''); } else if (e.type === 'redressement') { play('coin'); toast(t('m_redressement', { n: num(e.credits) }), 'good'); } else if (e.type === 'recherche') toast(t('m_recherche', { x: t(e.id) }), '', [t('x_open'), () => act('tab', 'research')]);
+    if (e.type === 'jalon') { if (S.land) visit(''); music.era(S.stage); play('done', 0.6); if (!ui.road && !ui.place) view.lookSite(44); for (let i = 0; i < 3; i += 1) setTimeout(() => view.float(null, ic('credits')), i * 250); toast(t('m_jalon', { x: t(`s_${e.id}`), n: num(e.credits) }), 'good'); if (e.id !== 'tokamak') later = { icon: 'site', small: t('mo_stage', { n: S.stage }), title: t(`s_${e.id}`), text: t(`sf_${e.id}`), next: t('mo_next', { x: t(`s_${STAGES[S.stage].id}`) }) }; }
+    else if (e.type === 'projet') { if (S.land) visit(''); play('done', 0.6); if (!ui.road && !ui.place) view.lookSite(44); toast(t('m_projet', { x: t(`x_${e.id}`), n: num(e.credits) }), 'good'); later = { icon: A.projectIcon(e.id), small: t(`ch_${PROJECTS[e.id].ch}`), title: t(`x_${e.id}`), text: t(`xd_${e.id}`), next: `${t('pj_perk')} : ${A.perkText(E.perkOf(R, e.id))}`, end: e.id === 'releve' }; }
+    else if (e.type === 'commande') { play('coin'); toast(t('m_commande', { n: num(e.credits) }), 'good'); C.refreshOrders(S); } else if (e.type === 'promotion') { play('ok'); toast(from + t(`m_promotion_${e.to}`), 'good'); } else if (e.type === 'depart') { play('error', 0.35); toast(from + t('m_depart', { x: t(`n_${e.res}`).toLowerCase() }), 'bad', [t('show'), go(() => act('open', 'habitants'))]); } else if (e.type === 'recul') { play('error', 0.25); toast(from + t('m_recul'), 'bad', [t('show'), go(() => act('open', 'habitants'))]); } else if (e.type === 'provisoire') toast(t('m_provisoire'), alerts(S).some((a) => SERVICES[a.id]) ? 'bad' : '', [t('show'), () => act('open', 'services')]); else if (e.type === 'retour') toast(t('m_retour'), 'good'); else if (e.type === 'maison' || e.type === 'etage') { if (!e.land || e.land === S.land) view.pop(e.id); } else if (e.type === 'marchand') { play('ok', 0.4); toast(t('m_marchand'), 'good', [t('show'), go(() => act('open', 'commerce'))]); } else if (e.type === 'alerte_faillite') { play('error', 0.4); toast(t('m_faillite1', { n: e.min }), 'bad', [t('show'), go(() => act('open', 'bilan'))]); } else if (e.type === 'faillite') bankrupt(); else if (e.type === 'veille') toast(from + t('m_veille', { x: t(e.building) }), 'bad', [t('show'), go(() => select(e.id))]); else if (e.type === 'annonce') play('click', 0.4); else if (e.type === 'fin') { play(e.win ? 'coin' : 'click', 0.4); toast(e.win ? t('ev_win', { n: num(e.credits), m: e.pr }) : e.need ? t('ev_lost') : t('ev_end', { x: t(`ev_${e.id}`) }), e.win ? 'good' : ''); } else if (e.type === 'redressement') { play('coin'); toast(t('m_redressement', { n: num(e.credits) }), 'good'); } else if (e.type === 'recherche') toast(t('m_recherche', { x: t(e.id) }), '', [t('x_open'), () => act('tab', 'research')]);
   }
 }
 /** Change de territoire affiché : un pays partenaire, ou Cadarache si `id` est vide. La partie continue partout. */
@@ -184,10 +192,10 @@ function select(id) { const b = C.find(S, id); if (!b) return; const from = ui.p
 
 const after = (r, sound = 'ok') => { if (r.error) return fail(r); play(sound); dirty = true; settle(); view.sync(); prepare(); hud(); draw(true); return true; };
 function act(a, v, w, el) {
-  if (a !== 'demolish' && !['newgame', 'restore', 'convert', 'bookclear'].includes(a)) ui.sure = ''; if (ui.road && !['pen', 'undo', 'endroad', 'roads', 'drop', 'speed', 'turn', 'guide-next', 'guide-skip'].includes(a)) endRoad();
+  if (a !== 'demolish' && !['newgame', 'restore', 'convert', 'bookclear', 'sellship'].includes(a)) ui.sure = ''; if (ui.road && !['pen', 'undo', 'endroad', 'roads', 'quarter', 'drop', 'speed', 'turn', 'guide-next', 'guide-skip'].includes(a)) endRoad();
   switch (a) {
     case 'tab': ui.hint = ''; if (ui.panel?.k === v || (v === 'manage' && ui.panel?.k === 'manage')) { closePanel(); break; } if (v === 'site') ui.site = 'etape'; openPanel({ k: v }); if (v === 'site') view.lookSite(44); play('click', 0.3); break;
-    case 'open': if (v === 'chantier') return act('tab', 'site'); if (v === 'pays') return act('pays'); if (v === 'recherche') return act('tab', 'research'); ui.page = v; openPanel({ k: 'manage' }); break;
+    case 'open': if (v === 'commandes') v = 'commerce'; if (v === 'chantier') return act('tab', 'site'); if (v === 'pays') return act('pays'); if (v === 'recherche') return act('tab', 'research'); ui.page = v; openPanel({ k: 'manage' }); break;
     case 'settings': if (ui.panel?.k === 'settings' && !v) { closePanel(); break; } ui.set = v || 'reglages'; openPanel({ k: 'settings' }); play('click', 0.3); if (ui.set === 'reglages') checkUpdate(); break; case 'set': ui.set = v; ui.importing = false; draw(true); $('pbody').scrollTop = 0; break;
     case 'close': closePanel(); break; case 'back': { const f = ui.panel.from; openPanel(f); break; }
     case 'cat': ui.cat = v; ui.hint = ''; prepare(); draw(true); $('pbody').scrollTop = 0; break; case 'page': ui.page = v; ui.importing = false; draw(true); $('pbody').scrollTop = 0; break;
@@ -200,9 +208,9 @@ function act(a, v, w, el) {
     case 'buyzone': { const r = C.buyZone(S, +v); if (r.error) { fail(r); break; } closePanel(); dirty = true; view.sync(); view.lookZone(+v, 60); play('done', 0.4); toast(t('zone_ok'), 'good'); hud(); break; }
     case 'program': after(C.advanceProgram(R, v), 'done'); break; case 'claim': { const r = C.claim(R, v); if (after(r, 'coin')) toast(t('m_claim', { n: num(r.credits), m: r.pr }), 'good'); break; }
     case 'aside': { const b = C.find(S, +v); if (!b) break; for (const [r, q] of Object.entries(C.upgradeMats(b))) if (S.stock[r] < q) C.setAside(S, r, q); after({ ok: true }, 'click'); toast(t('aside_ok'), 'good'); break; } case 'unaside': after(C.setAside(S, v, 0), 'click'); break;
-    case 'build': startPlace(v); break; case 'move': startPlace(C.find(S, +v).type, +v); break; case 'noplace': endPlace(); break;
+    case 'build': if (v === 'residence') { startLots(); break; } startPlace(v); break; case 'move': startPlace(C.find(S, +v).type, +v); break; case 'noplace': endPlace(); break;
     case 'place': { const p = ui.place; if (!p) break; const r = p.id ? C.move(S, p.id, p.c, p.r) : C.build(S, p.type, p.c, p.r); if (r.error) return fail(r); endPlace(); settle(); view.sync(); play('build', 0.35); dirty = true; hud(); const b = p.id ? C.find(S, p.id) : r.b; if (b.far) { startRoad(b.id); break; } if (!p.id && !guide.on) toast(t(p.type), 'good', [t('undo'), () => act('undo')]); break; }
-    case 'roads': startRoad(+v || 0); break; case 'endroad': endRoad(); break; case 'pen': ui.road.erase = v === '1'; placeBar(); break; case 'undo': { const u = C.undo(S); if (!u.error) { view.sync(); play('click'); dirty = true; if (ui.road) placeBar(); hud(); } break; }
+    case 'quarter': startLots(); break; case 'roads': startRoad(+v || 0); break; case 'endroad': endRoad(); break; case 'pen': ui.road.erase = v === '1'; placeBar(); break; case 'undo': { const u = C.undo(S); if (!u.error) { view.sync(); view.drawLots(); play('click'); dirty = true; if (ui.road) placeBar(); hud(); } break; }
     case 'guide-next': guide.next(); play('click', 0.3); hud(); break; case 'guide-skip': guide.skip(); hud(); break; case 'guide-ok': guide.ok(); hud(); break; case 'replay': guide.restart(); closePanel(); hud(); break;
     case 'drop': if (ui.panel && !wide()) { closePanel(); ui.drop = v; } else ui.drop = ui.drop === v ? '' : v; prefs.drop = ui.drop === 'time' ? '' : ui.drop; Store.prefs.set('prefs', prefs); play('click', 0.3); hud(); break;
     case 'select': select(+v); break; case 'res': openPanel({ k: 'res', r: v, from: ui.panel && ui.panel.k !== 'res' ? ui.panel : ui.panel?.from }); break;
@@ -226,12 +234,19 @@ function act(a, v, w, el) {
     case 'book': ui.book ||= 'debut'; openPanel({ k: 'book', from: ui.panel?.k === 'settings' ? ui.panel : null }); play('click', 0.3); break; case 'bpage': ui.book = v; ui.sure = ''; draw(true); $('pbody').scrollTop = 0; break;
     case 'answer': if (answers[v] === +w) delete answers[v]; else answers[v] = +w; Store.prefs.set('carnet', answers); play('click', 0.3); draw(true); break;
     case 'bookcopy': { const s = `${bookText(answers, `${t('book')} · ${VERSION}`)}\n\n${innerWidth}×${innerHeight}, ${num(ui.quality.fps)} i/s`; navigator.clipboard.writeText(s).then(() => toast(t('book_ok'), 'good'), () => toast(t('book_no'), 'bad')); break; }
+    case 'good': ui.good = ui.good === v ? '' : v; play('click', 0.3); draw(true); break;
+    case 'trade': C.setAutosell(S, v, w === 'sell'); after(C.setAutobuy(S, v, w === 'buy' ? 20 : 0), 'click'); break; case 'autobuy': after(C.setAutobuy(S, v, Math.max(5, (S.autobuy[v] || 0) + Number(w))), 'click'); break;
+    case 'deal': { const r = C.deal(R, +v); if (after(r, 'coin')) toast(t(r.later ? 'm_deal2' : 'm_deal'), 'good'); break; }
+    case 'buyship': after(C.buyShip(R), 'done'); break; case 'load': after(C.loadShip(R, +v, w), 'click'); break; case 'sellship': if (ui.sure !== `n${v}`) { ui.sure = `n${v}`; draw(true); break; } ui.sure = ''; after(C.sellShip(R, +v), 'coin'); break;
+    case 'stay': after(Town.setStay(S, v, !S.stay[v]), 'click'); break;
+    case 'koback': Store.read('campagne:sain').then((env) => { closeModal(); if (!env) return hello(); const st = Store.open(env); st.broke = 0; use(st, { seen: meta.seen, sum: meta.sum }); dirty = true; return null; }); break;
+    case 'more': ui.more = !ui.more; play('click', 0.3); draw(true); break;
     case 'bookclear': if (ui.sure !== 'book') { ui.sure = 'book'; draw(true); break; } ui.sure = ''; for (const k of Object.keys(answers)) delete answers[k]; Store.prefs.set('carnet', answers); draw(true); break;
     case 'town': change(async () => { try { use(await townOf(v)); ui.hasTest = true; dirty = true; play('done', 0.4); toast(`${t('test_load')} : ${t(`tw_${v}`)}`, 'good'); } catch { toast(t('test_bad'), 'bad'); } }); break; case 'testresume': change(async () => { const r = await openSlot('test'); if (r) use(r.st, { seen: r.env.seen, sum: r.env.sum }); }); break;
     case 'cheat': { const r = cheat(R, v); if (r.error) { toast(t('test_stage_no'), 'bad'); break; } after({ ok: true }, 'coin'); if (v === 'season') toast(t(`sn_${r.season}`)); if (v === 'mats') toast(t('test_full'), 'good'); if (v === 'stage') closePanel(); break; }
     case 'libre': closeModal(); change(async () => { const r = await openSlot('libre'); use(r ? r.st : SANDBOX(), r ? { seen: r.env.seen, sum: r.env.sum } : {}); }); break;
     case 'trial': change(() => use(TRIALS[v].make())); break; case 'campaign': closeModal(); change(campaign); break;
-    case 'newgame': if (ui.sure !== 'new') { ui.sure = 'new'; draw(true); break; } hello(); break; case 'begin': closeModal(); use(C.newGame({ mode: el?.dataset.m || 'normal' })); offer(); queueSave(); break; case 'gift': closeModal(); hud(); break; case 'seenews': closeModal(); act('open', 'services'); break; case 'closemodal': closeModal(); break; default:
+    case 'kohello': hello(); break; case 'newgame': if (ui.sure !== 'new') { ui.sure = 'new'; draw(true); break; } hello(); break; case 'begin': closeModal(); use(C.newGame({ mode: el?.dataset.m || 'normal' })); offer(); queueSave(); break; case 'gift': closeModal(); hud(); break; case 'seenews': closeModal(); act('open', 'services'); break; case 'closemodal': closeModal(); break; default:
   }
 }
 document.addEventListener('click', (e) => { const el = e.target.closest('[data-a]'); if (!el) return; if (el.getAttribute('aria-disabled') === 'true') { if (el.dataset.a === 'upgrade') fail(C.canUpgrade(S, C.find(S, +el.dataset.v))); else if (el.dataset.a === 'promote') { const b = C.find(S, +el.dataset.v); toast(t(`w_${E.promotionBlock(S, { ...b, lock: false }, S.flow, true) || 'pret'}`), 'bad'); } return; } act(el.dataset.a, el.dataset.v, el.dataset.w, el); });
@@ -243,6 +258,8 @@ let lock = null; async function stayAwake() { try { if (prefs.awake && !document
 function applyPrefs() { document.body.classList.toggle('calm', prefs.calm); view?.setQuality(prefs.quality); if (ui.can.awake) stayAwake(); }
 function savePrefs() { if (R) { focus(); S.flow = E.compute(S); } Store.prefs.set('prefs', prefs); applyPrefs(); if (started) music.volume(prefs.mus); draw(true); }
 document.addEventListener('input', (e) => { const k = e.target.dataset?.p; if (!k) return; prefs[k] = Number(e.target.value); e.target.style.setProperty('--v', `${prefs[k]}%`); e.target.closest('label').querySelector('output').textContent = prefs[k] ? `${prefs[k]} %` : t('off'); if (k === 'mus') music.volume(prefs.mus); });
+document.addEventListener('input', (e) => { const k = e.target.dataset?.tax; if (!k) return; const v = Number(e.target.value); e.target.style.setProperty('--v', `${(v / 20) * 100}%`); const box = e.target.closest('label'); box.querySelector('output').textContent = `${v} %`; const T = E.compute(E.fork(S, { tax: { ...S.tax, [k]: v } })); box.querySelector('small').innerHTML = taxText(S, k, v, k === 'h' ? T.money.homes : T.money.firms); });
+document.addEventListener('change', (e) => { const k = e.target.dataset?.tax; if (!k) return; e.target.blur(); after(Town.setTax(S, k, Number(e.target.value)), 'click'); });
 const answers = Store.prefs.get('carnet') || {};
 document.addEventListener('input', (e) => { const n = e.target.dataset?.note; if (n) { answers[n] = e.target.value; Store.prefs.set('carnet', answers); } if (e.target.dataset?.name != null) { R.name = e.target.value.trim().slice(0, 24); dirty = true; } });
 document.addEventListener('change', (e) => { if (!e.target.dataset?.p) return; Store.prefs.set('prefs', prefs); if (e.target.dataset.p === 'sfx') play('coin'); });
@@ -260,8 +277,14 @@ async function update() {
 
 // --- Parties ------------------------------------------------------------------------------------------------------
 async function change(fn) { if (S && !frozen) await queueSave(); await fn(); }
-async function campaign() { const r = await openSlot('campagne'); if (r) use(r.st, { seen: r.env.seen, sum: r.env.sum }); else hello(); return r; }
-function hello() { modal(`<h2>${t('hello')}</h2><p>${t('hello_d')}</p><div class="modes">${['detente', 'normal', 'expert'].map((m) => `<button type="button" class="card row ${m === 'normal' ? 'hint' : ''}" data-a="begin" data-m="${m}"><span class="ct"><b>${t(m)}</b><small>${t(`mode_d_${m}`)}</small></span>${ic('chevron')}</button>`).join('')}</div>${S && S.slot === 'campagne' && S.time > 0 ? `<button type="button" class="btn soft wide" data-a="closemodal">${t('cancel')}</button>` : ''}`); }
+async function campaign() {
+  const r = await openSlot('campagne');
+  if (r?.st.flags.old8 && r.st.time > 60 && !(await Store.write('ancienne-v7', r.env)).error) { use(C.newGame({ mode: r.st.mode })); frozen = true; hello('v8'); return r; }
+  if (r) use(r.st, { seen: r.env.seen, sum: r.env.sum }); else hello(); return r;
+}
+/** Faillite, en mode Exigeant seulement : on reprend la dernière sauvegarde solide ou une partie neuve. */
+async function bankrupt() { const ok = await Store.read('campagne:sain'); play('error', 0.5); modal(`<h2>${t('ko_t')}</h2><p>${t('ko_d')}</p><div class="acts">${ok ? P.btn('koback', t('ko_back'), { cls: 'main', icon: 'undo' }) : ''}${P.btn('kohello', t('ko_new'), { cls: 'soft' })}</div>`); }
+function hello(why = '') { modal(`<h2>${t(why ? 'v8_t' : 'hello')}</h2><p>${t(why ? 'v8_d' : 'hello_d')}</p><div class="modes">${['detente', 'normal', 'expert'].map((m) => `<button type="button" class="card row ${m === 'normal' ? 'hint' : ''}" data-a="begin" data-m="${m}"><span class="ct"><b>${t(m)}</b><small>${t(`mode_d_${m}`)}</small></span>${ic('chevron')}</button>`).join('')}</div>${!why && S && S.slot === 'campagne' && S.time > 0 ? `<button type="button" class="btn soft wide" data-a="closemodal">${t('cancel')}</button>` : ''}`); }
 /** Les joueurs de l'ancienne version reçoivent un cadeau. On regarde seulement si leur sauvegarde existe, sans l'ouvrir. */
 function offer() {
   let old = false; try { old = localStorage.getItem('gotc_local_save_v1') !== null; } catch { /* stockage indisponible */ } if (!old || S.slot !== 'campagne' || S.flags.gift) return; S.flags.gift = true; const g = { pierre: 40, bois: 30, repas: 30 }; S.credits += 2000; S.pr += 30; const room = Math.max(0, E.storeCap(S) - E.stockTotal(S)); const k = Math.min(1, room / 100); for (const r of Object.keys(g)) S.stock[r] += Math.floor(g[r] * k); S.flow = E.compute(S); dirty = true; play('done', 0.6);
@@ -307,7 +330,8 @@ async function boot() {
   try {
     const models = await loadModels((p) => { $('loadbar').style.width = `${Math.round(p * 100)}%`; }); view = createScene($('stage'), models, hooks); ui.quality = view.quality; applyPrefs(); guide = createGuide({ prefs, get: () => ({ S, ui, modal: modalOpen }), view, box: $('guide') }); thumb = makeThumbs(models); const slot = Store.prefs.get('slot') || 'campagne'; ui.hasTest = !!(await Store.read('test').catch(() => null));
     const r = await openSlot(slot).catch(() => null);
-    if (r) { use(r.st, { seen: r.env.seen, sum: r.env.sum }); ui.saveText = t('saved', { t: '' }); report((Date.now() - new Date(r.env.savedAt)) / 1000); if (!modalOpen) offer(); if (!modalOpen) news(); } else { use(C.newGame({ seed: 7 })); S.speed = 1; frozen = true; hello(); }
+    if (r?.st.flags.old8 && slot === 'campagne') await campaign(); // partie d'avant la version 8 : rangée à part
+    else if (r) { use(r.st, { seen: r.env.seen, sum: r.env.sum }); ui.saveText = t('saved', { t: '' }); report((Date.now() - new Date(r.env.savedAt)) / 1000); if (!modalOpen) offer(); if (!modalOpen) news(); } else { use(C.newGame({ seed: 7 })); S.speed = 1; frozen = true; hello(); }
     $('loading').classList.add('out'); setTimeout(() => $('loading').remove(), 500); prevT = performance.now(); requestAnimationFrame(loop); addEventListener('resize', inset);
     if (location.search.includes('debug')) window.game = { get S() { return S; }, get R() { return R; }, visit, view, act, E, C, ui, hooks, use, loop };
     if ('serviceWorker' in navigator && location.protocol === 'https:' && !/claude/.test(location.hostname)) navigator.serviceWorker.register('sw.js').catch(() => {});

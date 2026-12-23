@@ -1,5 +1,7 @@
 // Textes de la suite du jeu (v7) : [français, anglais]. Réunis à ceux de i18n.js.
 export const MORE = {
+  // Fiches simplifiées
+  every: ['1 toutes les {n} min', '1 every {n} min'], eta: ['prêt dans {x}', 'ready in {x}'], eta_none: ['rien n’arrive encore', 'nothing arriving yet'], steady: ['stable', 'steady'], h_gain: ['Par minute', 'Per minute'], h_eats: ['Utilise du stock : {x}', 'Uses from stock: {x}'], v_town: ['Dans la ville', 'In town'], upkeep: ['Entretien', 'Upkeep'], more: ['Détails et réglages', 'Details and settings'], less: ['Réduire', 'Show less'],
   // Après le tokamak
   page_projets: ['Projets', 'Projects'], page_sites: ['Reconversion', 'New uses'], pj_now: ['Projet en cours', 'Current project'], pj_pick: ['Choisis ton prochain projet. Tu peux en changer à tout moment : ce qui est livré reste acquis.', 'Choose your next project. You can switch any time: deliveries are kept.'],
   pj_start: ['Lancer', 'Start'], pj_done: ['Réussi', 'Done'], pj_hold: ['Essai en conditions réelles', 'Live test'], pj_hold_d: ['Les conditions doivent être réunies pendant {n} min. Si l’une manque, le compteur attend, il ne recule pas.', 'The conditions must hold for {n} min. If one fails, the counter waits, it never goes back.'],

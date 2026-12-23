@@ -20,8 +20,20 @@ export const BOOK = [
     ['voisin', ['Le bonus de voisinage', 'The neighbour bonus'], [['Me fait réfléchir', 'Makes me think'], ['Je ne l’ai pas remarqué', 'I did not notice it'], ['Inutile', 'Useless'], ['Trop fort', 'Too strong']]],
     ['recette', ['Les recettes au choix', 'The recipe choices'], [['Vrai choix intéressant', 'A real, interesting choice'], ['Toujours la même est meilleure', 'One is always better'], ['Je n’ai pas compris', 'I did not understand']]],
     ['equipe', ['Les responsables à recruter', 'The managers you recruit'], LIKE],
+    ['fiche', ['La fiche d’une usine', 'A factory’s sheet'], [['Je comprends tout de suite', 'I get it at once'], ['À peu près', 'More or less'], ['Encore trop d’infos', 'Still too much']]],
     ['chaines', ['Le nombre de matières à gérer', 'The number of materials to manage'], [['Trop peu', 'Too few'], ['Bien', 'Good'], ['Trop', 'Too many']]],
     ['services', ['Eau, courant, déchets, entretien', 'Water, power, waste, maintenance'], HARD] ] },
+  { id: 'ville', town: 'pays', name: ['Habitants', 'Residents'], do: [['Dans Construire, dessine un quartier le long d’une route et regarde les maisons arriver.', 'In Build, draw a district along a road and watch homes appear.'], ['Touche une maison pour voir ses besoins et ce qui manque pour évoluer.', 'Tap a home to see its needs and what it lacks to evolve.'], ['Bloque l’évolution des ouvriers, puis autorise-la de nouveau.', 'Block the evolution of workers, then allow it again.']], q: [
+    ['quartier', ['Dessiner un quartier', 'Drawing a district'], [['Facile', 'Easy'], ['Ça demande un essai', 'Takes a try'], ['Pénible', 'Annoying']]],
+    ['pousse', ['Les maisons arrivent…', 'Homes appear…'], [['Trop vite', 'Too fast'], ['Bien', 'Good'], ['Trop lentement', 'Too slowly']]],
+    ['besoins', ['Les besoins des habitants', 'The needs of residents'], EASE],
+    ['evolue', ['Les habitants qui évoluent tout seuls', 'Residents evolving on their own'], LIKE] ] },
+  { id: 'argent', town: 'anneau', name: ['Argent', 'Money'], do: [['Dans Gestion, Argent, bouge les deux impôts et regarde ce que tu gagnes.', 'In Manage, Money, move both taxes and see what you earn.'], ['Mets une marchandise en vente au comptoir et une autre à l’achat.', 'Put one good on sale at the counter and another to buy.'], ['Achète un navire et charge-le.', 'Buy a ship and load it.']], q: [
+    ['dou', ['Sais-tu d’où vient ton argent ?', 'Do you know where your money comes from?'], EASE],
+    ['impots', ['Les deux impôts', 'The two taxes'], [['Vrai choix', 'A real choice'], ['Je n’y touche jamais', 'I never touch them'], ['Je n’ai pas compris', 'I did not understand']]],
+    ['comptoir', ['Le comptoir et les marchands', 'The counter and merchants'], LIKE],
+    ['navires', ['Les navires', 'The ships'], LIKE],
+    ['caisse', ['Ton argent est…', 'Your money is…'], [['Toujours trop juste', 'Always too tight'], ['Bien équilibré', 'Well balanced'], ['Vite inutile', 'Soon useless']]] ] },
   { id: 'pays', town: 'pays', name: ['Pays', 'Countries'], do: [['Ouvre la carte du monde avec le globe et signe avec un pays.', 'Open the world map with the globe and sign with a country.'], ['Joue toi-même un pays pendant quelques minutes, puis reviens.', 'Run a country yourself for a few minutes, then come back.'], ['Construis le monument d’un pays partenaire.', 'Build a partner country’s landmark.']], q: [
     ['monde', ['La carte du monde pour changer de pays', 'The world map to switch country'], EASE],
     ['self', ['Diriger un pays soi-même', 'Running a country yourself'], [['Je le ferais pour tous', 'I would do it for all'], ['Pour un ou deux', 'For one or two'], ['Je laisse les directeurs', 'I leave it to directors']]],

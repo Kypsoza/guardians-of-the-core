@@ -13,15 +13,16 @@ const folk = (id, lvl) => ({ id, lvl, open: 'habitants', done: (S) => S.building
 // La liste ne s'allonge que par la fin : les parties en cours retiennent leur rang.
 export const GOALS = [
   { id: 'voir', see: 'carriere', done: (S) => !!S.flags.carriere },
-  built('ferme'), built('cuisine'), { id: 'b_residence', build: 'residence', done: (S) => count(S, 'residence') >= 5 },
+  built('ferme'), built('cuisine'), { id: 'b_residence', quarter: true, done: (S) => S.lots.length >= 16 || count(S, 'residence') >= 6 },
   built('scierie'), built('pompe'), { id: 'j1', open: 'chantier', done: (S) => S.stage >= 1 },
-  built('labo'), { id: 'tech', open: 'habitants', done: (S) => S.buildings.some((b) => b.lvl > 1 && b.type === 'residence') },
-  { id: 'j2', open: 'chantier', done: (S) => S.stage >= 2 }, { id: 'b_centrale', build: 'centrale', done: (S) => S.buildings.some((b) => def(b).serv?.courant && !b.far) }, built('cimenterie'), { id: 'recherche', open: 'recherche', done: (S) => S.techs.length >= 1 },
+  { id: 'b_centrale', build: 'centrale', done: (S) => S.buildings.some((b) => def(b).serv?.courant && !b.far) }, built('menuiserie'), { id: 'tech', open: 'habitants', done: (S) => S.buildings.some((b) => b.lvl > 1 && b.type === 'residence') },
+  { id: 'j2', open: 'chantier', done: (S) => S.stage >= 2 }, built('labo'), built('cimenterie'), { id: 'recherche', open: 'recherche', done: (S) => S.techs.length >= 1 },
   { id: 'j3', open: 'chantier', done: (S) => S.stage >= 3 }, built('mine_fer'), built('tri'), built('maintenance'), built('acierie'),
   { id: 'equipe', open: 'habitants', done: (S) => S.buildings.some((b) => b.type === 'acierie') && S.flow?.jobs.t.have >= 8 },
   built('atelier'), stage(4),
   { id: 'niveau', see: 'acierie', up: true, done: (S) => S.stage >= 5 || S.buildings.some((b) => b.lvl >= 3 && b.type !== 'residence') }, { id: 'zone', zone: true, done: (S) => S.zones.length >= 1 },
-  built('menuiserie'), built('outillage'), built('ferme_fibres'), built('textile'), built('clinique'), stage(5),
+  { id: 'vente', open: 'commerce', done: (S) => Object.keys(S.autosell).length > 0 || S.stage >= 5 },
+  built('outillage'), built('ferme_fibres'), built('textile'), built('clinique'), stage(5), { id: 'navire', open: 'commerce', done: (S) => S.ships.length > 0 || S.stage >= 6 || Object.keys(S.partners).length > 0 },
   built('mecanique'), folk('inge', 3), signed('inde'), { id: 'cuivre', zone: 'cuivre', done: (S) => hasLand(S, 'cuivre') }, built('mine_cuivre'), { id: 'charbon', zone: 'charbon', done: (S) => hasLand(S, 'charbon') }, built('mine_charbon'), built('fonderie'), signed('russie'), stage(6),
   { id: 'sable', zone: 'sable', done: (S) => hasLand(S, 'sable') }, built('sabliere'), built('verrerie'), built('electronique'), signed('japon'), signed('coree'), stage(7),
   signed('usa'), built('ecole'), built('institut'), folk('savant', 4), stage(8), signed('chine'), signed('allemagne'), stage(9), stage(10), stage(11), stage(12),
@@ -39,7 +40,7 @@ export function zoneFor(S, kind) {
 }
 /** Bâtiment à ajouter en premier pour produire davantage d'une ressource : remonte jusqu'au vrai maillon faible. */
 export function bottleneck(S, r, F = S.flow) {
-  for (const b of S.buildings) { if (!running(b) || !def(b).out?.[r]) continue; const f = F.b.get(b.id); const u = f?.causes[0]; if (u?.k === 'usure') return serviceFix(S, 'entretien'); const s = f?.causes.find((x) => SERVICES[x.k]); if (s && s.v < 0.95) return serviceFix(S, s.k); const c = f?.causes.find((x) => x.k === 'intrant'); if (c && c.v < 0.95) return bottleneck(S, c.res, F); }
+  for (const b of S.buildings) { if (!running(b) || !def(b).out?.[r]) continue; const f = F.b.get(b.id); const u = f?.causes[0]; if (u?.k === 'usure') return serviceFix(S, 'entretien'); if (u?.k === 'travail' && u.v < 0.7 && !S.land && Object.keys(def(b).jobs || {}).some((j) => F.jobs[j].need > F.jobs[j].have + 0.5 && j !== 'o')) return { open: 'habitants', res: r }; const s = f?.causes.find((x) => SERVICES[x.k]); if (s && s.v < 0.95) return serviceFix(S, s.k); const c = f?.causes.find((x) => x.k === 'intrant'); if (c && c.v < 0.95) return bottleneck(S, c.res, F); }
   if (PARTS[r] && !S.land) return { open: 'pays', land: PARTS[r].land, res: r }; const type = makerOf(S, r); const idle = S.buildings.find((b) => b.type === type && !running(b) && !b.far);
   return idle ? { idle: idle.id, res: r } : BUILDINGS[type].terrain && !hasLand(S, BUILDINGS[type].terrain) ? { zone: BUILDINGS[type].terrain, res: r } : { build: type, res: r };
 }
@@ -53,7 +54,7 @@ export function alerts(S) {
   const far = S.buildings.filter((b) => b.far); if (far.length) A.push({ id: 'route', big: true, n: far.length, fix: { roads: far[0].id } });
   if (F.cov.commerce < NEEDS.ok) A.push({ id: 'commerce', n: Math.round(F.cov.commerce * 100), fix: { build: 'marche' } });
   for (const [k, type] of [['sante', 'clinique'], ['savoirs', 'ecole']]) if (F.cov[k] < NEEDS.ok) A.push({ id: k, n: Math.round(F.cov[k] * 100), fix: { build: type } });
-  for (const r of ['vetements', 'electronique']) if (S.sat[r] < NEEDS.ok) A.push({ id: r, n: Math.round(S.sat[r] * 100), fix: bottleneck(S, r) });
+  for (const r of ['mobilier', 'vetements', 'electronique']) if (S.sat[r] < NEEDS.ok) A.push({ id: r, n: Math.round(S.sat[r] * 100), fix: bottleneck(S, r) });
   for (const k of SERVICE_KEYS) { const v = F.serv[k]; if (k !== 'entretien' && v.need > v.cap + 0.05) A.push({ id: k, big: S.sat[k] < NEEDS.low && !(S.relief > 0), n: Math.ceil(v.need - v.cap), min: Math.ceil(S.relief / 60), fix: serviceFix(S, k) }); }
   const worn = S.buildings.filter((b) => (b.hp ?? 1) < 0.75); if (worn.length && F.serv.entretien.need > F.serv.entretien.cap + 0.05) A.push({ id: 'entretien', big: worn.some((b) => b.hp < 0.5), n: worn.length, fix: serviceFix(S, 'entretien') });
   if (F.airHomes) A.push({ id: 'air', n: F.airHomes, min: Math.round(F.airLost), fix: { build: 'parc' } });
