@@ -1,0 +1,48 @@
+// Sauvegarde locale transactionnelle (IndexedDB) et format commun avec la future copie Google Drive.
+// Enveloppe : identifiant de partie, révisions par appareil, date, résumé lisible, somme de contrôle, état complet.
+import { STAGES, RES_KEYS } from './data.js';
+
+export const FORMAT = 'gotc-v5'; export const VERSION = 1;
+const DB = 'gotc-v5'; const LS = 'gotc5_';
+
+export function checksum(text) { let a = 0xdeadbeef; let b = 0x41c6ce57; for (let i = 0; i < text.length; i += 1) { const c = text.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); } a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909); b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909); return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36); }
+export function pack(S, device, seen = {}, now = Date.now()) {
+  const { flow, undo, ...state } = S; const body = JSON.stringify(state);
+  return { format: FORMAT, version: VERSION, gameId: S.id, slot: S.slot, device, seen: { ...seen, [device]: (seen[device] || 0) + 1 }, savedAt: new Date(now).toISOString(), summary: { mode: S.mode, stage: S.stage, pop: S.flow?.pop ?? 0, credits: Math.round(S.credits), time: Math.round(S.time) }, sum: checksum(body), state: body };
+}
+/** Vérifie puis rouvre une enveloppe. Lève une erreur explicite plutôt que de charger une partie abîmée. */
+export function open(env) {
+  if (!env || env.format !== FORMAT) throw new Error('format'); if (env.version > VERSION) throw new Error('version'); if (typeof env.state !== 'string' || checksum(env.state) !== env.sum) throw new Error('integrite');
+  return migrate(JSON.parse(env.state));
+}
+export function migrate(S) { // ajoute ici chaque évolution de format, sans jamais effacer une partie
+  for (const r of RES_KEYS) { S.stock[r] ??= 0; S.reserve[r] ??= 0; } S.stage = Math.min(S.stage, STAGES.length); S.flags ??= {}; S.hist ??= []; return S;
+}
+/** Compare deux révisions : 'same', 'left', 'right' (la plus récente contient l'autre) ou 'conflict' (les deux ont évolué). */
+export function compare(a, b) {
+  if (a.gameId !== b.gameId) return 'conflict'; let l = false; let r = false;
+  for (const k of new Set([...Object.keys(a.seen), ...Object.keys(b.seen)])) { const x = a.seen[k] || 0; const y = b.seen[k] || 0; if (x > y) l = true; if (y > x) r = true; }
+  return l && r ? 'conflict' : l ? 'left' : r ? 'right' : 'same';
+}
+
+const ls = { get(k) { try { return JSON.parse(localStorage.getItem(LS + k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(LS + k, JSON.stringify(v)); return true; } catch { return false; } } };
+export const prefs = ls;
+export function deviceId() { let d = ls.get('device'); if (!d) { d = Math.random().toString(36).slice(2, 10); ls.set('device', d); } return d; }
+
+function database() { return new Promise((ok, no) => { const q = indexedDB.open(DB, 1); q.onupgradeneeded = () => q.result.createObjectStore('saves'); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); q.onblocked = () => no(new Error('blocked')); }); }
+let dbp = null; const db = () => (dbp ||= database().catch((e) => { dbp = null; throw e; }));
+
+export async function read(slot) {
+  try { const d = await db(); return await new Promise((ok, no) => { const q = d.transaction('saves').objectStore('saves').get(slot); q.onsuccess = () => ok(q.result || null); q.onerror = () => no(q.error); }); } catch { return ls.get(`save_${slot}`); }
+}
+/** Écrit la révision et garde la précédente, dans une seule transaction. `expect` : dernière révision connue de cet onglet. */
+export async function write(slot, env, expect = null) {
+  try {
+    const d = await db();
+    return await new Promise((ok, no) => {
+      const tx = d.transaction('saves', 'readwrite'); const st = tx.objectStore('saves'); let res = { ok: true }; const q = st.get(slot);
+      q.onsuccess = () => { const old = q.result; if (old && expect && old.sum !== expect) { res = { conflict: true }; return; } if (old && old.gameId === env.gameId) { st.put(old, `${slot}:avant`); } else if (old) st.put(old, `${slot}:autre`); st.put(env, slot); };
+      tx.oncomplete = () => ok(res); tx.onerror = () => no(tx.error); tx.onabort = () => no(tx.error);
+    });
+  } catch { return ls.set(`save_${slot}`, env) ? { ok: true, fallback: true } : { error: true }; }
+}

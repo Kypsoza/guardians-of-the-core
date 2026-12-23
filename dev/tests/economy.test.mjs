@@ -1,0 +1,96 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as C from '../src/core/commands.js';
+import * as E from '../src/core/economy.js';
+import { BUILDINGS, RES_KEYS, MODES } from '../src/core/data.js';
+import { terrain, suggest, placeError, connection } from '../src/core/world.js';
+import { TRIALS } from '../src/core/trials.js';
+
+const run = (S, n) => { const ev = []; for (let i = 0; i < n; i += 1) ev.push(...E.step(S, 1)); return ev; };
+const rich = (seed = 7) => { const S = C.newGame({ seed }); S.credits = 1e5; for (const r of RES_KEYS) S.stock[r] = 15; return S; };
+const add = (S, type, extra = {}) => { S.stock.pierre = Math.max(20, S.stock.pierre); S.stock.beton = Math.max(15, S.stock.beton); const p = suggest(S, type); const x = C.build(S, type, p.c, p.r); assert.ok(x.ok, `${type} ${JSON.stringify(x)}`); Object.assign(x.b, extra); return x.b; };
+const total = (S) => RES_KEYS.reduce((n, r) => n + S.stock[r], 0);
+
+test('Production : capacité 80, demande 70, 6 techniciens sur 8 donnent 60', () => {
+  const old = BUILDINGS.acierie; const S = rich();
+  try {
+    BUILDINGS.acierie = { ...old, in: {}, out: { acier: 80 }, jobs: { t: 8 } };
+    const b = add(S, 'acierie'); S.buildings.filter((x) => x.type === 'residence')[0].act = 2; S.buildings.filter((x) => x.type === 'residence')[0].lvl = 2; S.occ = 0.8; // 12 habitants N2, 6 techniciens
+    S.feedSite = false; S.reserve.acier = 15; S.stock.acier = 15; S.orders = [{ id: 9, res: 'acier', qty: 1e6, got: 0, credits: 0, on: true }];
+    for (const r of RES_KEYS) S.reserve[r] = 0; S.reserve.acier = 115; S.stock.repas = 50; // commande plafonnée à 20/min + écart de réserve 100/2 = 70
+    const F = E.compute(S); const f = F.b.get(b.id);
+    assert.equal(F.jobs.t.have, 6); assert.ok(Math.abs(F.r.acier.want - 70) < 1e-6, `demande ${F.r.acier.want}`);
+    assert.ok(Math.abs(f.rate - 60) < 1e-6, `débit ${f.rate}`); assert.equal(f.causes[0].k, 'travail');
+  } finally { BUILDINGS.acierie = old; }
+});
+
+test('Conservation : chaque unité produite se retrouve en stock, livrée ou consommée', () => {
+  const S = rich(); for (const t of ['ferme', 'cuisine', 'scierie', 'menuiserie', 'mine_fer', 'cimenterie', 'residence', 'residence', 'residence']) add(S, t);
+  const t0 = Object.fromEntries(RES_KEYS.map((r) => [r, S.stock[r]])); const made = {}; const used = {};
+  for (let i = 0; i < 1800; i += 1) { E.step(S, 1); for (const r of RES_KEYS) { made[r] = (made[r] || 0) + S.flow.r[r].made / 60; used[r] = (used[r] || 0) + S.flow.r[r].used / 60; } }
+  for (const r of RES_KEYS) assert.ok(Math.abs(t0[r] + made[r] - used[r] - S.stock[r]) < 1e-6, `${r} ${t0[r] + made[r] - used[r]} vs ${S.stock[r]}`);
+});
+
+test('Stocks : la capacité n’est jamais dépassée et rien ne devient négatif', () => {
+  const S = rich(); for (const t of ['ferme', 'scierie', 'mine_fer', 'cimenterie']) add(S, t); for (const r of RES_KEYS) S.reserve[r] = 200;
+  for (let i = 0; i < 4000; i += 1) { E.step(S, 1); assert.ok(total(S) <= E.storeCap(S) + 1e-6); for (const r of RES_KEYS) assert.ok(S.stock[r] >= 0); }
+});
+
+test('Temps : ×1, ×3 et avance donnent exactement la même partie', () => {
+  const a = rich(3); add(a, 'ferme'); add(a, 'cuisine'); const b = JSON.parse(JSON.stringify(a));
+  run(a, 900); while (b.time < 900) E.advance(b, () => b.time >= 900, 900 - b.time);
+  const clean = (s) => JSON.stringify({ ...s, flow: 0 }); assert.equal(clean(a), clean(b));
+});
+
+test('Solvabilité : ville rasée, caisse vide, avance au plafond, une reprise reste possible', () => {
+  for (const mode of Object.keys(MODES)) {
+    const S = C.newGame({ seed: 5, mode }); for (const b of [...S.buildings]) if (b.type !== 'mairie') C.demolish(S, b.id);
+    S.credits = 0; S.advance = 500; for (const r of RES_KEYS) S.stock[r] = 0; S.sat = { repas: 0, commerce: 0 }; S.occ = 0.6; S.flow = E.compute(S);
+    assert.ok(C.redressReady(S), 'commande proposée'); C.startRedress(S); run(S, 91);
+    assert.ok(S.credits >= 220, `crédits ${S.credits}`); add(S, 'ferme'); add(S, 'cuisine'); run(S, 600);
+    assert.ok(S.flow.r.repas.made > 0 && S.sat.repas > 0.9, 'repas rétablis');
+  }
+});
+
+test('Déficit : la trésorerie s’arrête à zéro et les usines passent en veille, sans perte de bâtiment', () => {
+  const S = TRIALS.deficit.make(); assert.ok(S.flow.net < 0, `solde ${S.flow.net}`); const n = S.buildings.length; const ev = run(S, 600);
+  assert.ok(ev.some((e) => e.type === 'veille')); assert.equal(S.buildings.length, n); assert.ok(S.credits >= 0); assert.ok(S.flow.net > 0, `solde final ${S.flow.net}`);
+});
+
+test('Population : promotion, verrou, recul puis restauration sans dépense', () => {
+  const S = rich(); for (const t of ['ferme', 'cuisine', 'residence', 'residence', 'labo']) add(S, t); const home = S.buildings.find((b) => b.type === 'residence'); for (const b of S.buildings) if (b.type === 'residence' && b !== home) b.lock = true;
+  const ev = run(S, 200); assert.ok(ev.some((e) => e.type === 'promotion' && e.id === home.id)); assert.equal(home.act, 2);
+  const farm = S.buildings.find((b) => b.type === 'ferme'); C.setPaused(S, farm.id, true); S.stock.repas = 0; S.stock.ble = 0; run(S, 900); assert.equal(home.act, 1, 'recul'); assert.equal(home.lvl, 2, 'niveau acquis');
+  const c0 = S.credits; C.setPaused(S, farm.id, false); run(S, 600); assert.equal(home.act, 2, 'restauration'); assert.ok(S.credits > c0);
+});
+
+test('Absence : ni crise, ni dette, ni recul, quel que soit le solde', () => {
+  for (const S of [TRIALS.deficit.make(), TRIALS.repas.make()]) {
+    const c = S.credits; const acts = S.buildings.map((b) => b.act); const susp = S.buildings.map((b) => !!b.susp); const sat = { ...S.sat };
+    const R = E.catchUp(S, 9 * 3600); assert.equal(R.seconds, 8 * 3600); assert.ok(S.credits >= c); assert.deepEqual(S.buildings.map((b) => b.act), acts); assert.deepEqual(S.buildings.map((b) => !!b.susp), susp); assert.ok(S.sat.repas >= sat.repas); assert.equal(S.advance, 0);
+  }
+});
+
+test('Chantier : une étape livrée reste acquise et rapporte une seule fois', () => {
+  const S = rich(); S.stock.pierre = 60; const ev = run(S, 200); const j = ev.filter((e) => e.type === 'jalon' && e.id === 'terrain'); assert.equal(j.length, 1); assert.ok(S.stage >= 1);
+});
+
+test('Commerce : aucun aller-retour achat puis vente n’est rentable', () => {
+  const S = rich(); for (let t = 0; t < 6000; t += 50) { S.time = t; for (const r of RES_KEYS) assert.ok(E.priceOf(S, r) < E.buyPrice(S, r)); }
+});
+
+test('Cartes : 300 graines offrent une place pour chaque bâtiment de départ', () => {
+  for (let seed = 1; seed <= 300; seed += 1) { const S = C.newGame({ seed }); S.credits = 1e6; for (const r of RES_KEYS) S.stock[r] = 100;
+    for (const t of ['ferme', 'cuisine', 'residence', 'residence', 'residence', 'scierie', 'menuiserie', 'mine_fer', 'cimenterie', 'acierie', 'atelier', 'labo', 'entrepot', 'residence', 'residence', 'ferme', 'mine_fer', 'cuisine']) { const p = suggest(S, t); assert.ok(p, `graine ${seed} ${t}`); const x = C.build(S, t, p.c, p.r); assert.ok(x.ok, JSON.stringify(x)); }
+    for (const b of S.buildings) assert.equal(connection(S, b.c, b.r)?.length, 0); }
+});
+
+test('Annuler une pose rembourse tout ; déplacer garde stock et niveau', () => {
+  const S = rich(); S.stock.pierre = 20; const c = S.credits; const st = { ...S.stock }; const roads = S.roads.length; add(S, 'mine_fer'); assert.ok(C.undo(S).ok); assert.equal(S.credits, c); assert.deepEqual(S.stock, st); assert.equal(S.roads.length, roads);
+  const b = add(S, 'cuisine'); b.lvl = 2; const p = suggest(S, 'cuisine', 3, 12); assert.ok(C.move(S, b.id, p.c, p.r).ok); assert.equal(b.lvl, 2);
+});
+
+test('Essais : aucun n’est gagné d’avance, et chacun montre bien son problème', () => {
+  const r = TRIALS.repas.make(); run(r, 240); assert.ok(!TRIALS.repas.won(r)); assert.ok(r.flow.r.repas.made < r.flow.r.repas.demand);
+  const t = TRIALS.techniciens.make(); run(t, 60); assert.ok(!TRIALS.techniciens.won(t)); const f = t.flow.b.get(t.buildings.find((b) => b.type === 'acierie').id); assert.equal(f.causes[0].k, 'travail'); console.log('aciérie', f.x, t.flow.jobs.t);
+});
