@@ -16,7 +16,7 @@ import { music } from './ui/music.js';
 import * as Update from './update.js';
 
 const $ = (id) => document.getElementById(id);
-const DEFAULTS = { drop: '', hand: true, mus: 70, sfx: 70, vib: true, quality: 'auto', saver: false, calm: false, awake: false };
+const DEFAULTS = { drop: '', hand: true, mus: 70, sfx: 70, vib: true, quality: 'auto', still: false, saver: false, calm: false, awake: false };
 const prefs = { ...DEFAULTS, lang: (navigator.language || 'fr').toLowerCase().startsWith('fr') ? 'fr' : 'en', ...(Store.prefs.get('prefs') || {}) };
 if ('sound' in prefs) { if (!prefs.sound) prefs.sfx = 0; if (!prefs.music) prefs.mus = 0; delete prefs.sound; delete prefs.music; } // anciens interrupteurs
 const root = document.documentElement; const alone = () => matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone === true;
@@ -142,6 +142,8 @@ function tell(ev) {
   }
 }
 /** Change de territoire affiché : un pays partenaire, ou Cadarache si `id` est vide. La partie continue partout. */
+/** Pause des autres territoires, si le joueur l'a choisie dans les réglages. */
+function focus() { R.focus = prefs.still && R.slot === 'campagne' ? S.land || '' : null; }
 function visit(id) { closePanel(); if (ui.place) endPlace(); if (ui.road) endRoad(); S = id ? R.lands[id] : R; S.flow = E.compute(S); Object.assign(ui, { cat: id ? 'pays' : 'ville', need: '', ping: null }); guide.stop(); view.setState(S); if (id) view.look(0, 3, innerWidth < innerHeight ? 66 : 58); else view.lookSite(56); hud(true); play('click', 0.3); }
 /** Fin de la campagne : le premier plasma. */
 function finale() { play('done', 0.7); view.lookSite(34); modal(`<h2>${t('won_t')}</h2><p>${t('won_d')}</p><div class="gains">${Object.keys(LANDS).map((k) => `<span>${ic(k)}</span>`).join('')}</div><p>${t('won_s', { h: P.fmtTime(R.time), p: num(R.flow.pop), n: Object.keys(R.partners).length })}</p><p>${t('sf_tokamak')}</p><button type="button" class="btn main wide" data-a="closemodal">${t('ok')}</button>`); }
@@ -149,7 +151,7 @@ function checkTrial() { if (S.land || S.slot === 'campagne' || S.flags.won) retu
 function skip() {
   const g = S.slot === 'campagne' ? currentGoal(S) : null; const d = g?.build && BUILDINGS[g.build]; const ready = d ? (s) => !C.canPay(s, d.cost, d.mats).error : undefined;
   if (d && ready(S)) return toast(t('k_now', { x: t(`g_${g.id}`) }), '', [t('show'), () => act('goal')]);
-  const r = E.advance(R, ready); const n = num(Math.max(1, r.seconds / 60)); play('click');
+  focus(); const r = E.advance(R, ready); const n = num(Math.max(1, r.seconds / 60)); play('click');
   if (r.events.length) { toast(t('k_event', { n })); tell(r.events); } else if (r.reached) toast(t('k_ready', { n, x: t(g.build) }), 'good', [t('show'), () => act('goal')]); else toast(t(S.flow.net > 0 ? 'k_nothing' : 'k_broke'), '', [t('x_open'), () => act('open', S.flow.net > 0 ? 'commandes' : 'bilan')]);
   dirty = true; view.sync(); hud(); draw(); checkTrial();
 }
@@ -208,7 +210,7 @@ document.addEventListener('keydown', (e) => { if (/TEXTAREA|INPUT/.test(e.target
 let installer = null; addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installer = e; ui.can.install = true; draw(); });
 let lock = null; async function stayAwake() { try { if (prefs.awake && !document.hidden) lock ||= await navigator.wakeLock.request('screen'); else { await lock?.release(); lock = null; } } catch { lock = null; } if (lock) lock.onrelease = () => { lock = null; }; }
 function applyPrefs() { document.body.classList.toggle('calm', prefs.calm); view?.setQuality(prefs.quality); if (ui.can.awake) stayAwake(); }
-function savePrefs() { Store.prefs.set('prefs', prefs); applyPrefs(); if (started) music.volume(prefs.mus); draw(true); }
+function savePrefs() { if (R) { focus(); S.flow = E.compute(S); } Store.prefs.set('prefs', prefs); applyPrefs(); if (started) music.volume(prefs.mus); draw(true); }
 document.addEventListener('input', (e) => { const k = e.target.dataset?.p; if (!k) return; prefs[k] = Number(e.target.value); e.target.style.setProperty('--v', `${prefs[k]}%`); e.target.closest('label').querySelector('output').textContent = prefs[k] ? `${prefs[k]} %` : t('off'); if (k === 'mus') music.volume(prefs.mus); });
 document.addEventListener('change', (e) => { if (!e.target.dataset?.p) return; Store.prefs.set('prefs', prefs); if (e.target.dataset.p === 'sfx') play('coin'); });
 document.addEventListener('fullscreenchange', () => { ui.full = !!document.fullscreenElement; draw(true); });
@@ -244,7 +246,7 @@ async function restore() { const prev = await Store.read(`${R.slot}:avant`); if 
 let prevT = 0; let acc = 0; let uiClock = 0; let saveClock = 0; let hiddenAt = 0;
 function loop(now) {
   requestAnimationFrame(loop); if (document.hidden || !S) return; if (prefs.saver && now - prevT < 31) return; const dt = Math.min(0.1, (now - prevT) / 1000 || 0); prevT = now; const live = R.speed > 0 && !modalOpen;
-  if (live) { acc += dt * R.speed; let n = 0; while (acc >= 1 && n < 6) { acc -= 1; n += 1; const ev = E.step(R, 1); if (ev.length) tell(ev); } if (n) view.sync(); }
+  if (live) { acc += dt * R.speed; let n = 0; while (acc >= 1 && n < 6) { acc -= 1; n += 1; focus(); const ev = E.step(R, 1); if (ev.length) tell(ev); } if (n) view.sync(); }
   uiClock += dt; if (uiClock >= 0.5) { uiClock = 0; hud(); draw(); if (ui.place || ui.road) placeBar(); if (live) checkTrial(); } saveClock += dt; if (saveClock > (dirty ? 3 : 15)) { saveClock = 0; queueSave(); }
   view.frame(dt, now, live); guide.frame(now);
 }

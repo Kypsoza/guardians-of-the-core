@@ -100,7 +100,7 @@ export function compute(S, dt = 1, opts = {}) {
   const ask = (r, who, rate, land) => { if (rate > EPS) { (direct[r] ||= []).push([who, rate, land]); } };
   ask('repas', 'habitants', folk * PEOPLE.meals * (ev?.meals || 1)); ask('vetements', 'habitants', (hab[2] + hab[3]) * PEOPLE.clothes); ask('electronique', 'habitants', hab[3] * PEOPLE.devices);
   if (S.feedSite && stageOf(S)) for (const r of Object.keys(stageOf(S).need)) ask(r, 'chantier', Math.min(SITE_RATE * (ev?.site || 1), stageLeft(S, r) / m));
-  F.ship = {}; if (!S.land) for (const [land, P] of Object.entries(S.partners || {})) if (P.mode === 'self') for (const [r, q] of Object.entries(shortOf(S.lands[land]))) ask(r, 'pays', Math.min(ORDER_RATE, q / m), land);
+  F.ship = {}; if (!S.land && S.focus !== '') for (const [land, P] of Object.entries(S.partners || {})) if (P.mode === 'self') for (const [r, q] of Object.entries(shortOf(S.lands[land]))) ask(r, 'pays', Math.min(ORDER_RATE, q / m), land);
   for (const o of S.orders) if (o.on) ask(o.res, 'commande', Math.min(ORDER_RATE, (o.qty - o.got) / m));
   if (skilled > 0) ask('mobilier', 'confort', skilled * PEOPLE.furniture);
   for (const r of RES_KEYS) if (S.autosell[r]) ask(r, 'vente', RES[r].sale);
@@ -273,6 +273,7 @@ const push = (ev, type, data = {}) => { ev.push({ type, ...data }); };
 
 /** Fait avancer la partie de `dt` secondes simulées et renvoie les évènements marquants. */
 export function step(S, dt = 1, opts = {}) {
+  if (S.focus && S.lands?.[S.focus] && S.partners[S.focus]?.mode === 'self') return visitStep(S, S.focus, dt, opts);
   const ev = []; const away = !!opts.away; const m = dt / 60; const F = compute(S, dt, { essentialOnly: opts.essentialOnly });
   for (const r of RES_KEYS) S.stock[r] = Math.max(0, F.stock[r]);
   S.time += dt; S.pr += F.pr * m;
@@ -358,10 +359,16 @@ function seasons(S, F, ev) {
   if (S.time >= E.end) { const win = !!need && E.ok; const credits = win ? Math.round((300 + F.pop * 8) / 50) * 50 : 0; const pr = win ? 5 + S.stage * 3 : 0; if (win) { S.credits += credits; S.pr += pr; S.held = (S.held || 0) + 1; } S.event = null; const R = rng(S.seed + 57 * S.evCount); S.nextEv = S.time + EVENT.every[0] + R() * (EVENT.every[1] - EVENT.every[0]); push(ev, 'fin', { id: E.id, need, win, credits, pr }); }
 }
 
+/** Réglage « pause des autres territoires » (`S.focus` : pays affiché, '' pour Cadarache, null si tout avance) : seul ce pays avance. */
+function visitStep(S, land, dt, opts) {
+  const ship = {}; for (const [r, q] of Object.entries(shortOf(S.lands[land]))) { const n = Math.min(q, (ORDER_RATE * dt) / 60, Math.max(0, S.stock[r] - (S.aside?.[r] || 0))); if (n > 0) { S.stock[r] -= n; ship[r] = n; } }
+  const ev = []; trade(S, { ship: { [land]: ship } }, dt, dt / 60, opts, ev); return ev;
+}
+
 /** Échanges automatiques avec les territoires dirigés par le joueur : matières à l'aller, pièces d'ITER au retour. */
 function trade(S, F, dt, m, opts, ev) {
   for (const [land, P] of Object.entries(S.partners || {})) {
-    if (P.mode !== 'self') continue; const L = S.lands[land];
+    if (P.mode !== 'self' || (S.focus != null && S.focus !== land)) continue; const L = S.lands[land];
     for (const [r, q] of Object.entries(F.ship[land] || {})) L.stock[r] += q;
     for (const e of step(L, dt, opts)) if (e.type !== 'recherche') push(ev, e.type, { ...e, land });
     P.avg ||= {}; for (const r of LANDS[land].lines) { const made = L.flow.r[r].made; P.avg[r] = (P.avg[r] || 0) + (made - (P.avg[r] || 0)) * Math.min(1, dt / 300); S.stock[r] += L.stock[r]; S.made[r] = (S.made[r] || 0) + made * m; L.stock[r] = 0; }
@@ -370,18 +377,18 @@ function trade(S, F, dt, m, opts, ev) {
 
 /** Absence : lots ordinaires seulement, sans crise ni dette. Les activités non couvertes par les recettes attendent. */
 export function catchUp(S, seconds) {
+  const focus = S.focus; S.focus = null; // pendant une absence, tout le monde travaille
   const total = Math.min(8 * 3600, Math.max(0, seconds)); const before = { credits: S.credits, pr: S.pr, stock: { ...S.stock }, stage: S.stage };
   const essentialOnly = compute(S, 5).net < 0; const ev = [];
   const pas = Math.max(5, Math.ceil(total / 720)); // 720 pas au plus : rouvrir le jeu reste rapide, même avec une grande ville
   for (let t = 0; t < total; t += pas) ev.push(...step(S, Math.min(pas, total - t), { away: true, essentialOnly }));
-  S.flow = compute(S);
+  S.focus = focus; S.flow = compute(S);
   return { seconds: total, essentialOnly, events: ev, credits: S.credits - before.credits, pr: S.pr - before.pr, stage: S.stage - before.stage, stock: Object.fromEntries(RES_KEYS.map((r) => [r, S.stock[r] - before.stock[r]]).filter(([, q]) => Math.abs(q) >= 1)) };
 }
 
 /** Avance jusqu'au prochain évènement utile (ou jusqu'à ce que `until` soit vrai), 30 minutes simulées au plus. */
 export function advance(S, until = () => false, max = 1800) {
-  const t0 = S.time;
   if (until(S)) return { seconds: 0, events: [], reached: true };
-  while (S.time - t0 < max) { const ev = step(S, 1); if (ev.length) return { seconds: S.time - t0, events: ev }; if (until(S)) return { seconds: S.time - t0, events: [], reached: true }; }
-  return { seconds: S.time - t0, events: [] };
+  for (let n = 1; n <= max; n += 1) { const ev = step(S, 1); if (ev.length) return { seconds: n, events: ev }; if (until(S)) return { seconds: n, events: [], reached: true }; }
+  return { seconds: max, events: [] };
 }
