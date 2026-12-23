@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <title>Guardians of the Core · V5 (dev)</title>
+  <meta name="claude:search" content="Jeu de gestion en 3D : une ville provençale, son économie et la construction d'ITER, étape par étape. On place des bâtiments, on équilibre repas, équipes et budget, on fait des recherches. City-builder industriel pour téléphone et ordinateur, en français et en anglais." />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+  <meta name="description" content="Développe Cadarache, équilibre son économie et construis ITER." />
+  <meta name="theme-color" content="#12284a" />
+  <meta name="color-scheme" content="only light" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="assets/icon-192.png" />
+  <link rel="apple-touch-icon" href="assets/icon-192.png" />
+  <link rel="stylesheet" href="css/game.css" />
+</head>
+<body>
+  <div id="stage"></div>
+  <header id="hud">
+    <div id="stats"></div>
+    <div id="line"><div id="left"><div id="town">Cadarache</div><button id="goal" type="button" data-a="goal" hidden></button></div><div id="time" role="group"></div></div>
+  </header>
+  <div id="camera"><button type="button" class="round" data-a="turn" data-v="-1"><svg class="ic" viewBox="0 0 32 32"><path fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" d="M8 12a10 10 0 1 1-1 8M8 5v7h7"/></svg></button><button type="button" class="round" data-a="turn" data-v="1"><svg class="ic" viewBox="0 0 32 32"><path fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" d="M24 12a10 10 0 1 0 1 8M24 5v7h-7"/></svg></button></div>
+  <section id="panel" hidden><div id="phead"></div><div id="ptabs"></div><div id="pbody"></div></section>
+  <div id="placebar" hidden></div>
+  <nav id="tabs"><button type="button" data-a="tab" data-v="build"></button><button type="button" data-a="tab" data-v="manage"></button><button type="button" data-a="tab" data-v="research"></button><button type="button" data-a="tab" data-v="site"></button></nav>
+  <div id="toasts" aria-live="polite"></div>
+  <div id="modal" hidden><div id="mbox" role="dialog" aria-modal="true"></div></div>
+  <div id="loading"><h1>Guardians of the Core</h1><div class="lbar"><i id="loadbar"></i></div><p id="loadt"></p></div>
+  <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>
