@@ -6,7 +6,7 @@ Nouvelle base du jeu selon le GDD V5.1. Ce dossier est autonome : il n'utilise a
 
 ```
 cd dev
-npm start        # puis http://localhost:8080
+npm start        # affiche l’adresse locale à ouvrir
 npm test         # règles du jeu et sauvegarde
 npm run bot      # joue des parties complètes et mesure le rythme
 ```
