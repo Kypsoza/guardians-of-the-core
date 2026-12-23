@@ -2,11 +2,11 @@
 // Performances : un seul matériau à couleurs de sommets, pièces dessinées par lots (InstancedMesh),
 // ombres recalculées seulement quand la ville change, netteté ajustée à la vitesse mesurée.
 import * as THREE from 'three';
-import { N, SITE, SIZE, BUILDINGS, STAGES } from '../core/data.js';
-import { terrain, key, inside, placeError, occupancy, around, roadError } from '../core/world.js';
+import { N, SITE, SIZE, BUILDINGS, STAGES, OFF, ZONE, LANDS } from '../core/data.js';
+import { terrain, key, inside, placeError, occupancy, around, roadError, mine, owns, zoneAt, zoneBox, zoneOpen, riverEdge, ZONES } from '../core/world.js';
 import { airOf } from '../core/economy.js';
 import { Shape, unpack } from './geo.js';
-import { CUSTOM, parts, SMOKE } from './buildings.js';
+import { CUSTOM, parts, SMOKE, coil, sample, FLAG } from './buildings.js';
 
 const T = 2; const HALF = (N * T) / 2;
 export const wx = (c) => c * T - HALF; // bord ouest de la case
@@ -35,7 +35,7 @@ export function createScene(host, models, hooks = {}) {
   const scene = new THREE.Scene(); scene.fog = new THREE.Fog(SKY, 70, 150);
   scene.add(new THREE.HemisphereLight(0xeaf5ff, 0xe0c79a, 2.0));
   const sun = new THREE.DirectionalLight(0xfff0d2, 2.1); sun.position.set(-26, 44, 20); sun.castShadow = true;
-  Object.assign(sun.shadow.camera, { left: -34, right: 34, top: 34, bottom: -34, near: 5, far: 110 }); sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.05; scene.add(sun);
+  Object.assign(sun.shadow.camera, { left: -34, right: 34, top: 34, bottom: -34, near: 5, far: 110 }); sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.05; scene.add(sun, sun.target);
   const paint = new THREE.MeshLambertMaterial({ vertexColors: true });
   const camera = new THREE.PerspectiveCamera(28, 1, 4, 260);
 
@@ -72,27 +72,42 @@ export function createScene(host, models, hooks = {}) {
 
   // --- Terrain ---------------------------------------------------------------------------------------
   let S = null; let landMesh = null; const landGroup = new THREE.Group(); scene.add(landGroup);
-  const edgeOf = (r) => 21 + Math.round(Math.sin(r / 4 + (S.seed % 7)) * 0.6);
+  const edgeOf = (r) => riverEdge(S.seed, r);
   const kindAt = (c, r) => (inside(c, r) ? terrain(S.seed)[key(c, r)] : c >= edgeOf(r) && c < edgeOf(r) + 5 ? 'eau' : 'herbe');
-  const TINT = { herbe: 0xa9d160, pierre: 0xeadcb6, fer: 0xd49a72, foret: 0x7db64c, champ: 0xdcc873, eau: 0xe9dcbc };
-  function hill(c, r) { const d = Math.max(-c, -r, r - N, c < 12 ? 0 : c - (edgeOf(r) + 6.5), 0); return d <= 0 ? 0 : smooth(0, 9, d) * (1.5 + noise(c / 5, r / 5, S.seed) * 7.5) + noise(c / 2, r / 2, S.seed) * Math.min(0.5, d * 0.2); }
-  /** Limite du terrain constructible : muret de pierre sur la terre, bouées sur la Durance. */
+  const GRASS = { inde: 0xc9c25a, russie: 0xe3ecf2, coree: 0x9fce74, japon: 0xb4d780, usa: 0xe0b878, chine: 0xb9cd6b, allemagne: 0x93c65a }; const WOOD = { russie: 0xb7cfc4, usa: 0xb9a562 }; // chaque pays a sa terre
+  const TINT = { herbe: 0xa9d160, pierre: 0xeadcb6, fer: 0xd49a72, foret: 0x7db64c, champ: 0xdcc873, eau: 0xe9dcbc, sable: 0xf7dc94, cuivre: 0x6fc0a4, charbon: 0x77736f };
+  const tintOf = (k) => (k === 'herbe' && GRASS[S.land]) || (k === 'foret' && WOOD[S.land]) || TINT[k];
+  function hill(c, r) { const d = Math.max(-c, -r, r - N, c - N, 0); return d <= 0 ? 0 : smooth(0, 9, d) * (1.5 + noise(c / 5, r / 5, S.seed) * 7.5) + noise(c / 2, r / 2, S.seed) * Math.min(0.5, d * 0.2); }
+  /** Limite du terrain constructible : muret de pierre sur la terre, bouées sur la Durance. Elle suit les zones achetées. */
   function limits() {
-    const g = new Shape(); const e = N * T; const o = -HALF;
-    for (let i = 0; i < N; i += 1) for (const [c, r, x, z, alongX] of [[i, -1, o + (i + 0.5) * T, o - 0.2, 1], [i, N, o + (i + 0.5) * T, o + e + 0.2, 1], [-1, i, o - 0.2, o + (i + 0.5) * T, 0], [N, i, o + e + 0.2, o + (i + 0.5) * T, 0]]) {
-      const ci = Math.min(N - 1, Math.max(0, c)); const ri = Math.min(N - 1, Math.max(0, r)); if (kindAt(ci, ri) === 'eau' || kindAt(c, r) === 'eau') { if (i % 2 === 0) g.cyl(x, -0.5, z, 0.3, 0.3, 0.35, 0xffffff, 10).cyl(x, -0.15, z, 0.3, 0.12, 0.5, 0xf0503c, 10); continue; }
-      g.box(x, -0.1, z, alongX ? T : 0.42, 0.62, alongX ? 0.42 : T, 0xf3e6c8, 0.05).box(x, 0.52, z, alongX ? T : 0.56, 0.14, alongX ? 0.56 : T, 0xd8663a, 0.03); if (i % 4 === 0) g.box(x - (alongX ? T / 2 : 0), -0.1, z - (alongX ? 0 : T / 2), 0.72, 1.05, 0.72, 0xfff3d8, 0.05).box(x - (alongX ? T / 2 : 0), 0.95, z - (alongX ? 0 : T / 2), 0.86, 0.16, 0.86, 0xffb61b, 0.04);
+    const g = new Shape(); const o = -HALF;
+    for (let z = 0; z < ZONES; z += 1) {
+      if (!owns(S, z)) continue; const [c0, r0] = zoneBox(z);
+      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        if (mine(S, c0 + (dx > 0 ? ZONE : dx), r0 + (dz > 0 ? ZONE : dz))) continue; // la ville continue de ce côté
+        for (let i = 0; i < ZONE; i += 1) {
+          const c = dx ? (dx > 0 ? c0 + ZONE - 1 : c0) : c0 + i; const r = dz ? (dz > 0 ? r0 + ZONE - 1 : r0) : r0 + i; const alongX = !dx; const x = o + (c + 0.5) * T + dx * (T / 2 + 0.2); const y = o + (r + 0.5) * T + dz * (T / 2 + 0.2);
+          if (r === SITE.r - 1 && dx && c > SITE.c) continue; if (kindAt(c, r) === 'eau' || kindAt(c + dx, r + dz) === 'eau') { if (i % 2 === 0) g.cyl(x, -0.5, y, 0.3, 0.3, 0.35, 0xffffff, 10).cyl(x, -0.15, y, 0.3, 0.12, 0.5, 0xf0503c, 10); continue; }
+          g.box(x, -0.1, y, alongX ? T : 0.42, 0.62, alongX ? 0.42 : T, 0xf3e6c8, 0.05).box(x, 0.52, y, alongX ? T : 0.56, 0.14, alongX ? 0.56 : T, 0xd8663a, 0.03); if (i % 4 === 0) g.box(x - (alongX ? T / 2 : 0), -0.1, y - (alongX ? 0 : T / 2), 0.72, 1.05, 0.72, 0xfff3d8, 0.05).box(x - (alongX ? T / 2 : 0), 0.95, y - (alongX ? 0 : T / 2), 0.86, 0.16, 0.86, 0xffb61b, 0.04);
+        }
+      }
     }
     return g;
   }
+  let landKey = ''; const bounds = [-24, -24, 24, 24]; // ville achetée, en unités de scène
+  /** La lumière et la caméra suivent la taille de la ville : ombres nettes au début, larges ensuite. */
+  function frameZones() {
+    bounds.splice(0, 4, Infinity, Infinity, -Infinity, -Infinity); for (let z = 0; z < ZONES; z += 1) if (owns(S, z)) { const [c, r] = zoneBox(z); bounds[0] = Math.min(bounds[0], wx(c)); bounds[1] = Math.min(bounds[1], wx(r)); bounds[2] = Math.max(bounds[2], wx(c + ZONE)); bounds[3] = Math.max(bounds[3], wx(r + ZONE)); }
+    const x = (bounds[0] + bounds[2]) / 2; const z = (bounds[1] + bounds[3]) / 2; const half = Math.hypot(bounds[2] - bounds[0], bounds[3] - bounds[1]) / 2; sun.position.set(x - 26 * 1.5, 44 * 1.5, z + 20 * 1.5); sun.target.position.set(x, 0, z); sun.target.updateMatrixWorld(); Object.assign(sun.shadow.camera, { left: -half, right: half, top: half, bottom: -half, near: 5, far: 170 }); sun.shadow.camera.updateProjectionMatrix();
+  }
   function drawLand() {
     for (const o of [...landGroup.children]) { landGroup.remove(o); o.geometry.dispose(); }
-    const pad = 22; const a = -pad; const b = N + pad; const w = b - a + 1; const pos = []; const col = []; const idx = []; const cc = new THREE.Color(); const c2 = new THREE.Color();
+    const pad = 18; const a = -pad; const b = N + pad; const w = b - a + 1; const pos = []; const col = []; const idx = []; const cc = new THREE.Color(); const c2 = new THREE.Color();
     for (let r = a; r <= b; r += 1) for (let c = a; c <= b; c += 1) {
       const near = [[c, r], [c - 1, r], [c, r - 1], [c - 1, r - 1]].map(([x, y]) => kindAt(x, y)); const wet = near.filter((k) => k === 'eau').length; const jx = !inside(c, r) || wet ? hash(c, r, 3) * 0.7 - 0.35 : 0;
       const h = wet === 4 ? -1.5 : wet ? -0.12 : hill(c, r); pos.push(wx(c) + jx * T * 0.5, h, wx(r) + jx * 0.6);
-      cc.setRGB(0, 0, 0); for (const k of near) { c2.set(TINT[k]); cc.r += c2.r / 4; cc.g += c2.g / 4; cc.b += c2.b / 4; }
-      if (wet) cc.set(0xf0e4c6); const v = 0.9 + noise(c / 2.6, r / 2.6, 5) * 0.2 - (h > 3 ? 0.05 : 0); if (h > 6.2) cc.lerp(c2.set(0xe9dcbc), 0.75); const out = Math.max(-c, -r, c - N, r - N); if (out > 0) { const k = Math.min(1, out) * 0.55; cc.lerp(c2.set(0x5f7f74), k); } // au-delà des limites, le sol s'éteint
+      cc.setRGB(0, 0, 0); for (const k of near) { c2.set(tintOf(k)); cc.r += c2.r / 4; cc.g += c2.g / 4; cc.b += c2.b / 4; }
+      if (wet) cc.set(0xf0e4c6); const v = 0.9 + noise(c / 2.6, r / 2.6, 5) * 0.2 - (h > 3 ? 0.05 : 0); if (h > 6.2) cc.lerp(c2.set(0xe9dcbc), 0.75); const own = [[c, r], [c - 1, r], [c, r - 1], [c - 1, r - 1]].filter(([x, y]) => mine(S, x, y)).length; if (own < 4) cc.lerp(c2.set(0x5f7f74), (inside(c, r) ? 0.42 : 0.55) * (1 - own / 4)); // hors de la ville, le sol s'éteint
       col.push(cc.r * v, cc.g * v, cc.b * v * 0.98);
     }
     for (let r = a; r < b; r += 1) for (let c = a; c < b; c += 1) {
@@ -102,7 +117,7 @@ export function createScene(host, models, hooks = {}) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
     landMesh = new THREE.Mesh(g, paint); landMesh.receiveShadow = true; landGroup.add(landMesh); const w2 = new THREE.Mesh(limits().geometry(), paint); w2.castShadow = true; w2.receiveShadow = true; landGroup.add(w2);
   }
-  const water = new THREE.Mesh(new THREE.PlaneGeometry(40, 150).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
+  const water = new THREE.Mesh(new THREE.PlaneGeometry(24, 190).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
     uniforms: { t: { value: 0 }, fogc: { value: new THREE.Color(SKY) } },
     vertexShader: 'varying vec3 w; varying float d; void main(){ vec4 p = modelMatrix * vec4(position,1.); w = p.xyz; vec4 v = viewMatrix * p; d = -v.z; gl_Position = projectionMatrix * v; }',
     fragmentShader: `uniform float t; uniform vec3 fogc; varying vec3 w; varying float d;
@@ -110,7 +125,7 @@ export function createScene(host, models, hooks = {}) {
       vec3 c = mix(vec3(.018,.42,.50), vec3(.045,.62,.66), .5 + .5*a); c = mix(c, vec3(.72,.95,.93), smoothstep(.62,.8,a*.62 + b*.42)); c = mix(c, fogc, smoothstep(70.,150.,d)); gl_FragColor = vec4(c,1.);
       #include <colorspace_fragment>
       }`,
-  })); water.position.set(wx(24.5), -0.42, 0); scene.add(water);
+  })); water.position.set(wx(OFF + 24.5), -0.42, 0); scene.add(water);
 
   // --- Routes ----------------------------------------------------------------------------------------
   let roadMesh = null; let roadKey = '';
@@ -137,14 +152,15 @@ export function createScene(host, models, hooks = {}) {
 
   // --- Décor -----------------------------------------------------------------------------------------
   function drawDecor() {
+    const TALL = S.land === 'usa' ? 'p/cactus' : S.land === 'japon' || S.land === 'coree' ? 'p/cherry' : 'p/cypress';
     const list = []; const occ = occupancy(S); const roads = new Set(S.roads); const land = terrain(S.seed); if (ghost) for (let y = 0; y < SIZE; y += 1) for (let x = 0; x < SIZE; x += 1) occ.set(key(ghost.c + x, ghost.r + y), -1);
     const busy = (c, r) => !inside(c, r) || occ.has(key(c, r)) || roads.has(key(c, r)) || (c >= SITE.c - 0 && r >= SITE.r && c < SITE.c + SITE.size && r < SITE.r + SITE.size);
     const put = (m, c, r, o, j = 0.45) => list.push([m, mid(c) + (hash(c, r, 1) - 0.5) * 2 * j, mid(r) + (hash(c, r, 2) - 0.5) * 2 * j, { rot: hash(c, r, 4) * 6.3, ...o }]);
     for (let r = 0; r < N; r += 1) for (let c = 0; c < N; c += 1) {
-      if (busy(c, r)) continue; const h = hash(c, r, S.seed); const k = land[key(c, r)];
-      if (k === 'foret') { put(`nat/Tree_${1 + Math.floor(h * 3.99)}_A_Color1`, c, r, { h: 1.7 + h * 0.9 }); if (h > 0.6) put('nat/Bush_1_A_Color1', c, r, { w: 0.6, y: 0 }, 0.9); } else if (k === 'pierre') { if (h < 0.6) put(h < 0.3 ? 'nat/Rock_1_J_Color1' : 'nat/Rock_3_A_Color1', c, r, { w: 0.6 + h * 1.4 }); } else if (k === 'fer') { if (h < 0.35) put('nat/Rock_3_K_Color1', c, r, { w: 0.8 + h }); else if (h < 0.6) put('res/Iron_Nuggets', c, r, { w: 0.6 }); } else if (k === 'champ') { if (h < 0.5) put('p/lavender', c, r, { s: 0.85, rot: 0 }, 0); } else if (k === 'herbe') { if (h < 0.05) put('p/olive', c, r, { s: 1 }); else if (h < 0.09) put('p/cypress', c, r, { s: 0.85 }); else if (h < 0.115) put('p/plane', c, r, { s: 0.95 }); else if (h < 0.19) put('nat/Bush_3_A_Color1', c, r, { w: 0.5 }); else if (h < 0.215) put('nat/Rock_1_A_Color1', c, r, { w: 0.5 }); }
+      if (busy(c, r)) continue; const h = hash(c, r, S.seed); const k = land[key(c, r)]; const own = mine(S, c, r); if (!own && hash(c, r, 77) > 0.55) continue; // les zones voisines restent légères
+      if (k === 'foret') { put(`nat/Tree_${1 + Math.floor(h * 3.99)}_A_Color1`, c, r, { h: 1.7 + h * 0.9 }); if (h > 0.6) put('nat/Bush_1_A_Color1', c, r, { w: 0.6, y: 0 }, 0.9); } else if (k === 'pierre') { if (h < 0.6) put(h < 0.3 ? 'nat/Rock_1_J_Color1' : 'nat/Rock_3_A_Color1', c, r, { w: 0.6 + h * 1.4 }); } else if (k === 'fer') { if (h < 0.35) put('nat/Rock_3_K_Color1', c, r, { w: 0.8 + h }); else if (h < 0.6) put('res/Iron_Nuggets', c, r, { w: 0.6 }); } else if (k === 'cuivre') { if (h < 0.55) put('p/orecu', c, r, { s: 0.6 + h }); } else if (k === 'charbon') { if (h < 0.55) put('p/orech', c, r, { s: 0.6 + h }); } else if (k === 'sable') { if (h < 0.4) put('p/dune', c, r, { s: 0.7 + h }); } else if (k === 'champ') { if (h < 0.5) put('p/lavender', c, r, { s: 0.85, rot: 0 }, 0); } else if (k === 'herbe') { if (h < 0.05) put('p/olive', c, r, { s: 1 }); else if (h < 0.09) put(TALL, c, r, { s: 0.85 }); else if (h < 0.115) put('p/plane', c, r, { s: 0.95 }); else if (h < 0.19) put('nat/Bush_3_A_Color1', c, r, { w: 0.5 }); else if (h < 0.215) put('nat/Rock_1_A_Color1', c, r, { w: 0.5 }); }
     }
-    for (let r = -14; r < N + 14; r += 1) for (let c = -14; c < N + 18; c += 1) { if (inside(c, r) || kindAt(c, r) === 'eau' || kindAt(c - 1, r) === 'eau' || Math.abs(r - SITE.r + 1) < 2) continue; const h = hash(c, r, S.seed + 9); if (h > 0.3) continue; put(h < 0.14 ? 'p/cypress' : h < 0.23 ? 'p/plane' : 'p/olive', c, r, { s: 0.9 + h * 2, y: hill(c + 0.5, r + 0.5) - 0.15 }); }
+    for (let r = -9; r < N + 9; r += 1) for (let c = -9; c < N + 9; c += 1) { if (inside(c, r) || kindAt(c, r) === 'eau' || kindAt(c - 1, r) === 'eau' || Math.abs(r - SITE.r + 1) < 2) continue; const h = hash(c, r, S.seed + 9); if (h > 0.16) continue; put(h < 0.08 ? TALL : h < 0.13 ? 'p/plane' : 'p/olive', c, r, { s: 0.9 + h * 2, y: hill(c + 0.5, r + 0.5) - 0.15 }); }
     entities.set('decor', { x: 0, z: 0, list, flat: true });
   }
 
@@ -158,6 +174,36 @@ export function createScene(host, models, hooks = {}) {
     const l = new Shape(); l.box(0, 0, 0, 0.03, 1, 0.03, 0x33415c); const cable = new THREE.Mesh(l.geometry(), paint); const b = new Shape(); b.box(0, 0, 0, 1.3, 0.2, 0.26, 0xe8823a, 0.03).box(0, 0.2, 0, 0.12, 0.2, 0.12, 0x33415c); const beam = new THREE.Mesh(b.geometry(), paint); load.add(cable, beam); load.userData = { cable, beam }; load.position.set(4.6, 0.75, 0); jib.add(load); }
   crane.position.set(siteAt[0] + 5.0, 0.12, siteAt[1] - 5.0); scene.add(crane);
 
+  /** Le tokamak, étape par étape : portique, cryostat, bobines et secteurs, solénoïde, équipements, coupole nervurée. */
+  function machine(g, stage, part, y0) {
+    const done = (k) => (stage > k ? 1 : stage === k ? part : 0); const hall = done(4); const cryo = done(5); const lid = done(10); const mid0 = 0.25; const PI2 = Math.PI * 2;
+    if (hall) { // hall ouvert : façade bleue au fond et demi-portique roulant, pour ne jamais cacher la machine
+      const h = 5.6 * Math.min(1, hall * 2); for (const x of [-4.9, 0, 4.9]) g.box(x, 0.1, -4.9, 0.36, h, 0.36, 0xf4f6f8, 0.03); if (hall > 0.3) g.box(-4.6, 0.1, 4.0, 0.36, h, 0.6, 0xf4f6f8, 0.03).box(-4.6, 0.1, 4.0, 0.7, 0.3, 1.5, 0x33415c, 0.04);
+      if (hall > 0.5) g.box(0, h, -4.9, 10.4, 0.34, 0.4, 0x2678dc); if (hall >= 1) g.box(-4.6, h + 0.34, -0.4, 0.5, 0.4, 9.6, 0xffb61b).box(-4.6, h - 0.3, 0.6, 0.8, 0.7, 0.9, 0x33415c, 0.04).box(-4.6, h - 2.1, 0.6, 0.05, 1.9, 0.05, 0x33415c);
+      if (hall > 0.7) for (let i = 0; i < 9; i += 1) g.box(-4.4 + i * 1.1, 0.1, -5.0, 0.98, 2.4, 0.12, i % 2 ? 0x2f6bc9 : 0x4a8fdc);
+    }
+    if (cryo) { const to = PI2 * cryo; const n = Math.max(3, Math.round(54 * cryo)); g.ring(y0 + 0.5, 3.12, 3.3, 2.7, 0xc9d3dc, n, 0, to); for (let i = 0; i < n; i += 3) { const a = ((i + 0.5) / 54) * PI2; g.add(new Shape().box(0, 0, 0, 0.12, 2.8, 0.14, 0x9fb0c0), Math.cos(a) * 3.36, y0 + 0.5, Math.sin(a) * 3.36, -a); } if (cryo >= 1) g.ring(y0 + 3.2, 3.05, 3.45, 0.14, 0xe8eef3, 54); }
+    const seats = 18; const coils = Math.floor(2 * done(6) + 16 * done(7) + 1e-6); const sect = Math.floor(done(6) + 8 * done(7) + 1e-6); const D = coils ? coil(0xd98a3d) : null;
+    for (let i = 0; i < sect; i += 1) { const a = (i / 9) * PI2; g.torus(mid0, 1.95, 0.72, i % 2 ? 0xaebdca : 0xbfccd7, 5, 12, a + 0.015, a + PI2 / 9 - 0.015, 1.35); }
+    for (let i = 0; i < coils; i += 1) { const a = ((i + 0.5) / seats) * PI2; g.add(D, Math.cos(a) * 1.9, mid0, Math.sin(a) * 1.9, -a, 0.98); }
+    const sol = Math.floor(6 * done(8) + 1e-6); for (let i = 0; i < sol; i += 1) g.cyl(0, y0 + 0.75 + i * 0.68, 0, 0.62, 0.62, 0.62, i % 2 ? 0x3f86e0 : 0x2456b8, 20).cyl(0, y0 + 1.37 + i * 0.68, 0, 0.66, 0.66, 0.06, 0xffb61b, 20); if (sol >= 6) g.cyl(0, y0 + 4.85, 0, 0.75, 0.55, 0.22, 0xe8eef3, 20);
+    const eq = done(9); for (let i = 0; i < Math.floor(12 * eq + 1e-6); i += 1) { const a = ((i + 0.5) / 12) * PI2; const o = new Shape().box(0, 0, 0, 1.0, 0.42, 0.42, i % 3 ? 0x35a58f : 0xe8823a, 0.04).box(0.55, -0.05, 0, 0.12, 0.52, 0.52, 0xe8eef3); g.add(o, Math.cos(a) * 3.55, 0.3, Math.sin(a) * 3.55, -a); g.box(Math.cos(a) * 4.75, 0.1, Math.sin(a) * 4.75, 0.42, 0.62, 0.42, 0xf4f6f8, 0.03); }
+    if (lid) { const n = Math.round(18 * lid); const lvl = [[3.3, 0.95], [3.0, 1.75], [2.35, 2.4], [1.35, 2.85]]; for (let i = 0; i < n; i += 1) { const a = (i / 18) * PI2; for (let k = 0; k < 3; k += 1) { const [r1, h1] = lvl[k]; const [r2, h2] = lvl[k + 1]; const l = Math.hypot(r1 - r2, h2 - h1); const w = Math.atan2(r1 - r2, h2 - h1); const o = new Shape().box(0, 0, 0, 0.13, l, 0.16, 0xf4f6f8, 0.02); for (let j = 0; j < o.p.length; j += 3) { const x = o.p[j]; const y = o.p[j + 1]; o.p[j] = x * Math.cos(w) - y * Math.sin(w); o.p[j + 1] = x * Math.sin(w) + y * Math.cos(w); } g.add(o, Math.cos(a) * r1, h1, Math.sin(a) * r1, -a); } }
+      for (const [r1, h1] of lvl.slice(1)) g.ring(h1 - 0.06, r1 - 0.1, r1 + 0.06, 0.14, 0x2678dc, Math.max(3, n * 3), 0, PI2 * (n / 18)); if (lid >= 1) g.cyl(0, 2.8, 0, 1.4, 1.0, 0.25, 0xe8eef3, 24).cyl(0, 3.05, 0, 0.5, 0.42, 0.35, 0xffb61b, 18); }
+    if (stage > 11) for (let i = 0; i < 12; i += 1) { const a = (i / 12) * PI2; g.cyl(Math.cos(a) * 5.0, 0.1, Math.sin(a) * 5.0, 0.05, 0.05, 1.7, 0xffffff, 5).box(Math.cos(a) * 5.0 + 0.25, 1.45, Math.sin(a) * 5.0, 0.46, 0.3, 0.03, [0x2456b8, 0xffb61b, 0xd83a3a, 0x35a58f][i % 4]); }
+  }
+  /** Au centre d'un territoire partenaire : la halle d'expédition et la pièce qu'on y fabrique. */
+  function dockShape(land) {
+    const g = new Shape(); const H = SITE.size; const [a, b, c] = FLAG[land]; g.box(0, -0.05, 0, H * 2, 0.17, H * 2, 0xe8dcc0).box(0, 0.12, 1.6, 9.5, 0.05, 0.9, 0x47546c).box(0, 0.12, 3.4, 9.5, 0.05, 0.9, 0x47546c);
+    g.box(-0.4, 0.1, -3.4, 9.4, 2.8, 3.2, 0xeef2f6, 0.05).gable(-0.4, 2.9, -3.4, 9.4, 3.2, 1.0, 0x3b4f70, 0.15, 0xeef2f6); [a, b, c].forEach((h, i) => g.box(-0.4, 2.35 - i * 0.24, -1.78, 9.44, 0.24, 0.05, h)); for (let i = 0; i < 4; i += 1) g.box(-3.7 + i * 2.2, 0.1, -1.78, 1.6, 1.5, 0.08, 0x33415c);
+    for (let i = 0; i < 9; i += 1) g.box(-4.4 + (i % 5) * 1.35, 0.12 + (i > 4 ? 0.62 : 0), 5.0, 1.2, 0.6, 0.62, [0x2678dc, 0xe8823a, 0x35a58f, 0xffb61b, 0xd83a3a][i % 5], 0.02);
+    for (const x of [3.4, 5.2]) for (const z of [0.9, 4.1]) g.box(x, 0.1, z, 0.22, 3.6, 0.22, 0xffb61b); g.box(4.3, 3.7, 0.9, 2.2, 0.3, 0.26, 0xffb61b).box(4.3, 3.7, 4.1, 2.2, 0.3, 0.26, 0xffb61b).box(4.3, 4.0, 2.5, 0.4, 0.26, 4.4, 0xe89c10);
+    LANDS[land].lines.forEach((r, i) => { g.box(-2.2 + i * 3.2, 0.12, 0.2, 1.9, 0.3, 1.6, 0x33415c, 0.04); g.add(sample(r), -2.2 + i * 3.2, 0.42, 0.2, 0, 1.35); });
+    g.cyl(-5.4, 0.1, -0.6, 0.05, 0.05, 4.2, 0xffffff, 6); [a, b, c].forEach((h, i) => g.box(-4.8, 4.0 - i * 0.26, -0.6, 1.15, 0.26, 0.04, h)); return g;
+  }
+  // Plasma : le seul objet lumineux du jeu, réservé au tokamak terminé.
+  const glow = new THREE.MeshBasicMaterial({ color: 0xff4fd0 });
+  const plasma = new THREE.Mesh(new THREE.TorusGeometry(1.95, 0.42, 14, 60).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff7de0, transparent: true, opacity: 0.8, depthWrite: false, blending: THREE.AdditiveBlending })); plasma.visible = false; plasma.position.set(siteAt[0], 0.25, siteAt[1]); plasma.renderOrder = 3; scene.add(plasma); for (const [r, w, y] of [[2.95, 0.14, 1.95], [2.0, 0.11, 2.62]]) { const halo = new THREE.Mesh(new THREE.TorusGeometry(r, w, 8, 60).rotateX(Math.PI / 2), glow); halo.position.y = y; halo.renderOrder = 3; plasma.add(halo); }
   function siteShape(stage, part) {
     const g = new Shape(); const H = SITE.size; const R = 4.35; const done = (k) => (stage > k ? 1 : stage === k ? part : 0); const flat = done(0); const dig = done(1); const slab = done(2); const frame = done(3);
     const top = flat >= 1 ? 0xe8dcc0 : 0xc79f6c; const seg = 48; const depth = dig > 0 ? 0.25 + dig * 2.1 : 0;
@@ -174,6 +220,7 @@ export function createScene(host, models, hooks = {}) {
       for (const [k, yy] of [[0.35, 1.3], [0.6, 2.55]]) if (frame > k) { const f = Math.min(1, (frame - k) / 0.3); g.ring(0.1 + yy, 3.55, 3.9, 0.22, 0xe8823a, Math.max(3, Math.round(48 * f)), 0, Math.PI * 2 * f); }
       if (frame >= 1) { g.ring(0.1 + 3.1, 3.5, 4.2, 0.18, 0xf4f6f8, 54); for (let i = 0; i < 18; i += 1) { const a = ((i + 0.5) / 18) * Math.PI * 2; g.add(new Shape().box(0, 0, 0, 0.05, 1.1, 1.18, i % 3 ? 0x2678dc : 0x4a9bea), Math.cos(a) * 4.02, 0.35, Math.sin(a) * 4.02, -a); } g.ring(y0 + 0.65, 1.5, 2.9, 0.55, 0xb7c2cc, 48).ring(y0 + 1.2, 1.7, 2.7, 0.2, 0xffb61b, 48); }
     }
+    machine(g, stage, part, y0);
     // Abords : cabanes, matériaux, balisage
     g.box(-5.1, 0.1, 4.9, 1.7, 0.8, 0.85, 0x2678dc, 0.04).box(-5.1, 0.9, 4.9, 1.7, 0.75, 0.85, 0xf4f6f8, 0.04).box(-5.5, 1.1, 5.34, 0.35, 0.35, 0.04, 0x7fc4e8).box(-4.7, 1.1, 5.34, 0.35, 0.35, 0.04, 0x7fc4e8).box(-5.1, 0.12, 5.34, 0.36, 0.62, 0.05, 0xf4f6f8);
     for (let i = 0; i < 3; i += 1) g.box(5.0, 0.1 + i * 0.16, 4.9, 1.5, 0.14, 0.9 - i * 0.12, i % 2 ? 0xd9b98a : 0xc69c66);
@@ -182,9 +229,9 @@ export function createScene(host, models, hooks = {}) {
     return g;
   }
   function drawSite() {
-    const st = STAGES[S.stage]; const part = st ? Object.keys(st.need).reduce((n, r) => n + Math.min(1, (S.site[r] || 0) / st.need[r]), 0) / Object.keys(st.need).length : 0; const q = Math.floor(part * 10) / 10; const k = `${S.stage}|${q}`; if (k === siteKey) return false; siteKey = k;
+    if (S.land) { if (siteKey === S.land) return false; siteKey = S.land; } const st = S.land ? null : STAGES[S.stage]; const part = st ? Object.keys(st.need).reduce((n, r) => n + Math.min(1, (S.site[r] || 0) / st.need[r]), 0) / Object.keys(st.need).length : 0; const q = Math.floor(part * 18) / 18; if (!S.land) { const k = `${S.stage}|${q}`; if (k === siteKey) return false; siteKey = k; } plasma.visible = !S.land && S.stage >= STAGES.length; crane.visible = !S.land && S.stage < 5;
     if (siteMesh) { scene.remove(siteMesh); siteMesh.geometry.dispose(); }
-    siteMesh = new THREE.Mesh(siteShape(S.stage, q).geometry(), paint); siteMesh.position.set(siteAt[0], 0, siteAt[1]); siteMesh.castShadow = true; siteMesh.receiveShadow = true; scene.add(siteMesh); return true;
+    siteMesh = new THREE.Mesh((S.land ? dockShape(S.land) : siteShape(S.stage, q)).geometry(), paint); siteMesh.position.set(siteAt[0], 0, siteAt[1]); siteMesh.castShadow = true; siteMesh.receiveShadow = true; scene.add(siteMesh); return true;
   }
 
   // --- Véhicules, passants, fumée : purement décoratifs ---------------------------------------------------
@@ -195,12 +242,12 @@ export function createScene(host, models, hooks = {}) {
   const trips = []; const people = []; const puffs = []; let roadSet = new Set(); let tripClock = 0;
   const doorOf = (b) => { for (let k = 0; k < SIZE; k += 1) for (const [x, y] of [[b.c + k, b.r + SIZE], [b.c + SIZE, b.r + k], [b.c + k, b.r - 1], [b.c - 1, b.r + k]]) if (inside(x, y) && roadSet.has(key(x, y))) return key(x, y); return -1; };
   function path(a, b) { if (a < 0 || b < 0) return null; const from = new Map([[a, -1]]); const q = [a]; for (let i = 0; i < q.length; i += 1) { const k = q[i]; if (k === b) { const out = []; let p = k; while (p !== -1) { out.unshift(p); p = from.get(p); } return out; } const x = k % N; const y = (k - x) / N; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nk = key(x + dx, y + dy); if (inside(x + dx, y + dy) && roadSet.has(nk) && !from.has(nk)) { from.set(nk, k); q.push(nk); } } } return null; }
-  const TRUCK = { pierre: 'car/truck', bois: 'car/truck-flat', fer: 'car/truck', ble: 'car/tractor', repas: 'car/van', mobilier: 'car/delivery', beton: 'car/garbage-truck', acier: 'car/truck-flat', poutre: 'car/truck-flat' };
+  const TRUCK = { pierre: 'car/truck', bois: 'car/truck-flat', fer: 'car/truck', ble: 'car/tractor', repas: 'car/van', mobilier: 'car/delivery', beton: 'car/garbage-truck', acier: 'car/truck-flat', poutre: 'car/truck-flat', fibres: 'car/tractor', vetements: 'car/delivery', electronique: 'car/van', silicium: 'car/delivery', outils: 'car/van' };
   function newTrip() {
     const src = S.buildings.filter((b) => S.flow?.b.get(b.id)?.rate > 0.3 && BUILDINGS[b.type].out); if (!src.length) return; const b = src[Math.floor(Math.random() * src.length)]; const r = Object.keys(BUILDINGS[b.type].out)[0];
     const users = S.buildings.filter((x) => BUILDINGS[x.type].in?.[r] || (r === 'repas' && x.type === 'residence') || (r === 'mobilier' && x.type === 'marche')); const toSite = S.flow.r[r].use.chantier > 0 && Math.random() < 0.6; let end = -1;
     if (toSite || !users.length) end = key(SITE.c + 2, SITE.r + SITE.size); else end = doorOf(users[Math.floor(Math.random() * users.length)]);
-    const p = path(doorOf(b), end); if (p && p.length > 2) trips.push({ p: [...p, ...p.slice(0, -1).reverse()], t: 0, m: TRUCK[r], v: 2.1 + Math.random() * 0.5, rot: null });
+    const p = path(doorOf(b), end); if (p && p.length > 2) trips.push({ p: [...p, ...p.slice(0, -1).reverse()], t: 0, m: TRUCK[r] || 'car/truck', v: 2.1 + Math.random() * 0.5, rot: null });
   }
   function along(p, t, side) { // position sur le trajet, en tenant sa droite
     const i = Math.min(p.length - 2, Math.floor(t)); const f = t - i; const a = p[i]; const b = p[i + 1]; const ax = mid(a % N); const az = mid(Math.floor(a / N)); const bx = mid(b % N); const bz = mid(Math.floor(b / N)); const dx = Math.sign(bx - ax); const dz = Math.sign(bz - az); return [ax + (bx - ax) * f - dz * side, az + (bz - az) * f + dx * side, Math.atan2(dx, dz)];
@@ -224,6 +271,7 @@ export function createScene(host, models, hooks = {}) {
     for (let i = puffs.length - 1; i >= 0; i -= 1) { const p = puffs[i]; p.t += dt; if (p.t > 2.4) { puffs.splice(i, 1); continue; } const k = p.t / 2.4; putMover('p/puff', p.x + k * 0.8, p.y + k * 1.7, p.z - k * 0.3, 0, 0.12 + 0.22 * Math.sin(Math.PI * Math.min(1, k * 1.05)), 60); }
     for (const k of movers.values()) { k.m.count = k.n; k.m.instanceMatrix.needsUpdate = true; }
     if (live) { jib.rotation.y = Math.sin(now * 0.00016) * 1.5 + 2.4; hookY = 2.6 + Math.sin(now * 0.0005) * 1.4; } load.userData.cable.scale.y = hookY; load.userData.cable.position.y = -hookY; load.userData.beam.position.y = -hookY - 0.35; load.userData.beam.visible = S.stage < STAGES.length;
+    if (plasma.visible && !hooks.calm?.()) { const k = 1 + Math.sin(now * 0.004) * 0.05; plasma.scale.set(k, 1 + Math.sin(now * 0.007) * 0.12, k); plasma.material.color.setHSL(0.86 + Math.sin(now * 0.0009) * 0.06, 1, 0.72); glow.color.setHSL(0.87 + Math.sin(now * 0.0009) * 0.05, 1, 0.66 + Math.sin(now * 0.005) * 0.06); }
   }
 
   // --- Sélection, pose, étiquettes -----------------------------------------------------------------------
@@ -262,9 +310,11 @@ export function createScene(host, models, hooks = {}) {
   const screen = new THREE.Vector3();
   function place(el, x, y, z) { screen.set(x, y, z).project(camera); const px = (screen.x * 0.5 + 0.5) * size.w; const py = (0.5 - screen.y * 0.5) * size.h; const ok = px > -40 && px < size.w + 40 && py > -20 && py < size.h + 40; el.style.display = ok ? '' : 'none'; if (ok) el.style.transform = `translate(${px.toFixed(1)}px,${py.toFixed(1)}px) translate(-50%,-100%)`; }
   function drawTags() {
+    scene.fog.near = Math.max(70, cam.d); scene.fog.far = Math.max(150, cam.d + 90); // vue d'ensemble : la brume recule avec la caméra
     labels.classList.toggle('far', cam.d > 58);
     for (const t of tags.values()) t.on = false;
     if (!ghost && hooks.tagOf) for (const b of S.buildings) { const h = hooks.tagOf(b); if (h) { const [x, z] = center(b); const t = tag(b.id, h.cls, h.html); place(t.el, x, 2.9, z); } }
+    const bx = (bounds[0] + bounds[2]) / 2; const bz = (bounds[1] + bounds[3]) / 2; if (!ghost && !pen && hooks.zoneTag) for (let z = 0; z < ZONES; z += 1) if (zoneOpen(S, z)) { const h = hooks.zoneTag(z); if (!h) break; const [c, r] = zoneBox(z); const t = tag(`z${z}`, h.cls, h.html); const k = 0.76; /* étiquette rapprochée de la ville, pour rester à l'écran */ place(t.el, bx + (wx(c + ZONE / 2) - bx) * k, 1, bz + (wx(r + ZONE / 2) - bz) * k); }
     for (const [id, t] of tags) if (!t.on) { t.el.remove(); tags.delete(id); }
     for (const f of pool) place(f.el, f.x, 3.5 + f.t * 1.5, f.z);
   }
@@ -273,32 +323,33 @@ export function createScene(host, models, hooks = {}) {
   // --- Synchronisation avec l'état ---------------------------------------------------------------------
   const anims = new Map(); let sig = '';
   function pop(id, kind = 'pop') { anims.set(id, { t: 0, kind }); }
+  const lookKey = (b) => `${b.lvl}${b.act || ''}${b.ext || ''}`;
   function sync(force = false) {
-    if (!S) return; const r = drawRoads(); if (r) roadSet = new Set(S.roads); const st = drawSite();
-    const s = S.buildings.map((b) => `${b.id}${b.type}${b.c},${b.r},${b.lvl}${b.act || ''}`).join('|'); if (!force && !r && s === sig) { if (st) gl.shadowMap.needsUpdate = true; return; }
-    if (sig) for (const b of S.buildings) { const o = entities.get(b.id); if (!o) pop(b.id, 'new'); else if (o.look !== `${b.lvl}${b.act || ''}`) pop(b.id); }
+    if (!S) return; const lk = `${S.seed}|${S.zones.length}`; const grown = lk !== landKey; if (grown) { landKey = lk; frameZones(); drawLand(); } const r = drawRoads() || grown; if (r) roadSet = new Set(S.roads); const st = drawSite();
+    const s = S.buildings.map((b) => `${b.id}${b.type}${b.c},${b.r},${lookKey(b)}`).join('|'); if (!force && !r && s === sig) { if (st) gl.shadowMap.needsUpdate = true; return; }
+    if (sig) for (const b of S.buildings) { const o = entities.get(b.id); if (!o) pop(b.id, 'new'); else if (o.look !== lookKey(b)) pop(b.id); }
     sig = s; for (const [id, e] of [...entities]) if (e.id && !S.buildings.some((b) => b.id === id)) entities.delete(id);
-    for (const b of S.buildings) { const [x, z] = center(b); entities.set(b.id, { id: b.id, x, z, look: `${b.lvl}${b.act || ''}`, list: ghost?.id === b.id ? [] : parts(b), scale: entities.get(b.id)?.scale }); }
+    for (const b of S.buildings) { const [x, z] = center(b); entities.set(b.id, { id: b.id, x, z, look: lookKey(b), list: ghost?.id === b.id ? [] : parts(b), scale: entities.get(b.id)?.scale }); }
     drawDecor(); layout(); drawAccess();
   }
-  function setState(next) { S = next; sig = ''; roadKey = ''; siteKey = ''; entities.clear(); trips.length = 0; people.length = 0; ghost = null; pen = false; tile.visible = false; selected = 0; roadSet = new Set(S.roads); drawLand(); sync(true); sig ||= '-'; }
+  function setState(next) { S = next; sig = ''; roadKey = ''; siteKey = ''; entities.clear(); trips.length = 0; people.length = 0; ghost = null; pen = false; tile.visible = false; selected = 0; roadSet = new Set(S.roads); landKey = ''; sync(true); sig ||= '-'; }
 
   // --- Caméra -----------------------------------------------------------------------------------------
-  const cam = { x: 0, z: 9, d: 50, yaw: Math.PI / 4, tx: 0, tz: 9, td: 50, tyaw: Math.PI / 4, vx: 0, vz: 0, ox: 0, oy: 0, tox: 0, toy: 0 }; const size = { w: 1, h: 1 }; const LIM = { min: 20, max: 92 };
+  const cam = { x: 0, z: 9, d: 50, yaw: Math.PI / 4, tx: 0, tz: 9, td: 50, tyaw: Math.PI / 4, vx: 0, vz: 0, ox: 0, oy: 0, tox: 0, toy: 0 }; const size = { w: 1, h: 1 }; const LIM = { min: 20, max: 175 };
   const quality = { steps: [Math.min(2, window.devicePixelRatio || 1), 1.5, 1.2, 1], i: 0, low: false, acc: 0, n: 0, fps: 0, auto: true };
   quality.steps = quality.steps.filter((v, i) => i === 0 || v < quality.steps[0]);
   function resize() { size.w = Math.max(1, host.clientWidth); size.h = Math.max(1, host.clientHeight); gl.setPixelRatio(quality.steps[quality.i]); gl.setSize(size.w, size.h); camera.aspect = size.w / size.h; camera.fov = size.w < size.h ? 34 : 26; }
   new ResizeObserver(resize).observe(host); resize();
   function aim(dt) {
-    const k = 1 - Math.exp(-dt * 9); const cl = (v) => Math.max(-HALF - 2, Math.min(HALF + 2, v)); if (!drag.on && (Math.abs(cam.vx) + Math.abs(cam.vz) > 0.02)) { cam.tx += cam.vx * dt; cam.tz += cam.vz * dt; const f = Math.exp(-dt * 5); cam.vx *= f; cam.vz *= f; }
-    cam.tx = cl(cam.tx); cam.tz = cl(cam.tz); for (const a of ['x', 'z', 'd', 'yaw']) cam[a] += (cam[`t${a}`] - cam[a]) * (drag.on && a !== 'yaw' ? 1 : k); cam.ox += (cam.tox - cam.ox) * k; cam.oy += (cam.toy - cam.oy) * k;
+    const k = 1 - Math.exp(-dt * 9); const cl = (v, i) => Math.max(bounds[i] - 6, Math.min(bounds[i + 2] + 6, v)); if (!drag.on && (Math.abs(cam.vx) + Math.abs(cam.vz) > 0.02)) { cam.tx += cam.vx * dt; cam.tz += cam.vz * dt; const f = Math.exp(-dt * 5); cam.vx *= f; cam.vz *= f; }
+    cam.tx = cl(cam.tx, 0); cam.tz = cl(cam.tz, 1); for (const a of ['x', 'z', 'd', 'yaw']) cam[a] += (cam[`t${a}`] - cam[a]) * (drag.on && a !== 'yaw' ? 1 : k); cam.ox += (cam.tox - cam.ox) * k; cam.oy += (cam.toy - cam.oy) * k;
     const pitch = 0.80 + 0.16 * smooth(30, 90, cam.d); const h = Math.cos(pitch) * cam.d; camera.position.set(cam.x + Math.sin(cam.yaw) * h, Math.sin(pitch) * cam.d, cam.z + Math.cos(cam.yaw) * h); camera.lookAt(cam.x, 0.6, cam.z);
     camera.setViewOffset(size.w, size.h, cam.ox, cam.oy, size.w, size.h); camera.updateMatrixWorld(); scene.fog.near = 60 + cam.d * 0.55; scene.fog.far = 130 + cam.d * 0.8;
   }
   const ray = new THREE.Raycaster(); const ndc = new THREE.Vector2();
   function ground(px, py, y = 0) { const b = gl.domElement.getBoundingClientRect(); ndc.set(((px - b.left) / b.width) * 2 - 1, 1 - ((py - b.top) / b.height) * 2); ray.setFromCamera(ndc, camera); const o = ray.ray.origin; const d = ray.ray.direction; const t = (y - o.y) / d.y; return [o.x + d.x * t, o.z + d.z * t]; }
   const cellAt = (px, py, y) => { const [x, z] = ground(px, py, y); return [Math.floor((x + HALF) / T), Math.floor((z + HALF) / T)]; };
-  function pick(px, py) { const occ = occupancy(S); for (const y of [1.7, 0.9, 0]) { const [c, r] = cellAt(px, py, y); if (!inside(c, r)) continue; const id = occ.get(key(c, r)); if (id) return { id }; if (c >= SITE.c && r >= SITE.r && c < SITE.c + SITE.size && r < SITE.r + SITE.size) return { site: true }; } return {}; }
+  function pick(px, py) { const occ = occupancy(S); for (const y of [1.7, 0.9, 0]) { const [c, r] = cellAt(px, py, y); if (!inside(c, r)) continue; const id = occ.get(key(c, r)); if (id) return { id }; if (c >= SITE.c && r >= SITE.r && c < SITE.c + SITE.size && r < SITE.r + SITE.size) return { site: true }; } const [c, r] = cellAt(px, py, 0); const z = zoneAt(c, r); return zoneOpen(S, z) ? { zone: z } : {}; }
 
   // Gestes : un doigt déplace, deux doigts zooment ; un appui court sélectionne.
   const drag = { on: false, pts: new Map(), moved: 0, ghost: false, last: null, t: 0 }; const el = gl.domElement; el.style.touchAction = 'none';
@@ -341,6 +392,7 @@ export function createScene(host, models, hooks = {}) {
     select(id) { selected = id || 0; if (id) pop(id); },
     look(x, z, d) { cam.tx = x; cam.tz = z; cam.vx = 0; cam.vz = 0; if (d) cam.td = d; },
     lookAt(b, d) { const [x, z] = center(b); this.look(x, z, d ?? Math.min(cam.td, 40)); },
+    lookZone(z, d = 60) { const [c, r] = zoneBox(z); this.look(wx(c + ZONE / 2), wx(r + ZONE / 2), d); }, overview() { this.look((bounds[0] + bounds[2]) / 2, (bounds[1] + bounds[3]) / 2, size.w < size.h ? 168 : 112); },
     lookSite(d = 40) { this.look(siteAt[0], siteAt[1], d); },
     turn(k) { cam.tyaw += (k * Math.PI) / 2; }, zoom(f) { cam.td = Math.max(LIM.min, Math.min(LIM.max, cam.td * f)); },
     inset(right, bottom) { cam.tox = right / 2; cam.toy = bottom / 2; },

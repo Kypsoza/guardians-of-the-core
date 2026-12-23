@@ -7,10 +7,11 @@ import { suggest } from '../src/core/world.js';
 import { alerts } from '../src/core/goals.js';
 import { pack, open, checksum } from '../src/core/save.js';
 
+const BASE = ['ble', 'pierre', 'bois', 'fer', 'repas', 'mobilier', 'beton', 'acier', 'poutre'];
 const run = (S, n) => { const ev = []; for (let i = 0; i < n; i += 1) ev.push(...E.step(S, 1)); return ev; };
 const town = (list, seed = 7, mode = 'normal') => {
   const S = C.newGame({ seed, mode }); S.credits = 1e5;
-  for (const t of list) { for (const r of RES_KEYS) S.stock[r] = Math.max(S.stock[r], 20); const p = suggest(S, t); const x = C.build(S, t, p.c, p.r); assert.ok(x.ok, `${t} ${JSON.stringify(x)}`); C.pave(S, x.b); }
+  for (const t of list) { for (const r of BASE) S.stock[r] = Math.max(S.stock[r], 20); const p = suggest(S, t); const x = C.build(S, t, p.c, p.r); assert.ok(x.ok, `${t} ${JSON.stringify(x)}`); C.pave(S, x.b); }
   return S;
 };
 const homes = (n) => Array(n).fill('residence');
@@ -25,13 +26,13 @@ test('Eau : foyers et vivres d’abord, puis les usines, avec la bonne cause aff
 });
 
 test('Courant : une usine à moitié alimentée tourne à moitié, et la somme servie ne dépasse pas la capacité', () => {
-  const S = town(['ferme', 'cuisine', ...homes(7), 'mine_fer', 'scierie', 'menuiserie', 'cimenterie', 'pompe']); for (const r of RES_KEYS) { S.reserve[r] = 100; S.stock[r] = 5; } S.stock.pierre = 30; S.stock.bois = 30; S.flow = E.compute(S); const F = S.flow;
+  const S = town(['ferme', 'cuisine', ...homes(7), 'mine_fer', 'scierie', 'menuiserie', 'cimenterie', 'pompe']); for (const r of BASE) { S.reserve[r] = 100; S.stock[r] = 5; } S.stock.pierre = 30; S.stock.bois = 30; S.flow = E.compute(S); const F = S.flow;
   let used = F.serv.courant.home; for (const b of S.buildings) used += E.useOf(S, b, 'courant') * (F.b.get(b.id)?.x || 0);
   assert.ok(F.serv.courant.need > F.serv.courant.cap); assert.ok(used <= F.serv.courant.cap + 1e-6, `${used} / ${F.serv.courant.cap}`); assert.ok([...F.b.values()].some((f) => f.causes[0]?.k === 'courant'));
 });
 
 test('Déchets : jamais une usine freinée, seulement un revenu plus bas, puis tout revient', () => {
-  const S = town(['ferme', 'cuisine', 'cuisine', ...homes(8), 'marche', 'pompe', 'centrale', 'mine_fer', 'menuiserie', 'cimenterie', 'mine_fer', 'cimenterie']); for (const r of RES_KEYS) { S.reserve[r] = 100; S.stock[r] = 15; } run(S, 5);
+  const S = town(['ferme', 'cuisine', 'cuisine', ...homes(8), 'marche', 'pompe', 'centrale', 'mine_fer', 'menuiserie', 'cimenterie', 'mine_fer', 'cimenterie']); for (const r of BASE) { S.reserve[r] = 100; S.stock[r] = 15; } run(S, 5);
   assert.ok(S.flow.serv.dechets.need > S.flow.serv.dechets.cap); assert.ok(![...S.flow.b.values()].some((f) => f.causes.some((c) => c.k === 'dechets')));
   const base = S.flow.money.homes; run(S, 240); assert.ok(S.flow.money.homes < base, 'revenu réduit'); assert.ok(S.flow.money.homes > base * 0.75, 'perte bornée');
   S.stock.bois = 20; const p = suggest(S, 'tri'); C.pave(S, C.build(S, 'tri', p.c, p.r).b); run(S, 400); assert.ok(S.sat.dechets > 0.99);

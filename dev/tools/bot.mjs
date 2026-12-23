@@ -1,28 +1,69 @@
-// Joueur automatique : vérifie le rythme de la campagne (temps simulé à chaque étape). Usage : npm run bot
+// Joueur automatique : vérifie le rythme de la campagne (temps simulé à chaque étape), une décision toutes les 15 secondes.
+// Il ne suit que ce que le jeu affiche : objectifs, alertes et maillon faible de l'étape. Usage : npm run bot [heures] [log]
 import * as C from '../src/core/commands.js';
 import * as E from '../src/core/economy.js';
-import { BUILDINGS } from '../src/core/data.js';
-import { suggest } from '../src/core/world.js';
+import { BUILDINGS, RES, RES_KEYS, TECHS, JOBS, STAGES, LAND_KEYS, PROGRAMS, SERVICES, SERVICE_KEYS } from '../src/core/data.js';
+import { suggest, zoneOpen, zoneContent, ZONES } from '../src/core/world.js';
+import { currentGoal, bottleneck, makerOf, hasLand, serviceFix } from '../src/core/goals.js';
 
-const PLAN = ['ferme', 'cuisine', 'residence', 'residence', 'scierie', 'pompe', 'cuisine', 'marche', 'residence', 'mine_fer', 'labo', 'centrale', 'menuiserie', 'residence', 'residence', 'cimenterie', 'tri', 'residence', 'maintenance', 'acierie', 'residence', 'cuisine', 'ferme', 'marche', 'residence', 'atelier'];
-export function play(seed, mode = 'normal', log = false) {
-  const S = C.newGame({ seed, mode }); let i = 0; const short = { eau: 0, courant: 0, dechets: 0, entretien: 0 }; let minNet = 0; let susp = 0; const marks = {};
-  while (S.stage < 4 && S.time < 90 * 60) {
-    for (const e of E.step(S, 1)) { if (e.type === 'jalon') marks[e.id] = Math.round(S.time / 60); if (e.type === 'veille') susp += 1; if (log) console.log(`${(S.time / 60).toFixed(1)} min`, e.type, e.id ?? e.res ?? ''); }
-    minNet = Math.min(minNet, S.flow.net);
-    for (const k of Object.keys(short)) if (S.flow.serv[k].need > S.flow.serv[k].cap + 0.05) short[k] += 1;
-    if (S.time % 5) continue;
-    for (const o of S.orders) if (!o.on && !['fer', 'beton', 'acier'].includes(o.res)) C.acceptOrder(S, o.id); C.refreshOrders(S);
-    for (const t of ['ind1', 'aut1', 'env1', 'sci1', 'env2', 'ind2']) if (C.techState(S, t) === 'prete') C.research(S, t);
-    if (S.credits > 200) for (const b of S.buildings) if (b.susp) C.setPaused(S, b.id, false);
-    const type = PLAN[i]; if (!type) continue; const p = suggest(S, type); if (!p) { i += 1; continue; }
-    const r = C.build(S, type, p.c, p.r); if (r.ok) { C.pave(S, r.b); if (log) console.log(`${(S.time / 60).toFixed(1)} min  + ${type}  solde ${S.flow.net.toFixed(0)}  hab ${S.flow.pop}  o ${S.flow.jobs.o.used.toFixed(0)}/${S.flow.jobs.o.have} t ${S.flow.jobs.t.used.toFixed(0)}/${S.flow.jobs.t.have}`); i += 1; }
-    else if (r.error === 'matiere') C.buy(S, r.res, Math.min(20, r.lack));
-    if (C.redressReady(S)) C.startRedress(S);
+const alive = (S, type) => S.buildings.filter((b) => b.type === type && E.running(b));
+function buyLand(S, kind) {
+  let best = null; for (let z = 0; z < ZONES; z += 1) { if (!zoneOpen(S, z)) continue; const n = zoneContent(S.seed, z); const v = kind ? n[kind] || 0 : Object.keys(n).length; if (v > (best?.v || 0)) best = { z, v }; }
+  if (!best) { for (let z = 0; z < ZONES && !best; z += 1) if (zoneOpen(S, z)) best = { z }; } return best ? C.buyZone(S, best.z) : { error: 'max' };
+}
+/** Achète une matière manquante plutôt que d'attendre sans fin. */
+const afford = (S, r, again) => { if (r?.error !== 'matiere') return r; const q = Math.min(20, r.lack); if (S.credits > E.buyPrice(S, r.res) * q * 3 && !RES[r.res].part) { C.buy(S, r.res, q); if (!C.canPay(S, 0, { [r.res]: r.need || q }).error && again) return again(); } return r; };
+function place(S, type) {
+  if (!C.available(S, type)) return { error: 'plus_tard' }; const kind = BUILDINGS[type].terrain; if (kind && !hasLand(S, kind)) return buyLand(S, kind);
+  const can = C.canPay(S, BUILDINGS[type].cost, BUILDINGS[type].mats); if (can.error) { afford(S, can); if (can.error === 'matiere' && S.flow.r[can.res].made < 0.5 && makerOf(S, can.res) !== type && !RES[can.res].part) { const f = bottleneck(S, can.res); if (f.build) { const q = grow(S, f.build); if (q.ok) return q; } } if (C.canPay(S, BUILDINGS[type].cost, BUILDINGS[type].mats).error) return can; }
+  let p = suggest(S, type); if (!p) { const z = buyLand(S, kind); if (z.ok || kind) return z; const old = S.buildings.find((b) => b.type === 'residence' && b.lvl === 1 && (b.ext || 1) < 3); if (!old || type === 'residence') return z; p = { c: old.c, r: old.r }; C.demolish(S, old.id); } const r = C.build(S, type, p.c, p.r); if (r.ok) C.pave(S, r.b); return r;
+}
+/** Renforce une production : améliorer d'abord, construire si tout est déjà haut. */
+function grow(S, type) {
+  if (!type) return { error: 'type' }; const list = alive(S, type).filter((b) => !C.canUpgrade(S, b).error || C.canUpgrade(S, b).error !== 'max').sort((a, b) => C.levelOf(a) - C.levelOf(b));
+  const b = list[0]; if (!b || C.canUpgrade(S, b).error === 'recherche' || C.upgradePrice(b) > BUILDINGS[type].cost * 2.2) { const r = place(S, type); if (r.ok || !b) return r; }
+  const u = afford(S, C.upgrade(S, b.id)); if (u.error === 'matiere' && !Object.keys(S.aside || {}).length) for (const [r, q] of Object.entries(C.upgradeMats(b))) C.setAside(S, r, q); return u.error === 'matiere' ? place(S, type) : u;
+}
+function decide(S) {
+  const F = S.flow; for (const b of S.buildings) if (b.susp && S.credits > 300) C.setPaused(S, b.id, false);
+  if (C.redressReady(S)) C.startRedress(S); for (const c of C.challenges(S)) if (c.ready) C.claim(S, c.k);
+  for (const o of S.orders) if (!o.on && RES[o.res].rank > 0 && F.r[o.res].made > 3 && S.stage !== 3) { C.acceptOrder(S, o.id); break; } C.refreshOrders(S);
+  for (const t of Object.keys(TECHS)) if (C.techState(S, t) === 'prete') return C.research(S, t);
+  if (S.techs.length === 12) for (const k of Object.keys(PROGRAMS)) if (S.pr > C.programCost(S, k)) return C.advanceProgram(S, k);
+  // 1. ce qui manque aux habitants et aux services
+  if (F.r.repas.made < F.r.repas.demand - 0.05 || S.sat.repas < 0.9) { const f = bottleneck(S, 'repas'); const r = f.build ? grow(S, f.build) : { error: 'x' }; if (r.ok) return r; }
+  for (const k of SERVICE_KEYS) if (F.serv[k].need > F.serv[k].cap * 0.95 && S.stage >= (k === 'eau' ? 0 : 1)) { const r = grow(S, SERVICES[k].maker); if (r.ok) return r; }
+  for (const [k, type] of [['commerce', 'marche'], ['sante', 'clinique'], ['savoirs', 'ecole']]) if (F.care[k].need > F.care[k].cap * 0.95) { const r = grow(S, type); if (r.ok) return r; }
+  // 2. l'objectif affiché
+  const g = currentGoal(S); let r = null;
+  if (g?.build) r = place(S, g.build); else if (g?.zone) r = buyLand(S, g.zone === true ? 'cuivre' : g.zone); else if (g?.land) r = C.sign(S, g.land); else if (g?.id === 'voir') S.flags.carriere = true; else if (g?.id === 'niveau') r = grow(S, 'acierie');
+  if (r?.ok) return r; const saving = r && r.error === 'credits' && r.lack < F.net * 12;
+  if (g?.id === 'savant' && F.jobs.s.have < 10) { const b = S.buildings.find((x) => x.type === 'residence' && x.lvl === 3); if (b) { const q = C.promote(S, b.id); if (q.ok) return q; } }
+  // 3. les équipes
+  for (let i = 0; i < 4; i += 1) { const j = F.jobs[JOBS[i]]; if (j.need > j.have + 0.5) { const q = S.credits > 200 && !saving ? grow(S, 'residence') : null; if (q?.ok) return q; break; } }
+  if (saving) return r;
+  const rich = 40 + S.stage * S.stage * 16; const spare = F.jobs.o.have - F.jobs.o.need; if (F.net < rich && S.stage > 0 && spare < 60) { const q = grow(S, 'residence'); if (q.ok) return q; }
+  for (const k of ['t', 'i', 's']) if (F.jobs[k].need > F.jobs[k].have + 0.5 && spare > 12) { const b = S.buildings.find((x) => x.type === 'residence' && JOBS[x.lvl] === k && !E.promotionBlock(S, x, F, true)); if (b) return C.promote(S, b.id); }
+  // 4. le maillon faible de l'étape, puis ce qui servira ensuite
+  const st = E.stageOf(S); if (!st) return null; const left = Object.keys(st.need).filter((k) => E.stageLeft(S, k) > 0).map((k) => [k, E.stageLeft(S, k) / Math.max(0.01, F.r[k].made + S.stock[k] / 10)]).sort((a, b) => b[1] - a[1]);
+  for (const [k] of left) { const f = bottleneck(S, k); if (f.open === 'pays') { const P = S.partners[f.land]; if (!P) continue; const b = E.partnersOf(S).find((x) => x.type === `p_${k}`); const c = b && F.b.get(b.id)?.causes.find((x) => x.k === 'intrant'); if (c) { const w = bottleneck(S, c.res); const q = w.open ? C.raiseDirector(S, w.land) : w.zone ? buyLand(S, w.zone) : w.build ? grow(S, w.build) : null; if (q?.ok) return q; } else { const q = afford(S, C.raiseDirector(S, f.land)); if (q.ok) return q; } continue; } if (f.zone) { const q = buyLand(S, f.zone); if (q.ok) return q; } if (f.build) { const q = grow(S, f.build); if (q.ok) return q; } }
+  if (E.stockTotal(S) > E.storeCap(S) * 0.85) { const q = grow(S, 'entrepot'); if (q.ok) return q; }
+  for (const id of LAND_KEYS) if (C.landState(S, id) === 'pret') { const q = C.sign(S, id); if (q.ok) return q; }
+  if (S.credits > 1500 + F.net * 10 && spare < 120) { const q = grow(S, 'residence'); if (q.ok) return q; }
+  if (RES_KEYS.some((k) => S.stock[k] > 12 && RES[k].rank && !RES[k].part && !S.autosell[k])) for (const k of ['mobilier', 'poutre', 'vetements', 'outils', 'acier', 'electronique']) if (!S.autosell[k] && F.r[k].made > 0) { C.setAutosell(S, k, true); break; }
+  if (S.buildings.filter((b) => b.type === 'parc').length < Math.min(12, 1 + F.airLost / 20)) return place(S, 'parc');
+  return null;
+}
+export function play(seed, mode = 'normal', { hours = 40, log = false, dt = 3 } = {}) {
+  const S = C.newGame({ seed, mode }); let susp = 0; const marks = {}; let minNet = 0; const spent = {}; let idle = 0; let n = 0;
+  while (S.stage < STAGES.length && S.time < hours * 3600) {
+    for (const e of E.step(S, dt)) { if (e.type === 'jalon') { marks[e.id] = +(S.time / 3600).toFixed(2); if (log) console.log(`${marks[e.id]} h  ${e.id}  hab ${S.flow.pop} ${JOBS.map((k) => `${k}${S.flow.jobs[k].need.toFixed(0)}/${S.flow.jobs[k].have}`).join(' ')}  crédits ${S.credits | 0}  solde ${S.flow.net | 0}  bât ${S.buildings.length}  zones ${S.zones.length}  pays ${Object.entries(S.partners).map(([k, p]) => k.slice(0, 2) + p.lvl).join(' ')}  rech ${S.techs.length}`); } if (e.type === 'veille') susp += 1; }
+    minNet = Math.min(minNet, S.flow.net); if (S.time % 15) continue; n += 1; const r = decide(S); if (!r?.ok) idle += 1;
+    if (log && S.time % 1800 === 0) { const g = currentGoal(S); console.log(`   ${(S.time / 3600).toFixed(1)}  ${g?.id}  ¢${S.credits | 0} ${S.flow.net | 0}/min  pr ${S.pr | 0}  ${JOBS.map((k) => `${k}${S.flow.jobs[k].need.toFixed(0)}/${S.flow.jobs[k].have}`).join(' ')}  ${Object.entries(E.stageOf(S)?.need || {}).map(([k, q]) => `${k} ${(S.site[k] || 0).toFixed(0)}/${q}@${S.flow.r[k].made.toFixed(2)}`).join(' ')}  sat ${Object.entries(S.sat).filter(([, v]) => v < 0.95).map(([k, v]) => k + v.toFixed(2)).join(' ')} ${Object.entries(S.flow.serv).filter(([, v]) => v.need > v.cap).map(([k]) => k).join(' ')} ${r?.error || ''} ${r?.res || r?.tech || ''}`); }
   }
-  const out = { seed, mode, marks, end: Math.round(S.time / 60), credits: Math.round(S.credits), net: Math.round(S.flow.net), minNet: Math.round(minNet), susp, pop: S.flow.pop, hp: Math.min(...S.buildings.map((b) => b.hp ?? 1)).toFixed(2), air: `${S.flow.airHomes} ${S.flow.airLost.toFixed(1)}`, short, serv: Object.fromEntries(Object.entries(S.flow.serv).map(([k, v]) => [k, `${Math.round(v.need)}/${Math.round(v.cap)}`])), techs: S.techs }; Object.defineProperty(out, 'S', { value: S }); return out;
+  const out = { seed, mode, hours: +(S.time / 3600).toFixed(1), stage: S.stage, marks, credits: Math.round(S.credits), net: Math.round(S.flow.net), minNet: Math.round(minNet), susp, idle: `${Math.round((idle / n) * 100)} %`, pop: S.flow.pop, bat: S.buildings.length, zones: S.zones.length, techs: S.techs.length }; Object.defineProperty(out, 'S', { value: S }); return out;
 }
 if (globalThis.process?.argv[1]?.endsWith('bot.mjs')) {
-  if (process.argv[2] === 'log') console.log(play(7, 'normal', true));
-  else for (const mode of ['detente', 'normal', 'expert']) for (const seed of [7, 42, 99]) console.log(JSON.stringify(play(seed, mode)));
+  const hours = Number(process.argv[2]) || 40;
+  if (process.argv[3] === 'log') console.log(play(7, 'normal', { hours, log: true })); else for (const mode of ['detente', 'normal', 'expert']) console.log(JSON.stringify(play(7, mode, { hours })));
 }
