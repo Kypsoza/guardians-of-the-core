@@ -31,6 +31,10 @@ Règles à garder : le calcul avance par pas fixes d'une seconde et ne dépend p
 
 Services (eau, courant, déchets) : capacités globales du territoire, partagées dans `services()` de `economy.js`. Foyers et vivres passent avant les usines ; les déchets ne freinent jamais la production.
 
+Entretien et pollution : l'usure (`wear()`) suit la production réelle et ralentit une machine au plus de moitié ; l'atelier répare tout seul. La pollution (`airOf()`) dépend de la distance et ne réduit que le revenu des résidences proches.
+
+Main qui guide : `src/ui/guide.js` calcule le prochain geste (`route`) pour l'objectif en cours ou le remède d'une alerte. Le joueur fait toujours le geste lui-même.
+
 Les données du joueur utilisent leurs propres noms (`gotc5_`, base `gotc-v5`). La sauvegarde du jeu actuel n'est jamais ouverte ni modifiée : on regarde seulement si elle existe, pour offrir le cadeau de départ.
 
 ## Contenus tiers

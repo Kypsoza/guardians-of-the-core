@@ -16,11 +16,11 @@ import { music } from './ui/music.js';
 import * as Update from './update.js';
 
 const $ = (id) => document.getElementById(id);
-const DEFAULTS = { side: {}, mus: 70, sfx: 70, vib: true, quality: 'auto', saver: false, calm: false, awake: false };
+const DEFAULTS = { drop: '', hand: true, mus: 70, sfx: 70, vib: true, quality: 'auto', saver: false, calm: false, awake: false };
 const prefs = { ...DEFAULTS, lang: (navigator.language || 'fr').toLowerCase().startsWith('fr') ? 'fr' : 'en', ...(Store.prefs.get('prefs') || {}) };
 if ('sound' in prefs) { if (!prefs.sound) prefs.sfx = 0; if (!prefs.music) prefs.mus = 0; delete prefs.sound; delete prefs.music; } // anciens interrupteurs
 const root = document.documentElement; const alone = () => matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone === true;
-const ui = { panel: null, cat: 'ville', page: 'bilan', set: 'reglages', can: { vib: !!navigator.vibrate && matchMedia('(pointer: coarse)').matches, full: !!root.requestFullscreen && document.fullscreenEnabled && !alone(), awake: 'wakeLock' in navigator, install: false, update: !/claude/.test(location.hostname) }, full: false, update: { state: 'idle', found: '' }, hint: '', sure: '', prefs, saveText: '', quality: null, place: null, road: null, need: '' };
+const ui = { panel: null, cat: 'ville', page: 'bilan', set: 'reglages', can: { vib: !!navigator.vibrate && matchMedia('(pointer: coarse)').matches, full: !!root.requestFullscreen && document.fullscreenEnabled && !alone(), awake: 'wakeLock' in navigator, install: false, update: !/claude/.test(location.hostname) }, full: false, update: { state: 'idle', found: '' }, hint: '', sure: '', prefs, saveText: '', quality: null, place: null, road: null, need: '', drop: prefs.drop, ping: null };
 let S = null; let view = null; let thumb = () => ''; let device = Store.deviceId(); let meta = {}; let frozen = false; let dirty = false; let modalOpen = false; let guide = null; let started = false;
 setLang(prefs.lang);
 
@@ -75,30 +75,46 @@ function tabs() { const k = ui.panel?.k; const cur = k === 'build' ? 'build' : k
 // --- Bandeau ------------------------------------------------------------------------------------------------
 function hud(force = false) {
   if (!S) return; const A = alerts(S); const n = S.flow.net;
-  put('stats', `<button type="button" data-a="open" data-v="bilan" aria-label="${t('credits')}">${ic('credits')}<b>${short(S.credits)}</b></button><button type="button" data-a="open" data-v="bilan" aria-label="${t('net')}"><b class="${n < -0.5 ? 'neg' : 'pos'}">${signed(n)}</b><small>${t('permin')}</small></button><button type="button" data-a="open" data-v="habitants" aria-label="${t('pop')}">${ic('pop')}<b>${num(S.flow.pop)}</b></button><button type="button" class="${A.some((a) => a.big) ? 'hot' : A.length ? 'warm' : 'calm'}" data-a="open" data-v="bilan" aria-label="${t('alerts')}">${ic(A.length ? 'alert' : 'check')}<b>${A.length || ''}</b></button><button type="button" id="gear" data-a="settings" aria-label="${t('settings')}">${ic('gear')}</button>`);
-  const need = performance.now() < ui.needAt ? ui.need : ''; const place = ui.place && !ui.place.id ? BUILDINGS[ui.place.type].mats || {} : {};
-  // Bulles de gauche : repliées, elles signalent un manque ; un toucher les déplie, un autre les replie.
-  const bubble = (k, on, inner, label, cls) => `<button type="button" class="bhead ${cls}" data-a="side" data-v="${k}" aria-expanded="${on}" aria-label="${label}">${inner}</button>`;
-  const lack = (r) => r === need || S.stock[r] < (place[r] || 0); const open = !!prefs.side.res || !!need || guide?.shows === 'res'; const known = RES_KEYS.filter((r) => S.stock[r] >= 1 || S.flow.r[r].made > 0 || S.flow.r[r].demand > 0.05 || r === need);
-  const dry = known.some((r) => lack(r) || (S.stock[r] < 1 && S.flow.r[r].demand > S.flow.r[r].made + 0.05));
-  put('res', bubble('res', open, ic(open ? 'up' : 'stock'), t('b_res'), dry && !open ? 'low' : '') + (open ? known.map((r) => { const f = S.flow.r[r]; const d = f.made - f.used; const flat = Math.abs(d) < 0.05; return `<button type="button" class="brow ${lack(r) ? 'need' : ''}" data-a="res" data-v="${r}" aria-label="${t(`r_${r}`)} ${num(S.stock[r])}, ${signed(d, 1)} ${t('permin')}">${ic(r)}<span><b>${short(S.stock[r])}</b><small class="${flat ? '' : d < 0 ? 'neg' : 'pos'}">${flat ? '=' : signed(d, Math.abs(d) < 10 ? 1 : 0)}</small></span></button>`; }).join('') : ''));
-  const sopen = !!prefs.side.serv; const load = SERVICE_KEYS.map((k) => { const v = S.flow.serv[k]; const x = v.need / Math.max(1, v.cap); return { k, v, x, cls: x > 1.001 ? 'neg' : x > 0.85 ? 'mid' : '' }; });
-  put('serv', bubble('serv', sopen, sopen ? ic('up') : `<span class="gauges">${load.map((o) => `<i class="${o.cls} g-${o.k}"><u style="height:${Math.min(100, o.x * 100).toFixed(0)}%"></u></i>`).join('')}</span>`, `${t('services')} : ${load.map((o) => `${t(`v_${o.k}`)} ${num(o.v.need)} / ${num(o.v.cap)}`).join(', ')}`, !sopen && load.some((o) => o.cls === 'neg') ? 'low' : '') + (sopen ? load.map((o) => `<button type="button" class="brow" data-a="open" data-v="services" aria-label="${t(`v_${o.k}`)}">${ic(o.k)}<span><b>${num(o.v.need)}<s>/${num(o.v.cap)}</s></b><em class="${o.cls}"><u style="width:${Math.min(100, o.x * 100).toFixed(0)}%"></u></em></span></button>`).join('') : ''));
-  const spd = (v, icon, label) => `<button type="button" data-a="speed" data-v="${v}" aria-pressed="${S.speed === v}" aria-label="${label}">${ic(icon)}</button>`;
-  put('time', `${spd(0, 'pause', t('pause'))}${spd(1, 'play', `${t('play')} ×1`)}${spd(3, 'fast', `${t('play')} ×3`)}<button type="button" data-a="skip" aria-label="${t('skip')}">${ic('skip')}</button>`);
-  const g = S.slot === 'campagne' ? currentGoal(S) : null; const text = S.slot !== 'campagne' ? t(`t_${S.slot.slice(6)}_d`) : g ? t(`g_${g.id}`) : ''; guide?.draw(); $('goal').hidden = !text || !!ui.place || !!ui.road || !!guide?.on;
-  put('goal', text ? `${ic('target')}<span>${text}</span>${g ? `<em>${ic('chevron')}</em>` : ''}` : ''); const dot = Object.keys(TECHS).some((k) => C.techState(S, k) === 'prete'); $('tabs').children[2].classList.toggle('dot', dot);
+  put('stats', `<button type="button" data-a="open" data-v="bilan" aria-label="${t('credits')}">${ic('credits')}<b>${short(S.credits)}</b></button><button type="button" data-a="open" data-v="bilan" aria-label="${t('net')}"><b class="${n < -0.5 ? 'neg' : 'pos'}">${signed(n)}</b><small>${t('permin')}</small></button><button type="button" data-a="open" data-v="habitants" aria-label="${t('pop')}">${ic('pop')}<b>${num(S.flow.pop)}</b></button><button type="button" id="clock" data-a="drop" data-v="time" aria-label="${t('clock')}">${ic(S.speed ? S.speed > 1 ? 'fast' : 'play' : 'pause')}<small>${S.speed ? `×${S.speed}` : ''}</small></button><button type="button" id="gear" data-a="settings" aria-label="${t('settings')}">${ic('gear')}</button>`);
+  const F = S.flow; const need = performance.now() < ui.needAt ? ui.need : ''; const cost = ui.place && !ui.place.id ? BUILDINGS[ui.place.type].mats || {} : {};
+  const lack = (r) => r === need || S.stock[r] < (cost[r] || 0) || (S.stock[r] < 1 && F.r[r].demand > F.r[r].made + 0.05);
+  const known = RES_KEYS.filter((r) => S.stock[r] >= 1 || F.r[r].made > 0 || F.r[r].demand > 0.05 || r === need);
+  const load = SERVICE_KEYS.map((k) => { const v = F.serv[k]; const x = v.need / Math.max(1, v.cap); return { k, v, x, cls: x > 1.001 ? 'neg' : x > 0.85 ? 'mid' : '' }; });
+  const drop = ui.place || ui.road || (ui.panel && (!wide() || guide?.on)) ? '' : ui.drop;
+  const bubble = (id, inner, label, low) => { const el = $(id); put(id, inner); el.classList.toggle('low', low); el.setAttribute('aria-expanded', String(drop === id)); el.setAttribute('aria-label', label); };
+  bubble('res', ic('stock'), t('b_res'), known.some(lack)); $('clock')?.setAttribute('aria-expanded', String(drop === 'time'));
+  bubble('serv', `<span class="gauges">${load.map((o) => `<i class="${o.cls} g-${o.k}"><u style="height:${Math.min(100, o.x * 100).toFixed(0)}%"></u></i>`).join('')}</span>`, `${t('services')} : ${load.map((o) => `${t(`v_${o.k}`)} ${num(o.v.need)} / ${num(o.v.cap)}`).join(', ')}`, load.some((o) => o.cls === 'neg'));
+  $('drop').hidden = !drop; if (drop) { $('drop').className = `d-${drop}`; put('drop', drop === 'res' ? P.resTable(S, known, lack) : drop === 'serv' ? P.servTable(load) : P.clockMenu(S)); }
+  guide?.draw(); const g = S.slot === 'campagne' ? currentGoal(S) : null; const text = S.slot !== 'campagne' ? t(`t_${S.slot.slice(6)}_d`) : g ? t(`g_${g.id}`) : ''; $('goal').hidden = !text || !!ui.place || !!ui.road || !!guide?.on;
+  const hint = g && guide && !guide.trail?.id ? guide.hint() : ''; put('goal', text ? `${ic('target')}<span>${text}${hint ? `<small>${hint}</small>` : ''}</span>` : ''); drawPing(A);
+  const dot = Object.keys(TECHS).some((k) => C.techState(S, k) === 'prete'); $('tabs').children[2].classList.toggle('dot', dot);
   if (force) { for (const b of $('tabs').children) b.innerHTML = `${ic(b.dataset.v)}<span>${t(b.dataset.v)}</span>`; for (const b of $('camera').children) b.setAttribute('aria-label', t(b.dataset.v === '1' ? 'turnR' : 'turnL')); }
+}
+
+/** Bulle d'alerte : une seule à la fois, la plus grave. On attend 3 s pour ne pas clignoter, et un toucher mène au remède. */
+const heard = new Map();
+function drawPing(A) {
+  const now = performance.now(); const list = [...A].sort((a, b) => !!b.big - !!a.big); const ready = Object.keys(TECHS).find((k) => C.techState(S, k) === 'prete'); if (ready) list.push({ id: 'recherche', info: true, x: ready, fix: { open: 'recherche' } });
+  for (const k of heard.keys()) if (!list.some((a) => a.id === k)) heard.delete(k); for (const a of list) if (!heard.has(a.id)) heard.set(a.id, { at: now });
+  const show = list.filter((a) => now - heard.get(a.id).at > 3000 && !(heard.get(a.id).mute > now)); const a = (guide?.trail?.id && show.find((x) => x.id === guide.trail.id)) || show[0]; ui.ping = a || null; $('ping').hidden = !a || !!ui.place || !!ui.road || !!guide?.on || modalOpen; if ($('ping').hidden) return;
+  const h = heard.get(a.id); if (!h.said) { h.said = true; if (!a.info && S.time > 5) play('error', a.big ? 0.3 : 0.15); }
+  const step = guide?.trail?.id === a.id ? guide.hint() : ''; $('ping').className = a.big ? 'big' : a.info ? 'info' : '';
+  put('ping', `<button type="button" data-a="ping">${ic(a.info ? 'research' : P.ALERT_ICON[a.id] || 'alert')}<span>${a.info ? t('m_recherche', { x: t(a.x) }) : P.alertText(a)}${step ? `<small>${step}</small>` : ''}</span>${show.length > 1 ? `<em>+${show.length - 1}</em>` : ''}</button><button type="button" class="mute" data-a="mute" aria-label="${t('mute')}">${ic('close')}</button>`);
 }
 
 // --- Pose d'un bâtiment --------------------------------------------------------------------------------------
 function startPlace(type, id = 0) {
-  const [c0, r0] = id ? [C.find(S, id).c, C.find(S, id).r] : [11, 17]; const at = id ? { c: c0, r: r0 } : suggest(S, type, c0, r0); if (!at) return toast(t('no_spot'), 'bad');
+  const sick = type === 'parc' && S.buildings.filter((b) => E.def(b).homes).sort((a, b) => E.airAt(E.airOf(S), b) - E.airAt(E.airOf(S), a))[0]; const [c0, r0] = id ? [C.find(S, id).c, C.find(S, id).r] : sick ? [sick.c, sick.r] : [11, 17]; const at = id ? { c: c0, r: r0 } : suggest(S, type, c0, r0); if (!at) return toast(t('no_spot'), 'bad');
   closePanel(); ui.place = { type, id, ...at }; view.look((at.c + 1 - 12) * 2, (at.r + 1 - 12) * 2, Math.min(view.cam.td, 46)); view.setGhost(ui.place); placeBar(); hud(); inset();
+}
+/** Effet de l'emplacement choisi sur l'air des résidences. */
+function airHint(p) {
+  const d = BUILDINGS[p.type]; if (d.homes) { const a = E.airAt(E.airOf(S, p), p); return a > 0.05 ? t('air_here', { n: num(a * E.AIR_LOSS * 100) }) : ''; } if (!d.poll) return '';
+  const homes = S.buildings.filter((b) => E.def(b).homes); const before = homes.map((b) => E.airAt(E.airOf(S, p.id ? { ...p, type: 'mairie' } : null), b)); const map = E.airOf(S, p); const n = homes.filter((b, i) => Math.abs(E.airAt(map, b) - before[i]) > 0.04).length; return n ? t(d.poll > 0 ? 'air_worse' : 'air_better', { n }) : d.poll > 0 ? t('air_ok') : '';
 }
 function placeBar() {
   const p = ui.place; $('placebar').hidden = !p && !ui.road; document.body.classList.toggle('placing', !!p || !!ui.road); document.body.classList.toggle('roading', !!ui.road); if (ui.road) return roadBar(); if (!p) return; const d = BUILDINGS[p.type]; const why = view.ghost?.why; const far = !why && !linked(network(S.roads), p.c, p.r); const pay = p.id ? { ok: true } : C.canPay(S, d.cost, d.mats);
-  put('placebar', `<div class="pinfo"><b>${t(p.type)}</b><p class="${why || pay.error ? 'neg' : ''}">${why ? P.whyText(why) : pay.error ? P.failText(pay) : far ? t('place_far') : t('place_hint')}</p></div><button type="button" class="btn soft" data-a="noplace">${ic('close')}<span>${t('cancel')}</span></button><button type="button" class="btn main" data-a="place" ${why || pay.error ? 'aria-disabled="true"' : ''}>${ic('check')}<span>${p.id ? t('confirm_move') : `${t('build')} · ${num(d.cost)}`}</span></button>`);
+  put('placebar', `<div class="pinfo"><b>${t(p.type)}</b><p class="${why || pay.error ? 'neg' : ''}">${why ? P.whyText(why) : pay.error ? P.failText(pay) : [airHint(p), far ? t('place_far') : t('place_hint')].filter(Boolean).join('. ')}</p></div><button type="button" class="btn soft" data-a="noplace">${ic('close')}<span>${t('cancel')}</span></button><button type="button" class="btn main" data-a="place" ${why || pay.error ? 'aria-disabled="true"' : ''}>${ic('check')}<span>${p.id ? t('confirm_move') : `${t('build')} · ${num(d.cost)}`}</span></button>`);
 }
 // --- Tracé des routes : gratuit, à la main, avec retour arrière --------------------------------------------------
 function startRoad(id = 0) { ui.place = null; view.setGhost(null); closePanel(); ui.road = { erase: false }; view.setPen(true); const b = C.find(S, id); if (b) view.lookAt(b, Math.min(view.cam.td, 44)); placeBar(); hud(); inset(); }
@@ -136,7 +152,7 @@ function select(id) { const b = C.find(S, id); if (!b) return; const from = ui.p
 
 const after = (r, sound = 'ok') => { if (r.error) return fail(r); play(sound); dirty = true; view.sync(); prepare(); hud(); draw(true); return true; };
 function act(a, v, w, el) {
-  if (a !== 'demolish' && a !== 'newgame' && a !== 'restore') ui.sure = ''; if (ui.road && !['pen', 'undo', 'endroad', 'roads', 'side', 'speed', 'turn', 'guide-next', 'guide-skip'].includes(a)) endRoad();
+  if (a !== 'demolish' && a !== 'newgame' && a !== 'restore') ui.sure = ''; if (ui.road && !['pen', 'undo', 'endroad', 'roads', 'drop', 'speed', 'turn', 'guide-next', 'guide-skip'].includes(a)) endRoad();
   switch (a) {
     case 'tab': ui.hint = ''; if (ui.panel?.k === v || (v === 'manage' && ui.panel?.k === 'manage')) { closePanel(); break; } openPanel({ k: v }); if (v === 'site') view.lookSite(44); play('click', 0.3); break;
     case 'open': if (v === 'chantier') return act('tab', 'site'); if (v === 'recherche') return act('tab', 'research'); ui.page = v; openPanel({ k: 'manage' }); break;
@@ -147,7 +163,7 @@ function act(a, v, w, el) {
     case 'place': { const p = ui.place; if (!p) break; const r = p.id ? C.move(S, p.id, p.c, p.r) : C.build(S, p.type, p.c, p.r); if (r.error) return fail(r); endPlace(); view.sync(); play('build', 0.35); dirty = true; hud(); const b = p.id ? C.find(S, p.id) : r.b; if (b.far) { startRoad(b.id); break; } if (!p.id && !guide.on) toast(t(p.type), 'good', [t('undo'), () => act('undo')]); break; }
     case 'roads': startRoad(+v || 0); break; case 'endroad': endRoad(); break; case 'pen': ui.road.erase = v === '1'; placeBar(); break; case 'undo': { const u = C.undo(S); if (!u.error) { view.sync(); play('click'); dirty = true; if (ui.road) placeBar(); hud(); } break; }
     case 'guide-next': guide.next(); play('click', 0.3); hud(); break; case 'guide-skip': guide.skip(); hud(); break; case 'guide-ok': guide.ok(); hud(); break; case 'replay': guide.restart(); closePanel(); hud(); break;
-    case 'side': prefs.side = { ...prefs.side, [v]: !prefs.side[v] }; ui.needAt = 0; Store.prefs.set('prefs', prefs); play('click', 0.3); hud(); break;
+    case 'drop': if (ui.panel && !wide()) { closePanel(); ui.drop = v; } else ui.drop = ui.drop === v ? '' : v; prefs.drop = ui.drop === 'time' ? '' : ui.drop; Store.prefs.set('prefs', prefs); play('click', 0.3); hud(); break;
     case 'select': select(+v); break; case 'res': openPanel({ k: 'res', r: v, from: ui.panel && ui.panel.k !== 'res' ? ui.panel : ui.panel?.from }); break;
     case 'upgrade': after(C.upgrade(S, +v)); view.select(+v); break; case 'pause': after(C.setPaused(S, +v, E.running(C.find(S, +v))), 'click'); break; case 'lock': after(C.setLock(S, +v, !C.find(S, +v).lock), 'click'); break;
     case 'promote': { const b = C.find(S, +v); const was = b.lock; b.lock = false; const r = C.promote(S, +v); if (r.error) b.lock = was; after(r); break; }
@@ -155,8 +171,9 @@ function act(a, v, w, el) {
     case 'sell': { const r = C.sell(S, v, 10); if (after(r, 'coin')) toast(t('m_sold', { n: num(r.gain) }), 'good'); break; } case 'buy': { const r = C.buy(S, v, 10); if (after(r, 'click')) toast(t('m_bought', { n: num(r.cost) })); break; }
     case 'reserve': after(C.setReserve(S, v, S.reserve[v] + Number(w)), 'click'); break; case 'autosell': after(C.setAutosell(S, v, !S.autosell[v]), 'click'); break; case 'priority': after(C.setPriority(S, v), 'click'); break; case 'order': after(C.acceptOrder(S, +v, !S.orders.find((o) => o.id === +v)?.on), 'click'); break;
     case 'redress': after(C.startRedress(S)); break; case 'advance': after(C.takeAdvance(S), 'coin'); break; case 'learn': { const s = C.techState(S, v); if (s === 'prete') after(C.research(S, v), 'done'); else if (s === 'points') toast(`${num(Math.floor(S.pr))} / ${TECHS[v].pr}`, 'bad'); break; } case 'feed': S.feedSite = !S.feedSite; S.flow = E.compute(S); after({ ok: true }, 'click'); break;
-    case 'speed': S.speed = Number(v); play('click', 0.3); hud(); break; case 'skip': skip(); break; case 'turn': view.turn(Number(v)); break;
-    case 'goal': { const g = S.slot === 'campagne' ? currentGoal(S) : null; if (!g) return act('open', 'bilan'); if (g.see) { const b = S.buildings.find((x) => x.type === g.see); if (b) select(b.id); } else if (g.build) { ui.cat = BUILDINGS[g.build].cat; ui.hint = g.build; openPanel({ k: 'build' }); } else act('open', g.open); break; }
+    case 'speed': S.speed = Number(v); if (ui.drop === 'time' && !guide.on) ui.drop = prefs.drop; play('click', 0.3); hud(); break; case 'skip': skip(); break; case 'turn': view.turn(Number(v)); break;
+    case 'goal': if (S.slot !== 'campagne' || !currentGoal(S)) return act('open', 'bilan'); if (ui.panel) closePanel(); guide.follow(null); play('click', 0.3); hud(); break;
+    case 'ping': if (!ui.ping) break; if (ui.panel) closePanel(); guide.follow(ui.ping); play('click', 0.3); hud(); break; case 'mute': if (ui.ping) heard.get(ui.ping.id).mute = performance.now() + 180000; guide.stop(); play('click', 0.3); hud(); break; case 'tour': closeModal(); guide.restart(); hud(); break;
     case 'mode': after(C.setMode(S, v), 'click'); break; case 'lang': prefs.lang = v; setLang(v); Store.prefs.set('prefs', prefs); hud(true); draw(true); break;
     case 'pref': prefs[v] = !prefs[v]; savePrefs(); play('click'); break; case 'quality': prefs.quality = v; savePrefs(); play('click'); break; case 'resetprefs': Object.assign(prefs, DEFAULTS); savePrefs(); toast(t('resetprefs_ok'), 'good'); break;
     case 'full': (document.fullscreenElement ? document.exitFullscreen() : root.requestFullscreen({ navigationUI: 'hide' })).catch(() => {}); break; case 'install': installer?.prompt(); installer = null; ui.can.install = false; draw(true); break; case 'update': update(); break;
@@ -198,7 +215,9 @@ function offer() {
   modal(`<h2>${t('gift')}</h2><p>${t('gift_d')}</p><div class="gains"><span>${ic('credits')}+${num(2000)}</span><span>${ic('pr')}+30</span>${Object.keys(g).map((r) => `<span>${ic(r)}+${Math.floor(g[r] * k)}</span>`).join('')}</div><button type="button" class="btn main wide" data-a="gift">${ic('gift')}<span>${t('gift_ok')}</span></button>`);
 }
 /** Première ouverture d'une ancienne partie : on présente les services et le délai accordé. */
-function news() { if (!S.flags.news) return; delete S.flags.news; dirty = true; modal(`<h2>${t('news')}</h2><p>${t('news_d', { n: Math.ceil(S.relief / 60) })}</p><div class="gains">${SERVICE_KEYS.map((k) => `<span>${ic(k)}${t(`v_${k}`)}</span>`).join('')}</div><button type="button" class="btn main wide" data-a="seenews">${t('x_open')}</button>`); }
+function news() { if (!S.flags.news) return; const old = S.flags.news === 'services'; delete S.flags.news; dirty = true;
+  if (!old) return modal(`<h2>${t('news2')}</h2><p>${t('news2_d')}</p><div class="gains"><span>${ic('entretien')}${t('maintenance')}</span><span>${ic('air')}${t('parc')}</span></div><div class="acts"><button type="button" class="btn main" data-a="tour">${ic('hand')}<span>${t('tour')}</span></button><button type="button" class="btn soft" data-a="closemodal">${t('later_b')}</button></div>`);
+  modal(`<h2>${t('news')}</h2><p>${t('news_d', { n: Math.ceil(S.relief / 60) })}</p><div class="gains">${SERVICE_KEYS.map((k) => `<span>${ic(k)}${t(`v_${k}`)}</span>`).join('')}</div><button type="button" class="btn main wide" data-a="seenews">${t('x_open')}</button>`); }
 async function exportGame() { const text = JSON.stringify(Store.pack(S, device, meta.seen)); let ok = false; try { await navigator.clipboard.writeText(text); ok = true; } catch { /* presse-papiers refusé */ } try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' })); a.download = `guardians-${new Date().toISOString().slice(0, 10)}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); } catch { /* téléchargement refusé */ } if (ok) toast(t('copied'), 'good'); }
 async function importGame(text) { try { const env = JSON.parse(text); const st = Store.open(env); await queueSave(); use(st, { seen: env.seen }); await queueSave(); toast(t('import_ok'), 'good'); } catch { toast(t('import_bad'), 'bad'); } }
 async function restore() { const prev = await Store.read(`${S.slot}:avant`); if (!prev) return; try { use(Store.open(prev), { seen: meta.seen, sum: meta.sum }); toast(t('import_ok'), 'good'); dirty = true; } catch { toast(t('import_bad'), 'bad'); } }
@@ -229,7 +248,7 @@ const hooks = {
 async function boot() {
   $('loadt').textContent = t('loading');
   try {
-    const models = await loadModels((p) => { $('loadbar').style.width = `${Math.round(p * 100)}%`; }); view = createScene($('stage'), models, hooks); ui.quality = view.quality; applyPrefs(); guide = createGuide({ get: () => ({ S, ui, modal: modalOpen }), view, box: $('guide') }); thumb = makeThumbs(models); const slot = Store.prefs.get('slot') || 'campagne';
+    const models = await loadModels((p) => { $('loadbar').style.width = `${Math.round(p * 100)}%`; }); view = createScene($('stage'), models, hooks); ui.quality = view.quality; applyPrefs(); guide = createGuide({ prefs, get: () => ({ S, ui, modal: modalOpen }), view, box: $('guide') }); thumb = makeThumbs(models); const slot = Store.prefs.get('slot') || 'campagne';
     const r = await openSlot(slot).catch(() => null);
     if (r) { use(r.st, { seen: r.env.seen, sum: r.env.sum }); ui.saveText = t('saved', { t: '' }); report((Date.now() - new Date(r.env.savedAt)) / 1000); if (!modalOpen) offer(); if (!modalOpen) news(); } else { use(C.newGame({ seed: 7 })); S.speed = 1; frozen = true; hello(); }
     $('loading').classList.add('out'); setTimeout(() => $('loading').remove(), 500); prevT = performance.now(); requestAnimationFrame(loop); addEventListener('resize', inset);

@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { N, SITE, SIZE, BUILDINGS, STAGES } from '../core/data.js';
 import { terrain, key, inside, placeError, occupancy, around, roadError } from '../core/world.js';
+import { airOf } from '../core/economy.js';
 import { Shape, unpack } from './geo.js';
 import { CUSTOM, parts, SMOKE } from './buildings.js';
 
@@ -219,6 +220,13 @@ export function createScene(host, models, hooks = {}) {
   const ringMat = new THREE.MeshBasicMaterial({ color: 0xffffff }); const ring = new THREE.Group();
   { const L = 3.98; for (const s of [-1, 1]) { const a = new THREE.Mesh(new THREE.BoxGeometry(L, 0.1, 0.13), ringMat); a.position.set(0, 0.09, (s * L) / 2); const b = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.1, L), ringMat); b.position.set((s * L) / 2, 0.09, 0); ring.add(a, b); } } ring.visible = false; scene.add(ring);
   const zoneMat = new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.42, depthWrite: false }); let zoneMesh = null; let ghost = null; let selected = 0;
+  const airMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.5, depthWrite: false }); let airMesh = null;
+  /** Air pollué, du jaune au rouge, pendant la pose d'une résidence, d'une usine polluante ou d'un parc. */
+  function drawAir(g) {
+    if (airMesh) { scene.remove(airMesh); airMesh.geometry.dispose(); airMesh = null; } const d = g && BUILDINGS[g.type]; if (!d || (!d.homes && !d.poll)) return; const m = airOf(S, g); const s = new Shape(); let n = 0;
+    m.forEach((a, i) => { if (a < 0.05) return; const x = wx(i % N) + 0.05; const z = wx(Math.floor(i / N)) + 0.05; const w = T - 0.1; const k = Math.min(1, a / 0.7); const hex = (Math.round(255 - 23 * k) << 16) | (Math.round(205 - 150 * k) << 8) | Math.round(60 - 20 * k); s.quad([x, 0.145, z + w], [x + w, 0.145, z + w], [x + w, 0.145, z], [x, 0.145, z], hex); n += 1; });
+    if (n) { airMesh = new THREE.Mesh(s.geometry(), airMat); scene.add(airMesh); }
+  }
   const tile = new THREE.Mesh(new THREE.PlaneGeometry(4, 4).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x35c46a, transparent: true, opacity: 0.55, depthWrite: false })); tile.visible = false; tile.position.y = 0.16; scene.add(tile);
   // Tracé des routes : un doigt dessine, deux doigts déplacent la carte.
   let pen = false; let pathMesh = null;
@@ -237,7 +245,7 @@ export function createScene(host, models, hooks = {}) {
       const src = g.id ? S.buildings.find((b) => b.id === g.id) : { id: S.nextId, type: g.type, lvl: 1, act: 1 }; entities.set('ghost', { x, z, list: parts(src), lift: 0.18 });
       const kind = BUILDINGS[g.type].terrain; if (kind && !zoneMesh) { const s = new Shape(); const t = terrain(S.seed); t.forEach((k, i) => { if (k !== kind) return; const cx = wx(i % N); const cz = wx(Math.floor(i / N)); s.quad([cx, 0.13, cz + T], [cx + T, 0.13, cz + T], [cx + T, 0.13, cz], [cx, 0.13, cz], 0xffffff); }); zoneMesh = new THREE.Mesh(s.geometry(), zoneMat); scene.add(zoneMesh); }
     }
-    sync(true); return ghost?.why ?? null;
+    drawAir(g); sync(true); return ghost?.why ?? null;
   }
   const pool = []; const tags = new Map();
   function tag(id, cls, html) { let t = tags.get(id); if (!t) { const el = document.createElement('div'); labels.appendChild(el); t = { el, cls: '', html: '' }; tags.set(id, t); } if (t.cls !== cls) { t.el.className = `tag ${cls}`; t.cls = cls; } if (t.html !== html) { t.el.innerHTML = html; t.html = html; } t.on = true; return t; }

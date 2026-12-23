@@ -64,7 +64,17 @@ function solarRow() { // rangée de panneaux inclinés plein sud
 }
 function solar() { const g = new Shape(); g.box(0, 0, 0, 0.08, 0.3, 0.08, 0x8c97a8).quad([-0.4, 0.2, 0.3], [0.4, 0.2, 0.3], [0.4, 0.5, -0.3], [-0.4, 0.5, -0.3], 0x2456a8); return g; }
 
+function garage() { // atelier d'entretien : deux portes ouvertes, enseigne à clé
+  const g = new Shape(); g.box(-0.1, 0, -0.55, 2.9, 1.3, 1.6, 0xf2e3c2, 0.03).box(-0.1, 1.3, -0.55, 3.02, 0.12, 1.72, 0xffb61b, 0.03).box(-0.1, 1.42, -0.55, 2.7, 0.06, 1.4, 0xd9e2ea);
+  for (const x of [-0.85, 0.35]) { g.box(x, 0, 0.26, 0.95, 0.95, 0.06, 0x24324c).box(x, 0.8, 0.29, 0.99, 0.2, 0.07, 0x2678dc); g.box(x - 0.5, 0, 0.29, 0.07, 0.98, 0.07, 0xffffff).box(x + 0.5, 0, 0.29, 0.07, 0.98, 0.07, 0xffffff); }
+  g.box(-0.25, 1.42, 0.1, 1.5, 0.5, 0.1, 0x12284a, 0.03).box(-0.3, 1.62, 0.16, 0.8, 0.1, 0.03, 0xffffff).box(-0.72, 1.55, 0.16, 0.1, 0.24, 0.03, 0xffffff).box(0.12, 1.55, 0.16, 0.1, 0.24, 0.03, 0xffffff).box(0.2, 1.52, 0.16, 0.16, 0.08, 0.03, 0xffffff).box(0.2, 1.74, 0.16, 0.16, 0.08, 0.03, 0xffffff);
+  g.box(0.95, 1.48, -0.8, 0.5, 0.3, 0.5, 0xc3ced9, 0.03); return g;
+}
+function tools() { const g = new Shape(); g.box(0, 0, 0, 0.7, 0.42, 0.36, 0xd83a3a, 0.04).box(0, 0.2, 0.19, 0.6, 0.04, 0.02, 0xffffff).box(0, 0.42, 0, 0.36, 0.05, 0.08, 0x24324c); return g; }
+function parkGround() { const g = new Shape(); g.box(0, 0, 0, 3.72, 0.1, 3.72, 0xf6efe0, 0.04).box(0, 0.1, 0, 3.42, 0.02, 3.42, 0x8cc44f).box(0, 0.12, 0, 0.5, 0.015, 3.42, 0xecdfc0).box(0, 0.12, 0, 3.42, 0.015, 0.5, 0xecdfc0).cyl(0, 0.12, 0, 0.88, 0.88, 0.02, 0xecdfc0, 24); for (const [x, z] of [[-0.95, 0.42], [0.95, -0.42]]) g.box(x, 0.12, z, 0.6, 0.16, 0.18, wood).box(x, 0.28, z + (z > 0 ? 0.08 : -0.08), 0.6, 0.16, 0.05, wood); return g; }
+
 export const CUSTOM = {
+  'p/garage': garage, 'p/tools': tools, 'p/park': parkGround,
   'p/plot': plot, 'p/garden': garden, 'p/house0': () => house(0), 'p/house1': () => house(1), 'p/house2': () => house(2, 2), 'p/house3': () => house(3), 'p/flats': flats, 'p/hall': townhall, 'p/cypress': cypress, 'p/plane': plane, 'p/olive': olive,
   'p/lavender': lavender, 'p/wheat': wheat, 'p/silo': silo, 'p/barn': barn, 'p/kitchen': kitchen, 'p/pit': quarryPit, 'p/mine': mineShaft, 'p/headframe': headframe, 'p/lab': lab, 'p/depot': depot, 'p/pump': pump, 'p/solarrow': solarRow, 'p/person': () => person(0x2678dc), 'p/person2': () => person(0xe8823a), 'p/person3': () => person(0x4b9c8e), 'p/solar': solar,
 };
@@ -95,6 +105,8 @@ export function parts(b) {
     case 'centrale': add('p/plot', 0, 0); add('ind/building-n@orange', -0.45, -0.5, { w: 1.7 }); add('ind/chimney-large', 1.2, -1.05, { h: 2.3 }); add('ind/detail-tank-large', 1.25, 0.35, { h: 1.0 }); add('car/truck', -0.6, 1.4, { w: 0.6, rot: Math.PI / 2 }); if (up) add('ind/chimney-large', -1.35, 1.0, { h: 1.6 }); break;
     case 'solaire': add('p/garden', 0, 0); for (const [x, z] of [[-0.82, -1.1], [0.82, -1.1], [-0.82, 0], [0.82, 0]]) add('p/solarrow', x, z); add('p/olive', -1.35, 1.4, { s: 0.75 }); add('p/lavender', 0.65, 1.4, { s: 0.6 }); if (up) add('ind/detail-tank-large', 1.45, 1.4, { h: 0.7 }); break;
     case 'tri': add('p/plot', 0, 0); add('ind/building-k@sarcelle', -0.3, -0.55, { w: 2.4 }); add('car/garbage-truck', 0.9, 1.25, { w: 0.66, rot: Math.PI / 2 }); add('ind/shipping-container-a', -1.15, 1.15, { w: 0.9 }); add('fac/hopper-high-square', 1.4, -0.6, { h: 1.25 }); add('res/Pallet_Wood_Covered_A', -0.2, 1.35, { w: 0.6 }); if (up) add('ind/shipping-container-b', -1.15, 1.15, { w: 0.9, y: 0.56 }); break;
+    case 'maintenance': add('p/plot', 0, 0); add('p/garage', 0, -0.2); add('p/tools', -1.3, 0.85); add('car/van', 0.45, 1.1, { w: 0.62 }); add('res/Parts_Pile_Large', 1.4, 0.45, { w: 0.6 }); add('fac/box-large', -0.75, 1.35, { w: 0.45 }); if (up) { add('fac/robot-arm-a', 1.4, 1.3, { h: 1.2 }); add('ind/detail-tank-large', -1.4, -1.4, { h: 1.1 }); } break;
+    case 'parc': add('p/park', 0, 0); add('fan/fountain-round', 0, 0, { w: 1.1, y: 0.1 }); add('p/plane', -1.15, -1.1, { s: 1.05 }); add('p/plane', 1.2, 1.15, { s: 0.95 }); add('nat/Tree_2_A_Color1', 1.25, -1.2, { h: 1.6 }); add('p/olive', -1.35, 1.35, { s: 0.95 }); add('p/lavender', -0.8, 1.0, { s: 0.42 }); add('p/lavender', 0.85, -1.05, { s: 0.36 }); add('p/cypress', 1.55, -0.55, { s: 0.6 }); break;
     case 'labo': add('p/garden', 0, 0); add('p/lab', 0, -0.2); add('p/solar', -1.2, 1.25); add('p/solar', -0.75, 1.25, { s: 0.9 }); add('p/cypress', 1.45, 1.3, { s: 0.75 }); if (up) add('p/solar', 1.2, 0.95); break;
     case 'entrepot': add('p/plot', 0, 0); add('p/depot', 0, -0.25); add('ind/shipping-container-a', -1.1, 1.3, { w: 1.0 }); add('fac/box-large', 0.1, 1.3, { w: 0.55 }); add('car/truck', 1.2, 1.2, { w: 0.62, rot: Math.PI }); if (up) { add('ind/shipping-container-c', -1.1, 1.3, { w: 1.0, y: 0.62 }); } break;
     default: add('p/plot', 0, 0);
