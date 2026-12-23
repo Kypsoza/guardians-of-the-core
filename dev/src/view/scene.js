@@ -33,7 +33,7 @@ export function createScene(host, models, hooks = {}) {
   gl.toneMapping = THREE.NoToneMapping; host.appendChild(gl.domElement);
   const labels = document.createElement('div'); labels.className = 'labels'; host.appendChild(labels);
   const scene = new THREE.Scene(); scene.fog = new THREE.Fog(SKY, 70, 150);
-  scene.add(new THREE.HemisphereLight(0xeaf5ff, 0xe0c79a, 2.0));
+  const sky = new THREE.HemisphereLight(0xeaf5ff, 0xe0c79a, 2.0); scene.add(sky);
   const sun = new THREE.DirectionalLight(0xfff0d2, 2.1); sun.position.set(-26, 44, 20); sun.castShadow = true;
   Object.assign(sun.shadow.camera, { left: -34, right: 34, top: 34, bottom: -34, near: 5, far: 110 }); sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.05; scene.add(sun, sun.target);
   const paint = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -118,11 +118,11 @@ export function createScene(host, models, hooks = {}) {
     landMesh = new THREE.Mesh(g, paint); landMesh.receiveShadow = true; landGroup.add(landMesh); const w2 = new THREE.Mesh(limits().geometry(), paint); w2.castShadow = true; w2.receiveShadow = true; landGroup.add(w2);
   }
   const water = new THREE.Mesh(new THREE.PlaneGeometry(24, 190).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
-    uniforms: { t: { value: 0 }, fogc: { value: new THREE.Color(SKY) } },
+    uniforms: { t: { value: 0 }, dim: { value: 1 }, fogc: { value: new THREE.Color(SKY) } },
     vertexShader: 'varying vec3 w; varying float d; void main(){ vec4 p = modelMatrix * vec4(position,1.); w = p.xyz; vec4 v = viewMatrix * p; d = -v.z; gl_Position = projectionMatrix * v; }',
-    fragmentShader: `uniform float t; uniform vec3 fogc; varying vec3 w; varying float d;
+    fragmentShader: `uniform float t; uniform float dim; uniform vec3 fogc; varying vec3 w; varying float d;
       void main(){ vec2 q = w.xz * .55; float a = sin(q.x*1.7 + sin(q.y*1.1 + t*.7)*1.6) * sin(q.y*1.3 - t*.55 + sin(q.x*.9)*1.4); float b = sin(q.x*3.1 - t*.9 + sin(q.y*2.3)*1.2) * sin(q.y*2.7 + t*.6);
-      vec3 c = mix(vec3(.018,.42,.50), vec3(.045,.62,.66), .5 + .5*a); c = mix(c, vec3(.72,.95,.93), smoothstep(.62,.8,a*.62 + b*.42)); c = mix(c, fogc, smoothstep(70.,150.,d)); gl_FragColor = vec4(c,1.);
+      vec3 c = mix(vec3(.018,.42,.50), vec3(.045,.62,.66), .5 + .5*a); c = mix(c, vec3(.72,.95,.93), smoothstep(.62,.8,a*.62 + b*.42)); c *= dim; c = mix(c, fogc, smoothstep(70.,150.,d)); gl_FragColor = vec4(c,1.);
       #include <colorspace_fragment>
       }`,
   })); water.position.set(wx(OFF + 24.5), -0.42, 0); scene.add(water);
@@ -237,7 +237,7 @@ export function createScene(host, models, hooks = {}) {
   // --- Véhicules, passants, fumée : purement décoratifs ---------------------------------------------------
   const movers = new Map(); // modèle → lot mobile
   function mover(name, max) { let k = movers.get(name); if (!k) { const m = new THREE.InstancedMesh(models[name] ? models[name].g : name, paint, max); m.frustumCulled = false; m.count = 0; scene.add(m); k = { m, n: 0, max }; movers.set(name, k); } return k; }
-  const putMover = (name, x, y, z, rot, s, max = 24) => { const k = mover(name, max); if (k.n >= k.max) return; Q.setFromAxisAngle(UP, rot); k.m.setMatrixAt(k.n, M.compose(V.set(x, y, z), Q, W.set(s, s, s))); k.n += 1; };
+  const putMover = (name, x, y, z, rot, s, max = 26) => { const k = mover(name, max); if (k.n >= k.max) return; Q.setFromAxisAngle(UP, rot); k.m.setMatrixAt(k.n, M.compose(V.set(x, y, z), Q, W.set(s, s, s))); k.n += 1; };
   models['p/puff'] = { g: new Shape().ball(0, 0, 0, 1, 0xf4f1ea, 1, 7).geometry(), s: [2, 2, 2] }; models['p/shade'] = { g: new Shape().quad([-0.45, 0, 0.75], [0.45, 0, 0.75], [0.45, 0, -0.75], [-0.45, 0, -0.75], 0x323d50).geometry(), s: [1, 0, 1] };
   const trips = []; const people = []; const puffs = []; let roadSet = new Set(); let tripClock = 0;
   const doorOf = (b) => { for (let k = 0; k < SIZE; k += 1) for (const [x, y] of [[b.c + k, b.r + SIZE], [b.c + SIZE, b.r + k], [b.c + k, b.r - 1], [b.c - 1, b.r + k]]) if (inside(x, y) && roadSet.has(key(x, y))) return key(x, y); return -1; };
@@ -269,9 +269,28 @@ export function createScene(host, models, hooks = {}) {
     }
     if (live && !quality.low && !hooks.calm?.()) for (const b of S.buildings) { const pts = SMOKE[b.type]; if (pts && S.flow?.b.get(b.id)?.x > 0.05 && Math.random() < dt * 1.6) { const [x, z] = center(b); const p = pts[Math.floor(Math.random() * pts.length)]; puffs.push({ x: x + p[0], y: p[1] + 0.1, z: z + p[2], t: 0 }); } }
     for (let i = puffs.length - 1; i >= 0; i -= 1) { const p = puffs[i]; p.t += dt; if (p.t > 2.4) { puffs.splice(i, 1); continue; } const k = p.t / 2.4; putMover('p/puff', p.x + k * 0.8, p.y + k * 1.7, p.z - k * 0.3, 0, 0.12 + 0.22 * Math.sin(Math.PI * Math.min(1, k * 1.05)), 60); }
+    if (film || mood.night || bursts.length || mood.heat < 1) filming(dt, now);
     for (const k of movers.values()) { k.m.count = k.n; k.m.instanceMatrix.needsUpdate = true; }
     if (live) { jib.rotation.y = Math.sin(now * 0.00016) * 1.5 + 2.4; hookY = 2.6 + Math.sin(now * 0.0005) * 1.4; } load.userData.cable.scale.y = hookY; load.userData.cable.position.y = -hookY; load.userData.beam.position.y = -hookY - 0.35; load.userData.beam.visible = S.stage < STAGES.length;
     if (plasma.visible && !hooks.calm?.()) { const k = 1 + Math.sin(now * 0.004) * 0.05; plasma.scale.set(k, 1 + Math.sin(now * 0.007) * 0.12, k); plasma.material.color.setHSL(0.86 + Math.sin(now * 0.0009) * 0.06, 1, 0.72); glow.color.setHSL(0.87 + Math.sin(now * 0.0009) * 0.05, 1, 0.66 + Math.sin(now * 0.005) * 0.06); }
+  }
+
+  // --- Scène de fin : nuit, plasma qui monte, foule et feux d'artifice ----------------------------------------
+  let film = null; const mood = { night: 0, heat: 1 }; const DAY = new THREE.Color(SKY); const NIGHT = new THREE.Color(0x14244f); const FIRE = 480; let fire = null; const bursts = []; let fireClock = 0;
+  function sparks() { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(FIRE * 3), 3)); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(FIRE * 4), 4)); fire = new THREE.Points(g, new THREE.PointsMaterial({ size: 6 * gl.getPixelRatio(), sizeAttenuation: false, vertexColors: true, transparent: true, depthWrite: false, fog: false })); fire.frustumCulled = false; fire.renderOrder = 5; scene.add(fire); }
+  function fireworks(dt) {
+    if (!film?.fire && !bursts.length) { if (fire) fire.visible = false; return; } if (!fire) sparks(); fire.visible = true; fireClock -= dt;
+    if (film?.fire && fireClock <= 0 && bursts.length < 8) { fireClock = 0.45; const a = Math.random() * 6.28; const r = 5 + Math.random() * 9; bursts.push({ x: siteAt[0] + Math.cos(a) * r, y: 6 + Math.random() * 5, z: siteAt[1] + Math.sin(a) * r, t: 0, c: new THREE.Color().setHSL(Math.random(), 1, 0.62), d: Array.from({ length: 60 }, () => { const u = Math.random() * 2 - 1; const f = Math.random() * 6.28; const k = Math.sqrt(1 - u * u) * (3 + Math.random()); return [Math.cos(f) * k, u * 3.6, Math.sin(f) * k]; }) }); }
+    const P = fire.geometry.attributes.position; const K = fire.geometry.attributes.color; let n = 0;
+    for (let i = bursts.length - 1; i >= 0; i -= 1) { const b = bursts[i]; b.t += dt; if (b.t > 2.1) { bursts.splice(i, 1); continue; } const e = 1 - Math.exp(-b.t * 2.6); const l = Math.max(0, 1 - b.t / 2.1) ** 0.8; for (const [x, y, z] of b.d) { P.setXYZ(n, b.x + x * e, b.y + y * e - b.t * b.t * 0.7, b.z + z * e); K.setXYZW(n, b.c.r, b.c.g, b.c.b, l); n += 1; } }
+    fire.geometry.setDrawRange(0, n); P.needsUpdate = true; K.needsUpdate = true;
+  }
+  function filming(dt, now) {
+    const ease = 1 - Math.exp(-dt * 1.6); const night = film?.night || 0; const heat = film ? film.heat : 1;
+    if (Math.abs(mood.night - night) > 0.002) { mood.night += (night - mood.night) * ease; if (Math.abs(mood.night - night) <= 0.002) mood.night = night; const k = mood.night; sky.intensity = 2 - k * 1.42; sun.intensity = 2.1 - k * 1.8; scene.fog.color.lerpColors(DAY, NIGHT, k); gl.setClearColor(scene.fog.color); water.material.uniforms.fogc.value.copy(scene.fog.color); water.material.uniforms.dim.value = 1 - k * 0.62; }
+    mood.heat += (heat - mood.heat) * ease; if (Math.abs(heat - mood.heat) < 0.01) mood.heat = heat; if (S.stage >= STAGES.length && !S.land) { plasma.visible = mood.heat > 0.03; if (mood.heat < 1) { plasma.scale.setScalar(0.35 + 0.65 * mood.heat); plasma.material.opacity = 0.8 * mood.heat; } else plasma.material.opacity = 0.8; }
+    if (film?.crowd) for (let i = 0; i < 54; i += 1) { const a = i * 2.39996; const r = 5.35 + (i % 3) * 0.42; putMover(['p/person', 'p/person2', 'p/person3'][i % 3], siteAt[0] + Math.cos(a) * r, 0.1 + Math.abs(Math.sin(now * 0.007 + i * 1.7)) * 0.16, siteAt[1] + Math.sin(a) * r, -a - Math.PI / 2, 0.72, 26); }
+    fireworks(dt);
   }
 
   // --- Sélection, pose, étiquettes -----------------------------------------------------------------------
@@ -335,7 +354,7 @@ export function createScene(host, models, hooks = {}) {
   function setState(next) { S = next; sig = ''; roadKey = ''; siteKey = ''; entities.clear(); trips.length = 0; people.length = 0; ghost = null; pen = false; tile.visible = false; selected = 0; roadSet = new Set(S.roads); landKey = ''; sync(true); sig ||= '-'; }
 
   // --- Caméra -----------------------------------------------------------------------------------------
-  const cam = { x: 0, z: 9, d: 50, yaw: Math.PI / 4, tx: 0, tz: 9, td: 50, tyaw: Math.PI / 4, vx: 0, vz: 0, ox: 0, oy: 0, tox: 0, toy: 0 }; const size = { w: 1, h: 1 }; const LIM = { min: 20, max: 175 };
+  const cam = { x: 0, z: 9, d: 50, yaw: Math.PI / 4, tx: 0, tz: 9, td: 50, tyaw: Math.PI / 4, vx: 0, vz: 0, ox: 0, oy: 0, tox: 0, toy: 0, tilt: 0 }; const size = { w: 1, h: 1 }; const LIM = { min: 20, max: 175 };
   const quality = { steps: [Math.min(2, window.devicePixelRatio || 1), 1.5, 1.2, 1], i: 0, low: false, acc: 0, n: 0, fps: 0, auto: true };
   quality.steps = quality.steps.filter((v, i) => i === 0 || v < quality.steps[0]);
   function resize() { size.w = Math.max(1, host.clientWidth); size.h = Math.max(1, host.clientHeight); gl.setPixelRatio(quality.steps[quality.i]); gl.setSize(size.w, size.h); camera.aspect = size.w / size.h; camera.fov = size.w < size.h ? 34 : 26; }
@@ -343,7 +362,7 @@ export function createScene(host, models, hooks = {}) {
   function aim(dt) {
     const k = 1 - Math.exp(-dt * 9); const cl = (v, i) => Math.max(bounds[i] - 6, Math.min(bounds[i + 2] + 6, v)); if (!drag.on && (Math.abs(cam.vx) + Math.abs(cam.vz) > 0.02)) { cam.tx += cam.vx * dt; cam.tz += cam.vz * dt; const f = Math.exp(-dt * 5); cam.vx *= f; cam.vz *= f; }
     cam.tx = cl(cam.tx, 0); cam.tz = cl(cam.tz, 1); for (const a of ['x', 'z', 'd', 'yaw']) cam[a] += (cam[`t${a}`] - cam[a]) * (drag.on && a !== 'yaw' ? 1 : k); cam.ox += (cam.tox - cam.ox) * k; cam.oy += (cam.toy - cam.oy) * k;
-    const pitch = 0.80 + 0.16 * smooth(30, 90, cam.d); const h = Math.cos(pitch) * cam.d; camera.position.set(cam.x + Math.sin(cam.yaw) * h, Math.sin(pitch) * cam.d, cam.z + Math.cos(cam.yaw) * h); camera.lookAt(cam.x, 0.6, cam.z);
+    cam.tilt += ((film?.tilt ?? 0) - cam.tilt) * Math.min(1, dt * 1.8); const flat = 0.80 + 0.16 * smooth(30, 90, cam.d); const pitch = Math.max(flat, cam.tilt); const h = Math.cos(pitch) * cam.d; camera.position.set(cam.x + Math.sin(cam.yaw) * h, Math.sin(pitch) * cam.d, cam.z + Math.cos(cam.yaw) * h); camera.lookAt(cam.x, 0.6, cam.z);
     camera.setViewOffset(size.w, size.h, cam.ox, cam.oy, size.w, size.h); camera.updateMatrixWorld(); scene.fog.near = 60 + cam.d * 0.55; scene.fog.far = 130 + cam.d * 0.8;
   }
   const ray = new THREE.Raycaster(); const ndc = new THREE.Vector2();
@@ -398,6 +417,8 @@ export function createScene(host, models, hooks = {}) {
     inset(right, bottom) { cam.tox = right / 2; cam.toy = bottom / 2; },
     /** Position à l'écran d'une case (ou du centre d'un bâtiment). */
     screenOf(c, r, y = 0.2) { screen.set(wx(c), y, wx(r)).project(camera); const o = el.getBoundingClientRect(); return [o.left + (screen.x * 0.5 + 0.5) * size.w, o.top + (0.5 - screen.y * 0.5) * size.h]; },
+    /** Réglages de la scène de fin (heat, night, tilt, crowd, fire), ou null pour revenir au jeu. */
+    film(o) { if (o && !film) mood.heat = o.heat; film = o; fireClock = 0; },
     centerCell() { const x = cam.tx; const z = cam.tz; return [Math.floor((x + HALF) / T), Math.floor((z + HALF) / T)]; },
   };
 }

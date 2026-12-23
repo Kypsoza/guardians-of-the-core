@@ -37,6 +37,8 @@ Carte : 4 × 4 zones de 12 cases (`world.js`). Les quatre du centre sont offerte
 
 Pays partenaires : confié à un directeur, un pays est une usine de plus dans le calcul (`partnersOf()`). Dirigé par le joueur, c'est un territoire complet (`S.lands[id]`) simulé par le même `step()`, avec une caisse et une recherche communes (`attach()`). Dans `main.js`, `R` est la partie de Cadarache, `S` le territoire affiché.
 
+Scène de fin : `src/ui/finale.js` enchaîne plasma, fête et bilan ; `view.film()` règle la nuit, le plasma, la foule et les feux d'artifice. Elle se lance une fois (`flags.film`) et se revoit depuis le chantier.
+
 Main qui guide : `src/ui/guide.js` calcule le prochain geste (`route`) pour l'objectif en cours ou le remède d'une alerte. Le joueur fait toujours le geste lui-même.
 
 Les données du joueur utilisent leurs propres noms (`gotc5_`, base `gotc-v5`). La sauvegarde du jeu actuel n'est jamais ouverte ni modifiée : on regarde seulement si elle existe, pour offrir le cadeau de départ.

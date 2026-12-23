@@ -1,7 +1,7 @@
 // Données de jeu (GDD V5.1). Aucun rendu ici : tout l'équilibrage se règle dans ce fichier.
 // Unités : quantités par minute simulée, argent en crédits, recherche en points (PR).
 
-export const VERSION = '6.1.1';
+export const VERSION = '6.2.0';
 // La carte fait 4 × 4 zones de 12 cases. Les quatre du centre sont offertes, les douze autour s'achètent.
 export const N = 48; export const ZONE = 12; export const OFF = 12; // OFF : décalage de l'ancienne carte de 24 cases
 export const SITE = { c: 21, r: 21, size: 6 }; // chantier central
@@ -125,10 +125,11 @@ export const PEOPLE = {
 export const WANTS = [['repas', 'eau'], ['courant'], ['vetements', 'sante'], ['electronique', 'savoirs']];
 export const NEEDS = { ok: 0.9, low: 0.7, bad: 0.5, back: 0.8, regressAfter: 300, regressNext: 180, restoreEvery: 30, smooth: 45 };
 
+// stay : part des habitants qui restent quoi qu'il arrive ; leave : secondes pour partir quand repas ou eau manquent.
 export const MODES = {
-  detente: { cost: 0.8, yield: 1.15, regress: 1.6, start: 900, redress: 320 },
-  normal: { cost: 1, yield: 1, regress: 1, start: 650, redress: 260 },
-  expert: { cost: 1.2, yield: 1, regress: 0.8, start: 480, redress: 260 },
+  detente: { cost: 0.8, yield: 1.15, regress: 1.6, stay: 0.8, leave: 120, start: 900, redress: 320 },
+  normal: { cost: 1, yield: 1, regress: 1, stay: 0.6, leave: 90, start: 650, redress: 260 },
+  expert: { cost: 1.2, yield: 1, regress: 0.5, stay: 0.2, leave: 75, start: 480, redress: 260 },
 };
 
 export const MONEY = { advanceStep: 250, advanceCap: 500, repay: 0.2, redressTime: 90, redressBelow: 60, redressNet: 25 };

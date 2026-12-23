@@ -11,6 +11,7 @@ import { loadModels, createScene } from './view/scene.js';
 import { makeThumbs } from './view/thumbs.js';
 import { ic } from './ui/icons.js';
 import * as P from './ui/panels.js';
+import { createFinale } from './ui/finale.js';
 import { createGuide } from './ui/guide.js';
 import { music } from './ui/music.js';
 import * as Update from './update.js';
@@ -137,8 +138,8 @@ function tell(ev) {
   for (const e of ev) {
     dirty = true; if (e.land && e.land !== S.land && ['promotion', 'retour'].includes(e.type)) continue; // un autre territoire : on ne signale que ce qui demande d'agir
     const go = (fn) => () => { if ((e.land || null) !== (S.land || null)) visit(e.land || ''); fn(); }; const from = e.land ? `${t(e.land)} : ` : '';
-    if (e.type === 'jalon') { if (S.land) visit(''); music.era(S.stage); play('done', 0.6); view.lookSite(44); for (let i = 0; i < 3; i += 1) setTimeout(() => view.float(null, ic('credits')), i * 250); toast(t('m_jalon', { x: t(`s_${e.id}`), n: num(e.credits) }), 'good'); if (S.stage >= STAGES.length) setTimeout(finale, 2600); }
-    else if (e.type === 'commande') { play('coin'); toast(t('m_commande', { n: num(e.credits) }), 'good'); C.refreshOrders(S); } else if (e.type === 'promotion') { play('ok'); toast(from + t(`m_promotion_${e.to}`), 'good'); } else if (e.type === 'recul') { play('error', 0.25); toast(from + t('m_recul'), 'bad', [t('show'), go(() => act('open', 'habitants'))]); } else if (e.type === 'provisoire') toast(t('m_provisoire'), alerts(S).some((a) => SERVICES[a.id]) ? 'bad' : '', [t('show'), () => act('open', 'services')]); else if (e.type === 'retour') toast(t('m_retour'), 'good'); else if (e.type === 'veille') toast(from + t('m_veille', { x: t(e.building) }), 'bad', [t('show'), go(() => select(e.id))]); else if (e.type === 'annonce') play('click', 0.4); else if (e.type === 'fin') { play(e.win ? 'coin' : 'click', 0.4); toast(e.win ? t('ev_win', { n: num(e.credits), m: e.pr }) : e.need ? t('ev_lost') : t('ev_end', { x: t(`ev_${e.id}`) }), e.win ? 'good' : ''); } else if (e.type === 'redressement') { play('coin'); toast(t('m_redressement', { n: num(e.credits) }), 'good'); } else if (e.type === 'recherche') toast(t('m_recherche', { x: t(e.id) }), '', [t('x_open'), () => act('tab', 'research')]);
+    if (e.type === 'jalon') { if (S.land) visit(''); music.era(S.stage); play('done', 0.6); view.lookSite(44); for (let i = 0; i < 3; i += 1) setTimeout(() => view.float(null, ic('credits')), i * 250); toast(t('m_jalon', { x: t(`s_${e.id}`), n: num(e.credits) }), 'good'); }
+    else if (e.type === 'commande') { play('coin'); toast(t('m_commande', { n: num(e.credits) }), 'good'); C.refreshOrders(S); } else if (e.type === 'promotion') { play('ok'); toast(from + t(`m_promotion_${e.to}`), 'good'); } else if (e.type === 'depart') { play('error', 0.35); toast(from + t('m_depart', { x: t(`n_${e.res}`).toLowerCase() }), 'bad', [t('show'), go(() => act('open', 'habitants'))]); } else if (e.type === 'recul') { play('error', 0.25); toast(from + t('m_recul'), 'bad', [t('show'), go(() => act('open', 'habitants'))]); } else if (e.type === 'provisoire') toast(t('m_provisoire'), alerts(S).some((a) => SERVICES[a.id]) ? 'bad' : '', [t('show'), () => act('open', 'services')]); else if (e.type === 'retour') toast(t('m_retour'), 'good'); else if (e.type === 'veille') toast(from + t('m_veille', { x: t(e.building) }), 'bad', [t('show'), go(() => select(e.id))]); else if (e.type === 'annonce') play('click', 0.4); else if (e.type === 'fin') { play(e.win ? 'coin' : 'click', 0.4); toast(e.win ? t('ev_win', { n: num(e.credits), m: e.pr }) : e.need ? t('ev_lost') : t('ev_end', { x: t(`ev_${e.id}`) }), e.win ? 'good' : ''); } else if (e.type === 'redressement') { play('coin'); toast(t('m_redressement', { n: num(e.credits) }), 'good'); } else if (e.type === 'recherche') toast(t('m_recherche', { x: t(e.id) }), '', [t('x_open'), () => act('tab', 'research')]);
   }
 }
 /** Change de territoire affiché : un pays partenaire, ou Cadarache si `id` est vide. La partie continue partout. */
@@ -146,7 +147,15 @@ function tell(ev) {
 function focus() { R.focus = prefs.still && R.slot === 'campagne' ? S.land || '' : null; }
 function visit(id) { closePanel(); if (ui.place) endPlace(); if (ui.road) endRoad(); S = id ? R.lands[id] : R; S.flow = E.compute(S); Object.assign(ui, { cat: id ? 'pays' : 'ville', need: '', ping: null }); guide.stop(); view.setState(S); if (id) view.look(0, 3, innerWidth < innerHeight ? 66 : 58); else view.lookSite(56); hud(true); play('click', 0.3); }
 /** Fin de la campagne : le premier plasma. */
-function finale() { play('done', 0.7); view.lookSite(34); modal(`<h2>${t('won_t')}</h2><p>${t('won_d')}</p><div class="gains">${Object.keys(LANDS).map((k) => `<span>${ic(k)}</span>`).join('')}</div><p>${t('won_s', { h: P.fmtTime(R.time), p: num(R.flow.pop), n: Object.keys(R.partners).length })}</p><p>${t('sf_tokamak')}</p><button type="button" class="btn main wide" data-a="closemodal">${t('ok')}</button>`); }
+let show = null; let showIn = 0;
+function finale() {
+  closePanel(); if (ui.place) endPlace(); if (ui.road) endRoad(); if (S.land) visit(''); guide.stop(); modalOpen = true; R.flags.film = true; dirty = true; music.era(3); const first = E.compute(C.newGame({ seed: R.seed })).pop;
+  show = createFinale({ view, box: $('film'), calm: prefs.calm, cues: { beep: () => play('click', 0.5), light: () => play('done', 0.8), party: () => play('coin', 0.5) },
+    facts: { time: R.time, pop: R.flow.pop, start: first, buildings: R.buildings.filter((b) => !E.def(b).fixed).length, zones: R.zones.length, made: Object.values(R.made).reduce((a, b) => a + b, 0), lands: Object.keys(R.partners).length },
+    done(lines) { show = null; view.lookSite(56); hud(true); play('done', 0.6); modal(`<h2>${t('won_t')}</h2><p>${t('won_d')}</p><ul class="recap">${lines.join('')}</ul><button type="button" class="btn main wide" data-a="closemodal">${t('fin_go')}</button><button type="button" class="btn soft wide" data-a="film">${t('fin_again')}</button>`); } });
+}
+/** Lance la scène une seule fois, quelques secondes après la dernière livraison (ou au retour du joueur). */
+function checkFinale() { if (R.slot !== 'campagne' || R.stage < STAGES.length || R.flags.film || S.land || modalOpen || guide.on) { showIn = 0; return; } showIn += 1; if (showIn > 5) finale(); }
 function checkTrial() { if (S.land || S.slot === 'campagne' || S.flags.won) return; if (TRIALS[S.slot.slice(6)].won(S)) { S.flags.won = true; play('done', 0.6); modal(`<h2>${t('won', { n: num(S.time / 60) })}</h2><div class="acts">${`<button type="button" class="btn main" data-a="campaign">${t('back_campaign')}</button>`}<button type="button" class="btn soft" data-a="closemodal">${t('ok')}</button></div>`); } }
 function skip() {
   const g = S.slot === 'campagne' ? currentGoal(S) : null; const d = g?.build && BUILDINGS[g.build]; const ready = d ? (s) => !C.canPay(s, d.cost, d.mats).error : undefined;
@@ -175,6 +184,7 @@ function act(a, v, w, el) {
     case 'world': if (ui.panel?.k === 'world') { closePanel(); break; } ui.world = null; ui.hint = ''; openPanel({ k: 'world' }); play('click', 0.3); break; case 'wpick': ui.world = v === 'cadarache' ? '' : v; draw(true); play('click', 0.3); break;
     case 'visit': visit(v || ''); break; case 'sign': { const r = C.sign(R, v); if (after(r, 'done')) toast(t('m_signed', { x: t(v) }), 'good'); break; } case 'raise': after(C.raiseDirector(R, v)); break; case 'rest': after(C.restPartner(R, v, !R.partners[v].off), 'click'); break;
     case 'take': { const r = C.takeLand(R, v); if (r.error) { fail(r); break; } dirty = true; visit(v); if (!S.buildings.some((b) => E.def(b).land)) toast(t('take_ok', { x: t(v) }), 'good'); break; } case 'leave': if (S.land === v && ui.sure !== 'leave') { ui.sure = 'leave'; draw(true); break; } ui.sure = ''; if (S.land === v) visit(''); after(C.leaveLand(R, v)); toast(t('leave_ok'), 'good'); break;
+    case 'film': closeModal(); finale(); break; case 'filmskip': show?.skip(); play('click', 0.3); break;
     case 'zones': { closePanel(); const z = zoneFor(S, v || true); if (z < 0) { toast(t('zones_all')); break; } if (v) { view.lookZone(z, 80); toast(t('zone_need', { x: t(`z_${v}`) }), '', [t('x_open'), () => act('zone', z)]); } else { view.overview(); toast(t('zones_hint')); } play('click', 0.3); break; } case 'zone': openPanel({ k: 'zone', z: +v }); view.lookZone(+v, 62); play('click', 0.3); break;
     case 'buyzone': { const r = C.buyZone(S, +v); if (r.error) { fail(r); break; } closePanel(); dirty = true; view.sync(); view.lookZone(+v, 60); play('done', 0.4); toast(t('zone_ok'), 'good'); hud(); break; }
     case 'program': after(C.advanceProgram(R, v), 'done'); break; case 'claim': { const r = C.claim(R, v); if (after(r, 'coin')) toast(t('m_claim', { n: num(r.credits), m: r.pr }), 'good'); break; }
@@ -247,8 +257,8 @@ let prevT = 0; let acc = 0; let uiClock = 0; let saveClock = 0; let hiddenAt = 0
 function loop(now) {
   requestAnimationFrame(loop); if (document.hidden || !S) return; if (prefs.saver && now - prevT < 31) return; const dt = Math.min(0.1, (now - prevT) / 1000 || 0); prevT = now; const live = R.speed > 0 && !modalOpen;
   if (live) { acc += dt * R.speed; let n = 0; while (acc >= 1 && n < 6) { acc -= 1; n += 1; focus(); const ev = E.step(R, 1); if (ev.length) tell(ev); } if (n) view.sync(); }
-  uiClock += dt; if (uiClock >= 0.5) { uiClock = 0; hud(); draw(); if (ui.place || ui.road) placeBar(); if (live) checkTrial(); } saveClock += dt; if (saveClock > (dirty ? 3 : 15)) { saveClock = 0; queueSave(); }
-  view.frame(dt, now, live); guide.frame(now);
+  uiClock += dt; if (uiClock >= 0.5) { uiClock = 0; hud(); draw(); if (ui.place || ui.road) placeBar(); if (live) checkTrial(); checkFinale(); } saveClock += dt; if (saveClock > (dirty ? 3 : 15)) { saveClock = 0; queueSave(); }
+  if (show) show.tick(dt); view.frame(dt, now, live || !!show); guide.frame(now);
 }
 function onHide() { if (ui.can.awake) stayAwake(); if (document.hidden) { hiddenAt = Date.now(); queueSave(); } else if (hiddenAt) { prevT = performance.now(); const s = (Date.now() - hiddenAt) / 1000; hiddenAt = 0; if (s > 60 && R?.speed > 0 && !modalOpen && !frozen) report(s); } }
 document.addEventListener('visibilitychange', onHide); addEventListener('pagehide', () => queueSave());
