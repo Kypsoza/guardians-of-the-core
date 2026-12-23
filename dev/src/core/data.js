@@ -1,9 +1,12 @@
 // Données de jeu (GDD V5.1). Aucun rendu ici : tout l'équilibrage se règle dans ce fichier.
 // Unités : quantités par minute simulée, argent en crédits, recherche en points (PR).
 
-export const VERSION = '5.2.1';
-export const N = 24; // grille de Cadarache (24 × 24 cases), extensible aux lots suivants
-export const SITE = { c: 9, r: 9, size: 6 }; // chantier central
+export const VERSION = '6.0.0';
+// La carte fait 4 × 4 zones de 12 cases. Les quatre du centre sont offertes, les douze autour s'achètent.
+export const N = 48; export const ZONE = 12; export const OFF = 12; // OFF : décalage de l'ancienne carte de 24 cases
+export const SITE = { c: 21, r: 21, size: 6 }; // chantier central
+export const HOME_ZONES = [5, 6, 9, 10];
+export const zonePrice = (n) => Math.round((1500 * 1.5 ** n) / 50) * 50; // n : zones déjà achetées
 
 // `rank` : ordre des chaînes, de la matière brute (0) au produit fini. `sale` : débouché maximal par minute.
 export const RES = {
@@ -11,22 +14,37 @@ export const RES = {
   pierre: { rank: 0, price: 2.4, sale: 12, reserve: 25 },
   bois: { rank: 0, price: 3, sale: 8, reserve: 15 },
   fer: { rank: 0, price: 4, sale: 12, reserve: 15 },
+  fibres: { rank: 0, price: 2.5, sale: 10, reserve: 12 },
+  sable: { rank: 0, price: 2.6, sale: 12, reserve: 15 },
+  cuivre: { rank: 0, price: 6, sale: 10, reserve: 15 },
+  charbon: { rank: 0, price: 4, sale: 10, reserve: 12 },
   repas: { rank: 1, price: 6, sale: 6, reserve: 25 },
   mobilier: { rank: 1, price: 16, sale: 5, reserve: 8 },
   beton: { rank: 1, price: 8, sale: 8, reserve: 15 },
   acier: { rank: 1, price: 20, sale: 6, reserve: 12 },
+  vetements: { rank: 1, price: 12, sale: 6, reserve: 10 },
+  silicium: { rank: 1, price: 18, sale: 5, reserve: 10 },
+  alliage: { rank: 1, price: 24, sale: 4, reserve: 8 },
   poutre: { rank: 2, price: 70, sale: 2, reserve: 4 },
+  outils: { rank: 2, price: 36, sale: 4, reserve: 8 },
+  electronique: { rank: 2, price: 55, sale: 4, reserve: 8 },
+  conducteur: { rank: 2, price: 80, sale: 1, reserve: 6 },
+  pieces: { rank: 3, price: 110, sale: 2, reserve: 5 },
+  // Pièces d'ITER, fabriquées par les pays partenaires. Elles ne servent qu'au chantier : ni réserve, ni vente.
+  bobine: { rank: 3, price: 900, part: true }, ecran: { rank: 3, price: 90, part: true }, alim: { rank: 3, price: 350, part: true }, diverteur: { rank: 3, price: 260, part: true },
+  secteur: { rank: 4, price: 2600, part: true }, paroi: { rank: 4, price: 420, part: true }, solenoide: { rank: 4, price: 2400, part: true },
 };
+for (const r of Object.values(RES)) { r.sale ??= 0; r.reserve ??= 0; }
 export const RES_KEYS = Object.keys(RES).sort((a, b) => RES[a].rank - RES[b].rank);
 export const BUY_FACTOR = 1.6; // achat extérieur : toujours plus cher que la meilleure vente
 
 // Services globaux du territoire : ni tuyaux ni câbles à poser. La mairie en fournit une petite base, sans personnel :
 // une ville sans rien d'autre peut donc toujours nourrir ses habitants et repartir.
 export const SERVICES = {
-  eau: { base: 20, person: [0.2, 0.2], maker: 'pompe' },
-  courant: { base: 14, person: [0, 0.3], maker: 'centrale' }, // les foyers n'en ont besoin qu'au niveau 2
-  dechets: { base: 16, person: [0.1, 0.1], maker: 'tri' },
-  entretien: { base: 6, person: [0, 0], maker: 'maintenance' },
+  eau: { base: 20, person: [0.2, 0.2, 0.2, 0.2], maker: 'pompe' },
+  courant: { base: 14, person: [0, 0.3, 0.45, 0.6], maker: 'centrale' }, // les foyers n'en ont besoin qu'au niveau 2
+  dechets: { base: 16, person: [0.1, 0.1, 0.12, 0.14], maker: 'tri' },
+  entretien: { base: 6, person: [0, 0, 0, 0], maker: 'maintenance' },
 };
 export const SERVICE_KEYS = Object.keys(SERVICES);
 // Usure : `hp` va de 1 (neuf) à 0. Au-dessus de `ok`, aucun effet ; en dessous la cadence baisse, jamais sous `floor`.
@@ -37,45 +55,74 @@ export const WASTE_LOSS = 0.2; // part du revenu des foyers perdue si aucun déc
 export const RELIEF = 1200; // secondes de réseau provisoire pour une partie commencée avant l'arrivée des services
 
 // `use` : consommation de services à plein régime. `serv` : capacité fournie.
-// Emplois : o = ouvriers, t = techniciens. Charges : [fixe, variable à plein régime].
+// Charges : [fixe, variable à plein régime].
+// Métiers : o = ouvriers, t = techniciens, i = ingénieurs, s = scientifiques. `from` : étape finie qui débloque.
+export const JOBS = ['o', 't', 'i', 's'];
 export const BUILDINGS = {
-  mairie: { cat: 'ville', fixed: true, homes: [10, 10], cost: 0, jobs: {}, upkeep: [0, 0] },
-  residence: { cat: 'ville', homes: [10, 15], cost: 120, jobs: {}, upkeep: [0, 0] },
+  mairie: { cat: 'ville', fixed: true, homes: [10, 10, 10, 10], cost: 0, jobs: {}, upkeep: [0, 0] },
+  residence: { cat: 'ville', homes: [10, 15, 20, 25], cost: 120, jobs: {}, upkeep: [0, 0] },
   parc: { cat: 'ville', poll: -0.8, cost: 90, jobs: {}, upkeep: [2, 0] },
   marche: { cat: 'ville', essential: true, service: { commerce: 60 }, cost: 160, jobs: { o: 3 }, upkeep: [4, 6] },
+  clinique: { cat: 'ville', from: 4, essential: true, service: { sante: 60 }, cost: 600, mats: { beton: 15, acier: 5 }, jobs: { t: 4 }, use: { courant: 5, eau: 3 }, upkeep: [10, 14] },
+  ecole: { cat: 'ville', from: 6, essential: true, service: { savoirs: 50 }, cost: 1400, mats: { beton: 30, mobilier: 20 }, jobs: { i: 3 }, use: { courant: 5 }, upkeep: [16, 24] },
   ferme: { cat: 'vivres', essential: true, terrain: 'champ', out: { ble: 12 }, cost: 100, jobs: { o: 4 }, use: { eau: 6 }, upkeep: [2, 8] },
   cuisine: { cat: 'vivres', essential: true, in: { ble: 6 }, out: { repas: 6 }, cost: 120, jobs: { o: 4 }, use: { eau: 2, dechets: 1 }, upkeep: [4, 10] },
   carriere: { poll: 0.4, cat: 'extraction', terrain: 'pierre', out: { pierre: 12 }, cost: 100, jobs: { o: 4 }, use: { entretien: 2, courant: 3, dechets: 2 }, upkeep: [2, 8] },
   scierie: { cat: 'extraction', terrain: 'foret', out: { bois: 8 }, cost: 100, jobs: { o: 4 }, use: { entretien: 2, courant: 2 }, upkeep: [2, 8] },
   mine_fer: { poll: 0.4, cat: 'extraction', terrain: 'fer', out: { fer: 12 }, cost: 200, mats: { pierre: 10 }, jobs: { o: 6 }, use: { entretien: 2, courant: 4, dechets: 2 }, upkeep: [4, 14] },
+  ferme_fibres: { cat: 'extraction', from: 4, terrain: 'champ', out: { fibres: 10 }, cost: 220, mats: { bois: 10 }, jobs: { o: 4 }, use: { eau: 5 }, upkeep: [3, 9] },
+  sabliere: { poll: 0.3, cat: 'extraction', from: 5, terrain: 'sable', out: { sable: 12 }, cost: 400, mats: { beton: 10 }, jobs: { o: 5 }, use: { entretien: 2, courant: 4, dechets: 2 }, upkeep: [4, 12] },
+  mine_cuivre: { poll: 0.4, cat: 'extraction', from: 5, terrain: 'cuivre', out: { cuivre: 10 }, cost: 600, mats: { beton: 15, acier: 5 }, jobs: { o: 7 }, use: { entretien: 3, courant: 5, dechets: 2 }, upkeep: [8, 20] },
+  mine_charbon: { poll: 0.6, cat: 'extraction', from: 5, terrain: 'charbon', out: { charbon: 10 }, cost: 500, mats: { beton: 15, poutre: 2 }, jobs: { o: 7 }, use: { entretien: 3, courant: 5, dechets: 3 }, upkeep: [8, 18] },
   menuiserie: { poll: 0.3, cat: 'industrie', in: { bois: 4 }, out: { mobilier: 4 }, cost: 180, mats: { pierre: 10 }, jobs: { o: 5 }, use: { entretien: 4, courant: 4, dechets: 2 }, upkeep: [4, 12] },
   cimenterie: { poll: 0.8, cat: 'industrie', in: { pierre: 8 }, out: { beton: 8 }, cost: 260, mats: { pierre: 20 }, jobs: { o: 6 }, use: { entretien: 4, eau: 4, courant: 6, dechets: 4 }, upkeep: [6, 16] },
   acierie: { poll: 1, cat: 'industrie', in: { fer: 12 }, out: { acier: 6 }, cost: 480, mats: { beton: 15 }, jobs: { t: 8 }, use: { entretien: 4, eau: 4, courant: 12, dechets: 6 }, upkeep: [20, 80] },
   atelier: { poll: 0.4, cat: 'industrie', in: { acier: 4 }, out: { poutre: 2 }, cost: 380, mats: { beton: 10 }, jobs: { t: 4 }, use: { entretien: 4, courant: 6, dechets: 3 }, upkeep: [10, 30] },
+  textile: { poll: 0.2, cat: 'industrie', from: 4, in: { fibres: 6 }, out: { vetements: 6 }, cost: 450, mats: { beton: 10 }, jobs: { o: 6 }, use: { entretien: 3, courant: 5, eau: 3, dechets: 2 }, upkeep: [8, 16] },
+  outillage: { poll: 0.4, cat: 'industrie', from: 4, in: { acier: 4 }, out: { outils: 4 }, cost: 700, mats: { beton: 15, acier: 10 }, jobs: { t: 5 }, use: { entretien: 4, courant: 8, dechets: 3 }, upkeep: [14, 36] },
+  mecanique: { poll: 0.5, cat: 'industrie', from: 5, in: { acier: 4, outils: 2 }, out: { pieces: 2 }, cost: 1200, mats: { beton: 20, acier: 15, outils: 5 }, jobs: { i: 8 }, use: { entretien: 5, courant: 10, dechets: 3 }, upkeep: [24, 60] },
+  verrerie: { poll: 0.6, cat: 'industrie', from: 5, in: { sable: 8, charbon: 2 }, out: { silicium: 4 }, cost: 900, mats: { beton: 20, acier: 10 }, jobs: { t: 6 }, use: { entretien: 4, courant: 14, eau: 4, dechets: 3 }, upkeep: [18, 44] },
+  electronique: { cat: 'industrie', from: 5, in: { cuivre: 4, silicium: 4 }, out: { electronique: 4 }, cost: 1600, mats: { beton: 20, outils: 10 }, jobs: { i: 10 }, use: { entretien: 4, courant: 12, eau: 4, dechets: 3 }, upkeep: [30, 70] },
+  fonderie: { poll: 0.9, cat: 'industrie', from: 5, in: { fer: 4, charbon: 4 }, out: { alliage: 4 }, cost: 1300, mats: { beton: 25, acier: 15 }, jobs: { t: 8 }, use: { entretien: 5, courant: 14, eau: 4, dechets: 5 }, upkeep: [24, 70] },
   pompe: { cat: 'services', essential: true, serv: { eau: 40 }, cost: 140, jobs: { o: 2 }, upkeep: [2, 5] },
   centrale: { poll: 0.7, cat: 'services', essential: true, serv: { courant: 40 }, cost: 240, mats: { pierre: 15 }, jobs: { o: 3 }, upkeep: [5, 20] },
   solaire: { cat: 'services', essential: true, serv: { courant: 14 }, cost: 320, mats: { beton: 8 }, jobs: {}, upkeep: [1, 0] },
   maintenance: { cat: 'services', essential: true, serv: { entretien: 20 }, cost: 200, mats: { pierre: 15 }, jobs: { o: 3 }, upkeep: [3, 7] },
   tri: { cat: 'services', essential: true, poll: 0.2, serv: { dechets: 40 }, cost: 180, mats: { bois: 10 }, jobs: { o: 3 }, upkeep: [3, 7] },
   labo: { cat: 'savoir', pr: 2, cost: 280, mats: { pierre: 15 }, jobs: { t: 1 }, use: { courant: 3 }, upkeep: [6, 10] },
+  institut: { cat: 'savoir', from: 7, pr: 9, cost: 3500, mats: { beton: 40, electronique: 15 }, jobs: { s: 10 }, use: { courant: 12 }, upkeep: [40, 60] },
   entrepot: { cat: 'savoir', store: 150, cost: 150, mats: { bois: 10 }, jobs: { o: 1 }, upkeep: [2, 2] },
 };
 export const CATS = ['ville', 'vivres', 'services', 'extraction', 'industrie', 'savoir'];
 export const SIZE = 2; // tous les bâtiments occupent une parcelle de 2 × 2 cases
 export const BASE_STORE = 220;
-export const LEVEL = { out: [1, 1.5], jobs: [1, 1.25], upkeep: [1, 1.35] }; // niveaux 1 et 2
-export const MAX_LEVEL = 2;
-export const UPGRADE_COST = 0.8; // × coût initial
+// Dix niveaux : la production monte plus vite que l'équipe et les charges, agrandir vaut donc mieux que multiplier.
+export const LEVEL = { out: (l) => 1 + 0.25 * (l - 1), jobs: (l) => 1 + 0.125 * (l - 1), upkeep: (l) => 1 + 0.175 * (l - 1), homes: (l) => 1 + 0.15 * (l - 1) };
+export const MAX_LEVEL = 10;
+export const LEVEL_CAP = [3, 5, 8, 10]; // niveau permis selon la recherche de la branche (aucune, I, II, III)
+/** Prix d'un niveau. `next` : niveau visé. Les matériaux suivent les progrès de la ville. */
+export const levelPrice = (base, next) => Math.round((base * 0.42 * 1.5 ** (next - 2)) / 5) * 5;
+export function levelMats(next, home = false) {
+  if (next < 3) return {}; if (next <= 5) return home ? { mobilier: 4 * (next - 2), beton: 5 * (next - 2) } : { pierre: 8 * (next - 2), beton: 6 * (next - 2) };
+  if (next <= 8) return home ? { mobilier: 6 * (next - 3), outils: 4 * (next - 5) } : { acier: 8 * (next - 4), outils: 6 * (next - 5) };
+  return { pieces: 10 * (next - 8), electronique: 12 * (next - 8) };
+}
+/** L'allure d'un bâtiment change aux niveaux 3, 6 et 10. */
+export const lookOf = (l) => (l >= 10 ? 3 : l >= 6 ? 2 : l >= 3 ? 1 : 0);
 export const SCRAP = 0.5; // part récupérée à la démolition
 
 export const PEOPLE = {
   work: 0.5, // part des habitants qui travaille
-  income: [1.5, 2.6], // crédits par habitant et par minute, par niveau
+  income: [1.5, 2.6, 4, 6], // crédits par habitant et par minute, par niveau
   meals: 0.1, // repas par habitant et par minute
-  furniture: 0.05, // confort N2
+  furniture: 0.05, // confort dès les techniciens
+  clothes: 0.05, // vêtements, dès les ingénieurs
+  devices: 0.04, // électronique, pour les scientifiques
   comfortBonus: 0.15,
 };
 
+// Ce que chaque métier demande en plus du précédent.
+export const WANTS = [['repas', 'eau'], ['courant'], ['vetements', 'sante'], ['electronique', 'savoirs']];
 export const NEEDS = { ok: 0.9, low: 0.7, bad: 0.5, back: 0.8, regressAfter: 300, regressNext: 180, restoreEvery: 30, smooth: 45 };
 
 export const MODES = {
@@ -86,41 +133,95 @@ export const MODES = {
 
 export const MONEY = { advanceStep: 250, advanceCap: 500, repay: 0.2, redressTime: 90, redressBelow: 60, redressNet: 25 };
 
-// Jalons du chantier livrés dans cette version ; les huit suivants arrivent aux lots 04 et 05.
+// Les douze étapes. Les nombres de pièces sont ceux du vrai ITER : 9 secteurs, 18 bobines, 440 écrans, 54 cassettes…
 export const STAGES = [
   { id: 'terrain', need: { pierre: 40 }, credits: 200, pr: 4 },
   { id: 'excavation', need: { pierre: 50, bois: 20 }, credits: 300, pr: 6 },
   { id: 'fondations', need: { beton: 40 }, service: 'eau', credits: 450, pr: 8 },
   { id: 'structure', need: { acier: 20, poutre: 12 }, credits: 900, pr: 20 },
+  { id: 'hall', need: { beton: 400, acier: 260, poutre: 60 }, credits: 2500, pr: 30 },
+  { id: 'cryostat', need: { paroi: 54, beton: 600 }, credits: 5000, pr: 50 },
+  { id: 'module', need: { secteur: 1, bobine: 2, ecran: 48 }, credits: 6000, pr: 70 },
+  { id: 'anneau', need: { secteur: 8, bobine: 16, ecran: 392 }, credits: 15000, pr: 120 },
+  { id: 'solenoide', need: { solenoide: 6, conducteur: 900, pieces: 300 }, credits: 12000, pr: 140 },
+  { id: 'equipements', need: { diverteur: 54, alim: 32, electronique: 1200 }, credits: 16000, pr: 160 },
+  { id: 'fermeture', need: { acier: 4000, poutre: 900, pieces: 700 }, credits: 20000, pr: 200 },
+  { id: 'tokamak', need: { electronique: 1600, outils: 1200, conducteur: 800 }, service: 'courant', cond: 's', credits: 50000, pr: 500 },
 ];
-export const STAGES_LATER = ['hall', 'cryostat', 'module', 'anneau', 'solenoide', 'equipements', 'fermeture', 'tokamak'];
-export const SITE_RATE = 30; // unités par minute que le chantier peut recevoir
+export const SCIENTISTS = 30; // équipe demandée pour le premier plasma
+export const SITE_RATE = 40; // unités par minute que le chantier peut recevoir
 
+const anyClass = (n) => (S) => S.buildings.some((b) => b.type === 'residence' && b.lvl >= n);
 export const TECHS = {
   ind1: { branch: 'industrie', pr: 10, if: (S) => S.stage >= 1 },
-  ind2: { branch: 'industrie', pr: 25, after: 'ind1', if: (S) => S.stage >= 3 },
+  ind2: { branch: 'industrie', pr: 60, after: 'ind1', if: (S) => S.stage >= 4 },
+  ind3: { branch: 'industrie', pr: 700, after: 'ind2', if: (S) => S.stage >= 7 },
   aut1: { branch: 'automatisation', pr: 10, if: (S) => S.buildings.some((b) => BUILDINGS[b.type].cat === 'industrie') },
-  aut2: { branch: 'automatisation', pr: 30, after: 'aut1', if: (S) => S.buildings.some((b) => b.type === 'acierie') },
+  aut2: { branch: 'automatisation', pr: 60, after: 'aut1', if: (S) => S.buildings.some((b) => b.type === 'acierie') },
+  aut3: { branch: 'automatisation', pr: 600, after: 'aut2', if: (S) => S.stage >= 6 },
   env1: { branch: 'environnement', pr: 10, if: (S) => S.buildings.some((b) => BUILDINGS[b.type].serv?.courant) },
-  env2: { branch: 'environnement', pr: 30, after: 'env1', if: (S) => S.buildings.some((b) => b.type === 'pompe') },
-  sci1: { branch: 'sciences', pr: 10, if: (S) => S.buildings.some((b) => b.type === 'residence' && b.lvl >= 2) },
+  env2: { branch: 'environnement', pr: 60, after: 'env1', if: (S) => S.buildings.some((b) => b.type === 'pompe') },
+  env3: { branch: 'environnement', pr: 600, after: 'env2', if: (S) => S.stage >= 6 },
+  sci1: { branch: 'sciences', pr: 10, if: anyClass(2) },
+  sci2: { branch: 'sciences', pr: 120, after: 'sci1', if: anyClass(3) },
+  sci3: { branch: 'sciences', pr: 700, after: 'sci2', if: anyClass(4) },
 };
+// Programmes sans fin : chaque palier ajoute `gain`, et coûte plus cher que le précédent.
+export const PROGRAMS = { extraction: 0.03, usines: 0.03, foyers: 0.02, savoir: 0.04 };
+export const programPrice = (n) => Math.round(150 * 1.3 ** n); export const PROGRAMS_FROM = 5;
 export const BRANCHES = ['industrie', 'automatisation', 'environnement', 'sciences'];
 
 // Commandes facultatives : jamais de date limite.
 export const ORDERS = [
   { res: 'pierre', qty: 40, credits: 170 }, { res: 'mobilier', qty: 20, credits: 460 }, { res: 'repas', qty: 30, credits: 290 },
   { res: 'bois', qty: 40, credits: 210 }, { res: 'beton', qty: 40, credits: 500 }, { res: 'fer', qty: 50, credits: 310 },
+  { res: 'vetements', qty: 40, credits: 720 }, { res: 'outils', qty: 30, credits: 1500 }, { res: 'electronique', qty: 30, credits: 2300 }, { res: 'pieces', qty: 15, credits: 2300 }, { res: 'cuivre', qty: 60, credits: 520 },
   { res: 'acier', qty: 25, credits: 800 }, { res: 'poutre', qty: 8, credits: 880 },
 ];
 export const ORDER_RATE = 20;
 
-// Ce niveau 2 demande une recherche, sinon il est accessible tout de suite.
-export function upgradeTech(type) {
-  const def = BUILDINGS[type];
-  if (type === 'labo') return 'sci1';
-  if (def.cat === 'services') return 'env1';
-  if (def.cat === 'extraction') return 'ind1';
-  if (def.cat === 'industrie') return 'ind2';
-  return null;
+/** Branche de recherche qui ouvre les niveaux d'un bâtiment. */
+export const branchOf = (type) => { const c = BUILDINGS[type].cat; return c === 'services' || c === 'vivres' ? 'env' : c === 'savoir' || c === 'ville' ? 'sci' : 'ind'; };
+
+// Pays partenaires. `from` : étapes finies avant de pouvoir signer. `lines` : pièces fabriquées. `trait` : particularités du
+// territoire quand on le dirige soi-même (coefficients), sinon un directeur s'occupe de tout.
+export const LANDS = {
+  inde: { from: 5, fee: 1500, lines: ['paroi'], trait: { eau: 0.75 }, best: 'jobs' },
+  russie: { from: 5, fee: 2500, lines: ['conducteur'], trait: { froid: 1.6 }, best: 'extraction' },
+  coree: { from: 6, fee: 4000, lines: ['secteur', 'ecran'], trait: { entretien: 1.3 }, best: 'usines' },
+  japon: { from: 6, fee: 4000, lines: ['bobine'], trait: { zone: 1.6 }, best: 'usines' },
+  usa: { from: 7, fee: 7000, lines: ['solenoide'], trait: { fixe: 1.4 }, best: 'foyers' },
+  chine: { from: 8, fee: 9000, lines: ['alim'], trait: { courant: 1.25 }, best: 'jobs' },
+  allemagne: { from: 8, fee: 9000, lines: ['diverteur'], trait: { equipe: 1.2 }, best: 'services' },
+};
+export const LAND_KEYS = Object.keys(LANDS);
+// Recettes des pièces, par minute au niveau 1 du directeur. L'usine bâtie sur place va deux fois plus vite.
+export const PARTS = {
+  paroi: { in: { acier: 4, pieces: 1 }, out: 0.28 }, conducteur: { in: { cuivre: 4, alliage: 3 }, out: 2 }, secteur: { in: { acier: 4, pieces: 1.2 }, out: 0.04 }, ecran: { in: { acier: 2, electronique: 1 }, out: 1.7 },
+  bobine: { in: { conducteur: 1.6, acier: 2 }, out: 0.08 }, solenoide: { in: { conducteur: 1.8, pieces: 1 }, out: 0.032 }, alim: { in: { electronique: 1.5, cuivre: 2 }, out: 0.18 }, diverteur: { in: { outils: 1.5, electronique: 1.2 }, out: 0.28 },
+};
+const twice = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v * 2]));
+for (const land of LAND_KEYS) for (const r of LANDS[land].lines) {
+  const p = PARTS[r]; p.land = land;
+  BUILDINGS[`p_${r}`] = { cat: 'pays', partner: land, fixed: true, in: p.in, out: { [r]: p.out }, cost: LANDS[land].fee, jobs: {}, upkeep: [20, 60] };
+  BUILDINGS[`u_${r}`] = { cat: 'pays', land, poll: 0.5, in: twice(p.in), out: { [r]: p.out * 2 }, cost: 1500, mats: { beton: 30, acier: 20 }, jobs: { t: 8 }, use: { entretien: 5, courant: 14, eau: 4, dechets: 4 }, upkeep: [20, 60] };
 }
+export const LAND_TAX = 0.5; // un pays partenaire garde la moitié de ses recettes
+export const DIRECTOR_KEEPS = 0.8; // part de ta cadence que le directeur conserve quand tu lui rends un territoire
+
+// Évènements doux : annoncés `EVENT.notice` secondes avant, jamais destructeurs. Bien préparés, ils rapportent.
+export const EVENT = { notice: 300, length: 300, every: [2400, 4200], from: 3 };
+export const EVENTS = {
+  canicule: { need: 'eau', water: 1.35 }, froid: { need: 'courant', power: 1.6 }, fete: { need: 'repas', meals: 1.5, income: 1.2 }, visite: { need: 'dechets', income: 1 },
+  mistral: { clean: true }, marche: { sale: 1.6 }, route: { site: 0.35 },
+};
+
+// Défis permanents, par paliers. `v` lit l'état, `n` donne les seuils.
+const lvls = (n) => (S) => S.buildings.filter((b) => (b.ext || b.lvl) >= n && b.type !== 'mairie').length;
+export const CHALLENGES = {
+  habitants: { v: (S) => S.flow?.pop || 0, n: [80, 200, 400, 800] }, ingenieurs: { v: (S) => S.flow?.hab[2] || 0, n: [15, 60, 150] }, scientifiques: { v: (S) => S.flow?.hab[3] || 0, n: [15, 50, 120] },
+  solde: { v: (S) => S.flow?.net || 0, n: [150, 500, 1500, 4000] }, repas: { v: (S) => S.made.repas || 0, n: [300, 3000, 15000] }, beton: { v: (S) => S.made.beton || 0, n: [150, 1000, 5000] }, acier: { v: (S) => S.made.acier || 0, n: [100, 1500, 8000] },
+  electronique: { v: (S) => S.made.electronique || 0, n: [50, 500, 2500] }, niveau5: { v: lvls(5), n: [1, 8, 25] }, niveau10: { v: lvls(10), n: [1, 6, 20] }, zones: { v: (S) => S.zones.length, n: [1, 4, 8, 12] },
+  commandes: { v: (S) => S.ordersDone, n: [3, 12, 40] }, savoir: { v: (S) => S.techs.length, n: [4, 8, 12] }, prevoyance: { v: (S) => S.held || 0, n: [1, 4, 10] }, pays: { v: (S) => Object.keys(S.partners).length, n: [1, 4, 7] },
+};
+export const CHALLENGE_PAY = [[400, 8], [1500, 25], [5000, 70], [15000, 150]];

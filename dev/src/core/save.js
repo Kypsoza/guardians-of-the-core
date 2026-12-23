@@ -1,13 +1,14 @@
 // Sauvegarde locale transactionnelle (IndexedDB) et format commun avec la future copie Google Drive.
 // Enveloppe : identifiant de partie, révisions par appareil, date, résumé lisible, somme de contrôle, état complet.
-import { STAGES, RES_KEYS, SERVICE_KEYS, RELIEF } from './data.js';
+import { STAGES, RES, RES_KEYS, SERVICE_KEYS, RELIEF, OFF, N, SITE, BUILDINGS } from './data.js';
+import { attachAll } from './economy.js';
 
-export const FORMAT = 'gotc-v5'; export const VERSION = 3;
+export const FORMAT = 'gotc-v5'; export const VERSION = 4;
 const DB = 'gotc-v5'; const LS = 'gotc5_';
 
 export function checksum(text) { let a = 0xdeadbeef; let b = 0x41c6ce57; for (let i = 0; i < text.length; i += 1) { const c = text.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); } a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909); b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909); return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36); }
 export function pack(S, device, seen = {}, now = Date.now()) {
-  const { flow, undo, ...state } = S; const body = JSON.stringify(state);
+  const { flow, undo, ...state } = S; const body = JSON.stringify(state, (k, v) => (k === 'flow' || k === 'undo' ? undefined : v));
   return { format: FORMAT, version: VERSION, gameId: S.id, slot: S.slot, device, seen: { ...seen, [device]: (seen[device] || 0) + 1 }, savedAt: new Date(now).toISOString(), summary: { mode: S.mode, stage: S.stage, pop: S.flow?.pop ?? 0, credits: Math.round(S.credits), time: Math.round(S.time) }, sum: checksum(body), state: body };
 }
 /** Vérifie puis rouvre une enveloppe. Lève une erreur explicite plutôt que de charger une partie abîmée. */
@@ -16,12 +17,18 @@ export function open(env) {
   return migrate(JSON.parse(env.state));
 }
 export function migrate(S) { // ajoute ici chaque évolution de format, sans jamais effacer une partie
-  for (const r of RES_KEYS) { S.stock[r] ??= 0; S.reserve[r] ??= 0; } S.stage = Math.min(S.stage, STAGES.length); S.flags ??= {}; S.hist ??= [];
+  for (const r of RES_KEYS) { S.stock[r] ??= 0; S.reserve[r] ??= RES[r].reserve; } S.stage = Math.min(S.stage, STAGES.length); S.flags ??= {}; S.hist ??= [];
   // V2 : arrivée des services. Une ville déjà bâtie reçoit un réseau provisoire, le temps de construire les siens.
   if (S.sat.eau == null) { for (const k of SERVICE_KEYS) S.sat[k] = 1; S.relief = S.time > 60 ? RELIEF : 0; S.goal = 0; if (S.relief) S.flags.news = 'services'; }
   // V3 : entretien et pollution. Les machines repartent neuves ; la liste des objectifs a changé, on la relit depuis le début.
   S.sat.entretien ??= 1; if (S.gv !== 2) { S.gv = 2; S.goal = 0; if (S.flags.tuto >= 11) S.flags.tuto = 99; else if (S.flags.tuto) S.flags.tuto = 0; if (S.time > 60 && S.flags.tuto !== 0) S.flags.news ??= 'visite'; }
-  return S;
+  // V4 : la carte passe de 24 à 48 cases (la ville se retrouve au centre), et les niveaux de 2 à 10.
+  if (!S.zones) {
+    const old = 24; const cell = (k) => (Math.floor(k / old) + OFF) * N + (k % old) + OFF; for (const b of S.buildings) { b.c += OFF; b.r += OFF; if (b.lvl > 1 && !BUILDINGS[b.type].homes) b.lvl = 3; }
+    S.roads = S.roads.map(cell); for (let c = OFF + old; c < N; c += 1) S.roads.push((SITE.r - 1) * N + c); S.zones = []; S.partners = {}; S.lands = {}; S.prog = {}; S.chal = {}; S.held = 0; S.event = null; if (S.time > 60) S.flags.news ??= 'complet';
+  }
+  for (const n of ['vetements', 'electronique', 'sante', 'savoirs']) S.sat[n] ??= 1;
+  return attachAll(S);
 }
 /** Compare deux révisions : 'same', 'left', 'right' (la plus récente contient l'autre) ou 'conflict' (les deux ont évolué). */
 export function compare(a, b) {

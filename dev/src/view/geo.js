@@ -81,6 +81,17 @@ export class Shape {
     return this;
   }
 
+  /** Tore couché (enceinte à vide, plasma), entre deux angles. */
+  torus(y, R, r, hex, seg = 40, tube = 10, from = 0, to = Math.PI * 2, sy = 1) {
+    const k = rgb(hex); const P = (a, b) => { const c = Math.cos(b); return [Math.cos(a) * (R + r * c), y + Math.sin(b) * r * sy, Math.sin(a) * (R + r * c), Math.cos(a) * c, Math.sin(b), Math.sin(a) * c]; };
+    const v = (q) => { this.p.push(q[0], q[1], q[2]); this.n.push(q[3], q[4], q[5]); this.c.push(...k); };
+    for (let i = 0; i < seg; i += 1) for (let j = 0; j < tube; j += 1) {
+      const a = from + ((to - from) * i) / seg; const b = from + ((to - from) * (i + 1)) / seg; const c = (j / tube) * Math.PI * 2; const d = ((j + 1) / tube) * Math.PI * 2;
+      for (const q of [P(b, c), P(a, c), P(a, d), P(b, c), P(a, d), P(b, d)]) v(q);
+    }
+    return this;
+  }
+
   add(o, x = 0, y = 0, z = 0, rot = 0, s = 1) {
     const c = Math.cos(rot); const n = Math.sin(rot);
     for (let i = 0; i < o.p.length; i += 3) { this.p.push(x + (o.p[i] * c + o.p[i + 2] * n) * s, y + o.p[i + 1] * s, z + (o.p[i + 2] * c - o.p[i] * n) * s); this.n.push(o.n[i] * c + o.n[i + 2] * n, o.n[i + 1], o.n[i + 2] * c - o.n[i] * n); this.c.push(o.c[i], o.c[i + 1], o.c[i + 2]); }

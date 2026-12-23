@@ -33,6 +33,10 @@ Services (eau, courant, déchets) : capacités globales du territoire, partagée
 
 Entretien et pollution : l'usure (`wear()`) suit la production réelle et ralentit une machine au plus de moitié ; l'atelier répare tout seul. La pollution (`airOf()`) dépend de la distance et ne réduit que le revenu des résidences proches.
 
+Carte : 4 × 4 zones de 12 cases (`world.js`). Les quatre du centre sont offertes, les autres s'achètent. Le terrain est recalculé depuis la graine : ne jamais changer l'ordre des tirages existants, seulement ajouter à la fin.
+
+Pays partenaires : confié à un directeur, un pays est une usine de plus dans le calcul (`partnersOf()`). Dirigé par le joueur, c'est un territoire complet (`S.lands[id]`) simulé par le même `step()`, avec une caisse et une recherche communes (`attach()`). Dans `main.js`, `R` est la partie de Cadarache, `S` le territoire affiché.
+
 Main qui guide : `src/ui/guide.js` calcule le prochain geste (`route`) pour l'objectif en cours ou le remède d'une alerte. Le joueur fait toujours le geste lui-même.
 
 Les données du joueur utilisent leurs propres noms (`gotc5_`, base `gotc-v5`). La sauvegarde du jeu actuel n'est jamais ouverte ni modifiée : on regarde seulement si elle existe, pour offrir le cadeau de départ.

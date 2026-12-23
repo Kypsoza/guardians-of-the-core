@@ -1,11 +1,11 @@
 // Didacticiel : un personnage parle dans une bulle compacte, une main montre quoi toucher.
 // La carte reste visible et rien n'est bloqué : si le joueur s'écarte, la main montre le chemin du retour.
-import { BUILDINGS, SERVICE_KEYS, TECHS } from '../core/data.js';
-import { connection } from '../core/world.js';
+import { BUILDINGS, SERVICE_KEYS, TECHS, LANDS, N, ZONE } from '../core/data.js';
+import { connection, zoneBox } from '../core/world.js';
 import { t, num } from '../core/i18n.js';
-import { currentGoal, alerts } from '../core/goals.js';
-import { canPay, techState } from '../core/commands.js';
-import { running as works, stageOf, stockTotal, storeCap } from '../core/economy.js';
+import { currentGoal, alerts, zoneFor } from '../core/goals.js';
+import { canPay, techState, nextZonePrice, landState } from '../core/commands.js';
+import { running as works, stageOf, stockTotal, storeCap, promotionBlock } from '../core/economy.js';
 import { failText } from './panels.js';
 import { ic } from './icons.js';
 import { FACES } from './faces.js';
@@ -15,7 +15,7 @@ const mid = (b) => ({ at: [b.c + 1, b.r + 1, 0.8] });
 
 export function createGuide({ get, view, box, prefs }) {
   const S = () => get().S; const ui = () => get().ui; const find = (type) => S().buildings.filter((b) => b.type === type).pop();
-  const TAB = { chantier: 'site', recherche: 'research' }; const page = (p) => (ui().panel?.k === 'manage' ? q(`#ptabs [data-v=${p}]`) : q('#tabs [data-v=manage]'));
+  const TAB = { chantier: 'site', pays: 'site', recherche: 'research' }; const page = (p) => (ui().panel?.k === 'manage' ? q(`#ptabs [data-v=${p}]`) : q('#tabs [data-v=manage]'));
   /** Prochain geste pour poser un bâtiment, de l'ouverture du menu jusqu'à la route reliée : [texte, cible, valeur]. */
   function toBuild(type) {
     const u = ui(); const b = S().buildings.find((x) => x.type === type && x.far) || find(type); const cat = BUILDINGS[type].cat;
@@ -32,8 +32,10 @@ export function createGuide({ get, view, box, prefs }) {
   /** Chemin vers le remède d'une alerte ou vers un objectif. `null` : rien à montrer, `['']` : on est arrivé. */
   function route(f) {
     const u = ui(); if (u.road) return toRoad(); if (f.build) return toBuild(f.build); if (f.roads) return toRoad(S().buildings.find((b) => b.id === f.roads)) || ['']; if (u.place || u.road) return null;
-    if (f.idle || f.see) { const b = S().buildings.find((x) => (f.idle ? x.id === f.idle : x.type === f.see)); if (!b) return null; if (u.panel?.k !== 'building' || u.panel.id !== b.id) return ['tap', mid(b), t(b.type)]; return f.idle && !works(b) ? ['resume', q('#pbody [data-a=pause]')] : ['']; }
+    if (f.zone) { if (u.panel?.k === 'zone') return ['zonebuy', q('#pbody [data-a=buyzone]')]; const z = zoneFor(S(), f.zone); if (z < 0) return null; const [c, r] = zoneBox(z); return ['zone', { at: [c + ZONE / 2, r + ZONE / 2, 1], d: 70 }]; }
+    if (f.idle || f.see) { const b = S().buildings.find((x) => (f.idle ? x.id === f.idle : x.type === f.see)); if (!b) return null; if (u.panel?.k !== 'building' || u.panel.id !== b.id) return ['tap', mid(b), t(b.type)]; if (f.up) { const x = q('#pbody [data-a=upgrade]:not([aria-disabled])'); return x ? ['up', x] : ['']; } return f.idle && !works(b) ? ['resume', q('#pbody [data-a=pause]')] : ['']; }
     const tab = TAB[f.open] || 'manage'; if (u.panel?.k !== tab) return ['tab', q(`#tabs [data-v=${tab}]`), t(tab)]; if (tab === 'manage' && u.page !== f.open) return ['tab', page(f.open), t(f.open)];
+    if (tab === 'site' && !S().land) { const p = f.open === 'pays' ? 'pays' : 'etape'; if (u.site !== p) return ['tab', q(`#ptabs [data-v=${p}]`), t(`page_${p}`)]; if (f.land) { const x = q(`#pbody [data-a=sign][data-v=${f.land}]:not([aria-disabled])`); if (x) return ['sign', x]; } }
     if (f.open === 'recherche') { const x = q('#pbody .tech.prete [data-a=learn]'); if (x) return ['learn', x]; } return [''];
   }
   let trail = null; let last = 0; let flow = false; // `trail` : parcours demandé par le joueur ; sinon la main attend qu'il hésite
@@ -41,9 +43,11 @@ export function createGuide({ get, view, box, prefs }) {
   function goalStep() {
     const s = S(); const g = s.slot === 'campagne' ? currentGoal(s) : null; if (!g) return null; const u = ui(); const seenKey = `v_${g.id}`;
     if (g.build && !u.place && !u.road && !s.buildings.some((b) => b.type === g.build && b.far)) { const p = canPay(s, BUILDINGS[g.build].cost, BUILDINGS[g.build].mats); if (p.error) return { wait: failText(p) }; }
-    if (g.open && (s.flags[seenKey] || g.open === 'recherche')) {
-      if (g.open === 'chantier') { const st = stageOf(s); if (st) { const e = Object.entries(st.need); return { wait: t('f_deliv', { n: num(Math.floor((e.reduce((a, [r, n]) => a + Math.min(1, (s.site[r] || 0) / n), 0) / e.length) * 100)) }) }; } }
-      else if (g.open === 'recherche') { if (!Object.keys(TECHS).some((k) => techState(s, k) === 'prete')) return { wait: t('f_points', { n: num(Math.floor(s.pr)) }) }; } else return { wait: g.id === 'equipe' ? t('f_team', { n: num(Math.floor(s.flow.jobs.t.have)) }) : t('f_tech') };
+    if (g.zone && s.credits < nextZonePrice(s)) return { wait: failText({ error: 'credits', lack: nextZonePrice(s) - s.credits }) };
+    if (g.land) { const p = landState(s, g.land) === 'pret' ? canPay(s, LANDS[g.land].fee) : {}; if (p.error) return { wait: failText(p) }; }
+    if (g.open && !g.land && (s.flags[seenKey] || g.open === 'recherche')) {
+      if (g.open === 'chantier') { const st = stageOf(s); if (st) { const e = Object.entries(st.need).map(([r, n]) => [r, Math.min(1, (s.site[r] || 0) / n)]); const low = [...e].sort((a, b) => a[1] - b[1])[0]; return { wait: t('f_stage', { n: num(Math.floor((e.reduce((a, x) => a + x[1], 0) / e.length) * 100)), x: t(`r_${low[0]}`).toLowerCase() }) }; } }
+      else if (g.open === 'recherche') { if (!Object.keys(TECHS).some((k) => techState(s, k) === 'prete')) return { wait: t('f_points', { n: num(Math.floor(s.pr)) }) }; } else if (g.lvl > 2) { const homes = s.buildings.filter((b) => b.type === 'residence' && b.lvl === g.lvl - 1).map((b) => promotionBlock(s, b, s.flow)); const why = homes.length ? homes.find((w) => !w || w !== homes[0]) ?? homes[0] : null; return { wait: homes.length ? t(`w_${why || 'pret'}`) : t(`g_${g.lvl === 3 ? 'tech' : 'inge'}`) }; } else return { wait: g.id === 'equipe' ? t('f_team', { n: num(Math.floor(s.flow.jobs.t.have)) }) : t('f_tech') };
     }
     const r = route(g); if (r && !r[0]) { s.flags[seenKey] = true; if (trail?.goal) trail = null; return { wait: '' }; } return r && { step: r };
   }
@@ -88,6 +92,7 @@ export function createGuide({ get, view, box, prefs }) {
     { id: 'labo', who: 'ines', target: () => q('#tabs [data-v=research]'), when: () => find('labo') && !find('labo').far },
     { id: 'tech', who: 'ines', target: () => q('#tabs [data-v=manage]'), when: () => S().flow.jobs.t.need > S().flow.jobs.t.have + 0.05 },
     ...SERVICE_KEYS.map((k) => ({ id: k, who: k === 'courant' ? 'ines' : 'marcel', target: () => q('#serv'), when: () => { const v = S().flow.serv[k]; return !(S().relief > 0) && v.need > v.cap * 0.85 && !S().buildings.some((b) => BUILDINGS[b.type].serv?.[k]); } })),
+    { id: 'pays', who: 'marcel', target: () => q('#tabs [data-v=site]'), when: () => S().stage >= 5 && !Object.keys(S().partners).length }, { id: 'event', who: 'ines', target: () => q('#ping'), when: () => S().event && S().time < S().event.at },
     { id: 'net', who: 'camille', target: () => q('#stats'), when: () => S().flow.net < -1 },
     { id: 'store', who: 'camille', target: () => q('#tabs [data-v=build]'), when: () => stockTotal(S()) > storeCap(S()) * 0.92 },
   ];
@@ -106,7 +111,7 @@ export function createGuide({ get, view, box, prefs }) {
   return {
     get on() { return html !== ''; }, get trail() { return trail; },
     /** Lance la main : vers le remède d'une alerte, ou vers l'objectif si `a` est vide. */
-    follow(a) { flow = false; ui().drop = ''; if (a) trail = { id: a.id, info: a.info, fix: a.fix }; else { trail = { goal: true }; const g = currentGoal(S()); if (g) delete S().flags[`v_${g.id}`]; } const x = lead()?.step?.[1]; if (x?.at) view.look((x.at[0] - 12) * 2, (x.at[1] - 12) * 2, Math.min(view.cam.td, 46)); },
+    follow(a) { flow = false; ui().drop = ''; if (a) trail = { id: a.id, info: a.info, fix: a.fix }; else { trail = { goal: true }; const g = currentGoal(S()); if (g) delete S().flags[`v_${g.id}`]; } const x = lead()?.step?.[1]; if (x?.at) view.look((x.at[0] - N / 2) * 2, (x.at[1] - N / 2) * 2, x.d || Math.min(view.cam.td, 46)); },
     stop() { trail = null; }, hint() { return say(trail ? lead() : goalStep()); },
     /** Texte de la bulle : à rafraîchir après chaque action et deux fois par seconde. */
     draw() {
@@ -121,7 +126,7 @@ export function createGuide({ get, view, box, prefs }) {
     frame(now) {
       let s = html ? step && running() ? step : lesson : null; let x = s?.target?.(); if (!html && S() && (trail || (prefs.hand && (flow || now - last > 4000)))) { const l = lead(); if (l?.step && (trail || flow || !ui().panel || ui().panel.k === 'build')) { s = { soft: false }; x = l.step[1]; } } target = x || null; if (!x) { hand.hidden = spot.hidden = true; seen = null; return; }
       if (x.path) { // la main montre le trajet à dessiner
-        const b = x.path; const cells = (connection(S(), b.c, b.r) || []).map((k) => [k % 24 + 0.5, Math.floor(k / 24) + 0.5]); const p = [[b.c + 1, b.r + 1], ...cells]; const k = ((now % 2200) / 2200) * (p.length - 1 + 0.6); const i = Math.min(p.length - 1, Math.floor(k)); const n = p[Math.min(p.length - 1, i + 1)]; const f = Math.min(1, k - i); const [a, c] = view.screenOf(p[i][0] + (n[0] - p[i][0]) * f, p[i][1] + (n[1] - p[i][1]) * f); spot.hidden = true; hand.hidden = false; hand.style.transform = `translate(${a.toFixed(0)}px,${c.toFixed(0)}px)`; return;
+        const b = x.path; const cells = (connection(S(), b.c, b.r) || []).map((k) => [k % N + 0.5, Math.floor(k / N) + 0.5]); const p = [[b.c + 1, b.r + 1], ...cells]; const k = ((now % 2200) / 2200) * (p.length - 1 + 0.6); const i = Math.min(p.length - 1, Math.floor(k)); const n = p[Math.min(p.length - 1, i + 1)]; const f = Math.min(1, k - i); const [a, c] = view.screenOf(p[i][0] + (n[0] - p[i][0]) * f, p[i][1] + (n[1] - p[i][1]) * f); spot.hidden = true; hand.hidden = false; hand.style.transform = `translate(${a.toFixed(0)}px,${c.toFixed(0)}px)`; return;
       }
       if (x.at) { const [a, b] = view.screenOf(...x.at); spot.hidden = true; hand.hidden = false; hand.style.transform = `translate(${a.toFixed(0)}px,${(b + Math.sin(now / 160) * 5).toFixed(0)}px)`; return; }
       if (seen !== x) { seen = x; if (x.closest('#pbody,#ptabs')) x.scrollIntoView({ block: 'nearest', inline: 'center' }); }
@@ -130,4 +135,4 @@ export function createGuide({ get, view, box, prefs }) {
     },
   };
 }
-export const LESSON_IDS = ['site', 'labo', 'tech', ...SERVICE_KEYS, 'net', 'store'];
+export const LESSON_IDS = ['site', 'labo', 'tech', 'pays', 'event', ...SERVICE_KEYS, 'net', 'store'];
