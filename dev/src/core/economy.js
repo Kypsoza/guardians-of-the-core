@@ -252,12 +252,13 @@ export function step(S, dt = 1, opts = {}) {
   for (const o of S.orders.filter((x) => x.on && x.got >= x.qty - 1e-6)) { S.credits += o.credits; S.ordersDone += 1; push(ev, 'commande', { res: o.res, credits: o.credits }); S.orders.splice(S.orders.indexOf(o), 1); }
   if (S.redress > 0) { S.redress -= dt; if (S.redress <= 0) { S.redress = 0; S.credits += MODES[S.mode].redress; push(ev, 'redressement', { credits: MODES[S.mode].redress }); } }
 
-  // Besoins : moyenne glissante. Rien ne se dégrade pendant une absence.
+  // Besoins : une baisse est progressive, une correction se voit tout de suite. Rien ne se dégrade pendant une absence.
   const k = Math.min(1, dt / NEEDS.smooth);
-  for (const n of ['repas', 'commerce', ...SERVICE_KEYS]) { const v = S.sat[n] + (F.cov[n] - S.sat[n]) * k; S.sat[n] = away ? Math.max(S.sat[n], v) : v; }
+  for (const n of ['repas', 'commerce', ...SERVICE_KEYS]) { const v = S.sat[n] + (F.cov[n] - S.sat[n]) * k; S.sat[n] = away || F.cov[n] > S.sat[n] ? Math.max(S.sat[n], F.cov[n]) : v; }
   if (S.relief > 0 && !away) { S.relief = Math.max(0, S.relief - dt); if (!S.relief) push(ev, 'provisoire'); }
   const vital = Math.min(S.sat.repas, S.sat.eau); const goal = vital >= NEEDS.ok ? 1 : 0.6 + 0.4 * (vital / NEEDS.ok); const occ = S.occ + (goal - S.occ) * Math.min(1, dt / 90);
   S.occ = away ? Math.max(S.occ, occ) : occ; if (goal === 1 && S.occ > 0.995) S.occ = 1;
+  if (!away) recover(S, F, ev);
   wear(S, F, m, away);
   if (!away) people(S, F, dt, ev);
 
@@ -271,6 +272,17 @@ export function step(S, dt = 1, opts = {}) {
   S.flow = F;
   return ev;
 }
+
+/** Dès que la ville peut nourrir et servir tout le monde, les habitants et les niveaux perdus reviennent d'un coup.
+ *  On le vérifie sur la ville pleine : sinon elle se remplirait puis se viderait sans fin. */
+function recover(S, F, ev) {
+  const lost = S.buildings.filter((b) => b.act && b.act < b.lvl); if ((S.occ >= 1 && !lost.length) || Math.min(F.cov.repas, F.cov.eau) < NEEDS.ok) return;
+  const full = { ...S, occ: 1, buildings: S.buildings.map((b) => (lost.includes(b) ? { ...b, act: b.lvl } : b)) }; const T = compute(full);
+  if (T.r.repas.made < T.r.repas.demand - 0.05 || Math.min(T.cov.repas, T.cov.eau) < NEEDS.ok || (lost.length && T.cov.courant < NEEDS.back)) return;
+  S.occ = 1; S.hunger = 0; S.restore = 0; for (const b of lost) { b.act = b.lvl; push(ev, 'retour', { id: b.id }); }
+}
+/** Après une décision du joueur : applique tout de suite ce qu'elle corrige, même en pause. */
+export function settle(S) { const ev = []; S.flow = compute(S); for (const n of Object.keys(S.sat)) S.sat[n] = Math.max(S.sat[n], S.flow.cov[n] ?? 0); recover(S, S.flow, ev); S.flow = compute(S); return ev; }
 
 /** Usure selon la production réelle, puis réparations : les machines les plus abîmées d'abord, sans rien demander au joueur. */
 function wear(S, F, m, away) {

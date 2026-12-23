@@ -101,3 +101,9 @@ test('Routes : rien ne se trace tout seul, un bâtiment isolé attend, et efface
   const path = connection(S, b.c, b.r).map((k) => [k % 24, Math.floor(k / 24)]); assert.ok(C.editRoads(S, path.slice(1)).ok); assert.ok(b.far); assert.ok(C.editRoads(S, path).ok); assert.ok(!b.far);
   assert.ok(C.editRoads(S, [path[0]], false).ok); assert.ok(b.far); assert.ok(C.undo(S).ok); assert.ok(!b.far); assert.equal(C.editRoads(S, [[8, 8]], false).why, 'fixe');
 });
+test('Correction : dès que la cuisine suffit, les repas et les habitants reviennent aussitôt', () => {
+  const S = C.newGame({ seed: 7 }); S.credits = 5000; S.stock.pierre = 60; for (const t of ['ferme', 'cuisine', ...Array(7).fill('residence')]) { const p = suggest(S, t); C.pave(S, C.build(S, t, p.c, p.r).b); }
+  S.relief = 1e9; S.stock.repas = 0; S.stock.ble = 50; for (let i = 0; i < 400; i += 1) E.step(S); const short = S.sat.repas; assert.ok(short < 0.95 && S.occ < 1, `${short} ${S.occ}`);
+  for (const t of ['cuisine', 'ferme']) { const p = suggest(S, t); C.pave(S, C.build(S, t, p.c, p.r).b); } E.settle(S); E.step(S); assert.equal(S.sat.repas, 1, JSON.stringify(S.flow.r.repas)); assert.equal(S.occ, 1);
+  for (let i = 0; i < 300; i += 1) { E.step(S); assert.ok(S.occ === 1, 'pas de va-et-vient'); }
+});
