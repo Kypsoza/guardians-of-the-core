@@ -20,7 +20,7 @@ const DEFAULTS = { mus: 70, sfx: 70, vib: true, quality: 'auto', saver: false, c
 const prefs = { ...DEFAULTS, lang: (navigator.language || 'fr').toLowerCase().startsWith('fr') ? 'fr' : 'en', ...(Store.prefs.get('prefs') || {}) };
 if ('sound' in prefs) { if (!prefs.sound) prefs.sfx = 0; if (!prefs.music) prefs.mus = 0; delete prefs.sound; delete prefs.music; } // anciens interrupteurs
 const root = document.documentElement; const alone = () => matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone === true;
-const ui = { panel: null, cat: 'ville', page: 'bilan', set: 'reglages', can: { vib: !!navigator.vibrate && matchMedia('(pointer: coarse)').matches, full: !!root.requestFullscreen && document.fullscreenEnabled && !alone(), awake: 'wakeLock' in navigator, install: false }, full: false, update: { state: 'idle', found: '' }, hint: '', sure: '', prefs, saveText: '', quality: null, place: null, road: null, need: '' };
+const ui = { panel: null, cat: 'ville', page: 'bilan', set: 'reglages', can: { vib: !!navigator.vibrate && matchMedia('(pointer: coarse)').matches, full: !!root.requestFullscreen && document.fullscreenEnabled && !alone(), awake: 'wakeLock' in navigator, install: false, update: !/claude/.test(location.hostname) }, full: false, update: { state: 'idle', found: '' }, hint: '', sure: '', prefs, saveText: '', quality: null, place: null, road: null, need: '' };
 let S = null; let view = null; let thumb = () => ''; let device = Store.deviceId(); let meta = {}; let frozen = false; let dirty = false; let modalOpen = false; let guide = null; let started = false;
 setLang(prefs.lang);
 
@@ -172,7 +172,7 @@ document.addEventListener('change', (e) => { if (!e.target.dataset?.p) return; S
 document.addEventListener('fullscreenchange', () => { ui.full = !!document.fullscreenElement; draw(true); });
 /** Regarde si une version plus récente est en ligne. `quiet` : au démarrage, on ne dit rien si tout est à jour. */
 async function checkUpdate(quiet = false) {
-  if (ui.update.state === 'run') return; if (!quiet) ui.update = { state: 'look', found: '' };
+  if (!ui.can.update) { ui.update = { state: 'preview', found: '' }; return draw(); } if (ui.update.state === 'run') return; if (!quiet) ui.update = { state: 'look', found: '' };
   try { const v = await Update.latest(); ui.update = { state: Update.isNew(v) ? 'new' : 'same', found: v }; } catch { ui.update = { state: 'offline', found: '' }; }
   if (quiet && ui.update.state === 'new') toast(t('up_new', { x: ui.update.found }), 'good', [t('up_go'), () => update()]); draw();
 }
