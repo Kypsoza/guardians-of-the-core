@@ -4,9 +4,9 @@ import * as E from '../src/core/economy.js';
 import { BUILDINGS } from '../src/core/data.js';
 import { suggest } from '../src/core/world.js';
 
-const PLAN = ['ferme', 'cuisine', 'residence', 'residence', 'scierie', 'pompe', 'cuisine', 'marche', 'residence', 'mine_fer', 'labo', 'centrale', 'menuiserie', 'residence', 'residence', 'cimenterie', 'tri', 'residence', 'acierie', 'residence', 'cuisine', 'ferme', 'marche', 'residence', 'atelier'];
+const PLAN = ['ferme', 'cuisine', 'residence', 'residence', 'scierie', 'pompe', 'cuisine', 'marche', 'residence', 'mine_fer', 'labo', 'centrale', 'menuiserie', 'residence', 'residence', 'cimenterie', 'tri', 'residence', 'maintenance', 'acierie', 'residence', 'cuisine', 'ferme', 'marche', 'residence', 'atelier'];
 export function play(seed, mode = 'normal', log = false) {
-  const S = C.newGame({ seed, mode }); let i = 0; const short = { eau: 0, courant: 0, dechets: 0 }; let minNet = 0; let susp = 0; const marks = {};
+  const S = C.newGame({ seed, mode }); let i = 0; const short = { eau: 0, courant: 0, dechets: 0, entretien: 0 }; let minNet = 0; let susp = 0; const marks = {};
   while (S.stage < 4 && S.time < 90 * 60) {
     for (const e of E.step(S, 1)) { if (e.type === 'jalon') marks[e.id] = Math.round(S.time / 60); if (e.type === 'veille') susp += 1; if (log) console.log(`${(S.time / 60).toFixed(1)} min`, e.type, e.id ?? e.res ?? ''); }
     minNet = Math.min(minNet, S.flow.net);
@@ -20,7 +20,7 @@ export function play(seed, mode = 'normal', log = false) {
     else if (r.error === 'matiere') C.buy(S, r.res, Math.min(20, r.lack));
     if (C.redressReady(S)) C.startRedress(S);
   }
-  const out = { seed, mode, marks, end: Math.round(S.time / 60), credits: Math.round(S.credits), net: Math.round(S.flow.net), minNet: Math.round(minNet), susp, pop: S.flow.pop, short, serv: Object.fromEntries(Object.entries(S.flow.serv).map(([k, v]) => [k, `${Math.round(v.need)}/${Math.round(v.cap)}`])), techs: S.techs }; Object.defineProperty(out, 'S', { value: S }); return out;
+  const out = { seed, mode, marks, end: Math.round(S.time / 60), credits: Math.round(S.credits), net: Math.round(S.flow.net), minNet: Math.round(minNet), susp, pop: S.flow.pop, hp: Math.min(...S.buildings.map((b) => b.hp ?? 1)).toFixed(2), air: `${S.flow.airHomes} ${S.flow.airLost.toFixed(1)}`, short, serv: Object.fromEntries(Object.entries(S.flow.serv).map(([k, v]) => [k, `${Math.round(v.need)}/${Math.round(v.cap)}`])), techs: S.techs }; Object.defineProperty(out, 'S', { value: S }); return out;
 }
 if (globalThis.process?.argv[1]?.endsWith('bot.mjs')) {
   if (process.argv[2] === 'log') console.log(play(7, 'normal', true));

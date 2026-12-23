@@ -3,7 +3,7 @@
 // 2. step() applique le résultat : une quantité produite est créditée une seule fois, dans le même pas.
 //    Les camions affichés ne font qu'illustrer ce transfert et ne peuvent donc jamais le bloquer.
 import {
-  RES, RES_KEYS, BUILDINGS, BASE_STORE, LEVEL, PEOPLE, NEEDS, MODES, MONEY, STAGES, SERVICES, SERVICE_KEYS, WASTE_LOSS, SITE_RATE, ORDER_RATE, TECHS, BUY_FACTOR,
+  RES, RES_KEYS, BUILDINGS, BASE_STORE, LEVEL, PEOPLE, NEEDS, MODES, MONEY, STAGES, SERVICES, SERVICE_KEYS, WASTE_LOSS, WEAR, AIR, N, SIZE, SITE_RATE, ORDER_RATE, TECHS, BUY_FACTOR,
 } from './data.js';
 
 export const def = (b) => BUILDINGS[b.type];
@@ -27,6 +27,18 @@ export function upkeepOf(S, b) {
 /** Consommation d'un service à plein régime. La recherche réduit celle du courant puis celle de l'eau. */
 export const useOf = (S, b, k) => (def(b).use?.[k] || 0) * LEVEL.out[b.lvl - 1] * (k === 'courant' && has(S, 'env1') ? 0.85 : 1) * (k === 'eau' && has(S, 'env2') ? 0.7 : 1);
 export const servOf = (b) => { const [k, q] = Object.entries(def(b).serv || {})[0] || []; return k ? { k, q: q * LEVEL.out[b.lvl - 1] } : null; };
+/** Part de la cadence permise par l'état de la machine. */
+export const wearOf = (b) => { const hp = b.hp ?? 1; return hp >= WEAR.ok ? 1 : WEAR.floor + (hp / WEAR.ok) * (1 - WEAR.floor); };
+/** Pollution (0 à 1) de chaque case. `extra` : bâtiment en cours de pose. */
+let airKey = ''; let airMap = null;
+export function airOf(S, extra = null) {
+  const list = S.buildings.filter((b) => def(b).poll && !b.far && (!extra?.id || b.id !== extra.id)); if (extra && BUILDINGS[extra.type].poll) list.push(extra);
+  const k = list.map((b) => `${b.type}${b.c},${b.r}${b.paused || b.susp ? 'z' : ''}`).join('|'); if (k === airKey) return airMap; const m = new Float32Array(N * N);
+  for (const b of list) { const p = b.paused || b.susp ? 0 : BUILDINGS[b.type].poll; if (p) for (let r = 0; r < N; r += 1) for (let c = 0; c < N; c += 1) { const d = Math.hypot(c + 0.5 - b.c - SIZE / 2, r + 0.5 - b.r - SIZE / 2); if (d < AIR.reach) m[r * N + c] += p * (1 - d / AIR.reach); } }
+  for (let i = 0; i < m.length; i += 1) m[i] = Math.min(1, Math.max(0, m[i])); airKey = k; airMap = m; return m;
+}
+export const AIR_LOSS = AIR.loss;
+export const airAt = (m, b) => { let n = 0; for (let r = 0; r < SIZE; r += 1) for (let c = 0; c < SIZE; c += 1) n += m[(b.r + r) * N + b.c + c] || 0; return n / (SIZE * SIZE); };
 export const homesOf = (b) => (def(b).homes && !b.far ? def(b).homes[(b.act || 1) - 1] : 0);
 export const storeCap = (S) => BASE_STORE + S.buildings.reduce((n, b) => n + (def(b).store || 0) * LEVEL.out[b.lvl - 1], 0);
 export const stockTotal = (S) => RES_KEYS.reduce((n, r) => n + S.stock[r], 0);
@@ -68,7 +80,7 @@ export function compute(S, dt = 1, opts = {}) {
   // --- Remontée de la demande, puis partage des équipes (deux passes : une usine freinée demande moins d'amont)
   const makers = {}; for (const b of list) for (const r of Object.keys(def(b).out || {})) (makers[r] ||= []).push(b);
   const staff = new Map();
-  const serv = new Map(); const limit = (b) => Math.min(staff.get(b.id) ?? 1, serv.get(b.id)?.v ?? 1);
+  const serv = new Map(); const worn = (b) => (def(b).use?.entretien ? wearOf(b) : 1); const limit = (b) => Math.min(staff.get(b.id) ?? 1, serv.get(b.id)?.v ?? 1, worn(b));
   const regime = new Map(); const wish = new Map(); let ideal = null;
   for (let pass = 0; pass < 3; pass += 1) {
     const need = Object.fromEntries(RES_KEYS.map((r) => [r, (direct[r] || []).reduce((n, [, q]) => n + q, 0)]));
@@ -109,6 +121,7 @@ export function compute(S, dt = 1, opts = {}) {
       const want = ideal.get(b.id) || 0; const causes = [];
       if (lim < want - 1e-6) causes.push({ k: 'travail', v: lim });
       if (sv && sv.v < Math.min(want, lim) - 1e-6) causes.unshift({ k: sv.k, v: sv.v });
+      if (worn(b) < Math.min(want, lim, sv?.v ?? 1) - 1e-6) causes.unshift({ k: 'usure', v: worn(b) });
       if (g.ratio < 0.999 && x > 0 || g.ratio === 0) causes.push({ k: 'intrant', v: g.ratio, res: g.res });
       if (room < 0.999) causes.push({ k: 'place', v: room });
       if (want < 0.999) causes.push({ k: 'demande', v: want });
@@ -151,7 +164,11 @@ export function compute(S, dt = 1, opts = {}) {
   F.cov.commerce = F.pop > 0 ? Math.min(1, commerce / F.pop) : 1; F.commerce = commerce; F.cov.repas ??= 1; for (const k of SERVICE_KEYS) F.cov[k] = F.serv[k].cov;
   const comfort = hab[1] > 0 ? Math.min(1, (F.r.mobilier.use.confort || 0) / (hab[1] * PEOPLE.furniture)) : 0; F.cov.mobilier = comfort;
   const vital = Math.min(S.sat.repas, S.sat.eau); const mood = (vital >= NEEDS.low ? 1 : 0.5 + 0.5 * (vital / NEEDS.low)) * (1 - WASTE_LOSS * (1 - S.sat.dechets));
-  F.money.homes = (hab[0] * PEOPLE.income[0] + hab[1] * PEOPLE.income[1] * (1 + PEOPLE.comfortBonus * comfort * S.sat.dechets)) * mood;
+  // L'air pollué ne touche que les foyers proches des usines : la perte dépend de l'emplacement de chacun.
+  const map = airOf(S); let lost = 0; F.air = 0; let homes = 0;
+  for (const b of S.buildings) if (def(b).homes && !b.far) { const a = airAt(map, b); const n = homesOf(b) * S.occ; lost += n * PEOPLE.income[(b.act || 1) - 1] * a * AIR.loss; F.air = Math.max(F.air, a); if (a > AIR.bad) homes += 1; }
+  F.airHomes = homes; F.airLost = lost * mood;
+  F.money.homes = (hab[0] * PEOPLE.income[0] + hab[1] * PEOPLE.income[1] * (1 + PEOPLE.comfortBonus * comfort * S.sat.dechets) - lost) * mood;
   F.money.sales = RES_KEYS.reduce((n, r) => n + (F.r[r].use.vente || 0) * priceOf(S, r), 0);
   F.money.charges = charges; F.net = F.money.homes + F.money.sales - charges;
   F.money.repay = S.advance > 0 && F.net > 0 ? F.net * MONEY.repay : 0; F.net -= F.money.repay;
@@ -175,6 +192,7 @@ function share(S, F, list, load, staff, pass) {
   }
 }
 
+const SOFT = { dechets: 1, entretien: 1 }; // ces deux services n'arrêtent rien : l'un salit la ville, l'autre use les machines
 // Partage des services, comme celui des équipes : foyers et vivres d'abord et à égalité, puis le reste à parts égales.
 function services(S, F, list, hab, load, staff, serv, pass) {
   serv.clear(); F.serv ||= {}; const free = S.relief > 0;
@@ -185,8 +203,8 @@ function services(S, F, list, hab, load, staff, serv, pass) {
     const home = folk[0] * d.person[0] + folk[1] * d.person[1]; const users = list.filter((b) => def(b).use?.[k]); const sum = (g) => g.reduce((n, b) => n + useOf(S, b, k) * load(b), 0);
     const need = home + sum(users); const first = home + sum(users.filter((b) => def(b).essential)); let left = cap; const cov = free || first < EPS ? 1 : Math.min(1, cap / first);
     // Les déchets se partagent entre tous et ne freinent jamais une usine : ils salissent la ville.
-    const out = { cap, need: pass ? F.serv[k].need : need, home, load: cap > EPS ? Math.min(1, need / cap) : 0, cov: k === 'dechets' ? (free || need < EPS ? 1 : Math.min(1, cap / need)) : cov };
-    F.serv[k] = out; if (k === 'dechets' || free) continue;
+    const out = { cap, need: pass ? F.serv[k].need : need, home, load: cap > EPS ? Math.min(1, need / cap) : 0, cov: SOFT[k] ? (free || need < EPS ? 1 : Math.min(1, cap / need)) : cov };
+    F.serv[k] = out; if (SOFT[k] || free) continue;
     for (const vital of [true, false]) {
       const g = users.filter((b) => !!def(b).essential === vital); const q = sum(g) + (vital ? home : 0); const ratio = q > EPS ? Math.min(1, Math.max(0, left) / q) : 1; left -= q * ratio; if (ratio >= 1) continue;
       for (const b of g) { const v = ratio * load(b); if (!serv.has(b.id) || v < serv.get(b.id).v) serv.set(b.id, { v, k }); }
@@ -240,6 +258,7 @@ export function step(S, dt = 1, opts = {}) {
   if (S.relief > 0 && !away) { S.relief = Math.max(0, S.relief - dt); if (!S.relief) push(ev, 'provisoire'); }
   const vital = Math.min(S.sat.repas, S.sat.eau); const goal = vital >= NEEDS.ok ? 1 : 0.6 + 0.4 * (vital / NEEDS.ok); const occ = S.occ + (goal - S.occ) * Math.min(1, dt / 90);
   S.occ = away ? Math.max(S.occ, occ) : occ; if (goal === 1 && S.occ > 0.995) S.occ = 1;
+  wear(S, F, m, away);
   if (!away) people(S, F, dt, ev);
 
   // Trésorerie vide et solde négatif : on met en veille l'activité non essentielle la plus coûteuse, une à la fois.
@@ -251,6 +270,13 @@ export function step(S, dt = 1, opts = {}) {
   if (S.time - (S.lastHist ?? -60) >= 30) { S.lastHist = S.time; S.hist.push([Math.round(S.time), Math.round(S.credits), Math.round(F.net), F.pop]); if (S.hist.length > 120) S.hist.shift(); }
   S.flow = F;
   return ev;
+}
+
+/** Usure selon la production réelle, puis réparations : les machines les plus abîmées d'abord, sans rien demander au joueur. */
+function wear(S, F, m, away) {
+  const list = S.buildings.filter((b) => def(b).use?.entretien); let pool = F.serv.entretien.cap * m;
+  if (!away && !(S.relief > 0)) for (const b of list) b.hp = Math.max(0, (b.hp ?? 1) - useOf(S, b, 'entretien') * (F.b.get(b.id)?.x || 0) * m * WEAR.unit);
+  for (const b of list.sort((a, z) => (a.hp ?? 1) - (z.hp ?? 1) || a.id - z.id)) { const miss = (1 - (b.hp ?? 1)) / WEAR.unit; const q = Math.min(miss, pool); if (q > 0) { b.hp = Math.min(1, b.hp + q * WEAR.unit); pool -= q; } }
 }
 
 function people(S, F, dt, ev) {

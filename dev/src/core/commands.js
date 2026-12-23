@@ -11,7 +11,7 @@ export function newGame({ mode = 'normal', seed = Math.floor(Math.random() * 1e9
   const S = {
     v: 1, id, slot, seed, mode, time: 0, credits: MODES[mode].start, pr: 0, advance: 0, redress: 0, stage: 0, site: {}, feedSite: true,
     stock: { ...zero(), pierre: 20, bois: 10, repas: 40 }, reserve: Object.fromEntries(RES_KEYS.map((r) => [r, RES[r].reserve])), autosell: {},
-    buildings: [], nextId: 1, roads: startRoads(), sat: { repas: 1, commerce: 1, eau: 1, courant: 1, dechets: 1 }, relief: 0, occ: 1, hunger: 0, restore: 0, promo: 0,
+    buildings: [], nextId: 1, roads: startRoads(), sat: { repas: 1, commerce: 1, eau: 1, courant: 1, dechets: 1, entretien: 1 }, relief: 0, gv: 2, occ: 1, hunger: 0, restore: 0, promo: 0,
     techs: [], seenTech: [], orders: [], ordersDone: 0, orderSeq: 0, priority: 'equilibre', speed: 1, goal: 0, flags: {}, made: {}, hist: [],
   };
   const put = (type, c, r) => { const b = make(S, type, c, r); S.buildings.push(b); return b; };
@@ -77,7 +77,7 @@ export function demolish(S, id) {
 export const scrapOf = (b) => Math.round(def(b).cost * SCRAP * (b.type !== 'residence' && b.lvl > 1 ? 1 + UPGRADE_COST : 1));
 export const upgradePrice = (b) => Math.round(def(b).cost * UPGRADE_COST);
 export function canUpgrade(S, b) {
-  if (def(b).homes) return err('type'); if (b.lvl >= MAX_LEVEL) return err('max');
+  if (def(b).homes) return err('type'); if (b.lvl >= MAX_LEVEL || def(b).poll < 0) return err('max');
   const t = upgradeTech(b.type); if (t && !has(S, t)) return err('recherche', { tech: t });
   return canPay(S, upgradePrice(b));
 }

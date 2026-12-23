@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as C from '../src/core/commands.js';
 import * as E from '../src/core/economy.js';
-import { RES_KEYS, MODES, SERVICES, SERVICE_KEYS } from '../src/core/data.js';
+import { RES_KEYS, MODES, SERVICES, SERVICE_KEYS, WEAR, AIR } from '../src/core/data.js';
 import { suggest } from '../src/core/world.js';
 import { alerts } from '../src/core/goals.js';
 import { pack, open, checksum } from '../src/core/save.js';
@@ -64,4 +64,17 @@ test('Ancienne sauvegarde : réseau provisoire, puis fin annoncée, sans rien pe
   const S = town(['ferme', 'cuisine', ...homes(6), 'mine_fer', 'cimenterie']); run(S, 120); const env = pack(S, 'a'); const old = JSON.parse(env.state); delete old.relief; for (const k of SERVICE_KEYS) delete old.sat[k]; const state = JSON.stringify(old);
   const T = open({ ...env, version: 1, state, sum: checksum(state) }); assert.equal(T.relief, 1200); assert.equal(T.buildings.length, S.buildings.length); T.flow = E.compute(T); assert.ok(SERVICE_KEYS.every((k) => T.flow.cov[k] === 1));
   const ev = run(T, 1300); assert.ok(ev.some((e) => e.type === 'provisoire')); assert.equal(T.relief, 0);
+});
+
+test('Usure : sans atelier la cadence baisse sans jamais s’arrêter, avec un atelier tout revient', () => {
+  const S = town(['ferme', 'cuisine', ...homes(6), 'pompe', 'centrale', 'mine_fer', 'scierie', 'menuiserie', 'menuiserie']); for (const r of RES_KEYS) S.reserve[r] = 0; S.autosell = { bois: true, fer: true, mobilier: true }; S.feedSite = false;
+  const mine = of(S, 'mine_fer'); run(S, 3 * 3600); const f = S.flow.b.get(mine.id);
+  assert.ok(mine.hp < WEAR.ok, `état ${mine.hp}`); assert.ok(f.x < 1 && f.x >= WEAR.floor - 1e-6, `cadence ${f.x}`); assert.equal(f.causes[0].k, 'usure'); assert.ok(alerts(S).some((a) => a.id === 'entretien'));
+  S.stock.pierre = 20; const p = suggest(S, 'maintenance'); C.pave(S, C.build(S, 'maintenance', p.c, p.r).b); run(S, 3600); assert.ok(mine.hp > 0.95, `réparé ${mine.hp}`); assert.ok(S.flow.b.get(mine.id).x > f.x);
+});
+test('Usure : rien ne s’abîme pendant une absence', () => { const S = town(['ferme', 'cuisine', ...homes(6), 'mine_fer', 'scierie', 'menuiserie', 'menuiserie']); run(S, 900); const hp = S.buildings.map((b) => b.hp ?? 1); E.catchUp(S, 8 * 3600); S.buildings.forEach((b, i) => assert.ok((b.hp ?? 1) >= hp[i])); });
+test('Pollution : elle baisse avec la distance, coûte un revenu borné, et un parc la réduit', () => {
+  const S = C.newGame({ seed: 7 }); S.buildings = S.buildings.filter((b) => b.type !== 'carriere'); S.flow = E.compute(S); const clean = S.flow.money.homes; assert.equal(S.flow.airLost, 0); const h = of(S, 'residence');
+  S.buildings.push({ id: 90, type: 'acierie', c: h.c - 2, r: h.r, lvl: 1 }); const near = E.compute(S); assert.ok(near.money.homes < clean && near.money.homes > clean * (1 - AIR.loss)); assert.ok(near.airHomes > 0);
+  S.buildings.at(-1).c = 0; S.buildings.at(-1).r = 0; assert.equal(E.compute(S).airLost, 0); S.buildings.at(-1).c = h.c - 2; S.buildings.at(-1).r = h.r; S.buildings.push({ id: 91, type: 'parc', c: h.c, r: h.r - 2, lvl: 1 }); assert.ok(E.compute(S).airLost < near.airLost);
 });
