@@ -1,6 +1,6 @@
 # Inventaire de la bibliothèque d'assets
 
-Copie des packs du dossier local « ITER GAME » dont la licence permet la redistribution. Rien ici n'est chargé par le jeu : c'est une réserve.
+Copie des packs du dossier local « ITER GAME » de Kenney, KayKit et Quaternius. Rien ici n'est chargé par le jeu : c'est une réserve.
 
 Un fichier déjà présent à l'identique ailleurs dans le dépôt n'est pas recopié. `DEJA_PRESENTS.tsv` donne pour chacun son emplacement existant. Un modèle `.gltf` peut donc avoir son `.bin` ou sa texture à cet autre emplacement.
 
@@ -46,36 +46,41 @@ Total : 31 packs, 15802 fichiers, 595,7 Mo.
 
 - `asset v1` (43 images PNG du jeu) : toutes présentes à l'identique dans `assets/img2/`.
 
-## Packs écartés : aucune licence dans le dossier
+## Packs sans fichier de licence, ajoutés à la demande de Bastien
 
-Ce sont pour la plupart des versions complètes de KayKit, avec leurs fichiers sources. Elles restent sur l'ordinateur de Bastien.
+Le dossier local de ces packs ne contient pas de licence. Vérification du 23 décembre 2026 sur les pages des auteurs :
 
-| Pack | Taille locale |
-|---|---|
-| KayKit Adventurers 2.0 | 62,7 Mo |
-| KayKit Block Bits 1.0 | 19,4 Mo |
-| KayKit Board Game Bits 1.0 | 81,9 Mo |
-| KayKit Character Animations 1.1 | 111,0 Mo |
-| KayKit City Builder Bits 1.0 | 18,3 Mo |
-| KayKit Dungeon Pack 1.1 | 76,1 Mo |
-| KayKit Fantasy Weapons Bits 1.0 | 16,6 Mo |
-| KayKit Forest Nature Pack 1.0 | 231,8 Mo |
-| KayKit Furniture Bits 1.0 | 13,9 Mo |
-| KayKit Halloween Bits 1.0 | 21,5 Mo |
-| KayKit Holiday Bits 1.0 | 44,4 Mo |
-| KayKit Medieval Hexagon Pack 1.0.1 | 146,1 Mo |
-| KayKit Mixed Bag 1 | 19,2 Mo |
-| KayKit Mystery Monthly Series 4 (1.1) | 96,0 Mo |
-| KayKit Mystery Monthly Series 5 (1.1) | 94,5 Mo |
-| KayKit Mystery Monthly Series 6 (1.1) | 96,5 Mo |
-| KayKit Platformer Pack 1.0 | 108,2 Mo |
-| KayKit Prototype Bits 1.1 | 24,1 Mo |
-| KayKit RPG Tools Bits 1.0 | 16,2 Mo |
-| KayKit Resource Bits 1.0 | 42,3 Mo |
-| KayKit Restaurant Bits 1.0 | 45,9 Mo |
-| KayKit Skeletons 1.1 | 36,9 Mo |
-| KayKit Space Base Bits 1.0 | 18,5 Mo |
-| Farm Buildings by Quaternius | 11,4 Mo |
+- KayKit : le champ de licence indique CC0 1.0 sur les trois pages itch.io consultées ([Adventurers](https://kaylousberg.itch.io/kaykit-adventurers), [Block Bits](https://kaylousberg.itch.io/block-bits), [Restaurant Bits](https://kaylousberg.itch.io/kaykit-restaurant-bits)). Elles ne précisent pas si les versions payantes EXTRA et SOURCE sont couvertes. L'auteur demande de ne pas revendre les packs tels quels. Les pages des autres packs n'ont pas été consultées.
+- Quaternius : la [page du pack](https://quaternius.com/packs/farmbuildings.html) indique CC0 1.0.
+
+| Pack | Auteur | Contenu copié | Taille | Déjà dans le dépôt |
+|---|---|---|---|---|
+| Farm Buildings by Quaternius | Quaternius | 13 fbx, 13 mtl, 13 obj, 1 png | 3,2 Mo | 0 |
+| KayKit Adventurers 2.0 | Kay Lousberg (kaylousberg.com) | 60 png, 57 fbx, 32 obj, 27 bin, 27 gltf, 27 mtl, 3 glb | 9,7 Mo | 259 |
+| KayKit Block Bits 1.0 | Kay Lousberg (kaylousberg.com) | 116 fbx, 58 mtl, 58 obj, 3 png | 11,9 Mo | 122 |
+| KayKit Board Game Bits 1.0 | Kay Lousberg (kaylousberg.com) | 486 fbx, 461 png, 243 bin, 243 gltf, 243 mtl, 243 obj | 71,9 Mo | 0 |
+| KayKit Character Animations 1.1 | Kay Lousberg (kaylousberg.com) | rien de nouveau | 0,0 Mo | 33 |
+| KayKit City Builder Bits 1.0 | Kay Lousberg (kaylousberg.com) | 64 fbx, 32 mtl, 32 obj, 3 jpg | 5,7 Mo | 356 |
+| KayKit Dungeon Pack 1.1 | Kay Lousberg (kaylousberg.com) | 566 fbx, 287 obj, 180 bin, 91 gltf, 14 png | 38,0 Mo | 615 |
+| KayKit Fantasy Weapons Bits 1.0 | Kay Lousberg (kaylousberg.com) | 96 fbx, 49 mtl, 49 obj, 48 bin, 48 gltf, 7 png | 11,1 Mo | 0 |
+| KayKit Forest Nature Pack 1.0 | Kay Lousberg (kaylousberg.com) | 3176 fbx, 1485 obj, 4 png | 143,9 Mo | 4902 |
+| KayKit Furniture Bits 1.0 | Kay Lousberg (kaylousberg.com) | 148 fbx, 74 bin, 74 gltf, 74 mtl, 74 obj, 12 png, 4 jpg | 10,8 Mo | 0 |
+| KayKit Halloween Bits 1.0 | Kay Lousberg (kaylousberg.com) | 204 fbx, 56 obj, 36 bin, 36 gltf, 3 jpg | 12,0 Mo | 334 |
+| KayKit Holiday Bits 1.0 | Kay Lousberg (kaylousberg.com) | 276 fbx, 146 mtl, 146 obj, 138 bin, 138 gltf, 8 png | 32,1 Mo | 0 |
+| KayKit Medieval Hexagon Pack 1.0.1 | Kay Lousberg (kaylousberg.com) | 376 fbx, 306 obj, 184 gltf, 183 bin, 15 png, 4 jpg, 1 mtl | 50,2 Mo | 1694 |
+| KayKit Mixed Bag 1 | Kay Lousberg (kaylousberg.com) | 118 fbx, 99 mtl, 99 obj, 2 png | 10,5 Mo | 128 |
+| KayKit Mystery Monthly Series 4 (1.1) | Kay Lousberg (kaylousberg.com) | rien de nouveau | 0,0 Mo | 483 |
+| KayKit Mystery Monthly Series 5 (1.1) | Kay Lousberg (kaylousberg.com) | rien de nouveau | 0,0 Mo | 407 |
+| KayKit Mystery Monthly Series 6 (1.1) | Kay Lousberg (kaylousberg.com) | 116 png, 86 fbx, 43 mtl, 43 obj, 36 bin, 36 gltf, 14 glb | 42,9 Mo | 8 |
+| KayKit Platformer Pack 1.0 | Kay Lousberg (kaylousberg.com) | 310 fbx, 195 mtl, 195 obj, 155 bin, 155 gltf, 20 png | 42,4 Mo | 2281 |
+| KayKit Prototype Bits 1.1 | Kay Lousberg (kaylousberg.com) | 171 fbx, 96 mtl, 96 obj, 6 png, 4 jpg | 11,1 Mo | 182 |
+| KayKit Resource Bits 1.0 | Kay Lousberg (kaylousberg.com) | 264 fbx, 133 obj, 2 png | 23,8 Mo | 403 |
+| KayKit Restaurant Bits 1.0 | Kay Lousberg (kaylousberg.com) | 450 fbx, 237 mtl, 237 obj, 225 bin, 225 gltf, 6 png, 4 jpg | 34,6 Mo | 0 |
+| KayKit RPG Tools Bits 1.0 | Kay Lousberg (kaylousberg.com) | 138 fbx, 89 mtl, 89 obj, 2 png | 9,3 Mo | 158 |
+| KayKit Skeletons 1.1 | Kay Lousberg (kaylousberg.com) | 44 fbx, 19 gltf, 19 mtl, 19 obj, 13 png, 6 bin, 6 glb | 10,9 Mo | 25 |
+| KayKit Space Base Bits 1.0 | Kay Lousberg (kaylousberg.com) | 138 fbx, 94 mtl, 94 obj, 4 jpg, 2 png | 11,1 Mo | 144 |
+
+Total : 24 packs, 16029 fichiers, 597,2 Mo. Les packs marqués « rien de nouveau » sont entièrement présents ailleurs, hors formats non copiés.
 
 ## Formats non copiés
 
