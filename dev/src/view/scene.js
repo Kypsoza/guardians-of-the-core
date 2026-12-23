@@ -3,7 +3,7 @@
 // ombres recalculées seulement quand la ville change, netteté ajustée à la vitesse mesurée.
 import * as THREE from 'three';
 import { N, SITE, SIZE, BUILDINGS, STAGES } from '../core/data.js';
-import { terrain, key, inside, placeError, connection, occupancy } from '../core/world.js';
+import { terrain, key, inside, placeError, occupancy, around, roadError } from '../core/world.js';
 import { Shape, unpack } from './geo.js';
 import { CUSTOM, parts, SMOKE } from './buildings.js';
 
@@ -209,7 +209,7 @@ export function createScene(host, models, hooks = {}) {
       if (live) w.f += (dt * w.v) / T; if (w.f >= 1 || !roadSet.has(w.b)) { if (!roadSet.has(w.b)) w.b = cells[0]; const x = w.b % N; const y = (w.b - x) / N; const o = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => (inside(x + dx, y + dy) ? key(x + dx, y + dy) : -1)).filter((k) => roadSet.has(k)); const fwd = o.filter((k) => k !== w.a); const list = fwd.length ? fwd : o; if (!list.length) continue; const nb = list[Math.floor(Math.random() * list.length)]; w.a = w.b; w.b = nb; w.f = 0; }
       const [x, z, rot] = along([w.a, w.b], w.f, w.side); w.x = w.x == null ? x : w.x + (x - w.x) * Math.min(1, dt * 5); w.z = w.z == null ? z : w.z + (z - w.z) * Math.min(1, dt * 5); putMover(w.m, w.x, 0.1 + Math.abs(Math.sin(now * 0.009 + w.ph)) * 0.05, w.z, rot, 0.62);
     }
-    if (live && !quality.low) for (const b of S.buildings) { const pts = SMOKE[b.type]; if (pts && S.flow?.b.get(b.id)?.x > 0.05 && Math.random() < dt * 1.6) { const [x, z] = center(b); const p = pts[Math.floor(Math.random() * pts.length)]; puffs.push({ x: x + p[0], y: p[1] + 0.1, z: z + p[2], t: 0 }); } }
+    if (live && !quality.low && !hooks.calm?.()) for (const b of S.buildings) { const pts = SMOKE[b.type]; if (pts && S.flow?.b.get(b.id)?.x > 0.05 && Math.random() < dt * 1.6) { const [x, z] = center(b); const p = pts[Math.floor(Math.random() * pts.length)]; puffs.push({ x: x + p[0], y: p[1] + 0.1, z: z + p[2], t: 0 }); } }
     for (let i = puffs.length - 1; i >= 0; i -= 1) { const p = puffs[i]; p.t += dt; if (p.t > 2.4) { puffs.splice(i, 1); continue; } const k = p.t / 2.4; putMover('p/puff', p.x + k * 0.8, p.y + k * 1.7, p.z - k * 0.3, 0, 0.12 + 0.22 * Math.sin(Math.PI * Math.min(1, k * 1.05)), 60); }
     for (const k of movers.values()) { k.m.count = k.n; k.m.instanceMatrix.needsUpdate = true; }
     if (live) { jib.rotation.y = Math.sin(now * 0.00016) * 1.5 + 2.4; hookY = 2.6 + Math.sin(now * 0.0005) * 1.4; } load.userData.cable.scale.y = hookY; load.userData.cable.position.y = -hookY; load.userData.beam.position.y = -hookY - 0.35; load.userData.beam.visible = S.stage < STAGES.length;
@@ -218,16 +218,23 @@ export function createScene(host, models, hooks = {}) {
   // --- Sélection, pose, étiquettes -----------------------------------------------------------------------
   const ringMat = new THREE.MeshBasicMaterial({ color: 0xffffff }); const ring = new THREE.Group();
   { const L = 3.98; for (const s of [-1, 1]) { const a = new THREE.Mesh(new THREE.BoxGeometry(L, 0.1, 0.13), ringMat); a.position.set(0, 0.09, (s * L) / 2); const b = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.1, L), ringMat); b.position.set((s * L) / 2, 0.09, 0); ring.add(a, b); } } ring.visible = false; scene.add(ring);
-  const zoneMat = new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.42, depthWrite: false }); let zoneMesh = null; let ghostRoad = null; let ghost = null; let selected = 0;
+  const zoneMat = new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.42, depthWrite: false }); let zoneMesh = null; let ghost = null; let selected = 0;
   const tile = new THREE.Mesh(new THREE.PlaneGeometry(4, 4).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x35c46a, transparent: true, opacity: 0.55, depthWrite: false })); tile.visible = false; tile.position.y = 0.16; scene.add(tile);
+  // Tracé des routes : un doigt dessine, deux doigts déplacent la carte.
+  let pen = false; let pathMesh = null;
+  function drawAccess() { // bords possibles des bâtiments qui attendent une route
+    if (pathMesh) { scene.remove(pathMesh); pathMesh.geometry.dispose(); pathMesh = null; } if (!pen) return; const s = new Shape(); const occ = occupancy(S); let n = 0;
+    for (const b of S.buildings) if (b.far) for (const [c, r] of around(b.c, b.r)) if (!roadError(S, c, r, occ) && !roadSet.has(key(c, r))) { const x = wx(c) + 0.15; const z = wx(r) + 0.15; const w = T - 0.3; s.quad([x, 0.13, z + w], [x + w, 0.13, z + w], [x + w, 0.13, z], [x, 0.13, z], 0xffffff); n += 1; }
+    if (n) { pathMesh = new THREE.Mesh(s.geometry(), zoneMat); scene.add(pathMesh); }
+  }
+  function setPen(on) { pen = on; drag.stroke = null; drawAccess(); }
   function setGhost(g) { // { type, c, r, id } ou null
     const same = g && ghost && g.type === ghost.type; ghost = g ? { ...g } : null; tile.visible = !!g;
-    if (zoneMesh && !same) { scene.remove(zoneMesh); zoneMesh.geometry.dispose(); zoneMesh = null; } if (ghostRoad) { scene.remove(ghostRoad); ghostRoad.geometry.dispose(); ghostRoad = null; } entities.delete('ghost');
+    if (zoneMesh && !same) { scene.remove(zoneMesh); zoneMesh.geometry.dispose(); zoneMesh = null; } entities.delete('ghost');
     for (const e of entities.values()) if (e.id) e.hide = !!g?.id && e.id === g.id;
     if (g) {
       const why = placeError(S, g.type, g.c, g.r, g.id); ghost.why = why; const x = wx(g.c) + SIZE; const z = wx(g.r) + SIZE; tile.position.x = x; tile.position.z = z; tile.material.color.set(why ? 0xf0503c : 0x35c46a);
       const src = g.id ? S.buildings.find((b) => b.id === g.id) : { id: S.nextId, type: g.type, lvl: 1, act: 1 }; entities.set('ghost', { x, z, list: parts(src), lift: 0.18 });
-      if (!why) { const rest = g.id ? { ...S, buildings: S.buildings.filter((b) => b.id !== g.id) } : S; const occ = occupancy(rest); const cells = connection(rest, g.c, g.r, occ); if (cells?.length) { ghostRoad = new THREE.Mesh(roadShape(cells, true).geometry(), paint); ghostRoad.position.y = 0.06; scene.add(ghostRoad); } }
       const kind = BUILDINGS[g.type].terrain; if (kind && !zoneMesh) { const s = new Shape(); const t = terrain(S.seed); t.forEach((k, i) => { if (k !== kind) return; const cx = wx(i % N); const cz = wx(Math.floor(i / N)); s.quad([cx, 0.13, cz + T], [cx + T, 0.13, cz + T], [cx + T, 0.13, cz], [cx, 0.13, cz], 0xffffff); }); zoneMesh = new THREE.Mesh(s.geometry(), zoneMat); scene.add(zoneMesh); }
     }
     sync(true); return ghost?.why ?? null;
@@ -253,9 +260,9 @@ export function createScene(host, models, hooks = {}) {
     if (sig) for (const b of S.buildings) { const o = entities.get(b.id); if (!o) pop(b.id, 'new'); else if (o.look !== `${b.lvl}${b.act || ''}`) pop(b.id); }
     sig = s; for (const [id, e] of [...entities]) if (e.id && !S.buildings.some((b) => b.id === id)) entities.delete(id);
     for (const b of S.buildings) { const [x, z] = center(b); entities.set(b.id, { id: b.id, x, z, look: `${b.lvl}${b.act || ''}`, list: ghost?.id === b.id ? [] : parts(b), scale: entities.get(b.id)?.scale }); }
-    drawDecor(); layout();
+    drawDecor(); layout(); drawAccess();
   }
-  function setState(next) { S = next; sig = ''; roadKey = ''; siteKey = ''; entities.clear(); trips.length = 0; people.length = 0; ghost = null; tile.visible = false; selected = 0; roadSet = new Set(S.roads); drawLand(); sync(true); sig ||= '-'; }
+  function setState(next) { S = next; sig = ''; roadKey = ''; siteKey = ''; entities.clear(); trips.length = 0; people.length = 0; ghost = null; pen = false; tile.visible = false; selected = 0; roadSet = new Set(S.roads); drawLand(); sync(true); sig ||= '-'; }
 
   // --- Caméra -----------------------------------------------------------------------------------------
   const cam = { x: 0, z: 9, d: 50, yaw: Math.PI / 4, tx: 0, tz: 9, td: 50, tyaw: Math.PI / 4, vx: 0, vz: 0, ox: 0, oy: 0, tox: 0, toy: 0 }; const size = { w: 1, h: 1 }; const LIM = { min: 20, max: 92 };
@@ -277,14 +284,20 @@ export function createScene(host, models, hooks = {}) {
   // Gestes : un doigt déplace, deux doigts zooment ; un appui court sélectionne.
   const drag = { on: false, pts: new Map(), moved: 0, ghost: false, last: null, t: 0 }; const el = gl.domElement; el.style.touchAction = 'none';
   const spread = () => { const [a, b] = [...drag.pts.values()]; return { d: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; };
-  el.addEventListener('pointerdown', (e) => { try { el.setPointerCapture(e.pointerId); } catch { /* pointeur déjà relâché */ } drag.pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); cam.vx = 0; cam.vz = 0; if (drag.pts.size === 1) { drag.on = true; drag.moved = 0; drag.multi = false; drag.last = ground(e.clientX, e.clientY); if (ghost) { const [c, r] = cellAt(e.clientX, e.clientY, 0.5); drag.ghost = c >= ghost.c - 1 && c <= ghost.c + SIZE && r >= ghost.r - 1 && r <= ghost.r + SIZE; } else drag.ghost = false; } else { drag.multi = true; drag.pinch = spread(); } cam.tx = cam.x; cam.tz = cam.z; });
+  el.addEventListener('pointerdown', (e) => { try { el.setPointerCapture(e.pointerId); } catch { /* pointeur déjà relâché */ } drag.pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); cam.vx = 0; cam.vz = 0; if (drag.pts.size === 1) { drag.on = true; drag.moved = 0; drag.multi = false; drag.stroke = null; drag.start = cellAt(e.clientX, e.clientY, 0); drag.last = ground(e.clientX, e.clientY); if (ghost) { const [c, r] = cellAt(e.clientX, e.clientY, 0.5); drag.ghost = c >= ghost.c - 1 && c <= ghost.c + SIZE && r >= ghost.r - 1 && r <= ghost.r + SIZE; } else drag.ghost = false; } else { drag.multi = true; drag.pinch = spread(); } cam.tx = cam.x; cam.tz = cam.z; });
   el.addEventListener('pointermove', (e) => {
     const p = drag.pts.get(e.pointerId); if (!p) return; drag.moved += Math.hypot(e.clientX - p.x, e.clientY - p.y); p.x = e.clientX; p.y = e.clientY;
-    if (drag.pts.size >= 2) { const s = spread(); cam.td = cam.d = Math.max(LIM.min, Math.min(LIM.max, (cam.d * drag.pinch.d) / Math.max(20, s.d))); drag.pinch = s; return; }
+    if (drag.pts.size >= 2) { const s = spread(); const a = ground(drag.pinch.x, drag.pinch.y); const b = ground(s.x, s.y); cam.tx = cam.x += a[0] - b[0]; cam.tz = cam.z += a[1] - b[1]; cam.td = cam.d = Math.max(LIM.min, Math.min(LIM.max, (cam.d * drag.pinch.d) / Math.max(20, s.d))); drag.pinch = s; aim(0); return; }
+    if (pen && !drag.multi) { if (drag.moved >= 8) trace(e.clientX, e.clientY); return; }
     if (drag.moved < 8 || !drag.last) return; if (drag.ghost && ghost) { const [c, r] = cellAt(e.clientX, e.clientY, 0); if (c - 1 !== ghost.c || r - 1 !== ghost.r) hooks.onGhost?.(Math.max(0, Math.min(N - SIZE, c - 1)), Math.max(0, Math.min(N - SIZE, r - 1))); return; }
     const g = ground(e.clientX, e.clientY); const dx = drag.last[0] - g[0]; const dz = drag.last[1] - g[1]; const now = performance.now(); const dt = Math.max(8, now - drag.t) / 1000; drag.t = now; cam.tx = cam.x += dx; cam.tz = cam.z += dz; cam.vx = cam.vx * 0.6 + (dx / dt) * 0.4; cam.vz = cam.vz * 0.6 + (dz / dt) * 0.4; aim(0); drag.last = ground(e.clientX, e.clientY);
   });
-  const up = (e) => { if (!drag.pts.delete(e.pointerId)) return; if (drag.pts.size) { const [p] = drag.pts.values(); drag.last = ground(p.x, p.y); return; } drag.on = false; if (performance.now() - drag.t > 90) { cam.vx = 0; cam.vz = 0; } if (drag.moved < 8 && !drag.multi && e.type === 'pointerup') { cam.vx = 0; cam.vz = 0; if (ghost) { const [c, r] = cellAt(e.clientX, e.clientY, 0); hooks.onGhost?.(Math.max(0, Math.min(N - SIZE, c - 1)), Math.max(0, Math.min(N - SIZE, r - 1))); } else hooks.onTap?.(pick(e.clientX, e.clientY)); } };
+  function trace(px, py) { // relie la dernière case touchée à la nouvelle, sans diagonale
+    const [c, r] = cellAt(px, py, 0); const first = !drag.stroke; if (first) drag.stroke = drag.start; let [x, y] = drag.stroke; const cells = first ? [[x, y]] : [];
+    while (x !== c || y !== r) { if (Math.abs(c - x) >= Math.abs(r - y)) x += Math.sign(c - x); else y += Math.sign(r - y); cells.push([x, y]); }
+    drag.stroke = [c, r]; if (cells.length) hooks.onRoad?.(cells, first);
+  }
+  const up = (e) => { if (!drag.pts.delete(e.pointerId)) return; if (drag.pts.size) { const [p] = drag.pts.values(); drag.last = ground(p.x, p.y); return; } drag.on = false; if (performance.now() - drag.t > 90) { cam.vx = 0; cam.vz = 0; } const drew = drag.stroke; drag.stroke = null; if (pen && !drag.multi) { if (drag.moved < 8 && e.type === 'pointerup') hooks.onRoad?.([cellAt(e.clientX, e.clientY, 0)], true, true); else if (drew) hooks.onRoad?.([], false, true); return; } if (drag.moved < 8 && !drag.multi && e.type === 'pointerup') { cam.vx = 0; cam.vz = 0; if (ghost) { const [c, r] = cellAt(e.clientX, e.clientY, 0); hooks.onGhost?.(Math.max(0, Math.min(N - SIZE, c - 1)), Math.max(0, Math.min(N - SIZE, r - 1))); } else hooks.onTap?.(pick(e.clientX, e.clientY)); } };
   el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
   el.addEventListener('wheel', (e) => { e.preventDefault(); cam.td = Math.max(LIM.min, Math.min(LIM.max, cam.td * Math.exp(e.deltaY * 0.0011))); }, { passive: false });
   let lost = false; el.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; }); el.addEventListener('webglcontextrestored', () => { lost = false; gl.shadowMap.needsUpdate = true; });
@@ -296,13 +309,15 @@ export function createScene(host, models, hooks = {}) {
     for (const [id, a] of anims) { const e = entities.get(id); a.t += dt / 0.55; if (!e || !e.slots) { anims.delete(id); continue; } const k = Math.min(1, a.t); e.scale = a.kind === 'new' ? 1 - (1 - k) ** 3 * Math.cos(k * 9) : 1 + Math.sin(k * Math.PI * 3) * (1 - k) * 0.16; if (k >= 1) { e.scale = 1; anims.delete(id); gl.shadowMap.needsUpdate = true; } refresh(e); }
     animate(dt, now, live);
     const sel = S.buildings.find((b) => b.id === selected); ring.visible = !!sel && !ghost; if (sel) { const [x, z] = center(sel); ring.position.set(x, 0, z); const p = 1 + Math.sin(now * 0.006) * 0.012; ring.scale.set(p, 1, p); }
-    if (live) { floatClock -= dt; if (floatClock <= 0) { floatClock = 1.4; hooks.onPulse?.(); } }
+    if (live) { floatClock -= dt; if (floatClock <= 0) { floatClock = 1.4; if (!hooks.calm?.()) hooks.onPulse?.(); } }
     for (let i = pool.length - 1; i >= 0; i -= 1) { const f = pool[i]; f.t += dt / 1.5; f.el.style.opacity = String(Math.min(1, (1 - f.t) * 3)); if (f.t >= 1) { f.el.remove(); pool.splice(i, 1); } }
     drawTags(); gl.render(scene, camera);
     quality.acc += dt; quality.n += 1; if (quality.acc >= 2) { quality.fps = quality.n / quality.acc; quality.calls = gl.info.render.calls; quality.tris = gl.info.render.triangles; quality.acc = 0; quality.n = 0; const target = hooks.fpsCap?.() === 30 ? 24 : 40; if (quality.auto && quality.fps < target) { quality.bad = (quality.bad || 0) + 1; if (quality.bad >= 2) { quality.bad = 0; if (quality.i < quality.steps.length - 1) { quality.i += 1; resize(); } else quality.low = true; } } else quality.bad = 0; }
   }
   return {
-    setState, sync, frame, setGhost, float, pop, quality, resize, cam, ground,
+    /** auto : s'adapte à la vitesse mesurée ; belle : netteté maximale ; fluide : plus légère, sans fumée. */
+    setQuality(mode) { quality.auto = mode === 'auto'; quality.i = mode === 'fluide' ? quality.steps.length - 1 : 0; quality.low = mode === 'fluide'; quality.bad = 0; resize(); },
+    setState, sync, frame, setGhost, setPen, float, pop, quality, resize, cam, ground,
     get ghost() { return ghost; },
     select(id) { selected = id || 0; if (id) pop(id); },
     look(x, z, d) { cam.tx = x; cam.tz = z; cam.vx = 0; cam.vz = 0; if (d) cam.td = d; },
@@ -310,6 +325,8 @@ export function createScene(host, models, hooks = {}) {
     lookSite(d = 40) { this.look(siteAt[0], siteAt[1], d); },
     turn(k) { cam.tyaw += (k * Math.PI) / 2; }, zoom(f) { cam.td = Math.max(LIM.min, Math.min(LIM.max, cam.td * f)); },
     inset(right, bottom) { cam.tox = right / 2; cam.toy = bottom / 2; },
+    /** Position à l'écran d'une case (ou du centre d'un bâtiment). */
+    screenOf(c, r, y = 0.2) { screen.set(wx(c), y, wx(r)).project(camera); const o = el.getBoundingClientRect(); return [o.left + (screen.x * 0.5 + 0.5) * size.w, o.top + (0.5 - screen.y * 0.5) * size.h]; },
     centerCell() { const x = cam.tx; const z = cam.tz; return [Math.floor((x + HALF) / T), Math.floor((z + HALF) / T)]; },
   };
 }

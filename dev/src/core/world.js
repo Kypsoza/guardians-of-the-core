@@ -41,6 +41,22 @@ export function startRoads() {
   return [...s];
 }
 
+const anchor = key(SITE.c - 1, SITE.r - 1);
+/** Anneau du chantier et route du pont : toujours en place, ils relient la ville au monde. */
+export const fixedRoad = (k) => { const c = k % N; const r = (k - c) / N; const a = SITE.c - 1; const b = SITE.c + SITE.size; return (r === a && c >= a) || (c >= a && c <= b && r >= a && r <= b); };
+/** Cases de route réellement reliées au chantier. */
+const nets = new WeakMap(); // même tableau et même longueur : même réseau
+export function network(roads) {
+  const hit = nets.get(roads); if (hit && hit.n === roads.length) return hit.seen;
+  const all = new Set(roads); const seen = new Set(all.has(anchor) ? [anchor] : []); const queue = [...seen];
+  while (queue.length) { const k = queue.pop(); const x = k % N; const y = (k - x) / N; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const n = key(x + dx, y + dy); if (inside(x + dx, y + dy) && all.has(n) && !seen.has(n)) { seen.add(n); queue.push(n); } } }
+  nets.set(roads, { n: roads.length, seen }); return seen;
+}
+export const around = (c, r) => { const out = []; for (let k = 0; k < SIZE; k += 1) out.push([c + k, r + SIZE], [c + SIZE, r + k], [c + k, r - 1], [c - 1, r + k]); return out.filter(([x, y]) => inside(x, y)); };
+export const linked = (net, c, r) => around(c, r).some(([x, y]) => net.has(key(x, y)));
+/** Peut-on poser une route ici ? */
+export function roadError(S, c, r, occ = occupancy(S)) { if (!inside(c, r)) return 'hors'; if (inSite(c, r)) return 'chantier'; if (terrain(S.seed)[key(c, r)] === 'eau') return 'eau'; if (occ.has(key(c, r))) return 'occupe'; return null; }
+
 export const footprint = (c, r) => { const out = []; for (let y = 0; y < SIZE; y += 1) for (let x = 0; x < SIZE; x += 1) out.push([c + x, r + y]); return out; };
 const inSite = (c, r) => c >= SITE.c && r >= SITE.r && c < SITE.c + SITE.size && r < SITE.r + SITE.size;
 
@@ -65,12 +81,11 @@ export function placeError(S, type, c, r, ignoreId = 0, occ = occupancy(S, ignor
   return connection(S, c, r, occ) ? null : 'acces';
 }
 
-/** Cases de route à poser pour raccorder la parcelle (tableau vide si elle touche déjà une route, null si impossible). */
+/** Plus court tracé pour raccorder la parcelle (tableau vide si elle touche déjà une route, null si impossible). */
 export function connection(S, c, r, occ = occupancy(S)) {
-  const roads = new Set(S.roads); const t = terrain(S.seed);
+  const roads = network(S.roads); const t = terrain(S.seed);
   const own = new Set(footprint(c, r).map(([x, y]) => key(x, y)));
-  const ring = [];
-  for (let k = 0; k < SIZE; k += 1) ring.push([c + k, r + SIZE], [c + SIZE, r + k], [c + k, r - 1], [c - 1, r + k]);
+  const ring = around(c, r);
   const from = new Map(); const queue = [];
   for (const [x, y] of ring) {
     if (!inside(x, y)) continue; const k = key(x, y);
@@ -93,9 +108,10 @@ export function connection(S, c, r, occ = occupancy(S)) {
 export function suggest(S, type, c0 = 11, r0 = 17, ignoreId = 0) {
   let best = null; let bd = Infinity; const occ = occupancy(S, ignoreId);
   for (let r = 0; r < N - 1; r += 1) for (let c = 0; c < N - 1; c += 1) {
+    const near = (c - c0) ** 2 + (r - r0) ** 2; if (near >= bd) continue;
     const link = placeError(S, type, c, r, ignoreId, occ) ? null : connection(S, c, r, occ);
     if (!link) continue;
-    const d = (c - c0) ** 2 + (r - r0) ** 2 + link.length * 6;
+    const d = near + link.length * 6;
     if (d < bd) { bd = d; best = { c, r }; }
   }
   return best;

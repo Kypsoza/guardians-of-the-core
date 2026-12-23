@@ -15,7 +15,7 @@ PAL = {'bleu': {'body': 0x2678dc, 'trim': 0x1d5fb4}, 'orange': {'body': 0xe8823a
        'jaune': {'body': 0xffb61b, 'trim': 0xe39a10}, 'tuile': {'body': 0xd8663a, 'trim': 0xb9502c}, 'sarcelle': {'body': 0x22a7a6, 'trim': 0x178584}}
 USED = ['ind/building-e@bleu', 'ind/building-m@orange', 'ind/building-c@bleu', 'ind/building-h@tuile', 
         'ind/building-i@tuile', 'ind/chimney-medium', 'ind/detail-tank-large',
-        'ind/shipping-container-a', 'ind/shipping-container-b', 'ind/shipping-container-c', 'ind/water-tower', 
+        'ind/shipping-container-a', 'ind/shipping-container-b', 'ind/shipping-container-c', 'ind/water-tower', 'ind/building-n@orange', 'ind/building-k@sarcelle', 'ind/chimney-large',
         'com/detail-parasol-a', 'com/detail-parasol-b', 'car/truck', 'car/truck-flat', 'car/delivery', 'car/van', 'car/tractor', 'car/tractor-shovel', 'car/garbage-truck',
         'fac/hopper-high-round', 'fac/hopper-high-square', 'fac/conveyor-long-sides', 'fac/crane', 'fac/robot-arm-a', 'fac/box-large', 
         'fan/stall-red', 'fan/stall-green', 'fan/cart-high', 'fan/fountain-round', 
