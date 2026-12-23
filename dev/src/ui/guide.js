@@ -35,7 +35,7 @@ export function createGuide({ get, view, box, prefs }) {
     if (f.zone) { if (u.panel?.k === 'zone') return ['zonebuy', q('#pbody [data-a=buyzone]')]; const z = zoneFor(S(), f.zone); if (z < 0) return null; const [c, r] = zoneBox(z); return ['zone', { at: [c + ZONE / 2, r + ZONE / 2, 1], d: 70 }]; }
     if (f.idle || f.see) { const b = S().buildings.find((x) => (f.idle ? x.id === f.idle : x.type === f.see)); if (!b) return null; if (u.panel?.k !== 'building' || u.panel.id !== b.id) return ['tap', mid(b), t(b.type)]; if (f.up) { const x = q('#pbody [data-a=upgrade]:not([aria-disabled])'); return x ? ['up', x] : ['']; } return f.idle && !works(b) ? ['resume', q('#pbody [data-a=pause]')] : ['']; }
     const tab = TAB[f.open] || 'manage'; if (u.panel?.k !== tab) return ['tab', q(`#tabs [data-v=${tab}]`), t(tab)]; if (tab === 'manage' && u.page !== f.open) return ['tab', page(f.open), t(f.open)];
-    if (tab === 'site' && !S().land) { const p = f.open === 'pays' ? 'pays' : 'etape'; if (u.site !== p) return ['tab', q(`#ptabs [data-v=${p}]`), t(`page_${p}`)]; if (f.land) { const x = q(`#pbody [data-a=sign][data-v=${f.land}]:not([aria-disabled])`); if (x) return ['sign', x]; } }
+    if (tab === 'site' && !S().land) { const p = f.page || (f.open === 'pays' ? 'pays' : 'etape'); if (u.site !== p) return ['tab', q(`#ptabs [data-v=${p}]`), t(`page_${p}`)]; if (f.land) { const x = q(`#pbody [data-a=sign][data-v=${f.land}]:not([aria-disabled])`); if (x) return ['sign', x]; } }
     if (f.open === 'recherche') { const x = q('#pbody .tech.prete [data-a=learn]'); if (x) return ['learn', x]; } return [''];
   }
   let trail = null; let last = 0; let flow = false; // `trail` : parcours demandé par le joueur ; sinon la main attend qu'il hésite

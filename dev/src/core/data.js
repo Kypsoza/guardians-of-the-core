@@ -1,7 +1,9 @@
 // Données de jeu (GDD V5.1). Aucun rendu ici : tout l'équilibrage se règle dans ce fichier.
 // Unités : quantités par minute simulée, argent en crédits, recherche en points (PR).
 
-export const VERSION = '6.2.0';
+import { MONUMENTS } from './chapters.js';
+
+export const VERSION = '7.0.0';
 // La carte fait 4 × 4 zones de 12 cases. Les quatre du centre sont offertes, les douze autour s'achètent.
 export const N = 48; export const ZONE = 12; export const OFF = 12; // OFF : décalage de l'ancienne carte de 24 cases
 export const SITE = { c: 21, r: 21, size: 6 }; // chantier central
@@ -33,6 +35,7 @@ export const RES = {
   // Pièces d'ITER, fabriquées par les pays partenaires. Elles ne servent qu'au chantier : ni réserve, ni vente.
   bobine: { rank: 3, price: 900, part: true }, ecran: { rank: 3, price: 90, part: true }, alim: { rank: 3, price: 350, part: true }, diverteur: { rank: 3, price: 260, part: true },
   secteur: { rank: 4, price: 2600, part: true }, paroi: { rank: 4, price: 420, part: true }, solenoide: { rank: 4, price: 2400, part: true },
+  module: { rank: 4, price: 700, reserve: 4 }, // module de fusion, pour les villes de l'énergie
 };
 for (const r of Object.values(RES)) { r.sale ??= 0; r.reserve ??= 0; }
 export const RES_KEYS = Object.keys(RES).sort((a, b) => RES[a].rank - RES[b].rank);
@@ -89,11 +92,14 @@ export const BUILDINGS = {
   solaire: { cat: 'services', essential: true, serv: { courant: 14 }, cost: 320, mats: { beton: 8 }, jobs: {}, upkeep: [1, 0] },
   maintenance: { cat: 'services', essential: true, serv: { entretien: 20 }, cost: 200, mats: { pierre: 15 }, jobs: { o: 3 }, upkeep: [3, 7] },
   tri: { cat: 'services', essential: true, poll: 0.2, serv: { dechets: 40 }, cost: 180, mats: { bois: 10 }, jobs: { o: 3 }, upkeep: [3, 7] },
+  fusion: { cat: 'services', after: 'derniere', essential: true, serv: { courant: 260 }, cost: 14000, mats: { module: 6, beton: 100 }, jobs: { s: 3 }, upkeep: [40, 60] },
+  assemblage: { cat: 'industrie', after: 'derniere', in: { conducteur: 1.5, alliage: 3, electronique: 2 }, out: { module: 1 }, cost: 12000, mats: { beton: 80, pieces: 30, electronique: 30 }, jobs: { i: 6, s: 3 }, use: { entretien: 6, courant: 20, eau: 4, dechets: 3 }, upkeep: [60, 120] },
   labo: { cat: 'savoir', pr: 2, cost: 280, mats: { pierre: 15 }, jobs: { t: 1 }, use: { courant: 3 }, upkeep: [6, 10] },
   institut: { cat: 'savoir', from: 7, pr: 9, cost: 3500, mats: { beton: 40, electronique: 15 }, jobs: { s: 10 }, use: { courant: 12 }, upkeep: [40, 60] },
   entrepot: { cat: 'savoir', store: 150, cost: 150, mats: { bois: 10 }, jobs: { o: 1 }, upkeep: [2, 2] },
+  ...MONUMENTS,
 };
-export const CATS = ['ville', 'vivres', 'services', 'extraction', 'industrie', 'savoir'];
+export const CATS = ['ville', 'vivres', 'services', 'extraction', 'industrie', 'savoir', 'monuments'];
 export const SIZE = 2; // tous les bâtiments occupent une parcelle de 2 × 2 cases
 export const BASE_STORE = 220;
 // Dix niveaux : la production monte plus vite que l'équipe et les charges, agrandir vaut donc mieux que multiplier.

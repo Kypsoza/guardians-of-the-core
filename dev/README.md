@@ -39,6 +39,10 @@ Pays partenaires : confié à un directeur, un pays est une usine de plus dans l
 
 Scène de fin : `src/ui/finale.js` enchaîne plasma, fête et bilan ; `view.film()` règle la nuit, le plasma, la foule et les feux d'artifice. Elle se lance une fois (`flags.film`) et se revoit depuis le chantier.
 
+Après le tokamak : `src/core/chapters.js` décrit les 17 projets (expériences, reconversion, pays, villes de l'énergie, relève), les sites reconvertis, les monuments, les recettes au choix, les bonus de placement, les responsables et les saisons. `stageOf()` renvoie alors le projet en cours ; `perksOf()` recalcule les gains durables.
+
+Mode test (Paramètres, onglet Test) : huit villes toutes prêtes (`assets/tests`, refaites par `node tools/make-towns.mjs`), des outils qui n'agissent que dans une partie de test, et le carnet de questions (`src/ui/notebook.js`). La partie principale n'est jamais modifiée.
+
 Main qui guide : `src/ui/guide.js` calcule le prochain geste (`route`) pour l'objectif en cours ou le remède d'une alerte. Le joueur fait toujours le geste lui-même.
 
 Les données du joueur utilisent leurs propres noms (`gotc5_`, base `gotc-v5`). La sauvegarde du jeu actuel n'est jamais ouverte ni modifiée : on regarde seulement si elle existe, pour offrir le cadeau de départ.

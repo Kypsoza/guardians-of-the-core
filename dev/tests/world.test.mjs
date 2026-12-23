@@ -50,7 +50,7 @@ test('Évènements : annoncés cinq minutes avant, sans rien détruire', () => {
 test('Dernière étape : elle attend trente scientifiques et une centrale', () => {
   const S = rich(); S.stage = 11; for (const [r, q] of Object.entries(STAGES[11].need)) S.site[r] = q; run(S, 10); assert.equal(S.stage, 11); add(S, 'centrale'); S.sat.savoirs = 1; for (let i = 0; i < Math.ceil(SCIENTISTS / 25) + 2; i += 1) add(S, 'residence', { lvl: 4, act: 4 }); run(S, 10); assert.equal(S.stage, 12); assert.equal(E.stageOf(S), null); run(S, 30);
 });
-test('Objectifs : ils mènent jusqu\'au tokamak terminé', () => { const S = rich(); S.stage = 12; S.goal = GOALS.length - 1; assert.equal(currentGoal(S), null); assert.equal(LAND_KEYS.length, 7); });
+test('Objectifs : ils mènent jusqu\'au tokamak terminé', () => { const S = rich(); S.stage = 12; S.goal = GOALS.findIndex((g) => g.id === 'j12'); assert.equal(currentGoal(S).id, 'x_essais'); S.goal = GOALS.length; assert.equal(currentGoal(S), null); assert.equal(LAND_KEYS.length, 7); });
 test('Pause des autres territoires : seul le pays affiché avance, sans matière gratuite', () => {
   const S = rich(); S.stage = 5; C.sign(S, 'inde'); const { L } = C.takeLand(S, 'inde'); const p = suggest(L, 'u_paroi'); for (const r of ['beton', 'acier']) L.stock[r] = 40; C.pave(L, C.build(L, 'u_paroi', p.c, p.r).b); for (const r of Object.keys(L.stock)) L.stock[r] = 0;
   const all = (r) => S.stock[r] + L.stock[r]; S.stock.acier = 90; S.stock.pieces = 60; S.focus = 'inde'; const t0 = S.time, l0 = L.time; const was = all('acier'); run(S, 300); assert.equal(S.time, t0); assert.equal(L.time, l0 + 300); assert.ok(S.stock.paroi > 0); assert.ok(all('acier') < was);

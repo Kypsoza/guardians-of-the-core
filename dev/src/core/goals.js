@@ -1,11 +1,13 @@
 // Objectifs qui guident la première heure, et alertes expliquées avec leur remède.
 import { BUILDINGS, RES_KEYS, NEEDS, SERVICES, SERVICE_KEYS, JOBS, PARTS, N } from './data.js';
 import { terrain, mine, zoneOpen, zoneContent, zoneBox, ZONES } from './world.js';
+import { PROJECTS, SITE_KEYS, MISSIONS_FOR_CITIES, CITIES_FOR_END } from './chapters.js';
 import { stockTotal, storeCap, running, def, reserveOf } from './economy.js';
 
 const count = (S, type) => S.buildings.filter((b) => b.type === type && !b.far).length;
 const built = (type, n = 1) => ({ id: `b_${type}`, build: type, done: (S) => count(S, type) >= n });
 const stage = (n) => ({ id: `j${n}`, open: 'chantier', done: (S) => S.stage >= n });
+const made = (S, ch) => S.done.filter((k) => PROJECTS[k].ch === ch).length; const aim = (id, done, page) => ({ id: `x_${id}`, open: 'chantier', page, done });
 const signed = (land) => ({ id: `p_${land}`, open: 'pays', land, done: (S) => !!S.partners[land] });
 const folk = (id, lvl) => ({ id, lvl, open: 'habitants', done: (S) => S.buildings.some((b) => b.lvl >= lvl && b.type === 'residence') });
 // La liste ne s'allonge que par la fin : les parties en cours retiennent leur rang.
@@ -23,6 +25,8 @@ export const GOALS = [
   built('mecanique'), folk('inge', 3), signed('inde'), { id: 'cuivre', zone: 'cuivre', done: (S) => hasLand(S, 'cuivre') }, built('mine_cuivre'), { id: 'charbon', zone: 'charbon', done: (S) => hasLand(S, 'charbon') }, built('mine_charbon'), built('fonderie'), signed('russie'), stage(6),
   { id: 'sable', zone: 'sable', done: (S) => hasLand(S, 'sable') }, built('sabliere'), built('verrerie'), built('electronique'), signed('japon'), signed('coree'), stage(7),
   signed('usa'), built('ecole'), built('institut'), folk('savant', 4), stage(8), signed('chine'), signed('allemagne'), stage(9), stage(10), stage(11), stage(12),
+  aim('essais', (S) => ['continuite', 'matiere', 'coordination'].every((k) => S.done.includes(k))), aim('derniere', (S) => S.done.includes('derniere')), aim('sites', (S) => SITE_KEYS.every((k) => S.sites[k]), 'sites'),
+  aim('projets', (S) => made(S, 'projets') >= MISSIONS_FOR_CITIES), built('assemblage'), built('fusion'), aim('villes', (S) => made(S, 'villes') >= CITIES_FOR_END), aim('releve', (S) => S.done.includes('releve')),
 ];
 export function currentGoal(S) { while (S.goal < GOALS.length && GOALS[S.goal].done(S)) S.goal += 1; return GOALS[S.goal] || null; }
 

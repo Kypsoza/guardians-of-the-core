@@ -1,0 +1,27 @@
+// Mode test et bac à sable : des parties à part, qui ne touchent jamais à la campagne.
+import { LAND_KEYS, RES, RES_KEYS, TECHS, STAGES } from './data.js';
+import { ZONES, owns } from './world.js';
+import { PROJECT_KEYS, PROJECTS, SEASONS, SEASON_LENGTH, seasonOf } from './chapters.js';
+import * as E from './economy.js';
+import { newGame, relink } from './commands.js';
+import { migrate } from './save.js';
+
+/** Ville toute prête, enregistrée à un moment précis d'une partie jouée par le joueur automatique (tools/make-towns.mjs). */
+export async function townOf(id) { const r = await fetch(`assets/tests/${id}.json`); if (!r.ok) throw new Error(`${id} ${r.status}`); return ready(await r.json()); }
+export function ready(raw) { const S = migrate(raw); S.slot = 'test'; S.id = `test-${Date.now().toString(36)}`; S.speed = 1; S.flags.tuto = 99; S.flags.film = S.stage >= STAGES.length; delete S.flags.news; relink(S); return S; }
+/** Tout est ouvert, sans objectif. */
+export function SANDBOX() {
+  const S = newGame({ slot: 'libre', mode: 'detente' }); Object.assign(S, { stage: STAGES.length, credits: 1e6, pr: 5000, techs: Object.keys(TECHS), done: [...PROJECT_KEYS] }); S.flags.film = true; S.flags.tuto = 99;
+  for (const id of LAND_KEYS) S.partners[id] = { mode: 'dir', lvl: 1 }; for (let z = 0; z < ZONES; z += 1) if (!owns(S, z)) S.zones.push(z); for (const r of RES_KEYS) if (!RES[r].part) S.stock[r] = 20; S.flow = E.compute(S); return S;
+}
+/** Outils réservés aux parties de test. */
+export function cheat(S, k) {
+  if (S.slot !== 'test') return { error: 'type' };
+  if (k === 'cash') S.credits += 50000; if (k === 'pr') S.pr += 1000;
+  if (k === 'mats') { const list = RES_KEYS.filter((r) => !RES[r].part && (S.flow.r[r].made > 0 || S.stock[r] > 0)); const room = Math.max(0, E.storeCap(S) - E.stockTotal(S)); for (const r of list) S.stock[r] += room / list.length; }
+  if (k === 'stage') { const st = E.stageOf(S); if (!st) return { error: 'type' }; for (const [r, q] of Object.entries(st.need)) S.site[r] = q; if (st.ch) S.hold = st.hold; else if (!E.serviceReady(S, st)) S.waive = S.stage; }
+  if (k === 'event') { S.event = null; S.nextEv = S.time; }
+  if (k === 'season') { S.time = (Math.floor(S.time / SEASON_LENGTH) + 1) * SEASON_LENGTH + 1; return { ok: true, season: SEASONS[seasonOf(S)] }; }
+  S.flow = E.compute(S); return { ok: true };
+}
+export const PROJECT_COUNT = Object.keys(PROJECTS).length;

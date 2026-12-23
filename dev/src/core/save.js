@@ -28,6 +28,9 @@ export function migrate(S) { // ajoute ici chaque évolution de format, sans jam
     S.roads = S.roads.map(cell); for (let c = OFF + old; c < N; c += 1) S.roads.push((SITE.r - 1) * N + c); S.zones = []; S.partners = {}; S.lands = {}; S.prog = {}; S.chal = {}; S.held = 0; S.event = null; if (S.time > 60) S.flags.news ??= 'complet';
   }
   for (const n of ['vetements', 'electronique', 'sante', 'savoirs']) S.sat[n] ??= 1;
+  // V7 : suite du jeu, responsables, recettes et monuments
+  S.done ??= []; S.sites ??= {}; S.ways ??= {}; S.crew ??= {}; S.project ??= null; S.hold ??= 0;
+  for (const L of Object.values(S.lands || {})) for (const r of RES_KEYS) { L.stock[r] ??= 0; L.reserve[r] ??= RES[r].reserve; }
   return attachAll(S);
 }
 /** Compare deux révisions : 'same', 'left', 'right' (la plus récente contient l'autre) ou 'conflict' (les deux ont évolué). */

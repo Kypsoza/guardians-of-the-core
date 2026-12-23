@@ -4,7 +4,8 @@
 import * as THREE from 'three';
 import { N, SITE, SIZE, BUILDINGS, STAGES, OFF, ZONE, LANDS } from '../core/data.js';
 import { terrain, key, inside, placeError, occupancy, around, roadError, mine, owns, zoneAt, zoneBox, zoneOpen, riverEdge, ZONES } from '../core/world.js';
-import { airOf } from '../core/economy.js';
+import { airOf, awaited } from '../core/economy.js';
+import { SEASONS, seasonOf } from '../core/chapters.js';
 import { Shape, unpack } from './geo.js';
 import { CUSTOM, parts, SMOKE, coil, sample, FLAG } from './buildings.js';
 
@@ -37,6 +38,10 @@ export function createScene(host, models, hooks = {}) {
   const sun = new THREE.DirectionalLight(0xfff0d2, 2.1); sun.position.set(-26, 44, 20); sun.castShadow = true;
   Object.assign(sun.shadow.camera, { left: -34, right: 34, top: 34, bottom: -34, near: 5, far: 110 }); sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.05; scene.add(sun, sun.target);
   const paint = new THREE.MeshLambertMaterial({ vertexColors: true });
+  // Feuillages : même matériau, dont la teinte suit la saison.
+  const leaf = new THREE.MeshLambertMaterial({ vertexColors: true }); const leafy = (name) => /^nat\/(Tree|Bush)|^p\/plane$/.test(name);
+  const SEASON = { printemps: { leaf: [1.08, 1.1, 0.9], ground: 0xb6e06a, k: 0.35 }, ete: { leaf: [1, 1, 1], ground: 0xd3cc62, k: 0.22 }, automne: { leaf: [3.1, 0.66, 0.3], ground: 0xd0b058, k: 0.36 }, hiver: { leaf: [2, 1.4, 3.6], ground: 0xeef3f3, k: 0.8 } };
+  const seasonNow = () => (hooks.decor?.() === false ? 'ete' : SEASONS[seasonOf(S)]);
   const camera = new THREE.PerspectiveCamera(28, 1, 4, 260);
 
   // --- Lots de pièces -------------------------------------------------------------------------------
@@ -49,7 +54,7 @@ export function createScene(host, models, hooks = {}) {
   function reserve(name, n) {
     const k = bucket(name); if (k.cap >= n && k.mesh) return k;
     if (k.mesh) { scene.remove(k.mesh); k.mesh.dispose(); }
-    k.cap = Math.max(4, Math.ceil(n * 1.5)); k.mesh = new THREE.InstancedMesh(models[name].g, paint, k.cap); k.mesh.frustumCulled = false; k.mesh.castShadow = k.cast; k.mesh.receiveShadow = true; scene.add(k.mesh);
+    k.cap = Math.max(4, Math.ceil(n * 1.5)); k.mesh = new THREE.InstancedMesh(models[name].g, leafy(name) ? leaf : paint, k.cap); k.mesh.frustumCulled = false; k.mesh.castShadow = k.cast; k.mesh.receiveShadow = true; scene.add(k.mesh);
     return k;
   }
   const entities = new Map(); // identifiant → { x, z, list, scale }
@@ -101,12 +106,12 @@ export function createScene(host, models, hooks = {}) {
     const x = (bounds[0] + bounds[2]) / 2; const z = (bounds[1] + bounds[3]) / 2; const half = Math.hypot(bounds[2] - bounds[0], bounds[3] - bounds[1]) / 2; sun.position.set(x - 26 * 1.5, 44 * 1.5, z + 20 * 1.5); sun.target.position.set(x, 0, z); sun.target.updateMatrixWorld(); Object.assign(sun.shadow.camera, { left: -half, right: half, top: half, bottom: -half, near: 5, far: 170 }); sun.shadow.camera.updateProjectionMatrix();
   }
   function drawLand() {
-    for (const o of [...landGroup.children]) { landGroup.remove(o); o.geometry.dispose(); }
+    for (const o of [...landGroup.children]) { landGroup.remove(o); o.geometry.dispose(); } const sn = SEASON[seasonNow()]; leaf.color.setRGB(...sn.leaf); const hue = {}; const turf = new THREE.Color(sn.ground); for (const k of Object.keys(TINT)) { hue[k] = new THREE.Color(tintOf(k)); if (k === 'herbe' || k === 'foret') hue[k].lerp(turf, k === 'herbe' ? sn.k : sn.k * 0.7); }
     const pad = 18; const a = -pad; const b = N + pad; const w = b - a + 1; const pos = []; const col = []; const idx = []; const cc = new THREE.Color(); const c2 = new THREE.Color();
     for (let r = a; r <= b; r += 1) for (let c = a; c <= b; c += 1) {
       const near = [[c, r], [c - 1, r], [c, r - 1], [c - 1, r - 1]].map(([x, y]) => kindAt(x, y)); const wet = near.filter((k) => k === 'eau').length; const jx = !inside(c, r) || wet ? hash(c, r, 3) * 0.7 - 0.35 : 0;
       const h = wet === 4 ? -1.5 : wet ? -0.12 : hill(c, r); pos.push(wx(c) + jx * T * 0.5, h, wx(r) + jx * 0.6);
-      cc.setRGB(0, 0, 0); for (const k of near) { c2.set(tintOf(k)); cc.r += c2.r / 4; cc.g += c2.g / 4; cc.b += c2.b / 4; }
+      cc.setRGB(0, 0, 0); for (const k of near) { cc.r += hue[k].r / 4; cc.g += hue[k].g / 4; cc.b += hue[k].b / 4; }
       if (wet) cc.set(0xf0e4c6); const v = 0.9 + noise(c / 2.6, r / 2.6, 5) * 0.2 - (h > 3 ? 0.05 : 0); if (h > 6.2) cc.lerp(c2.set(0xe9dcbc), 0.75); const own = [[c, r], [c - 1, r], [c, r - 1], [c - 1, r - 1]].filter(([x, y]) => mine(S, x, y)).length; if (own < 4) cc.lerp(c2.set(0x5f7f74), (inside(c, r) ? 0.42 : 0.55) * (1 - own / 4)); // hors de la ville, le sol s'éteint
       col.push(cc.r * v, cc.g * v, cc.b * v * 0.98);
     }
@@ -221,15 +226,30 @@ export function createScene(host, models, hooks = {}) {
       if (frame >= 1) { g.ring(0.1 + 3.1, 3.5, 4.2, 0.18, 0xf4f6f8, 54); for (let i = 0; i < 18; i += 1) { const a = ((i + 0.5) / 18) * Math.PI * 2; g.add(new Shape().box(0, 0, 0, 0.05, 1.1, 1.18, i % 3 ? 0x2678dc : 0x4a9bea), Math.cos(a) * 4.02, 0.35, Math.sin(a) * 4.02, -a); } g.ring(y0 + 0.65, 1.5, 2.9, 0.55, 0xb7c2cc, 48).ring(y0 + 1.2, 1.7, 2.7, 0.2, 0xffb61b, 48); }
     }
     machine(g, stage, part, y0);
+    const U = S.sites || {}; reuse(g, U);
     // Abords : cabanes, matériaux, balisage
-    g.box(-5.1, 0.1, 4.9, 1.7, 0.8, 0.85, 0x2678dc, 0.04).box(-5.1, 0.9, 4.9, 1.7, 0.75, 0.85, 0xf4f6f8, 0.04).box(-5.5, 1.1, 5.34, 0.35, 0.35, 0.04, 0x7fc4e8).box(-4.7, 1.1, 5.34, 0.35, 0.35, 0.04, 0x7fc4e8).box(-5.1, 0.12, 5.34, 0.36, 0.62, 0.05, 0xf4f6f8);
-    for (let i = 0; i < 3; i += 1) g.box(5.0, 0.1 + i * 0.16, 4.9, 1.5, 0.14, 0.9 - i * 0.12, i % 2 ? 0xd9b98a : 0xc69c66);
-    if (stage >= 3) for (let i = 0; i < 4; i += 1) g.box(-5.0, 0.1 + i * 0.15, -5.0 + (i % 2) * 0.1, 1.7, 0.13, 0.7, 0xe8823a);
+    if (!U.ateliers)     g.box(-5.1, 0.1, 4.9, 1.7, 0.8, 0.85, 0x2678dc, 0.04).box(-5.1, 0.9, 4.9, 1.7, 0.75, 0.85, 0xf4f6f8, 0.04).box(-5.5, 1.1, 5.34, 0.35, 0.35, 0.04, 0x7fc4e8).box(-4.7, 1.1, 5.34, 0.35, 0.35, 0.04, 0x7fc4e8).box(-5.1, 0.12, 5.34, 0.36, 0.62, 0.05, 0xf4f6f8);
+    if (!U.laboratoire) for (let i = 0; i < 3; i += 1) g.box(5.0, 0.1 + i * 0.16, 4.9, 1.5, 0.14, 0.9 - i * 0.12, i % 2 ? 0xd9b98a : 0xc69c66);
+    if (stage >= 3 && !U.hall) for (let i = 0; i < 4; i += 1) g.box(-5.0, 0.1 + i * 0.15, -5.0 + (i % 2) * 0.1, 1.7, 0.13, 0.7, 0xe8823a);
     if (stage < 1) for (let i = 0; i < 16; i += 1) { const a = (i / 16) * Math.PI * 2; g.box(Math.cos(a) * R, 0.1, Math.sin(a) * R, 0.09, 0.5, 0.09, i % 2 ? 0xffffff : 0xe8823a); if (i / 16 < part) g.add(new Shape().box(0, 0, 0, 1.5, 0.05, 1.3, 0xe8dcc0), Math.cos(a) * 2.6, 0.1, Math.sin(a) * 2.6, -a); }
     return g;
   }
+  /** Nouvel usage de chaque installation, visible autour de la machine. */
+  function reuse(g, U) {
+    if (U.hall) { const c = { campus: 0x8fd0e8, civil: 0xe8823a, logistique: 0x2678dc }[U.hall]; g.box(0, 0.1, -5.5, 9.6, 3.2, 0.9, 0xf4f8fb, 0.05).box(0, 0.9, -5.02, 9.0, 0.7, 0.06, c).box(0, 2.0, -5.02, 9.0, 0.7, 0.06, c); if (U.hall === 'campus') for (let i = 0; i < 7; i += 1) g.ball(-3.9 + i * 1.3, 3.5, -5.5, 0.42, 0x6fae48, 0.36, 7); else if (U.hall === 'civil') for (const x of [-3, 0, 3]) g.cyl(x, 3.3, -5.5, 0.3, 0.26, 1.3, 0xc3ced9, 10).cyl(x, 4.4, -5.5, 0.3, 0.3, 0.16, 0xe8823a, 10); else for (let i = 0; i < 8; i += 1) g.box(-4 + i * 1.15, 3.3, -5.5, 1.05, 0.5, 0.6, [0x2678dc, 0xffb61b, 0x35a58f, 0xd83a3a][i % 4], 0.02); }
+    if (U.ateliers) { g.box(-5.0, 0.1, 4.8, 1.8, 1.3, 1.7, 0xf2e3c2, 0.04).gable(-5.0, 1.4, 4.8, 1.8, 1.7, 0.5, U.ateliers === 'produire' ? 0x5c6b8a : 0xffb61b, 0.12, 0xf2e3c2).box(-5.0, 0.1, 5.68, 0.8, 0.9, 0.05, 0x24324c); if (U.ateliers === 'produire') g.cyl(-5.5, 1.5, 4.3, 0.16, 0.13, 1.2, 0x8b95a5, 8); else g.box(-5.0, 1.0, 5.7, 1.2, 0.3, 0.06, 0x2678dc); }
+    if (U.laboratoire) { g.cyl(5.0, 0.1, 4.8, 0.95, 0.95, 0.9, 0xf4f8fb, 20).ball(5.0, 1.0, 4.8, 0.92, U.laboratoire === 'universite' ? 0xd8663a : 0x7cc4e6, 0.72, 16).box(5.0, 0.1, 5.75, 0.5, 0.7, 0.1, 0x24324c); if (U.laboratoire === 'universite') for (const x of [-0.6, -0.2, 0.2, 0.6]) g.cyl(5.0 + x, 0.1, 5.75, 0.07, 0.07, 0.95, 0xffffff, 8); }
+    if (U.terrain === 'promenade') for (let i = 0; i < 7; i += 1) { const a = i * 0.9; g.cyl(4.9 + Math.cos(a) * 0.8, 0.1, -3.4 + Math.sin(a) * 0.9, 0.07, 0.05, 0.5, 0x8a5a36, 6).ball(4.9 + Math.cos(a) * 0.8, 0.85, -3.4 + Math.sin(a) * 0.9, 0.38, i % 2 ? 0x86b944 : 0xf0a7c4, 0.32, 8); } else if (U.terrain === 'essais') g.box(5.0, 0.1, -2.9, 1.5, 0.05, 3.6, 0x47546c).box(5.0, 0.16, -2.9, 0.1, 0.02, 3.4, 0xffffff).box(5.0, 0.15, -4.5, 1.4, 0.03, 0.2, 0xffffff).box(5.0, 0.16, -2.2, 0.5, 0.26, 0.9, 0xd83a3a, 0.08); else if (U.terrain === 'solaire') for (let i = 0; i < 4; i += 1) { const z = -4.5 + i * 0.95; g.quad([4.3, 0.2, z + 0.4], [5.8, 0.2, z + 0.4], [5.8, 0.62, z - 0.3], [4.3, 0.62, z - 0.3], 0x2456a8).box(5.05, 0.1, z - 0.2, 1.4, 0.35, 0.06, 0x8c97a8); }
+  }
+  // Villes de l'énergie : elles s'allument à l'horizon, au-delà des collines.
+  const far = new THREE.Group(); scene.add(far); let farKey = ''; const AWAY = { solaris: [-34, -58, 0xffb61b], ferrum: [-60, -8, 0xe8823a], verde: [-58, 40, 0x35a58f], nova: [6, -62, 0x8a63d2] };
+  function drawCities() {
+    const list = S.land ? [] : Object.keys(AWAY).filter((k) => S.done?.includes(k)); const k = list.join(); if (k === farKey) return; farKey = k; for (const o of [...far.children]) { far.remove(o); o.geometry.dispose(); }
+    for (const id of list) { const [x, z, hue] = AWAY[id]; const g = new Shape(); g.cyl(0, -3, 0, 9, 8, 3.2, 0x9ccb57, 26); for (let i = 0; i < 26; i += 1) { const a = i * 2.4; const r = Math.sqrt(i) * 1.45; const h = 7.2 * Math.exp(-r / 4.2) + 1 + hash(i, 3, x + 99) * 1.2; const px = Math.cos(a) * r; const pz = Math.sin(a) * r; g.box(px, 0.2, pz, 1.25, h, 1.25, i % 3 ? 0xf4f8fb : hue, 0.06).box(px, 0.2 + h, pz, 0.8, 0.14, 0.8, hue); for (let f = 0.8; f < h - 0.4; f += 0.8) g.box(px, f, pz, 1.29, 0.24, 1.29, 0x7cc4e6); } g.cyl(0, 8.4, 0, 0.1, 0.05, 2.4, 0xffffff, 6).ball(0, 11, 0, 0.3, hue, 0.3, 8); const m = new THREE.Mesh(g.geometry(), paint); m.position.set(x, hill(Math.floor((x + HALF) / T), Math.floor((z + HALF) / T)) + 0.6, z); far.add(m); }
+  }
   function drawSite() {
-    if (S.land) { if (siteKey === S.land) return false; siteKey = S.land; } const st = S.land ? null : STAGES[S.stage]; const part = st ? Object.keys(st.need).reduce((n, r) => n + Math.min(1, (S.site[r] || 0) / st.need[r]), 0) / Object.keys(st.need).length : 0; const q = Math.floor(part * 18) / 18; if (!S.land) { const k = `${S.stage}|${q}`; if (k === siteKey) return false; siteKey = k; } plasma.visible = !S.land && S.stage >= STAGES.length; crane.visible = !S.land && S.stage < 5;
+    drawCities();
+    if (S.land) { if (siteKey === S.land) return false; siteKey = S.land; } const st = S.land ? null : STAGES[S.stage]; const part = st ? Object.keys(st.need).reduce((n, r) => n + Math.min(1, (S.site[r] || 0) / st.need[r]), 0) / Object.keys(st.need).length : 0; const q = Math.floor(part * 18) / 18; if (!S.land) { const k = `${S.stage}|${q}|${Object.values(S.sites || {})}`; if (k === siteKey) return false; siteKey = k; } plasma.visible = !S.land && S.stage >= STAGES.length; crane.visible = !S.land && S.stage < 5;
     if (siteMesh) { scene.remove(siteMesh); siteMesh.geometry.dispose(); }
     siteMesh = new THREE.Mesh((S.land ? dockShape(S.land) : siteShape(S.stage, q)).geometry(), paint); siteMesh.position.set(siteAt[0], 0, siteAt[1]); siteMesh.castShadow = true; siteMesh.receiveShadow = true; scene.add(siteMesh); return true;
   }
@@ -237,12 +257,40 @@ export function createScene(host, models, hooks = {}) {
   // --- Véhicules, passants, fumée : purement décoratifs ---------------------------------------------------
   const movers = new Map(); // modèle → lot mobile
   function mover(name, max) { let k = movers.get(name); if (!k) { const m = new THREE.InstancedMesh(models[name] ? models[name].g : name, paint, max); m.frustumCulled = false; m.count = 0; scene.add(m); k = { m, n: 0, max }; movers.set(name, k); } return k; }
-  const putMover = (name, x, y, z, rot, s, max = 26) => { const k = mover(name, max); if (k.n >= k.max) return; Q.setFromAxisAngle(UP, rot); k.m.setMatrixAt(k.n, M.compose(V.set(x, y, z), Q, W.set(s, s, s))); k.n += 1; };
+  const putMover = (name, x, y, z, rot, s, max = 40) => { const k = mover(name, max); if (k.n >= k.max) return; Q.setFromAxisAngle(UP, rot); k.m.setMatrixAt(k.n, M.compose(V.set(x, y, z), Q, W.set(s, s, s))); k.n += 1; };
   models['p/puff'] = { g: new Shape().ball(0, 0, 0, 1, 0xf4f1ea, 1, 7).geometry(), s: [2, 2, 2] }; models['p/shade'] = { g: new Shape().quad([-0.45, 0, 0.75], [0.45, 0, 0.75], [0.45, 0, -0.75], [-0.45, 0, -0.75], 0x323d50).geometry(), s: [1, 0, 1] };
+  models['p/barge'] = { g: new Shape().box(0, 0, 0, 2.5, 0.55, 6.4, 0x24324c, 0.18).box(0, 0.55, 0, 2.2, 0.08, 6.0, 0xd8b27a).box(0, 0.6, 2.35, 1.5, 1.1, 1.0, 0xf4f8fb, 0.05).box(0, 1.2, 1.83, 1.2, 0.34, 0.05, 0x3c5a78).box(0, 1.7, 2.35, 1.7, 0.1, 1.2, 0xe8823a).box(0, 0.05, -3.1, 1.4, 0.4, 0.5, 0x24324c, 0.12).geometry(), s: [2.5, 1.8, 6.4] };
+  models['p/crates'] = { g: new Shape().box(-0.5, 0, 0.9, 0.9, 0.6, 1.4, 0x2678dc, 0.02).box(0.5, 0, 0.9, 0.9, 0.6, 1.4, 0xffb61b, 0.02).box(-0.5, 0, -0.7, 0.9, 0.6, 1.4, 0x35a58f, 0.02).box(0.5, 0, -0.7, 0.9, 0.6, 1.4, 0xd83a3a, 0.02).box(-0.5, 0.6, 0.1, 0.9, 0.6, 1.4, 0xf4f8fb, 0.02).geometry(), s: [2, 1.2, 3] };
+  const boat = { z: 200, rest: 12, dir: 0, load: '' };
+  /** Pièce qu'un pays partenaire est en train d'envoyer, pour la charger sur la barge puis sur le convoi. */
+  function cargo() { if (S.land) return LANDS[S.land].lines[0]; const l = Object.entries(S.partners || {}).flatMap(([id]) => LANDS[id].lines).filter((r) => awaited(S, r) - S.stock[r] > 0.01); return l.length ? l[Math.floor(Math.random() * l.length)] : S.flow?.r.module.made > 0.05 ? 'module' : ''; }
+  /** La barge remonte la Durance, s'arrête sous le pont, et un camion emporte la pièce jusqu'au chantier. */
+  function sail(dt, now, live) {
+    const dock = wx(SITE.r) + 5.5; const end = HALF + 34; if (live && hooks.decor?.() !== false) {
+      if (!boat.dir) { boat.rest -= dt; if (boat.rest <= 0) { boat.dir = -1; boat.z = end; boat.load = cargo(); } } else if (boat.dir < 0) { const left = boat.z - dock; boat.z -= dt * Math.min(3.4, 0.35 + left * 0.45); if (left < 0.06) { boat.dir = 2; boat.rest = 3; } } else if (boat.dir === 2) { boat.rest -= dt; if (boat.rest <= 0) { if (boat.load && !S.land) { const p = path(key(riverEdge(S.seed, SITE.r - 1) - 1, SITE.r - 1), key(SITE.c + 2, SITE.r + SITE.size)); if (p) trips.push({ p, t: 0, m: 'car/truck-flat', v: 1.5, rot: null, cargo: `p/s_${boat.load}`, big: 1.35 }); boat.load = '-'; } boat.dir = 1; } } else { boat.z += dt * Math.min(3.4, 0.4 + (boat.z - dock) * 0.5); if (boat.z > end) { boat.dir = 0; boat.rest = 25 + Math.random() * 30; } }
+    }
+    if (!boat.dir) return; const x = wx(riverEdge(S.seed, Math.max(0, Math.min(N - 1, Math.floor((boat.z + HALF) / T)))) + 2.5); boat.x = boat.x == null ? x : boat.x + (x - boat.x) * Math.min(1, dt); const y = -0.62 + Math.sin(now * 0.0016) * 0.05; const rot = 0; putMover('p/barge', boat.x, y, boat.z, rot, 0.95, 2);
+    if (boat.load !== '-') putMover(boat.load ? `p/s_${boat.load}` : 'p/crates', boat.x, y + 0.58, boat.z - 0.9, rot, boat.load ? 1.05 : 0.85, 4);
+  }
+  // Météo décorative : quelques particules autour du regard, jamais un effet sur le jeu.
+  const FLAKES = 170; let sky2 = null; const drift = Array.from({ length: FLAKES }, () => [Math.random(), Math.random(), Math.random(), 0.6 + Math.random() * 0.8]);
+  function weather(dt, now, live) {
+    const sn = S && hooks.decor?.() !== false && !quality.low && !hooks.calm?.() && !S.land ? seasonNow() : ''; const wet = Math.floor((S.time || 0) / 240) % 2 === 0; const kind = sn === 'hiver' && wet ? { c: 0xffffff, n: 1, fall: 0.10, s: 4.4 } : sn === 'automne' && wet ? { c: 0xd9762b, n: 0.28, fall: 0.055, s: 5 } : sn === 'printemps' && wet ? { c: 0xffc4dc, n: 0.3, fall: 0.045, s: 4.4 } : null;
+    if (!kind || cam.d > 95) { if (sky2) sky2.visible = false; return; }
+    if (!sky2) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(FLAKES * 3), 3)); sky2 = new THREE.Points(g, new THREE.PointsMaterial({ sizeAttenuation: false, transparent: true, opacity: 0.85, depthWrite: false })); sky2.frustumCulled = false; scene.add(sky2); }
+    const wind = S.event?.id === 'mistral' && S.event.on ? 5 : 1; const n = Math.floor(FLAKES * kind.n); const w = cam.d * 1.1; const P = sky2.geometry.attributes.position; sky2.visible = true; sky2.material.color.set(kind.c); sky2.material.size = kind.s * gl.getPixelRatio();
+    for (let i = 0; i < n; i += 1) { const f = drift[i]; if (live) { f[1] -= dt * kind.fall * f[3]; f[0] += dt * (0.012 * wind + Math.sin(now * 0.001 + i) * 0.01); if (f[1] < 0) f[1] += 1; if (f[0] > 1) f[0] -= 1; } const x = (((f[0] * w - cam.x) % w) + w) % w; const z = (((f[2] * w - cam.z) % w) + w) % w; P.setXYZ(i, cam.x + x - w / 2, 0.2 + f[1] * cam.d * 0.45, cam.z + z - w / 2); }
+    sky2.geometry.setDrawRange(0, n); P.needsUpdate = true;
+  }
   const trips = []; const people = []; const puffs = []; let roadSet = new Set(); let tripClock = 0;
   const doorOf = (b) => { for (let k = 0; k < SIZE; k += 1) for (const [x, y] of [[b.c + k, b.r + SIZE], [b.c + SIZE, b.r + k], [b.c + k, b.r - 1], [b.c - 1, b.r + k]]) if (inside(x, y) && roadSet.has(key(x, y))) return key(x, y); return -1; };
   function path(a, b) { if (a < 0 || b < 0) return null; const from = new Map([[a, -1]]); const q = [a]; for (let i = 0; i < q.length; i += 1) { const k = q[i]; if (k === b) { const out = []; let p = k; while (p !== -1) { out.unshift(p); p = from.get(p); } return out; } const x = k % N; const y = (k - x) / N; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nk = key(x + dx, y + dy); if (inside(x + dx, y + dy) && roadSet.has(nk) && !from.has(nk)) { from.set(nk, k); q.push(nk); } } } return null; }
   const TRUCK = { pierre: 'car/truck', bois: 'car/truck-flat', fer: 'car/truck', ble: 'car/tractor', repas: 'car/van', mobilier: 'car/delivery', beton: 'car/garbage-truck', acier: 'car/truck-flat', poutre: 'car/truck-flat', fibres: 'car/tractor', vetements: 'car/delivery', electronique: 'car/van', silicium: 'car/delivery', outils: 'car/van' };
+  /** Habitants qui s'arrêtent : marché, parc, école, monument. Ils se balancent sur place, tournés vers le centre. */
+  const SPOTS = { marche: 5, parc: 4, ecole: 3, mairie: 3, clinique: 2 };
+  function gather(now) {
+    if ((S.flow?.pop || 0) < 30) return; let n = 0; for (const b of S.buildings) { const q = SPOTS[b.type] || (BUILDINGS[b.type].monument ? 5 : 0); if (!q || b.far) continue; const [x, z] = center(b); for (let i = 0; i < q && n < 40; i += 1) { const a = hash(b.id, i, 5) * 1.9 - 0.2; const r = 1.45 + hash(b.id, i, 6) * 0.35; n += 1; putMover(['p/person', 'p/person2', 'p/person3'][(b.id + i) % 3], x + Math.cos(a) * r, 0.14 + Math.max(0, Math.sin(now * 0.004 + b.id + i * 2)) * 0.05, z + Math.sin(a) * r, -a - Math.PI / 2 + Math.sin(now * 0.0009 + i) * 0.5, 0.6); } }
+  }
   function newTrip() {
     const src = S.buildings.filter((b) => S.flow?.b.get(b.id)?.rate > 0.3 && BUILDINGS[b.type].out); if (!src.length) return; const b = src[Math.floor(Math.random() * src.length)]; const r = Object.keys(BUILDINGS[b.type].out)[0];
     const users = S.buildings.filter((x) => BUILDINGS[x.type].in?.[r] || (r === 'repas' && x.type === 'residence') || (r === 'mobilier' && x.type === 'marche')); const toSite = S.flow.r[r].use.chantier > 0 && Math.random() < 0.6; let end = -1;
@@ -254,13 +302,14 @@ export function createScene(host, models, hooks = {}) {
   }
   function animate(dt, now, live) {
     for (const k of movers.values()) k.n = 0;
+    sail(dt, now, live); weather(dt, now, live); if (!quality.low && hooks.decor?.() !== false) gather(now);
     if (live) { tripClock -= dt; const max = Math.min(quality.low ? 6 : 12, 2 + Math.floor(S.buildings.length / 2)); if (tripClock <= 0 && trips.length < max) { tripClock = 1.1; newTrip(); } }
     for (let i = trips.length - 1; i >= 0; i -= 1) {
       const o = trips[i]; if (live) o.t += (dt * o.v) / T; if (o.t >= o.p.length - 1.01 || o.p.some((k) => !roadSet.has(k))) { trips.splice(i, 1); continue; }
       const [x, z, rot] = along(o.p, o.t, 0.4); o.x = o.x == null ? x : o.x + (x - o.x) * Math.min(1, dt * 9); o.z = o.z == null ? z : o.z + (z - o.z) * Math.min(1, dt * 9); let d = rot - (o.rot ?? rot); d = Math.atan2(Math.sin(d), Math.cos(d)); o.rot = (o.rot ?? rot) + d * Math.min(1, dt * 8);
-      const s = 0.62 / models[o.m].s[0]; putMover(o.m, o.x, 0.05, o.z, o.rot, s, 12); putMover('p/shade', o.x + 0.1, 0.052, o.z - 0.05, o.rot, 0.85);
+      const s = (0.62 * (o.big || 1)) / models[o.m].s[0]; putMover(o.m, o.x, 0.05, o.z, o.rot, s, 12); putMover('p/shade', o.x + 0.1, 0.052, o.z - 0.05, o.rot, 0.85 * (o.big || 1)); if (o.cargo) putMover(o.cargo, o.x - Math.sin(o.rot) * 0.22, 0.42, o.z - Math.cos(o.rot) * 0.22, o.rot, 0.5, 4);
     }
-    const want = Math.min(quality.low ? 8 : 18, Math.floor((S.flow?.pop || 0) / 7)); const cells = S.roads;
+    const want = Math.min(quality.low ? 8 : 34, Math.floor((S.flow?.pop || 0) / 6)); const cells = S.roads;
     while (people.length < want && cells.length > 6) { const k = cells[Math.floor(Math.random() * cells.length)]; people.push({ a: k, b: k, f: 1, side: Math.random() < 0.5 ? 0.9 : -0.9, m: ['p/person', 'p/person2', 'p/person3'][people.length % 3], v: 0.55 + Math.random() * 0.3, prev: -1, ph: Math.random() * 9 }); }
     people.length = Math.min(people.length, want);
     for (const w of people) {
@@ -289,7 +338,7 @@ export function createScene(host, models, hooks = {}) {
     const ease = 1 - Math.exp(-dt * 1.6); const night = film?.night || 0; const heat = film ? film.heat : 1;
     if (Math.abs(mood.night - night) > 0.002) { mood.night += (night - mood.night) * ease; if (Math.abs(mood.night - night) <= 0.002) mood.night = night; const k = mood.night; sky.intensity = 2 - k * 1.42; sun.intensity = 2.1 - k * 1.8; scene.fog.color.lerpColors(DAY, NIGHT, k); gl.setClearColor(scene.fog.color); water.material.uniforms.fogc.value.copy(scene.fog.color); water.material.uniforms.dim.value = 1 - k * 0.62; }
     mood.heat += (heat - mood.heat) * ease; if (Math.abs(heat - mood.heat) < 0.01) mood.heat = heat; if (S.stage >= STAGES.length && !S.land) { plasma.visible = mood.heat > 0.03; if (mood.heat < 1) { plasma.scale.setScalar(0.35 + 0.65 * mood.heat); plasma.material.opacity = 0.8 * mood.heat; } else plasma.material.opacity = 0.8; }
-    if (film?.crowd) for (let i = 0; i < 54; i += 1) { const a = i * 2.39996; const r = 5.35 + (i % 3) * 0.42; putMover(['p/person', 'p/person2', 'p/person3'][i % 3], siteAt[0] + Math.cos(a) * r, 0.1 + Math.abs(Math.sin(now * 0.007 + i * 1.7)) * 0.16, siteAt[1] + Math.sin(a) * r, -a - Math.PI / 2, 0.72, 26); }
+    if (film?.crowd) for (let i = 0; i < 54; i += 1) { const a = i * 2.39996; const r = 5.35 + (i % 3) * 0.42; putMover(['p/person', 'p/person2', 'p/person3'][i % 3], siteAt[0] + Math.cos(a) * r, 0.1 + Math.abs(Math.sin(now * 0.007 + i * 1.7)) * 0.16, siteAt[1] + Math.sin(a) * r, -a - Math.PI / 2, 0.72); }
     fireworks(dt);
   }
 
@@ -332,7 +381,7 @@ export function createScene(host, models, hooks = {}) {
     scene.fog.near = Math.max(70, cam.d); scene.fog.far = Math.max(150, cam.d + 90); // vue d'ensemble : la brume recule avec la caméra
     labels.classList.toggle('far', cam.d > 58);
     for (const t of tags.values()) t.on = false;
-    if (!ghost && hooks.tagOf) for (const b of S.buildings) { const h = hooks.tagOf(b); if (h) { const [x, z] = center(b); const t = tag(b.id, h.cls, h.html); place(t.el, x, 2.9, z); } }
+    if (!ghost && hooks.tagOf) for (const b of S.buildings) { const h = hooks.tagOf(b); if (h) { const [x, z] = center(b); const t = tag(b.id, h.cls, h.html); place(t.el, x, BUILDINGS[b.type].monument ? 5.2 : 2.9, z); } }
     const bx = (bounds[0] + bounds[2]) / 2; const bz = (bounds[1] + bounds[3]) / 2; if (!ghost && !pen && hooks.zoneTag) for (let z = 0; z < ZONES; z += 1) if (zoneOpen(S, z)) { const h = hooks.zoneTag(z); if (!h) break; const [c, r] = zoneBox(z); const t = tag(`z${z}`, h.cls, h.html); const k = 0.76; /* étiquette rapprochée de la ville, pour rester à l'écran */ place(t.el, bx + (wx(c + ZONE / 2) - bx) * k, 1, bz + (wx(r + ZONE / 2) - bz) * k); }
     for (const [id, t] of tags) if (!t.on) { t.el.remove(); tags.delete(id); }
     for (const f of pool) place(f.el, f.x, 3.5 + f.t * 1.5, f.z);
@@ -344,14 +393,14 @@ export function createScene(host, models, hooks = {}) {
   function pop(id, kind = 'pop') { anims.set(id, { t: 0, kind }); }
   const lookKey = (b) => `${b.lvl}${b.act || ''}${b.ext || ''}`;
   function sync(force = false) {
-    if (!S) return; const lk = `${S.seed}|${S.zones.length}`; const grown = lk !== landKey; if (grown) { landKey = lk; frameZones(); drawLand(); } const r = drawRoads() || grown; if (r) roadSet = new Set(S.roads); const st = drawSite();
+    if (!S) return; const lk = `${S.seed}|${S.zones.length}|${seasonNow()}`; const grown = lk !== landKey; if (grown) { landKey = lk; frameZones(); drawLand(); } const r = drawRoads() || grown; if (r) roadSet = new Set(S.roads); const st = drawSite();
     const s = S.buildings.map((b) => `${b.id}${b.type}${b.c},${b.r},${lookKey(b)}`).join('|'); if (!force && !r && s === sig) { if (st) gl.shadowMap.needsUpdate = true; return; }
     if (sig) for (const b of S.buildings) { const o = entities.get(b.id); if (!o) pop(b.id, 'new'); else if (o.look !== lookKey(b)) pop(b.id); }
     sig = s; for (const [id, e] of [...entities]) if (e.id && !S.buildings.some((b) => b.id === id)) entities.delete(id);
     for (const b of S.buildings) { const [x, z] = center(b); entities.set(b.id, { id: b.id, x, z, look: lookKey(b), list: ghost?.id === b.id ? [] : parts(b), scale: entities.get(b.id)?.scale }); }
     drawDecor(); layout(); drawAccess();
   }
-  function setState(next) { S = next; sig = ''; roadKey = ''; siteKey = ''; entities.clear(); trips.length = 0; people.length = 0; ghost = null; pen = false; tile.visible = false; selected = 0; roadSet = new Set(S.roads); landKey = ''; sync(true); sig ||= '-'; }
+  function setState(next) { S = next; sig = ''; roadKey = ''; siteKey = ''; entities.clear(); trips.length = 0; people.length = 0; boat.dir = 0; boat.rest = 6; boat.x = null; farKey = '-'; ghost = null; pen = false; tile.visible = false; selected = 0; roadSet = new Set(S.roads); landKey = ''; sync(true); sig ||= '-'; }
 
   // --- Caméra -----------------------------------------------------------------------------------------
   const cam = { x: 0, z: 9, d: 50, yaw: Math.PI / 4, tx: 0, tz: 9, td: 50, tyaw: Math.PI / 4, vx: 0, vz: 0, ox: 0, oy: 0, tox: 0, toy: 0, tilt: 0 }; const size = { w: 1, h: 1 }; const LIM = { min: 20, max: 175 };
