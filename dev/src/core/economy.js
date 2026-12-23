@@ -299,8 +299,8 @@ export function step(S, dt = 1, opts = {}) {
   const k = Math.min(1, dt / NEEDS.smooth);
   for (const n of Object.keys(S.sat)) { const v = S.sat[n] + (F.cov[n] - S.sat[n]) * k; S.sat[n] = away || F.cov[n] > S.sat[n] ? Math.max(S.sat[n], F.cov[n]) : v; }
   if (S.relief > 0 && !away) { S.relief = Math.max(0, S.relief - dt); if (!S.relief) push(ev, 'provisoire'); }
-  const vital = Math.min(S.sat.repas, S.sat.eau); const goal = vital >= NEEDS.ok ? 1 : 0.6 + 0.4 * (vital / NEEDS.ok); const occ = S.occ + (goal - S.occ) * Math.min(1, dt / 90);
-  S.occ = away ? Math.max(S.occ, occ) : occ; if (goal === 1 && S.occ > 0.995) S.occ = 1;
+  const vital = Math.min(S.sat.repas, S.sat.eau); const { stay, leave } = MODES[S.mode]; const goal = vital >= NEEDS.ok ? 1 : stay + (1 - stay) * (vital / NEEDS.ok); const occ = S.occ + (goal - S.occ) * Math.min(1, dt / leave);
+  S.occ = away ? Math.max(S.occ, occ) : occ; if (goal === 1 && S.occ > 0.995) S.occ = 1; if (S.occ >= 0.98) S.going = false; else if (!away && !S.going && S.mode === 'expert' && S.occ < 0.85) { S.going = true; push(ev, 'depart', { res: S.sat.repas < S.sat.eau ? 'repas' : 'eau' }); }
   if (!away) recover(S, F, ev);
   wear(S, F, m, away);
   if (!away) people(S, F, dt, ev);

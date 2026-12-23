@@ -58,3 +58,7 @@ test('Pause des autres territoires : seul le pays affiché avance, sans matière
   E.catchUp(S, 600); assert.ok(L.time > l1); assert.equal(S.focus, ''); S.focus = null; run(S, 5); assert.ok(S.time > t0 + 600);
   S.focus = 'inde'; assert.ok(E.advance(S, undefined, 20).seconds <= 20);
 });
+test('Difficulté : un manque long vide la ville en mode exigeant, pas en mode normal, et une correction ramène tout le monde', () => {
+  const low = {}; for (const mode of ['detente', 'normal', 'expert']) { const S = C.newGame({ seed: 7, mode }); S.credits = 1e6; S.relief = 1e9; const cook = S.buildings.filter((b) => BUILDINGS[b.type].out?.repas); for (const b of cook) b.paused = true; S.stock.repas = 0; const ev = run(S, 900); low[mode] = S.occ; assert.equal(ev.some((e) => e.type === 'depart'), mode === 'expert'); for (const b of cook) b.paused = false; S.stock.ble = 60; S.stock.repas = 60; run(S, 600); assert.ok(S.occ > 0.95, mode); }
+  assert.ok(low.expert < 0.35 && low.normal >= 0.6 && low.detente >= 0.8, JSON.stringify(low));
+});
