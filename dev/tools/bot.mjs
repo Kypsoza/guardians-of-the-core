@@ -4,6 +4,7 @@ import * as C from '../src/core/commands.js';
 import * as E from '../src/core/economy.js';
 import { BUILDINGS, RES, RES_KEYS, TECHS, JOBS, STAGES, LAND_KEYS, PROGRAMS, SERVICES, SERVICE_KEYS } from '../src/core/data.js';
 import { suggest, zoneOpen, zoneContent, ZONES } from '../src/core/world.js';
+import { PROJECTS, PROJECT_KEYS, SITES, SITE_KEYS, CREW, CREW_KEYS } from '../src/core/chapters.js';
 import { currentGoal, bottleneck, makerOf, hasLand, serviceFix } from '../src/core/goals.js';
 
 const alive = (S, type) => S.buildings.filter((b) => b.type === type && E.running(b));
@@ -16,7 +17,8 @@ const afford = (S, r, again) => { if (r?.error !== 'matiere') return r; const q 
 function place(S, type) {
   if (!C.available(S, type)) return { error: 'plus_tard' }; const kind = BUILDINGS[type].terrain; if (kind && !hasLand(S, kind)) return buyLand(S, kind);
   const can = C.canPay(S, BUILDINGS[type].cost, BUILDINGS[type].mats); if (can.error) { afford(S, can); if (can.error === 'matiere' && S.flow.r[can.res].made < 0.5 && makerOf(S, can.res) !== type && !RES[can.res].part) { const f = bottleneck(S, can.res); if (f.build) { const q = grow(S, f.build); if (q.ok) return q; } } if (C.canPay(S, BUILDINGS[type].cost, BUILDINGS[type].mats).error) return can; }
-  let p = suggest(S, type); if (!p) { const z = buyLand(S, kind); if (z.ok || kind) return z; const old = S.buildings.find((b) => b.type === 'residence' && b.lvl === 1 && (b.ext || 1) < 3); if (!old || type === 'residence') return z; p = { c: old.c, r: old.r }; C.demolish(S, old.id); } const r = C.build(S, type, p.c, p.r); if (r.ok) C.pave(S, r.b); return r;
+  let p = suggest(S, type); if (!p) { const z = buyLand(S, kind); if (z.ok || kind) return z; const many = (b) => S.buildings.filter((x) => x.type === b.type).length > 2; const load = (b) => S.flow.b.get(b.id)?.x ?? 1; // carte pleine : on libère la place la moins utile
+    const old = S.stage < STAGES.length ? S.buildings.find((b) => b.type === 'residence' && b.lvl === 1 && (b.ext || 1) < 3) : alive(S, type).length < 2 ? S.buildings.filter((b) => BUILDINGS[b.type].out && many(b) && load(b) < 0.5).sort((a, b) => load(a) - load(b))[0] : null; if (!old || type === 'residence') return z; p = { c: old.c, r: old.r }; C.demolish(S, old.id); } const r = C.build(S, type, p.c, p.r); if (r.ok) C.pave(S, r.b); return r;
 }
 /** Renforce une production : améliorer d'abord, construire si tout est déjà haut. */
 function grow(S, type) {
@@ -24,7 +26,26 @@ function grow(S, type) {
   const b = list[0]; if (!b || C.canUpgrade(S, b).error === 'recherche' || C.upgradePrice(b) > BUILDINGS[type].cost * 2.2) { const r = place(S, type); if (r.ok || !b) return r; }
   const u = afford(S, C.upgrade(S, b.id)); if (u.error === 'matiere' && !Object.keys(S.aside || {}).length) for (const [r, q] of Object.entries(C.upgradeMats(b))) C.setAside(S, r, q); return u.error === 'matiere' ? place(S, type) : u;
 }
+/** Après le tokamak : reconversion, choix du projet, puis ce que sa condition réclame encore. */
+function after(S) {
+  for (const k of SITE_KEYS) if (!C.chapterLock(S, 'reconversion') && !S.sites[k]) return C.convert(S, k, Object.keys(SITES[k])[0]);
+  if (!S.project) { const id = PROJECT_KEYS.find((k) => C.projectState(S, k) === 'pret'); return id ? C.startProject(S, id, 'a') : null; }
+  for (const c of E.meets(S, PROJECTS[S.project])) {
+    if (c.ok) continue; let r = null;
+    if (c.k === 'serv' || c.k === 'margin') r = grow(S, C.available(S, 'fusion') && c.s === 'courant' ? 'fusion' : SERVICES[c.s].maker);
+    if (c.k === 'cov') r = grow(S, 'ecole'); if (c.k === 'net') r = grow(S, 'residence');
+    if (c.k === 'job') { const b = S.buildings.filter((x) => x.type === 'residence' && x.lvl < 4 && !E.promotionBlock(S, x, S.flow, true)).sort((a, b2) => b2.lvl - a.lvl)[0]; r = b ? C.promote(S, b.id) : grow(S, 'residence'); }
+    if (c.k === 'clean') { const v = S.flow.serv.courant; const old = S.buildings.filter((b) => b.type === 'centrale' && E.running(b)); const gone = E.servOf(S, old[0]).q; r = v.cap - gone > v.need * 1.12 ? C.setPaused(S, old[0].id, true) : grow(S, 'fusion'); }
+    if (r?.ok) return r;
+  }
+  return null;
+}
+/** Recrute un responsable quand la caisse le permet et lui confie le plus gros bâtiment de sa spécialité. */
+function team(S) {
+  for (const k of CREW_KEYS) { if (C.crewState(S, k) === 'pret' && S.credits > CREW[k].cost * 3) C.hire(S, k); if (S.crew[k] && !S.buildings.some((b) => b.who === k)) { const b = S.buildings.filter((x) => C.canLead(k, x) && !x.who && E.running(x)).sort((a, z) => C.levelOf(z) - C.levelOf(a))[0]; if (b) C.assign(S, k, b.id); } }
+}
 function decide(S) {
+  if (S.stage >= STAGES.length && S.sat.repas > 0.95 && S.flow.r.repas.made >= S.flow.r.repas.demand - 0.05) { const r = after(S); if (r?.ok) return r; } if (S.time % 300 === 0) team(S);
   const F = S.flow; for (const b of S.buildings) if (b.susp && S.credits > 300) C.setPaused(S, b.id, false);
   if (C.redressReady(S)) C.startRedress(S); for (const c of C.challenges(S)) if (c.ready) C.claim(S, c.k);
   for (const o of S.orders) if (!o.on && RES[o.res].rank > 0 && F.r[o.res].made > 3 && S.stage !== 3) { C.acceptOrder(S, o.id); break; } C.refreshOrders(S);
@@ -50,14 +71,14 @@ function decide(S) {
   if (E.stockTotal(S) > E.storeCap(S) * 0.85) { const q = grow(S, 'entrepot'); if (q.ok) return q; }
   for (const id of LAND_KEYS) if (C.landState(S, id) === 'pret') { const q = C.sign(S, id); if (q.ok) return q; }
   if (S.credits > 1500 + F.net * 10 && spare < 120) { const q = grow(S, 'residence'); if (q.ok) return q; }
-  if (RES_KEYS.some((k) => S.stock[k] > 12 && RES[k].rank && !RES[k].part && !S.autosell[k])) for (const k of ['mobilier', 'poutre', 'vetements', 'outils', 'acier', 'electronique']) if (!S.autosell[k] && F.r[k].made > 0) { C.setAutosell(S, k, true); break; }
+  if (RES_KEYS.some((k) => S.stock[k] > 12 && RES[k].rank && !RES[k].part && !S.autosell[k])) for (const k of ['mobilier', 'poutre', 'vetements', 'outils', 'acier', 'electronique', 'pieces']) if (!S.autosell[k] && F.r[k].made > 0) { C.setAutosell(S, k, true); break; }
   if (S.buildings.filter((b) => b.type === 'parc').length < Math.min(12, 1 + F.airLost / 20)) return place(S, 'parc');
   return null;
 }
-export function play(seed, mode = 'normal', { hours = 40, log = false, dt = 3 } = {}) {
-  const S = C.newGame({ seed, mode }); let susp = 0; const marks = {}; let minNet = 0; const spent = {}; let idle = 0; let n = 0;
-  while (S.stage < STAGES.length && S.time < hours * 3600) {
-    for (const e of E.step(S, dt)) { if (e.type === 'jalon') { marks[e.id] = +(S.time / 3600).toFixed(2); if (log) console.log(`${marks[e.id]} h  ${e.id}  hab ${S.flow.pop} ${JOBS.map((k) => `${k}${S.flow.jobs[k].need.toFixed(0)}/${S.flow.jobs[k].have}`).join(' ')}  crédits ${S.credits | 0}  solde ${S.flow.net | 0}  bât ${S.buildings.length}  zones ${S.zones.length}  pays ${Object.entries(S.partners).map(([k, p]) => k.slice(0, 2) + p.lvl).join(' ')}  rech ${S.techs.length}`); } if (e.type === 'veille') susp += 1; }
+export function play(seed, mode = 'normal', { hours = 40, log = false, dt = 3, full = false, onStep = null, from = null } = {}) {
+  const S = from || C.newGame({ seed, mode }); let susp = 0; const marks = {}; let minNet = 0; const spent = {}; let idle = 0; let n = 0;
+  while ((S.stage < STAGES.length || (full && !S.done.includes('releve'))) && S.time < hours * 3600) {
+    for (const e of E.step(S, dt)) { if (e.type === 'jalon' || e.type === 'projet') onStep?.(S, e.id); if (e.type === 'projet') marks[e.id] = +(S.time / 3600).toFixed(2); if (e.type === 'jalon') { marks[e.id] = +(S.time / 3600).toFixed(2); if (log) console.log(`${marks[e.id]} h  ${e.id}  hab ${S.flow.pop} ${JOBS.map((k) => `${k}${S.flow.jobs[k].need.toFixed(0)}/${S.flow.jobs[k].have}`).join(' ')}  crédits ${S.credits | 0}  solde ${S.flow.net | 0}  bât ${S.buildings.length}  zones ${S.zones.length}  pays ${Object.entries(S.partners).map(([k, p]) => k.slice(0, 2) + p.lvl).join(' ')}  rech ${S.techs.length}`); } if (e.type === 'veille') susp += 1; }
     minNet = Math.min(minNet, S.flow.net); if (S.time % 15) continue; n += 1; const r = decide(S); if (!r?.ok) idle += 1;
     if (log && S.time % 1800 === 0) { const g = currentGoal(S); console.log(`   ${(S.time / 3600).toFixed(1)}  ${g?.id}  ¢${S.credits | 0} ${S.flow.net | 0}/min  pr ${S.pr | 0}  ${JOBS.map((k) => `${k}${S.flow.jobs[k].need.toFixed(0)}/${S.flow.jobs[k].have}`).join(' ')}  ${Object.entries(E.stageOf(S)?.need || {}).map(([k, q]) => `${k} ${(S.site[k] || 0).toFixed(0)}/${q}@${S.flow.r[k].made.toFixed(2)}`).join(' ')}  sat ${Object.entries(S.sat).filter(([, v]) => v < 0.95).map(([k, v]) => k + v.toFixed(2)).join(' ')} ${Object.entries(S.flow.serv).filter(([, v]) => v.need > v.cap).map(([k]) => k).join(' ')} ${r?.error || ''} ${r?.res || r?.tech || ''}`); }
   }

@@ -1,8 +1,9 @@
-// Scène de fin : premier plasma, fête avec les pays partenaires, puis film de la partie. Chaque partie peut être passée.
+// Scènes du chantier. Scène de fin : premier plasma, fête avec les pays partenaires, puis film de la partie. Chaque partie peut être passée.
 import { ic } from './icons.js';
 import { t, num } from './../core/i18n.js';
 import { fmtTime } from './panels.js';
 import { LANDS } from '../core/data.js';
+
 
 const COUNT = 5; const PARTY = 9; const LINE = 2.3;
 /** `facts` : chiffres de la partie. `cues` : sons. `done` : appelé après la dernière image. */
@@ -34,4 +35,13 @@ export function createFinale({ view, box, facts, cues, calm, done }) {
   function stop() { view.film(null); view.inset(0, 0); cam.tyaw = yaw; box.hidden = true; box.innerHTML = ''; document.body.classList.remove('film'); }
   document.body.classList.add('film'); box.hidden = false; view.film(film); next();
   return { tick(dt) { at += dt; if (!calm) cam.tyaw += dt * (scene === 2 ? 0.1 : 0.07); if (SCENES[scene].tick(at)) next(); }, skip: next };
+}
+
+/** Petite scène d'une étape ou d'un projet terminé : la caméra tourne autour du chantier au crépuscule. Un toucher la passe. */
+export function createMoment({ view, box, icon, small, title, text, next, calm, done }) {
+  const cam = view.cam; const yaw = cam.tyaw; const tall = innerWidth < innerHeight; let at = 0; const LENGTH = 7.5; const film = { heat: 1, night: 0.55, tilt: null, crowd: true, fire: !calm };
+  document.body.classList.add('film'); box.hidden = false; view.film(film); if (!tall) view.inset(-innerWidth * 0.26, 0); view.lookSite(tall ? 40 : 30);
+  box.innerHTML = `<div class="fcap"><small>${small}</small><h2 class="ih">${ic(icon)}<span>${title}</span></h2><p>${text}</p><p class="next">${next}</p></div><button type="button" class="btn soft" data-a="filmskip">${ic('skip')}${t('fin_skip')}</button>`;
+  function stop() { view.film(null); view.inset(0, 0); cam.tyaw = yaw; box.hidden = true; box.innerHTML = ''; document.body.classList.remove('film'); done(); }
+  return { tick(dt) { at += dt; if (!calm) cam.tyaw += dt * 0.12; if (at > LENGTH - 2) film.fire = false; if (at > LENGTH) stop(); }, skip: stop };
 }
