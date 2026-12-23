@@ -20,11 +20,16 @@ Aucune installation ni compilation : des modules JavaScript servis tels quels.
 | `src/core` | Règles du jeu, sans affichage : données, économie, commandes, objectifs, sauvegarde, textes |
 | `src/view` | Scène 3D. Elle lit l'état du jeu et ne le modifie jamais |
 | `src/ui` | Fiches et icônes |
+| `src/update.js` | Bouton « Mettre à jour » : version en ligne, puis rechargement sans copie locale |
 | `src/main.js` | Relie le tout : boucle, gestes, enregistrement |
 | `tests` | Tests automatiques |
 | `tools` | Préparation des modèles 3D et joueur automatique |
 
 Règles à garder : le calcul avance par pas fixes d'une seconde et ne dépend pas de l'affichage ; les camions sont décoratifs, la production est livrée par le calcul ; tout changement de format de sauvegarde passe par `migrate` dans `save.js`.
+
+À chaque version : changer `VERSION` dans `src/core/data.js` (c'est elle que le bouton « Mettre à jour » compare), le numéro de cache et la liste `FILES` dans `sw.js`.
+
+Services (eau, courant, déchets) : capacités globales du territoire, partagées dans `services()` de `economy.js`. Foyers et vivres passent avant les usines ; les déchets ne freinent jamais la production.
 
 Les données du joueur utilisent leurs propres noms (`gotc5_`, base `gotc-v5`). La sauvegarde du jeu actuel n'est jamais ouverte ni modifiée : on regarde seulement si elle existe, pour offrir le cadeau de départ.
 

@@ -1,8 +1,8 @@
 // Sauvegarde locale transactionnelle (IndexedDB) et format commun avec la future copie Google Drive.
 // Enveloppe : identifiant de partie, révisions par appareil, date, résumé lisible, somme de contrôle, état complet.
-import { STAGES, RES_KEYS } from './data.js';
+import { STAGES, RES_KEYS, SERVICE_KEYS, RELIEF } from './data.js';
 
-export const FORMAT = 'gotc-v5'; export const VERSION = 1;
+export const FORMAT = 'gotc-v5'; export const VERSION = 2;
 const DB = 'gotc-v5'; const LS = 'gotc5_';
 
 export function checksum(text) { let a = 0xdeadbeef; let b = 0x41c6ce57; for (let i = 0; i < text.length; i += 1) { const c = text.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); } a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909); b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909); return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36); }
@@ -16,7 +16,10 @@ export function open(env) {
   return migrate(JSON.parse(env.state));
 }
 export function migrate(S) { // ajoute ici chaque évolution de format, sans jamais effacer une partie
-  for (const r of RES_KEYS) { S.stock[r] ??= 0; S.reserve[r] ??= 0; } S.stage = Math.min(S.stage, STAGES.length); S.flags ??= {}; S.hist ??= []; return S;
+  for (const r of RES_KEYS) { S.stock[r] ??= 0; S.reserve[r] ??= 0; } S.stage = Math.min(S.stage, STAGES.length); S.flags ??= {}; S.hist ??= [];
+  // V2 : arrivée des services. Une ville déjà bâtie reçoit un réseau provisoire, le temps de construire les siens.
+  if (S.sat.eau == null) { for (const k of SERVICE_KEYS) S.sat[k] = 1; S.relief = S.time > 60 ? RELIEF : 0; S.goal = 0; if (S.relief) S.flags.news = 'services'; }
+  return S;
 }
 /** Compare deux révisions : 'same', 'left', 'right' (la plus récente contient l'autre) ou 'conflict' (les deux ont évolué). */
 export function compare(a, b) {

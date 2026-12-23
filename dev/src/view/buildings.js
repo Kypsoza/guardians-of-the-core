@@ -50,11 +50,23 @@ function depot() { const g = new Shape(); g.box(0, 0, -0.45, 2.9, 1.3, 1.7, 0xdf
 function plot() { const g = new Shape(); g.box(0, 0, 0, 3.72, 0.1, 3.72, 0xf6efe0, 0.04); g.box(0, 0.1, 0, 3.42, 0.02, 3.42, 0xe2d7c1); return g; }
 function garden() { const g = new Shape(); g.box(0, 0, 0, 3.72, 0.1, 3.72, 0xf6efe0, 0.04); g.box(0, 0.1, 0, 3.42, 0.02, 3.42, 0x9ccb57); g.box(0, 0.12, 0.95, 0.42, 0.015, 1.5, 0xe9dcc0); return g; }
 function person(shirt) { return new Shape().cyl(0, 0, 0, 0.1, 0.09, 0.22, 0x33415c, 6).cyl(0, 0.2, 0, 0.13, 0.1, 0.25, shirt, 7).ball(0, 0.56, 0, 0.11, 0xf0b98d, 0.11, 7).cyl(0, 0.6, 0, 0.13, 0.05, 0.1, 0xffb61b, 7); }
+function pump() { // station de pompage : bassin rond et maisonnette
+  const g = new Shape(); g.cyl(0.75, 0, 0.75, 0.92, 0.92, 0.36, 0xf1e7d2, 20, false).cyl(0.75, 0.24, 0.75, 0.8, 0.8, 0.05, 0x3fb7cf, 20).cyl(0.75, 0.36, 0.75, 0.94, 0.94, 0.001, 0x3fb7cf, 20);
+  for (let i = 0; i < 20; i += 1) { const a = (i / 20) * Math.PI * 2; g.box(0.75 + Math.cos(a) * 0.86, 0.3, 0.75 + Math.sin(a) * 0.86, 0.24, 0.14, 0.24, 0xf6ecd3, 0.02); }
+  g.box(-0.85, 0, -0.55, 1.35, 1.0, 1.25, WALL[2], 0.03); openings(g, -0.85, -0.55, 1.35, 1.25, 0.06, 1, 2); g.gable(-0.85, 1.0, -0.55, 1.35, 1.25, 0.45, TILE[0], 0.14, WALL[2]);
+  g.box(-0.1, 0.2, 0.45, 1.0, 0.16, 0.16, BLUE).box(-0.6, 0, 0.45, 0.16, 0.36, 0.16, BLUE).cyl(-0.6, 0.36, 0.45, 0.16, 0.16, 0.05, 0xd83a3a, 10); return g;
+}
+function solarRow() { // rangée de panneaux inclinés plein sud
+  const g = new Shape(); const w = 1.5; for (const x of [-0.55, 0.55]) g.box(x, 0, 0.2, 0.07, 0.22, 0.07, 0x8c97a8).box(x, 0, -0.3, 0.07, 0.6, 0.07, 0x8c97a8);
+  const p = (x, k) => [x, 0.2 + k * 0.5, 0.42 - k * 0.84]; g.quad(p(-w / 2, 0), p(w / 2, 0), p(w / 2, 1), p(-w / 2, 1), 0xe9f1f8).quad(p(-w / 2, 1), p(w / 2, 1), p(w / 2, 0), p(-w / 2, 0), 0x8c97a8);
+  const up = (v) => [v[0], v[1] + 0.02, v[2] + 0.01]; for (let i = 0; i < 4; i += 1) for (let j = 0; j < 2; j += 1) { const a = -w / 2 + 0.04 + i * 0.36; const k = 0.04 + j * 0.47; g.quad(up(p(a, k)), up(p(a + 0.33, k)), up(p(a + 0.33, k + 0.44)), up(p(a, k + 0.44)), (i + j) % 2 ? 0x2456a8 : 0x2f6bc9); }
+  return g;
+}
 function solar() { const g = new Shape(); g.box(0, 0, 0, 0.08, 0.3, 0.08, 0x8c97a8).quad([-0.4, 0.2, 0.3], [0.4, 0.2, 0.3], [0.4, 0.5, -0.3], [-0.4, 0.5, -0.3], 0x2456a8); return g; }
 
 export const CUSTOM = {
   'p/plot': plot, 'p/garden': garden, 'p/house0': () => house(0), 'p/house1': () => house(1), 'p/house2': () => house(2, 2), 'p/house3': () => house(3), 'p/flats': flats, 'p/hall': townhall, 'p/cypress': cypress, 'p/plane': plane, 'p/olive': olive,
-  'p/lavender': lavender, 'p/wheat': wheat, 'p/silo': silo, 'p/barn': barn, 'p/kitchen': kitchen, 'p/pit': quarryPit, 'p/mine': mineShaft, 'p/headframe': headframe, 'p/lab': lab, 'p/depot': depot, 'p/person': () => person(0x2678dc), 'p/person2': () => person(0xe8823a), 'p/person3': () => person(0x4b9c8e), 'p/solar': solar,
+  'p/lavender': lavender, 'p/wheat': wheat, 'p/silo': silo, 'p/barn': barn, 'p/kitchen': kitchen, 'p/pit': quarryPit, 'p/mine': mineShaft, 'p/headframe': headframe, 'p/lab': lab, 'p/depot': depot, 'p/pump': pump, 'p/solarrow': solarRow, 'p/person': () => person(0x2678dc), 'p/person2': () => person(0xe8823a), 'p/person3': () => person(0x4b9c8e), 'p/solar': solar,
 };
 
 const S1 = { s: 1 };
@@ -79,6 +91,10 @@ export function parts(b) {
     case 'cimenterie': add('p/plot', 0, 0); add('ind/building-c@bleu', -0.35, -0.5, { w: 2.3 }); add('p/silo', 1.25, -1.1); add('p/silo', 1.25, -0.1); add('res/Stone_Bricks_Stack_Large', -1.1, 1.2, { w: 0.85 }); add('car/garbage-truck', 0.55, 1.25, { w: 0.65, rot: Math.PI / 2 }); if (up) add('fac/hopper-high-square', -0.2, 1.3, { h: 1.2 }); break;
     case 'acierie': add('p/plot', 0, 0); add('ind/building-e@bleu', -0.25, -0.4, { w: 2.8 }); add('ind/chimney-medium', 1.4, -1.35, { h: 3.4 }); add('ind/chimney-medium', 1.4, -0.6, { h: 3.0 }); add('res/Iron_Bars_Stack_Large', -1.15, 1.35, { w: 0.85 }); add('car/truck-flat', 0.75, 1.35, { w: 0.62, rot: Math.PI / 2 }); if (up) add('ind/detail-tank-large', 1.4, 0.35, { h: 1.3 }); break;
     case 'atelier': add('p/plot', 0, 0); add('ind/building-m@orange', -0.2, -0.5, { w: 2.5 }); add('fac/robot-arm-a', 1.35, -0.1, { h: 1.5 }); add('fac/conveyor-long-sides', 0.1, 1.25, { w: 0.5, rot: Math.PI / 2 }); add('res/Parts_Pile_Large', -1.3, 1.25, { w: 0.65 }); if (up) add('ind/shipping-container-a', 1.35, 1.25, { w: 0.8 }); break;
+    case 'pompe': add('p/plot', 0, 0); add('p/pump', 0, 0); add('ind/water-tower', 0.95, -1.05, { h: 2.7 }); add('p/cypress', -1.5, 1.35, { s: 0.7 }); if (up) add('ind/detail-tank-large', -1.0, 1.0, { h: 0.95 }); break;
+    case 'centrale': add('p/plot', 0, 0); add('ind/building-n@orange', -0.45, -0.5, { w: 1.7 }); add('ind/chimney-large', 1.2, -1.05, { h: 2.3 }); add('ind/detail-tank-large', 1.25, 0.35, { h: 1.0 }); add('car/truck', -0.6, 1.4, { w: 0.6, rot: Math.PI / 2 }); if (up) add('ind/chimney-large', -1.35, 1.0, { h: 1.6 }); break;
+    case 'solaire': add('p/garden', 0, 0); for (const [x, z] of [[-0.82, -1.1], [0.82, -1.1], [-0.82, 0], [0.82, 0]]) add('p/solarrow', x, z); add('p/olive', -1.35, 1.4, { s: 0.75 }); add('p/lavender', 0.65, 1.4, { s: 0.6 }); if (up) add('ind/detail-tank-large', 1.45, 1.4, { h: 0.7 }); break;
+    case 'tri': add('p/plot', 0, 0); add('ind/building-k@sarcelle', -0.3, -0.55, { w: 2.4 }); add('car/garbage-truck', 0.9, 1.25, { w: 0.66, rot: Math.PI / 2 }); add('ind/shipping-container-a', -1.15, 1.15, { w: 0.9 }); add('fac/hopper-high-square', 1.4, -0.6, { h: 1.25 }); add('res/Pallet_Wood_Covered_A', -0.2, 1.35, { w: 0.6 }); if (up) add('ind/shipping-container-b', -1.15, 1.15, { w: 0.9, y: 0.56 }); break;
     case 'labo': add('p/garden', 0, 0); add('p/lab', 0, -0.2); add('p/solar', -1.2, 1.25); add('p/solar', -0.75, 1.25, { s: 0.9 }); add('p/cypress', 1.45, 1.3, { s: 0.75 }); if (up) add('p/solar', 1.2, 0.95); break;
     case 'entrepot': add('p/plot', 0, 0); add('p/depot', 0, -0.25); add('ind/shipping-container-a', -1.1, 1.3, { w: 1.0 }); add('fac/box-large', 0.1, 1.3, { w: 0.55 }); add('car/truck', 1.2, 1.2, { w: 0.62, rot: Math.PI }); if (up) { add('ind/shipping-container-c', -1.1, 1.3, { w: 1.0, y: 0.62 }); } break;
     default: add('p/plot', 0, 0);
@@ -86,4 +102,4 @@ export function parts(b) {
   return P;
 }
 /** Sommets d'où s'échappe de la fumée quand le bâtiment travaille. */
-export const SMOKE = { acierie: [[1.35, 3.4, -1.3], [1.35, 3.0, -0.55]], cuisine: [[0.5, 2.5, -1.05]], cimenterie: [[1.25, 2.1, -1.1]] };
+export const SMOKE = { centrale: [[1.2, 2.35, -1.05]], acierie: [[1.35, 3.4, -1.3], [1.35, 3.0, -0.55]], cuisine: [[0.5, 2.5, -1.05]], cimenterie: [[1.25, 2.1, -1.1]] };

@@ -1,6 +1,6 @@
 // Didacticiel : un personnage parle dans une bulle compacte, une main montre quoi toucher.
 // La carte reste visible et rien n'est bloqué : si le joueur s'écarte, la main montre le chemin du retour.
-import { BUILDINGS } from '../core/data.js';
+import { BUILDINGS, SERVICE_KEYS } from '../core/data.js';
 import { connection } from '../core/world.js';
 import { stockTotal, storeCap } from '../core/economy.js';
 import { t } from '../core/i18n.js';
@@ -41,6 +41,7 @@ export function createGuide({ get, view, box }) {
     { id: 'site', who: 'marcel', target: () => q('#tabs [data-v=site]'), when: () => S().stage >= 1 },
     { id: 'labo', who: 'ines', target: () => q('#tabs [data-v=research]'), when: () => find('labo') && !find('labo').far },
     { id: 'tech', who: 'ines', target: () => q('#tabs [data-v=manage]'), when: () => S().flow.jobs.t.need > S().flow.jobs.t.have + 0.05 },
+    ...SERVICE_KEYS.map((k) => ({ id: k, who: k === 'courant' ? 'ines' : 'marcel', target: () => q('#serv'), when: () => { const v = S().flow.serv[k]; return !(S().relief > 0) && v.need > v.cap * 0.85 && !S().buildings.some((b) => BUILDINGS[b.type].serv?.[k]); } })),
     { id: 'net', who: 'camille', target: () => q('#stats'), when: () => S().flow.net < -1 },
     { id: 'store', who: 'camille', target: () => q('#tabs [data-v=build]'), when: () => stockTotal(S()) > storeCap(S()) * 0.92 },
   ];
@@ -79,4 +80,4 @@ export function createGuide({ get, view, box }) {
     },
   };
 }
-export const LESSON_IDS = ['site', 'labo', 'tech', 'net', 'store'];
+export const LESSON_IDS = ['site', 'labo', 'tech', ...SERVICE_KEYS, 'net', 'store'];

@@ -8,7 +8,7 @@ function put(S, type, extra = {}) {
   const b = { id: S.nextId++, type, c: p.c, r: p.r, lvl: 1, ...(type === 'residence' ? { act: 1 } : {}), ...extra }; S.buildings.push(b); return b;
 }
 const lockAll = (S) => S.buildings.forEach((b) => { if (b.type === 'residence' && b.lvl === 1) b.lock = true; });
-const done = (S) => { C.relink(S); S.flow = compute(S); C.refreshOrders(S); return S; };
+const done = (S) => { S.relief = 1e9; /* un seul problème à la fois : les services sont offerts */ C.relink(S); S.flow = compute(S); C.refreshOrders(S); return S; };
 
 export const TRIALS = {
   repas: {

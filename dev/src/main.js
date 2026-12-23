@@ -1,5 +1,5 @@
 // Point d'entrée : relie l'état, la simulation, la scène et l'interface.
-import { BUILDINGS, TECHS, RES_KEYS } from './core/data.js';
+import { VERSION, BUILDINGS, TECHS, RES_KEYS, SERVICES, SERVICE_KEYS } from './core/data.js';
 import * as C from './core/commands.js';
 import * as E from './core/economy.js';
 import { suggest, network, linked } from './core/world.js';
@@ -13,16 +13,21 @@ import { ic } from './ui/icons.js';
 import * as P from './ui/panels.js';
 import { createGuide } from './ui/guide.js';
 import { music } from './ui/music.js';
+import * as Update from './update.js';
 
 const $ = (id) => document.getElementById(id);
-const prefs = { sound: true, music: true, saver: false, lang: (navigator.language || 'fr').toLowerCase().startsWith('fr') ? 'fr' : 'en', ...(Store.prefs.get('prefs') || {}) };
-const ui = { panel: null, cat: 'ville', page: 'bilan', hint: '', sure: '', prefs, saveText: '', quality: null, place: null, road: null, need: '' };
-let S = null; let view = null; let thumb = () => ''; let device = Store.deviceId(); let meta = {}; let frozen = false; let dirty = false; let modalOpen = false; let guide = null;
+const DEFAULTS = { mus: 70, sfx: 70, vib: true, quality: 'auto', saver: false, calm: false, awake: false };
+const prefs = { ...DEFAULTS, lang: (navigator.language || 'fr').toLowerCase().startsWith('fr') ? 'fr' : 'en', ...(Store.prefs.get('prefs') || {}) };
+if ('sound' in prefs) { if (!prefs.sound) prefs.sfx = 0; if (!prefs.music) prefs.mus = 0; delete prefs.sound; delete prefs.music; } // anciens interrupteurs
+const root = document.documentElement; const alone = () => matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone === true;
+const ui = { panel: null, cat: 'ville', page: 'bilan', set: 'reglages', can: { vib: !!navigator.vibrate && matchMedia('(pointer: coarse)').matches, full: !!root.requestFullscreen && document.fullscreenEnabled && !alone(), awake: 'wakeLock' in navigator, install: false }, full: false, update: { state: 'idle', found: '' }, hint: '', sure: '', prefs, saveText: '', quality: null, place: null, road: null, need: '' };
+let S = null; let view = null; let thumb = () => ''; let device = Store.deviceId(); let meta = {}; let frozen = false; let dirty = false; let modalOpen = false; let guide = null; let started = false;
 setLang(prefs.lang);
 
 // --- Sons et messages ---------------------------------------------------------------------------------------
 const audio = {};
-function play(name, v = 0.4) { if (!prefs.sound) return; try { const a = (audio[name] ||= new Audio(`assets/sfx/${name}.mp3`)).cloneNode(); a.volume = v; a.play().catch(() => {}); } catch { /* son indisponible */ } }
+const BUZZ = { build: 18, ok: 12, done: [25, 50, 40], error: [30, 40, 30] };
+function play(name, v = 0.4) { if (prefs.vib && ui.can.vib && BUZZ[name]) navigator.vibrate(BUZZ[name]); if (!prefs.sfx) return; try { const a = (audio[name] ||= new Audio(`assets/sfx/${name}.mp3`)).cloneNode(); a.volume = Math.min(1, (v * prefs.sfx) / 70); a.play().catch(() => {}); } catch { /* son indisponible */ } }
 function toast(text, cls = '', action = null) {
   const el = document.createElement('div'); el.className = `toast ${cls}`; const p = document.createElement('p'); p.textContent = text; el.append(p);
   if (action) { const b = document.createElement('button'); b.className = 'btn soft small'; b.textContent = action[0]; b.onclick = () => { el.remove(); action[1](); }; el.append(b); }
@@ -57,7 +62,7 @@ function prepare() { // prévisions, calculées à l'ouverture seulement
   if (p.k === 'build') { ui.fore = {}; for (const k of Object.keys(BUILDINGS)) if (BUILDINGS[k].cat === ui.cat && !BUILDINGS[k].fixed) ui.fore[k] = C.forecastBuild(S, k).net; }
   if (p.k === 'building') { const b = C.find(S, p.id); if (!b) return; ui.upg = !E.def(b).homes && b.lvl < 2 ? C.forecastUpgrade(S, b.id) : null; ui.promo = b.type === 'residence' && b.lvl < 2 ? C.forecastPromote(S, b.id) : null; }
 }
-function panelNow() { const p = ui.panel; if (p.k === 'build') return P.buildPanel(S, ui, thumb); if (p.k === 'manage') return P.managePanel(S, ui); if (p.k === 'research') return P.researchPanel(S); if (p.k === 'site') return P.sitePanel(S); if (p.k === 'res') return P.resourcePanel(S, p.r); return P.buildingPanel(S, p.id, ui); }
+function panelNow() { const p = ui.panel; if (p.k === 'build') return P.buildPanel(S, ui, thumb); if (p.k === 'settings') return P.settingsPanel(S, ui); if (p.k === 'manage') return P.managePanel(S, ui); if (p.k === 'research') return P.researchPanel(S); if (p.k === 'site') return P.sitePanel(S); if (p.k === 'res') return P.resourcePanel(S, p.r); return P.buildingPanel(S, p.id, ui); }
 const last = {}; const put = (id, html) => { if (last[id] !== html) { last[id] = html; $(id).innerHTML = html; } };
 let pressing = false; addEventListener('pointerdown', () => { pressing = true; }, true); for (const e of ['pointerup', 'pointercancel']) addEventListener(e, () => setTimeout(() => { pressing = false; }, 60), true);
 function draw(force = false) {
@@ -76,8 +81,8 @@ function hud(force = false) {
   const spd = (v, icon, label) => `<button type="button" data-a="speed" data-v="${v}" aria-pressed="${S.speed === v}" aria-label="${label}">${ic(icon)}</button>`;
   put('time', `${spd(0, 'pause', t('pause'))}${spd(1, 'play', `${t('play')} ×1`)}${spd(3, 'fast', `${t('play')} ×3`)}<button type="button" data-a="skip" aria-label="${t('skip')}">${ic('skip')}</button>`);
   const g = S.slot === 'campagne' ? currentGoal(S) : null; const text = S.slot !== 'campagne' ? t(`t_${S.slot.slice(6)}_d`) : g ? t(`g_${g.id}`) : ''; guide?.draw(); $('goal').hidden = !text || !!ui.place || !!ui.road || !!guide?.on;
-  put('goal', text ? `${ic('target')}<span>${text}</span>${g ? `<em>${ic('chevron')}</em>` : ''}` : ''); put('town', S.slot === 'campagne' ? 'Cadarache' : t(`t_${S.slot.slice(6)}`)); const dot = Object.keys(TECHS).some((k) => C.techState(S, k) === 'prete'); $('tabs').children[2].classList.toggle('dot', dot);
-  if (force) { for (const b of $('tabs').children) b.innerHTML = `${ic(b.dataset.v)}<span>${t(b.dataset.v)}</span>`; for (const b of $('camera').children) b.setAttribute('aria-label', t(b.dataset.v === '1' ? 'turnR' : 'turnL')); }
+  put('goal', text ? `${ic('target')}<span>${text}</span>${g ? `<em>${ic('chevron')}</em>` : ''}` : ''); put('serv', SERVICE_KEYS.map((k) => { const v = S.flow.serv[k]; const x = v.need / Math.max(1, v.cap); return `<span class="${x > 1.001 ? 'neg' : x > 0.85 ? 'mid' : ''}">${ic(k)}<i><u style="height:${Math.min(100, x * 100).toFixed(0)}%"></u></i></span>`; }).join('')); $('serv').setAttribute('aria-label', SERVICE_KEYS.map((k) => `${t(`v_${k}`)} ${num(S.flow.serv[k].need)} / ${num(S.flow.serv[k].cap)}`).join(', ')); const dot = Object.keys(TECHS).some((k) => C.techState(S, k) === 'prete'); $('tabs').children[2].classList.toggle('dot', dot);
+  if (force) { put('gear', ic('gear')); $('gear').setAttribute('aria-label', t('settings')); for (const b of $('tabs').children) b.innerHTML = `${ic(b.dataset.v)}<span>${t(b.dataset.v)}</span>`; for (const b of $('camera').children) b.setAttribute('aria-label', t(b.dataset.v === '1' ? 'turnR' : 'turnL')); }
 }
 
 // --- Pose d'un bâtiment --------------------------------------------------------------------------------------
@@ -108,7 +113,7 @@ function tell(ev) {
   for (const e of ev) {
     dirty = true;
     if (e.type === 'jalon') { music.era(S.stage); play('done', 0.6); view.lookSite(44); for (let i = 0; i < 3; i += 1) setTimeout(() => view.float(null, ic('credits')), i * 250); toast(t('m_jalon', { x: t(`s_${e.id}`), n: num(e.credits) }), 'good'); }
-    else if (e.type === 'commande') { play('coin'); toast(t('m_commande', { n: num(e.credits) }), 'good'); C.refreshOrders(S); } else if (e.type === 'promotion') { play('ok'); toast(t('m_promotion'), 'good'); } else if (e.type === 'recul') { play('error', 0.25); toast(t('m_recul'), 'bad', [t('show'), () => act('open', 'bilan')]); } else if (e.type === 'retour') toast(t('m_retour'), 'good'); else if (e.type === 'veille') toast(t('m_veille', { x: t(e.building) }), 'bad', [t('show'), () => select(e.id)]); else if (e.type === 'redressement') { play('coin'); toast(t('m_redressement', { n: num(e.credits) }), 'good'); } else if (e.type === 'recherche') toast(t('m_recherche', { x: t(e.id) }), '', [t('x_open'), () => act('tab', 'research')]);
+    else if (e.type === 'commande') { play('coin'); toast(t('m_commande', { n: num(e.credits) }), 'good'); C.refreshOrders(S); } else if (e.type === 'promotion') { play('ok'); toast(t('m_promotion'), 'good'); } else if (e.type === 'recul') { play('error', 0.25); toast(t('m_recul'), 'bad', [t('show'), () => act('open', 'bilan')]); } else if (e.type === 'provisoire') toast(t('m_provisoire'), alerts(S).some((a) => SERVICES[a.id]) ? 'bad' : '', [t('show'), () => act('open', 'services')]); else if (e.type === 'retour') toast(t('m_retour'), 'good'); else if (e.type === 'veille') toast(t('m_veille', { x: t(e.building) }), 'bad', [t('show'), () => select(e.id)]); else if (e.type === 'redressement') { play('coin'); toast(t('m_redressement', { n: num(e.credits) }), 'good'); } else if (e.type === 'recherche') toast(t('m_recherche', { x: t(e.id) }), '', [t('x_open'), () => act('tab', 'research')]);
   }
 }
 function checkTrial() { if (S.slot === 'campagne' || S.flags.won) return; if (TRIALS[S.slot.slice(6)].won(S)) { S.flags.won = true; play('done', 0.6); modal(`<h2>${t('won', { n: num(S.time / 60) })}</h2><div class="acts">${`<button type="button" class="btn main" data-a="campaign">${t('back_campaign')}</button>`}<button type="button" class="btn soft" data-a="closemodal">${t('ok')}</button></div>`); } }
@@ -125,16 +130,17 @@ function select(id) { const b = C.find(S, id); if (!b) return; const from = ui.p
 
 const after = (r, sound = 'ok') => { if (r.error) return fail(r); play(sound); dirty = true; view.sync(); prepare(); hud(); draw(true); return true; };
 function act(a, v, w, el) {
-  if (a !== 'demolish' && a !== 'newgame') ui.sure = ''; if (ui.road && !['pen', 'undo', 'endroad', 'roads', 'speed', 'turn', 'guide-next', 'guide-skip'].includes(a)) endRoad();
+  if (a !== 'demolish' && a !== 'newgame' && a !== 'restore') ui.sure = ''; if (ui.road && !['pen', 'undo', 'endroad', 'roads', 'speed', 'turn', 'guide-next', 'guide-skip'].includes(a)) endRoad();
   switch (a) {
     case 'tab': ui.hint = ''; if (ui.panel?.k === v || (v === 'manage' && ui.panel?.k === 'manage')) { closePanel(); break; } openPanel({ k: v }); if (v === 'site') view.lookSite(44); play('click', 0.3); break;
     case 'open': if (v === 'chantier') return act('tab', 'site'); if (v === 'recherche') return act('tab', 'research'); ui.page = v; openPanel({ k: 'manage' }); break;
+    case 'settings': if (ui.panel?.k === 'settings' && !v) { closePanel(); break; } ui.set = v || 'reglages'; openPanel({ k: 'settings' }); play('click', 0.3); if (ui.set === 'reglages') checkUpdate(); break; case 'set': ui.set = v; ui.importing = false; draw(true); $('pbody').scrollTop = 0; break;
     case 'close': closePanel(); break; case 'back': { const f = ui.panel.from; openPanel(f); break; }
     case 'cat': ui.cat = v; ui.hint = ''; prepare(); draw(true); $('pbody').scrollTop = 0; break; case 'page': ui.page = v; ui.importing = false; draw(true); $('pbody').scrollTop = 0; break;
     case 'build': startPlace(v); break; case 'move': startPlace(C.find(S, +v).type, +v); break; case 'noplace': endPlace(); break;
     case 'place': { const p = ui.place; if (!p) break; const r = p.id ? C.move(S, p.id, p.c, p.r) : C.build(S, p.type, p.c, p.r); if (r.error) return fail(r); endPlace(); view.sync(); play('build', 0.35); dirty = true; hud(); const b = p.id ? C.find(S, p.id) : r.b; if (b.far) { startRoad(b.id); break; } if (!p.id && !guide.on) toast(t(p.type), 'good', [t('undo'), () => act('undo')]); break; }
     case 'roads': startRoad(+v || 0); break; case 'endroad': endRoad(); break; case 'pen': ui.road.erase = v === '1'; placeBar(); break; case 'undo': { const u = C.undo(S); if (!u.error) { view.sync(); play('click'); dirty = true; if (ui.road) placeBar(); hud(); } break; }
-    case 'guide-next': guide.next(); play('click', 0.3); hud(); break; case 'guide-skip': guide.skip(); hud(); break; case 'guide-ok': guide.ok(); hud(); break; case 'replay': guide.restart(); closePanel(); hud(); break; case 'music': prefs.music = !prefs.music; Store.prefs.set('prefs', prefs); music.start(prefs.music); draw(true); break;
+    case 'guide-next': guide.next(); play('click', 0.3); hud(); break; case 'guide-skip': guide.skip(); hud(); break; case 'guide-ok': guide.ok(); hud(); break; case 'replay': guide.restart(); closePanel(); hud(); break;
     case 'select': select(+v); break; case 'res': openPanel({ k: 'res', r: v, from: ui.panel && ui.panel.k !== 'res' ? ui.panel : ui.panel?.from }); break;
     case 'upgrade': after(C.upgrade(S, +v)); view.select(+v); break; case 'pause': after(C.setPaused(S, +v, E.running(C.find(S, +v))), 'click'); break; case 'lock': after(C.setLock(S, +v, !C.find(S, +v).lock), 'click'); break;
     case 'promote': { const b = C.find(S, +v); const was = b.lock; b.lock = false; const r = C.promote(S, +v); if (r.error) b.lock = was; after(r); break; }
@@ -144,14 +150,36 @@ function act(a, v, w, el) {
     case 'redress': after(C.startRedress(S)); break; case 'advance': after(C.takeAdvance(S), 'coin'); break; case 'learn': { const s = C.techState(S, v); if (s === 'prete') after(C.research(S, v), 'done'); else if (s === 'points') toast(`${num(Math.floor(S.pr))} / ${TECHS[v].pr}`, 'bad'); break; } case 'feed': S.feedSite = !S.feedSite; S.flow = E.compute(S); after({ ok: true }, 'click'); break;
     case 'speed': S.speed = Number(v); play('click', 0.3); hud(); break; case 'skip': skip(); break; case 'turn': view.turn(Number(v)); break;
     case 'goal': { const g = S.slot === 'campagne' ? currentGoal(S) : null; if (!g) return act('open', 'bilan'); if (g.see) { const b = S.buildings.find((x) => x.type === g.see); if (b) select(b.id); } else if (g.build) { ui.cat = BUILDINGS[g.build].cat; ui.hint = g.build; openPanel({ k: 'build' }); } else act('open', g.open); break; }
-    case 'mode': after(C.setMode(S, v), 'click'); break; case 'lang': prefs.lang = v; setLang(v); Store.prefs.set('prefs', prefs); hud(true); draw(true); break; case 'sound': case 'saver': prefs[a] = !prefs[a]; Store.prefs.set('prefs', prefs); draw(true); play('click'); break;
-    case 'export': exportGame(); break; case 'import': ui.importing = true; draw(true); $('paste')?.focus(); break; case 'import-go': importGame($('paste')?.value || ''); break; case 'restore': restore(); break;
+    case 'mode': after(C.setMode(S, v), 'click'); break; case 'lang': prefs.lang = v; setLang(v); Store.prefs.set('prefs', prefs); hud(true); draw(true); break;
+    case 'pref': prefs[v] = !prefs[v]; savePrefs(); play('click'); break; case 'quality': prefs.quality = v; savePrefs(); play('click'); break; case 'resetprefs': Object.assign(prefs, DEFAULTS); savePrefs(); toast(t('resetprefs_ok'), 'good'); break;
+    case 'full': (document.fullscreenElement ? document.exitFullscreen() : root.requestFullscreen({ navigationUI: 'hide' })).catch(() => {}); break; case 'install': installer?.prompt(); installer = null; ui.can.install = false; draw(true); break; case 'update': update(); break;
+    case 'savenow': dirty = true; queueSave().then(() => { draw(true); if (!frozen) toast(ui.saveText, 'good'); }); play('click'); break;
+    case 'export': exportGame(); break; case 'import': ui.importing = true; draw(true); $('paste')?.focus(); break; case 'import-go': importGame($('paste')?.value || ''); break; case 'restore': if (ui.sure !== 'restore') { ui.sure = 'restore'; draw(true); break; } ui.sure = ''; restore(); break;
     case 'trial': change(() => use(TRIALS[v].make())); break; case 'campaign': closeModal(); change(campaign); break;
-    case 'newgame': if (ui.sure !== 'new') { ui.sure = 'new'; draw(true); break; } hello(); break; case 'begin': closeModal(); use(C.newGame({ mode: el?.dataset.m || 'normal' })); offer(); queueSave(); break; case 'gift': closeModal(); hud(); break; case 'closemodal': closeModal(); break; default:
+    case 'newgame': if (ui.sure !== 'new') { ui.sure = 'new'; draw(true); break; } hello(); break; case 'begin': closeModal(); use(C.newGame({ mode: el?.dataset.m || 'normal' })); offer(); queueSave(); break; case 'gift': closeModal(); hud(); break; case 'seenews': closeModal(); act('open', 'services'); break; case 'closemodal': closeModal(); break; default:
   }
 }
 document.addEventListener('click', (e) => { const el = e.target.closest('[data-a]'); if (!el) return; if (el.getAttribute('aria-disabled') === 'true') { if (el.dataset.a === 'upgrade') fail(C.canUpgrade(S, C.find(S, +el.dataset.v))); else if (el.dataset.a === 'promote') { const b = C.find(S, +el.dataset.v); toast(t(`w_${E.promotionBlock(S, { ...b, lock: false }, S.flow, true) || 'pret'}`), 'bad'); } return; } act(el.dataset.a, el.dataset.v, el.dataset.w, el); });
 document.addEventListener('keydown', (e) => { if (/TEXTAREA|INPUT/.test(e.target.tagName)) return; if (e.key === 'Escape') { if (ui.place) endPlace(); else if (ui.road) endRoad(); else if (ui.panel) closePanel(); } else if (e.key === 'Enter' && e.target.matches('tr[data-a]')) act(e.target.dataset.a, e.target.dataset.v); else if (e.code === 'Space' && e.target === document.body && S) { e.preventDefault(); act('speed', S.speed ? 0 : 1); } else if (e.key === 'q' || e.key === 'a') view?.turn(-1); else if (e.key === 'e') view?.turn(1); });
+
+// --- Paramètres ----------------------------------------------------------------------------------------------------
+let installer = null; addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installer = e; ui.can.install = true; draw(); });
+let lock = null; async function stayAwake() { try { if (prefs.awake && !document.hidden) lock ||= await navigator.wakeLock.request('screen'); else { await lock?.release(); lock = null; } } catch { lock = null; } if (lock) lock.onrelease = () => { lock = null; }; }
+function applyPrefs() { document.body.classList.toggle('calm', prefs.calm); view?.setQuality(prefs.quality); if (ui.can.awake) stayAwake(); }
+function savePrefs() { Store.prefs.set('prefs', prefs); applyPrefs(); if (started) music.volume(prefs.mus); draw(true); }
+document.addEventListener('input', (e) => { const k = e.target.dataset?.p; if (!k) return; prefs[k] = Number(e.target.value); e.target.style.setProperty('--v', `${prefs[k]}%`); e.target.closest('label').querySelector('output').textContent = prefs[k] ? `${prefs[k]} %` : t('off'); if (k === 'mus') music.volume(prefs.mus); });
+document.addEventListener('change', (e) => { if (!e.target.dataset?.p) return; Store.prefs.set('prefs', prefs); if (e.target.dataset.p === 'sfx') play('coin'); });
+document.addEventListener('fullscreenchange', () => { ui.full = !!document.fullscreenElement; draw(true); });
+/** Regarde si une version plus récente est en ligne. `quiet` : au démarrage, on ne dit rien si tout est à jour. */
+async function checkUpdate(quiet = false) {
+  if (ui.update.state === 'run') return; if (!quiet) ui.update = { state: 'look', found: '' };
+  try { const v = await Update.latest(); ui.update = { state: Update.isNew(v) ? 'new' : 'same', found: v }; } catch { ui.update = { state: 'offline', found: '' }; }
+  if (quiet && ui.update.state === 'new') toast(t('up_new', { x: ui.update.found }), 'good', [t('up_go'), () => update()]); draw();
+}
+async function update() {
+  if (ui.update.state === 'run') return; ui.update = { state: 'run', found: '' }; draw(true); dirty = true; await queueSave();
+  try { await Update.refresh(); } catch { ui.update = { state: 'offline', found: '' }; toast(t('up_offline'), 'bad'); draw(true); }
+}
 
 // --- Parties ------------------------------------------------------------------------------------------------------
 async function change(fn) { if (S && !frozen) await queueSave(); await fn(); }
@@ -162,6 +190,8 @@ function offer() {
   let old = false; try { old = localStorage.getItem('gotc_local_save_v1') !== null; } catch { /* stockage indisponible */ } if (!old || S.slot !== 'campagne' || S.flags.gift) return; S.flags.gift = true; const g = { pierre: 40, bois: 30, repas: 30 }; S.credits += 2000; S.pr += 30; const room = Math.max(0, E.storeCap(S) - E.stockTotal(S)); const k = Math.min(1, room / 100); for (const r of Object.keys(g)) S.stock[r] += Math.floor(g[r] * k); S.flow = E.compute(S); dirty = true; play('done', 0.6);
   modal(`<h2>${t('gift')}</h2><p>${t('gift_d')}</p><div class="gains"><span>${ic('credits')}+${num(2000)}</span><span>${ic('pr')}+30</span>${Object.keys(g).map((r) => `<span>${ic(r)}+${Math.floor(g[r] * k)}</span>`).join('')}</div><button type="button" class="btn main wide" data-a="gift">${ic('gift')}<span>${t('gift_ok')}</span></button>`);
 }
+/** Première ouverture d'une ancienne partie : on présente les services et le délai accordé. */
+function news() { if (!S.flags.news) return; delete S.flags.news; dirty = true; modal(`<h2>${t('news')}</h2><p>${t('news_d', { n: Math.ceil(S.relief / 60) })}</p><div class="gains">${SERVICE_KEYS.map((k) => `<span>${ic(k)}${t(`v_${k}`)}</span>`).join('')}</div><button type="button" class="btn main wide" data-a="seenews">${t('x_open')}</button>`); }
 async function exportGame() { const text = JSON.stringify(Store.pack(S, device, meta.seen)); let ok = false; try { await navigator.clipboard.writeText(text); ok = true; } catch { /* presse-papiers refusé */ } try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' })); a.download = `guardians-${new Date().toISOString().slice(0, 10)}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); } catch { /* téléchargement refusé */ } if (ok) toast(t('copied'), 'good'); }
 async function importGame(text) { try { const env = JSON.parse(text); const st = Store.open(env); await queueSave(); use(st, { seen: env.seen }); await queueSave(); toast(t('import_ok'), 'good'); } catch { toast(t('import_bad'), 'bad'); } }
 async function restore() { const prev = await Store.read(`${S.slot}:avant`); if (!prev) return; try { use(Store.open(prev), { seen: meta.seen, sum: meta.sum }); toast(t('import_ok'), 'good'); dirty = true; } catch { toast(t('import_bad'), 'bad'); } }
@@ -174,7 +204,7 @@ function loop(now) {
   uiClock += dt; if (uiClock >= 0.5) { uiClock = 0; hud(); draw(); if (ui.place || ui.road) placeBar(); if (live) checkTrial(); } saveClock += dt; if (saveClock > (dirty ? 3 : 15)) { saveClock = 0; queueSave(); }
   view.frame(dt, now, live); guide.frame(now);
 }
-function onHide() { if (document.hidden) { hiddenAt = Date.now(); queueSave(); } else if (hiddenAt) { prevT = performance.now(); const s = (Date.now() - hiddenAt) / 1000; hiddenAt = 0; if (s > 60 && S?.speed > 0 && !modalOpen && !frozen) report(s); } }
+function onHide() { if (ui.can.awake) stayAwake(); if (document.hidden) { hiddenAt = Date.now(); queueSave(); } else if (hiddenAt) { prevT = performance.now(); const s = (Date.now() - hiddenAt) / 1000; hiddenAt = 0; if (s > 60 && S?.speed > 0 && !modalOpen && !frozen) report(s); } }
 document.addEventListener('visibilitychange', onHide); addEventListener('pagehide', () => queueSave());
 function report(seconds) {
   if (S.slot !== 'campagne' || S.speed === 0 || seconds < 60) return; const r = E.catchUp(S, seconds); view.sync(); hud(); dirty = true; if (seconds < 300) return;
@@ -185,19 +215,21 @@ const hooks = {
   onRoad: drawRoad,
   onTap(hit) { if (hit.id) select(hit.id); else if (hit.site) { if (ui.panel?.k !== 'site') act('tab', 'site'); } else closePanel(); },
   onGhost(c, r) { if (!ui.place) return; ui.place.c = c; ui.place.r = r; view.setGhost(ui.place); placeBar(); }, fpsCap: () => (prefs.saver ? 30 : 60),
-  tagOf(b) { if (b.far) return { cls: 'bad', html: ic('route') }; if (b.susp) return { cls: 'bad', html: ic('zzz') }; if (b.paused) return { cls: 'calm', html: ic('pause') }; const f = S.flow?.b.get(b.id); const c = f?.causes[0]; if (!c || c.k === 'demande') return null; if (c.k === 'travail' && c.v < 0.95) return { cls: 'warn', html: ic(Object.keys(f.jobs)[0]) }; if (c.k === 'intrant' && c.v < 0.6 && f.want > 0.5) return { cls: 'warn', html: ic(c.res) }; return null; },
+  calm: () => prefs.calm,
+  tagOf(b) { if (b.far) return { cls: 'bad', html: ic('route') }; if (b.susp) return { cls: 'bad', html: ic('zzz') }; if (b.paused) return { cls: 'calm', html: ic('pause') }; const f = S.flow?.b.get(b.id); const c = f?.causes[0]; if (!c || c.k === 'demande') return null; if (SERVICES[c.k] && c.v < 0.95) return { cls: 'warn', html: ic(c.k) }; if (c.k === 'travail' && c.v < 0.95) return { cls: 'warn', html: ic(Object.keys(f.jobs)[0]) }; if (c.k === 'intrant' && c.v < 0.6 && f.want > 0.5) return { cls: 'warn', html: ic(c.res) }; return null; },
   onPulse() { const list = S.buildings.filter((b) => S.flow.b.get(b.id)?.rate > 0.5 && BUILDINGS[b.type].out); if (!list.length) return; const b = list[Math.floor(Math.random() * list.length)]; const r = Object.keys(BUILDINGS[b.type].out)[0]; view.float(b, `${ic(r)}<b>+${num(Math.max(0.1, S.flow.b.get(b.id).rate / 10), 1)}</b>`); },
 };
 async function boot() {
   $('loadt').textContent = t('loading');
   try {
-    const models = await loadModels((p) => { $('loadbar').style.width = `${Math.round(p * 100)}%`; }); view = createScene($('stage'), models, hooks); ui.quality = view.quality; guide = createGuide({ get: () => ({ S, ui, modal: modalOpen }), view, box: $('guide') }); thumb = makeThumbs(models); const slot = Store.prefs.get('slot') || 'campagne';
+    const models = await loadModels((p) => { $('loadbar').style.width = `${Math.round(p * 100)}%`; }); view = createScene($('stage'), models, hooks); ui.quality = view.quality; applyPrefs(); guide = createGuide({ get: () => ({ S, ui, modal: modalOpen }), view, box: $('guide') }); thumb = makeThumbs(models); const slot = Store.prefs.get('slot') || 'campagne';
     const r = await openSlot(slot).catch(() => null);
-    if (r) { use(r.st, { seen: r.env.seen, sum: r.env.sum }); ui.saveText = t('saved', { t: '' }); report((Date.now() - new Date(r.env.savedAt)) / 1000); if (!modalOpen) offer(); } else { use(C.newGame({ seed: 7 })); S.speed = 1; frozen = true; hello(); }
+    if (r) { use(r.st, { seen: r.env.seen, sum: r.env.sum }); ui.saveText = t('saved', { t: '' }); report((Date.now() - new Date(r.env.savedAt)) / 1000); if (!modalOpen) offer(); if (!modalOpen) news(); } else { use(C.newGame({ seed: 7 })); S.speed = 1; frozen = true; hello(); }
     $('loading').classList.add('out'); setTimeout(() => $('loading').remove(), 500); prevT = performance.now(); requestAnimationFrame(loop); addEventListener('resize', inset);
     if (location.search.includes('debug')) window.game = { get S() { return S; }, view, act, E, C, ui, hooks, use, loop };
     if ('serviceWorker' in navigator && location.protocol === 'https:' && !/claude/.test(location.hostname)) navigator.serviceWorker.register('sw.js').catch(() => {});
+    if (location.search.includes('maj')) { history.replaceState(null, '', location.pathname); toast(t('up_done', { x: VERSION }), 'good'); } else setTimeout(() => checkUpdate(true), 4000);
   } catch (e) { console.error(e); $('loadt').textContent = t('err_load'); }
 }
-addEventListener('pointerup', () => music.start(prefs.music), { once: true });
+addEventListener('pointerup', () => { started = true; music.volume(prefs.mus); }, { once: true });
 boot();

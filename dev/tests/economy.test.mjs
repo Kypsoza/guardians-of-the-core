@@ -7,7 +7,7 @@ import { terrain, suggest, placeError, connection } from '../src/core/world.js';
 import { TRIALS } from '../src/core/trials.js';
 
 const run = (S, n) => { const ev = []; for (let i = 0; i < n; i += 1) ev.push(...E.step(S, 1)); return ev; };
-const rich = (seed = 7) => { const S = C.newGame({ seed }); S.credits = 1e5; for (const r of RES_KEYS) S.stock[r] = 15; return S; };
+const rich = (seed = 7) => { const S = C.newGame({ seed }); S.relief = 1e9; S.credits = 1e5; for (const r of RES_KEYS) S.stock[r] = 15; return S; };
 const add = (S, type, extra = {}) => { S.stock.pierre = Math.max(20, S.stock.pierre); S.stock.beton = Math.max(15, S.stock.beton); const p = suggest(S, type); const x = C.build(S, type, p.c, p.r); assert.ok(x.ok, `${type} ${JSON.stringify(x)}`); C.pave(S, x.b); Object.assign(x.b, extra); return x.b; };
 const total = (S) => RES_KEYS.reduce((n, r) => n + S.stock[r], 0);
 
@@ -45,7 +45,7 @@ test('Temps : ×1, ×3 et avance donnent exactement la même partie', () => {
 test('Solvabilité : ville rasée, caisse vide, avance au plafond, une reprise reste possible', () => {
   for (const mode of Object.keys(MODES)) {
     const S = C.newGame({ seed: 5, mode }); for (const b of [...S.buildings]) if (b.type !== 'mairie') C.demolish(S, b.id);
-    S.credits = 0; S.advance = 500; for (const r of RES_KEYS) S.stock[r] = 0; S.sat = { repas: 0, commerce: 0 }; S.occ = 0.6; S.flow = E.compute(S);
+    S.credits = 0; S.advance = 500; for (const r of RES_KEYS) S.stock[r] = 0; S.sat = { ...S.sat, repas: 0, commerce: 0 }; S.occ = 0.6; S.flow = E.compute(S);
     assert.ok(C.redressReady(S), 'commande proposée'); C.startRedress(S); run(S, 91);
     assert.ok(S.credits >= 220, `crédits ${S.credits}`); add(S, 'ferme'); add(S, 'cuisine'); run(S, 600);
     assert.ok(S.flow.r.repas.made > 0 && S.sat.repas > 0.9, 'repas rétablis');
