@@ -48,7 +48,7 @@ test('Aucune impasse : sans aucune installation, ruinée ou non, chaque ville pe
 });
 
 test('Recul par manque de courant : pas d’aller-retour entre deux niveaux', () => {
-  const S = town(['ferme', 'ferme', 'cuisine', 'cuisine', 'cuisine', 'cuisine', ...homes(12), 'marche', 'marche', 'marche', 'pompe', 'tri']); S.buildings.filter((b) => b.type === 'residence').forEach((b, i) => { if (i < 7) { b.lvl = 2; b.act = 2; } else b.lock = true; }); S.stock.repas = 100;
+  const S = town(['scierie', 'ferme', 'ferme', 'cuisine', 'cuisine', 'cuisine', 'cuisine', ...homes(12), 'marche', 'marche', 'marche', 'pompe', 'tri', 'menuiserie', 'menuiserie']); S.buildings.filter((b) => b.type === 'residence').forEach((b, i) => { if (i < 7) { b.lvl = 2; b.act = 2; } else b.lock = true; }); S.stock.repas = 100;
   const ev = run(S, 2400); const back = ev.filter((e) => e.type === 'retour').length; assert.equal(back, 0, `${back} retours`); assert.ok(ev.some((e) => e.type === 'recul'));
   const c = suggest(S, 'centrale'); S.credits = 1e4; S.stock.pierre = 20; C.pave(S, C.build(S, 'centrale', c.c, c.r).b); run(S, 900); assert.ok(S.buildings.filter((b) => b.type === 'residence').every((b) => b.act === b.lvl), JSON.stringify(S.sat));
 });

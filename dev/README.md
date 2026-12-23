@@ -33,6 +33,12 @@ Services (eau, courant, déchets) : capacités globales du territoire, partagée
 
 Entretien et pollution : l'usure (`wear()`) suit la production réelle et ralentit une machine au plus de moitié ; l'atelier répare tout seul. La pollution (`airOf()`) dépend de la distance et ne réduit que le revenu des résidences proches.
 
+Ville (version 8, `town.js`) : le joueur peint des quartiers (`S.lots`), les maisons s'y construisent, grandissent et changent de métier seules. `growthBlock()` et `promotionBlock()` disent ce qui manque. Une maison de plus n'est posée que si les repas, l'eau, le marché et le courant suivent.
+
+Argent : deux taux (`S.tax`), un comptoir (`S.autosell`, `S.autobuy`), un marchand de passage (`S.merchant`) et une flotte (`S.ships`). La faillite n'existe qu'en mode Exigeant. Une partie d'avant la version 8 est rangée dans l'emplacement `ancienne-v7`.
+
+Affichage : jamais de virgule. Une usine montre ce qu'elle produit et ce que la ville demande ; le reste est derrière « Détails et réglages ».
+
 Carte : 4 × 4 zones de 12 cases (`world.js`). Les quatre du centre sont offertes, les autres s'achètent. Le terrain est recalculé depuis la graine : ne jamais changer l'ordre des tirages existants, seulement ajouter à la fin.
 
 Pays partenaires : confié à un directeur, un pays est une usine de plus dans le calcul (`partnersOf()`). Dirigé par le joueur, c'est un territoire complet (`S.lands[id]`) simulé par le même `step()`, avec une caisse et une recherche communes (`attach()`). Dans `main.js`, `R` est la partie de Cadarache, `S` le territoire affiché.

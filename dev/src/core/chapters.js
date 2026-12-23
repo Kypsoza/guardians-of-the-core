@@ -27,7 +27,9 @@ export const PROJECTS = {
   // Dernière réalisation : les vieilles centrales laissent la place
   releve: { ch: 'releve', need: { module: 80, conducteur: 600, electronique: 900 }, cond: [{ k: 'clean' }, serv('courant', 1.1)], hold: 900, credits: 150000, pr: 1000, perk: { courant: 0.2, foyers: 0.1 } },
 };
-for (const [id, p] of Object.entries(PROJECTS)) p.id = id;
+// Réglage d'ensemble du rythme après le tokamak : quantités doublées, primes réduites de moitié.
+const twice = (need) => { for (const r of Object.keys(need)) need[r] *= 2; };
+for (const [id, p] of Object.entries(PROJECTS)) { p.id = id; p.credits /= 2; if (p.need) twice(p.need); for (const w of Object.values(p.ways || {})) twice(w.need); }
 export const PROJECT_KEYS = Object.keys(PROJECTS);
 export const MISSIONS_FOR_CITIES = 3; export const CITIES_FOR_END = 3;
 

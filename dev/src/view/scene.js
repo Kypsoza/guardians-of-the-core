@@ -357,11 +357,17 @@ export function createScene(host, models, hooks = {}) {
   // Tracé des routes : un doigt dessine, deux doigts déplacent la carte.
   let pen = false; let pathMesh = null;
   function drawAccess() { // bords possibles des bâtiments qui attendent une route
-    if (pathMesh) { scene.remove(pathMesh); pathMesh.geometry.dispose(); pathMesh = null; } if (!pen) return; const s = new Shape(); const occ = occupancy(S); let n = 0;
+    if (pathMesh) { scene.remove(pathMesh); pathMesh.geometry.dispose(); pathMesh = null; } if (pen !== true) return; const s = new Shape(); const occ = occupancy(S); let n = 0;
     for (const b of S.buildings) if (b.far) for (const [c, r] of around(b.c, b.r)) if (!roadError(S, c, r, occ) && !roadSet.has(key(c, r))) { const x = wx(c) + 0.15; const z = wx(r) + 0.15; const w = T - 0.3; s.quad([x, 0.13, z + w], [x + w, 0.13, z + w], [x + w, 0.13, z], [x, 0.13, z], 0xffffff); n += 1; }
     if (n) { pathMesh = new THREE.Mesh(s.geometry(), zoneMat); scene.add(pathMesh); }
   }
-  function setPen(on) { pen = on; drag.stroke = null; drawAccess(); }
+  // Quartiers dessinés : une nappe verte, visible seulement pendant le dessin.
+  const lotMat = new THREE.MeshBasicMaterial({ color: 0x4fd08a, transparent: true, opacity: 0.5, depthWrite: false }); let lotMesh = null;
+  function drawLots() {
+    if (lotMesh) { scene.remove(lotMesh); lotMesh.geometry.dispose(); lotMesh = null; } if (pen !== 'lots' || !S.lots.length) return; const s = new Shape();
+    for (const k of S.lots) { const x = wx(k % N) + 0.06; const z = wx(Math.floor(k / N)) + 0.06; const w = T - 0.12; s.quad([x, 0.15, z + w], [x + w, 0.15, z + w], [x + w, 0.15, z], [x, 0.15, z], 0xffffff); } lotMesh = new THREE.Mesh(s.geometry(), lotMat); scene.add(lotMesh);
+  }
+  function setPen(on) { pen = on; drawLots(); drag.stroke = null; drawAccess(); }
   function setGhost(g) { // { type, c, r, id } ou null
     const same = g && ghost && g.type === ghost.type; ghost = g ? { ...g } : null; tile.visible = !!g;
     if (zoneMesh && !same) { scene.remove(zoneMesh); zoneMesh.geometry.dispose(); zoneMesh = null; } entities.delete('ghost');
@@ -398,7 +404,7 @@ export function createScene(host, models, hooks = {}) {
     if (sig) for (const b of S.buildings) { const o = entities.get(b.id); if (!o) pop(b.id, 'new'); else if (o.look !== lookKey(b)) pop(b.id); }
     sig = s; for (const [id, e] of [...entities]) if (e.id && !S.buildings.some((b) => b.id === id)) entities.delete(id);
     for (const b of S.buildings) { const [x, z] = center(b); entities.set(b.id, { id: b.id, x, z, look: lookKey(b), list: ghost?.id === b.id ? [] : parts(b), scale: entities.get(b.id)?.scale }); }
-    drawDecor(); layout(); drawAccess();
+    drawDecor(); layout(); drawAccess(); drawLots();
   }
   function setState(next) { S = next; sig = ''; roadKey = ''; siteKey = ''; entities.clear(); trips.length = 0; people.length = 0; boat.dir = 0; boat.rest = 6; boat.x = null; farKey = '-'; ghost = null; pen = false; tile.visible = false; selected = 0; roadSet = new Set(S.roads); landKey = ''; sync(true); sig ||= '-'; }
 
@@ -455,7 +461,7 @@ export function createScene(host, models, hooks = {}) {
   return {
     /** auto : s'adapte à la vitesse mesurée ; belle : netteté maximale ; fluide : plus légère, sans fumée. */
     setQuality(mode) { quality.auto = mode === 'auto'; quality.i = mode === 'fluide' ? quality.steps.length - 1 : 0; quality.low = mode === 'fluide'; quality.bad = 0; resize(); },
-    setState, sync, frame, setGhost, setPen, float, pop, quality, resize, cam, ground,
+    setState, sync, frame, setGhost, setPen, drawLots, float, pop, quality, resize, cam, ground,
     get ghost() { return ghost; },
     select(id) { selected = id || 0; if (id) pop(id); },
     look(x, z, d) { cam.tx = x; cam.tz = z; cam.vx = 0; cam.vz = 0; if (d) cam.td = d; },

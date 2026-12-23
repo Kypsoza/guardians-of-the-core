@@ -59,7 +59,7 @@ test('Déficit : la trésorerie s’arrête à zéro et les usines passent en ve
 });
 
 test('Population : promotion, verrou, recul puis restauration sans dépense', () => {
-  const S = rich(); for (const t of ['ferme', 'cuisine', 'residence', 'residence', 'labo']) add(S, t); const home = S.buildings.find((b) => b.type === 'residence'); for (const b of S.buildings) if (b.type === 'residence' && b !== home) b.lock = true;
+  const S = rich(); for (const t of ['ferme', 'cuisine', 'cuisine', 'cuisine', 'marche', 'scierie', 'menuiserie', 'residence', 'residence', 'labo']) add(S, t); const home = S.buildings.find((b) => b.type === 'residence'); for (const b of S.buildings) if (b.type === 'residence' && b !== home) b.lock = true;
   const ev = run(S, 200); assert.ok(ev.some((e) => e.type === 'promotion' && e.id === home.id)); assert.equal(home.act, 2);
   const farm = S.buildings.find((b) => b.type === 'ferme'); C.setPaused(S, farm.id, true); S.stock.repas = 0; S.stock.ble = 0; run(S, 900); assert.equal(home.act, 1, 'recul'); assert.equal(home.lvl, 2, 'niveau acquis');
   const c0 = S.credits; C.setPaused(S, farm.id, false); run(S, 600); assert.equal(home.act, 2, 'restauration'); assert.ok(S.credits > c0);

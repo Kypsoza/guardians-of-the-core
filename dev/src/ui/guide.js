@@ -1,7 +1,7 @@
 // Didacticiel : un personnage parle dans une bulle compacte, une main montre quoi toucher.
 // La carte reste visible et rien n'est bloqué : si le joueur s'écarte, la main montre le chemin du retour.
-import { BUILDINGS, SERVICE_KEYS, TECHS, LANDS, N, ZONE } from '../core/data.js';
-import { connection, zoneBox } from '../core/world.js';
+import { BUILDINGS, SERVICE_KEYS, TECHS, LANDS, N, ZONE, OFF } from '../core/data.js';
+import { connection, zoneBox, suggest } from '../core/world.js';
 import { t, num } from '../core/i18n.js';
 import { currentGoal, alerts, zoneFor } from '../core/goals.js';
 import { canPay, techState, nextZonePrice, landState } from '../core/commands.js';
@@ -25,13 +25,20 @@ export function createGuide({ get, view, box, prefs }) {
     if (u.panel?.k !== 'build') return ['open', q('#tabs [data-v=build]')];
     return u.cat === cat ? ['card', q(`#pbody [data-a=build][data-v=${type}]`), t(type)] : ['cat', q(`#ptabs [data-v=${cat}]`), t(`cat_${cat}`)];
   }
+  /** Dessin d'un quartier, de l'ouverture du menu au bouton Terminer. */
+  function toLots() {
+    const u = ui(); if (u.road?.lots) return u.road.did ? ['lotsend', q('[data-a=endroad]')] : ['lots', { stroke: strip() }]; if (u.place || u.road) return null;
+    return u.panel?.k === 'build' ? ['quarter', q('#pbody [data-a=quarter]')] : ['open', q('#tabs [data-v=build]')];
+  }
+  /** Bande de cases libres le long d'une route, pour montrer le geste. */
+  function strip() { const s = S(); const p = suggest(s, 'residence', OFF + 9, OFF + 18); return p ? [[p.c, p.r + 1], [p.c + 4, p.r + 1]] : null; }
   function toRoad(b) {
     const u = ui(); if (u.road) { const f = S().buildings.find((x) => x.far); return f ? ['road', { path: f }] : ['roadend', q('[data-a=endroad]')]; } if (u.place || !b) return null;
     return ['far', u.panel?.k === 'building' && u.panel.id === b.id ? q('#pbody [data-a=roads]') : mid(b)];
   }
   /** Chemin vers le remède d'une alerte ou vers un objectif. `null` : rien à montrer, `['']` : on est arrivé. */
   function route(f) {
-    const u = ui(); if (u.road) return toRoad(); if (f.build) return toBuild(f.build); if (f.roads) return toRoad(S().buildings.find((b) => b.id === f.roads)) || ['']; if (u.place || u.road) return null;
+    const u = ui(); if (f.quarter || f.build === 'residence') return toLots(); if (u.road) return u.road.lots ? null : toRoad(); if (f.build) return toBuild(f.build); if (f.roads) return toRoad(S().buildings.find((b) => b.id === f.roads)) || ['']; if (u.place || u.road) return null;
     if (f.zone) { if (u.panel?.k === 'zone') return ['zonebuy', q('#pbody [data-a=buyzone]')]; const z = zoneFor(S(), f.zone); if (z < 0) return null; const [c, r] = zoneBox(z); return ['zone', { at: [c + ZONE / 2, r + ZONE / 2, 1], d: 70 }]; }
     if (f.idle || f.see) { const b = S().buildings.find((x) => (f.idle ? x.id === f.idle : x.type === f.see)); if (!b) return null; if (u.panel?.k !== 'building' || u.panel.id !== b.id) return ['tap', mid(b), t(b.type)]; if (f.up) { const x = q('#pbody [data-a=upgrade]:not([aria-disabled])'); return x ? ['up', x] : ['']; } return f.idle && !works(b) ? ['resume', q('#pbody [data-a=pause]')] : ['']; }
     const tab = TAB[f.open] || 'manage'; if (u.panel?.k !== tab) return ['tab', q(`#tabs [data-v=${tab}]`), t(tab)]; if (tab === 'manage' && u.page !== f.open) return ['tab', page(f.open), t(f.open)];
@@ -47,7 +54,7 @@ export function createGuide({ get, view, box, prefs }) {
     if (g.land) { const p = landState(s, g.land) === 'pret' ? canPay(s, LANDS[g.land].fee) : {}; if (p.error) return { wait: failText(p) }; }
     if (g.open && !g.land && (s.flags[seenKey] || g.open === 'recherche')) {
       if (g.open === 'chantier') { const st = stageOf(s); if (st) { const e = Object.entries(st.need).map(([r, n]) => [r, Math.min(1, (s.site[r] || 0) / n)]); const low = [...e].sort((a, b) => a[1] - b[1])[0]; return { wait: t('f_stage', { n: num(Math.floor((e.reduce((a, x) => a + x[1], 0) / e.length) * 100)), x: t(`r_${low[0]}`).toLowerCase() }) }; } }
-      else if (g.open === 'recherche') { if (!Object.keys(TECHS).some((k) => techState(s, k) === 'prete')) return { wait: t('f_points', { n: num(Math.floor(s.pr)) }) }; } else if (g.lvl > 2) { const homes = s.buildings.filter((b) => b.type === 'residence' && b.lvl === g.lvl - 1).map((b) => promotionBlock(s, b, s.flow)); const why = homes.length ? homes.find((w) => !w || w !== homes[0]) ?? homes[0] : null; return { wait: homes.length ? t(`w_${why || 'pret'}`) : t(`g_${g.lvl === 3 ? 'tech' : 'inge'}`) }; } else return { wait: g.id === 'equipe' ? t('f_team', { n: num(Math.floor(s.flow.jobs.t.have)) }) : t('f_tech') };
+      else if (g.open === 'recherche') { if (!Object.keys(TECHS).some((k) => techState(s, k) === 'prete')) return { wait: t('f_points', { n: num(Math.floor(s.pr)) }) }; } else if (g.lvl > 2) { const homes = s.buildings.filter((b) => b.type === 'residence' && b.lvl === g.lvl - 1).map((b) => promotionBlock(s, b, s.flow)); const why = homes.length ? homes.find((w) => !w || w !== homes[0]) ?? homes[0] : null; return { wait: homes.length ? t(`w_${why || 'pret'}`) : t(`g_${g.lvl === 3 ? 'tech' : 'inge'}`) }; } else return { wait: g.id === 'equipe' ? t('f_team', { n: num(Math.floor(s.flow.jobs.t.have)) }) : g.open === 'commerce' ? t(`fw_${g.id}`) : t('f_tech') };
     }
     const r = route(g); if (r && !r[0]) { s.flags[seenKey] = true; if (trail?.goal) trail = null; return { wait: '' }; } return r && { step: r };
   }
@@ -73,6 +80,7 @@ export function createGuide({ get, view, box, prefs }) {
     { who: 'marcel', key: 'tu_quarry', enter: () => { ui().drop = ''; const b = find('carriere'); if (b) view.lookAt(b); }, target: () => { const b = find('carriere'); return b && mid(b); }, done: () => ui().panel?.k === 'building' && S().buildings.find((b) => b.id === ui().panel.id)?.type === 'carriere' },
     { who: 'marcel', key: 'tu_sheet', next: true, target: () => q('#pbody .why'), soft: true },
     placing('ferme', 'camille', 'tu_food'), placing('cuisine', 'camille', 'tu_food2'),
+    { who: 'marcel', text: () => { const n = toLots(); return t(!n || n[0] === 'open' ? 'tu_home' : `tu_${n[0]}`); }, target: () => toLots()?.[1], done: () => !ui().road && S().lots.length >= 16 },
     { who: 'marcel', key: 'tu_site', target: () => q('#tabs [data-v=site]'), done: () => ui().panel?.k === 'site' },
     { who: 'marcel', key: 'tu_stage', next: true, target: () => q('#pbody .need'), soft: true },
     { who: 'camille', key: 'tu_manage', target: () => q('#tabs [data-v=manage]'), done: () => ui().panel?.k === 'manage' },
@@ -125,6 +133,7 @@ export function createGuide({ get, view, box, prefs }) {
     /** Position de la main, à chaque image. */
     frame(now) {
       let s = html ? step && running() ? step : lesson : null; let x = s?.target?.(); if (!html && S() && (trail || (prefs.hand && (flow || now - last > 4000)))) { const l = lead(); if (l?.step && (trail || flow || !ui().panel || ui().panel.k === 'build')) { s = { soft: false }; x = l.step[1]; } } target = x || null; if (!x) { hand.hidden = spot.hidden = true; seen = null; return; }
+      if (x.stroke !== undefined) { if (!x.stroke) { hand.hidden = spot.hidden = true; return; } const [p, n] = x.stroke; const k = Math.min(1, (now % 2200) / 1700); const [a, c] = view.screenOf(p[0] + (n[0] - p[0]) * k, p[1] + (n[1] - p[1]) * k); spot.hidden = true; hand.hidden = false; hand.style.transform = `translate(${a.toFixed(0)}px,${c.toFixed(0)}px)`; return; }
       if (x.path) { // la main montre le trajet à dessiner
         const b = x.path; const cells = (connection(S(), b.c, b.r) || []).map((k) => [k % N + 0.5, Math.floor(k / N) + 0.5]); const p = [[b.c + 1, b.r + 1], ...cells]; const k = ((now % 2200) / 2200) * (p.length - 1 + 0.6); const i = Math.min(p.length - 1, Math.floor(k)); const n = p[Math.min(p.length - 1, i + 1)]; const f = Math.min(1, k - i); const [a, c] = view.screenOf(p[i][0] + (n[0] - p[i][0]) * f, p[i][1] + (n[1] - p[i][1]) * f); spot.hidden = true; hand.hidden = false; hand.style.transform = `translate(${a.toFixed(0)}px,${c.toFixed(0)}px)`; return;
       }

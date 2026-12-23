@@ -1,6 +1,6 @@
 // Ordres du joueur. Chacun vérifie, applique puis renvoie { ok } ou { error }. Aucun ne dépend du rendu.
-import { BUILDINGS, RES, RES_KEYS, MODES, MONEY, TECHS, ORDERS, MAX_LEVEL, LEVEL_CAP, SCRAP, SIZE, OFF, LANDS, LAND_KEYS, PROGRAMS, PROGRAMS_FROM, CHALLENGES, CHALLENGE_PAY, levelPrice, levelMats, branchOf, programPrice, zonePrice } from './data.js';
-import { rng, startRoads, placeError, connection, suggest, network, linked, fixedRoad, roadError, occupancy, key, zoneOpen } from './world.js';
+import { BUILDINGS, RES, RES_KEYS, MODES, MONEY, TAX, SHIP, TECHS, ORDERS, MAX_LEVEL, LEVEL_CAP, SCRAP, SIZE, OFF, LANDS, LAND_KEYS, PROGRAMS, PROGRAMS_FROM, CHALLENGES, CHALLENGE_PAY, levelPrice, levelMats, branchOf, programPrice, zonePrice } from './data.js';
+import { rng, startRoads, placeError, connection, suggest, network, linked, fixedRoad, roadError, occupancy, footprint, key, zoneOpen } from './world.js';
 import { compute, has, priceOf, buyPrice, storeCap, stockTotal, promotionBlock, running, def, attach, clone } from './economy.js';
 import { PROJECTS, PROJECT_KEYS, MISSIONS_FOR_CITIES, CITIES_FOR_END, SITES, SITE_KEYS, SITE_GAIN, ALTS, NEAR, CREW, CREW_MAX, crewPrice } from './chapters.js';
 
@@ -12,15 +12,17 @@ export function newGame({ mode = 'normal', seed = Math.floor(Math.random() * 1e9
   const S = {
     v: 2, id, slot, seed, mode, time: 0, credits: MODES[mode].start, pr: 0, advance: 0, redress: 0, stage: 0, site: {}, feedSite: true,
     stock: { ...zero(), pierre: 20, bois: 10, repas: 40 }, reserve: Object.fromEntries(RES_KEYS.map((r) => [r, RES[r].reserve])), autosell: {},
-    buildings: [], nextId: 1, roads: startRoads(), sat: { repas: 1, commerce: 1, eau: 1, courant: 1, dechets: 1, entretien: 1, vetements: 1, electronique: 1, sante: 1, savoirs: 1 }, relief: 0, gv: 2, occ: 1, hunger: 0, restore: 0, promo: 0,
-    techs: [], seenTech: [], orders: [], ordersDone: 0, orderSeq: 0, priority: 'equilibre', speed: 1, goal: 0, flags: {}, made: {}, hist: [], zones: [], partners: {}, lands: {}, prog: {}, chal: {}, held: 0, event: null, done: [], sites: {}, ways: {}, project: null, hold: 0, crew: {},
+    buildings: [], nextId: 1, roads: startRoads(), sat: { repas: 1, commerce: 1, eau: 1, courant: 1, mobilier: 1, dechets: 1, entretien: 1, vetements: 1, electronique: 1, sante: 1, savoirs: 1 }, relief: 0, gv: 2, occ: 1, hunger: 0, restore: 0, promo: 0,
+    techs: [], seenTech: [], orders: [], ordersDone: 0, orderSeq: 0, priority: 'equilibre', speed: 1, goal: 0, flags: {}, made: {}, hist: [], zones: [], partners: {}, lands: {}, prog: {}, chal: {}, held: 0, event: null, done: [], sites: {}, ways: {}, project: null, hold: 0, crew: {}, tax: { h: TAX.base, e: TAX.base }, lots: [], stay: {}, autobuy: {}, ships: [], merchant: null,
   };
   const put = (type, c, r) => { const b = make(S, type, c, r); S.buildings.push(b); return b; };
   for (const [type, c, r] of [['mairie', 12, 16], ['residence', 9, 16], ['residence', 9, 18], ['residence', 12, 18], ['marche', 14, 16]]) put(type, OFF + c, OFF + r);
-  const q = suggest(S, 'carriere', OFF + 8, OFF + 6); S.roads.push(...connection(S, q.c, q.r)); put('carriere', q.c, q.r); relink(S);
+  const q = suggest(S, 'carriere', OFF + 8, OFF + 6); S.roads.push(...connection(S, q.c, q.r)); put('carriere', q.c, q.r); relink(S); S.lots = lotsOf(S);
   refreshOrders(S); S.flow = compute(S);
   return S;
 }
+/** Cases sous les maisons actuelles : le quartier d'une ville déjà bâtie. */
+export const lotsOf = (S) => S.buildings.filter((b) => b.type === 'residence').flatMap((b) => footprint(b.c, b.r).map(([c, r]) => key(c, r)));
 function make(S, type, c, r) { const b = { id: S.nextId++, type, c, r, lvl: 1 }; if (BUILDINGS[type].homes) b.act = 1; return b; }
 /** Met à jour l'accès de chaque bâtiment : sans route reliée au chantier, il attend. */
 export function relink(S) { const net = network(S.roads); for (const b of S.buildings) if (linked(net, b.c, b.r)) delete b.far; else b.far = true; settleNear(S); }
@@ -37,6 +39,20 @@ export function canPay(S, credits, mats = {}) {
   for (const [r, q] of Object.entries(mats)) if (S.stock[r] < q - 1e-6) return err('matiere', { res: r, lack: Math.ceil(q - S.stock[r]) });
   return { ok: true };
 }
+// --- Comptoir : achat automatique sous un seuil, marchands de passage, navires
+export function setAutobuy(S, r, n) { S.autobuy ||= {}; if (n > 0) S.autobuy[r] = Math.min(200, n); else delete S.autobuy[r]; S.flow = compute(S); return { ok: true }; }
+/** Offre d'un marchand : `sell` = le joueur vend, `buy` = le joueur achète. */
+export function deal(S, i) {
+  const o = S.merchant?.offers[i]; if (!o || o.done || S.time > S.merchant.end) return err('type');
+  // Pas encore tout en stock : la vente devient une commande, livrée au fil de la production.
+  if (o.k === 'sell') { if (S.stock[o.res] < o.qty) { S.orders.unshift({ id: `m${S.shopCount}-${i}`, res: o.res, qty: o.qty, got: 0, credits: o.credits, on: true }); o.done = true; S.flow = compute(S); return { ok: true, o, later: true }; } S.stock[o.res] -= o.qty; S.credits += o.credits; }
+  else { if (S.credits < o.credits) return err('credits', { lack: Math.ceil(o.credits - S.credits) }); if (o.qty > storeCap(S) - stockTotal(S)) return err('plein'); S.credits -= o.credits; S.stock[o.res] += o.qty; }
+  o.done = true; S.flow = compute(S); return { ok: true, o };
+}
+export const shipPrice = (S) => Math.round((SHIP.cost * SHIP.more ** S.ships.length) / 100) * 100;
+export function buyShip(S) { if (S.stage < SHIP.from || S.ships.length >= SHIP.max) return err('plus_tard'); const can = canPay(S, shipPrice(S)); if (can.error) return can; S.credits -= shipPrice(S); S.ships.push({ res: '' }); S.flow = compute(S); return { ok: true }; }
+export function loadShip(S, i, res) { if (!S.ships[i]) return err('type'); S.ships[i].res = res && RES[res]?.sale ? res : ''; S.flow = compute(S); return { ok: true }; }
+export function sellShip(S, i) { if (!S.ships[i]) return err('type'); S.ships.splice(i, 1); const back = Math.round(shipPrice(S) * SCRAP); S.credits += back; S.flow = compute(S); return { ok: true, back }; }
 const pay = (S, credits, mats = {}) => { S.credits -= credits; for (const [r, q] of Object.entries(mats)) { S.stock[r] = Math.max(0, S.stock[r] - q); if (S.aside) delete S.aside[r]; } };
 /** Garde une matière pour une amélioration : le chantier, les usines et les ventes n'y touchent plus tant qu'elle n'est pas dépensée. */
 export function setAside(S, r, q) { S.aside ||= {}; if (q > 0) S.aside[r] = Math.max(S.aside[r] || 0, q); else delete S.aside[r]; S.flow = compute(S); return { ok: true }; }
@@ -52,7 +68,7 @@ export function build(S, type, c, r) {
 }
 /** Annule la dernière pose : remboursement intégral, tant qu'aucune autre action ne l'a suivie. */
 export function undo(S) {
-  const u = S.undo; if (u?.roads) { S.roads = u.roads; S.undo = null; relink(S); S.flow = compute(S); return { ok: true }; }
+  const u = S.undo; if (u?.lots) { S.lots = u.lots; S.undo = null; return { ok: true }; } if (u?.roads) { S.roads = u.roads; S.undo = null; relink(S); S.flow = compute(S); return { ok: true }; }
   const b = u && find(S, u.id); if (!b || b.lvl > 1 || b.ext > 1) return err('rien');
   const d = def(b); S.credits += d.cost; for (const [r, q] of Object.entries(d.mats || {})) S.stock[r] += q;
   S.buildings.splice(S.buildings.indexOf(b), 1); S.undo = null; relink(S); S.flow = compute(S);
@@ -131,8 +147,10 @@ export function acceptOrder(S, id, on = true) { const o = S.orders.find((x) => x
 
 export const redressReady = (S) => !S.land && !S.redress && S.credits < MONEY.redressBelow && (S.flow || compute(S)).net <= MONEY.redressNet;
 export function startRedress(S) { if (!redressReady(S)) return err('type'); S.redress = MONEY.redressTime; return { ok: true }; }
-export const advanceLeft = (S) => Math.max(0, MONEY.advanceCap - S.advance);
-export function takeAdvance(S) { const q = Math.min(MONEY.advanceStep, advanceLeft(S)); if (q < 1) return err('plafond'); S.advance += q; S.credits += q; return { ok: true, q }; }
+/** La banque prête davantage à une ville plus avancée. */
+export const loanCap = (S) => MONEY.advanceCap * (1 + S.stage);
+export const advanceLeft = (S) => Math.max(0, loanCap(S) - S.advance);
+export function takeAdvance(S) { const q = Math.min(MONEY.advanceStep * (1 + S.stage), advanceLeft(S)); if (q < 1) return err('plafond'); S.advance += q; S.credits += q; return { ok: true, q }; }
 
 /** Bilan prévisionnel : simule l'action sur une copie et compare solde, emplois et cadence. */
 export function forecast(S, change) {
@@ -167,10 +185,10 @@ export function takeLand(S, id) { const P = S.partners[id]; if (!P) return err('
 export function leaveLand(S, id) { const P = S.partners[id]; if (!P || P.mode !== 'self') return err('type'); P.keep = { ...(P.keep || {}) }; for (const [r, q] of Object.entries(P.avg || {})) P.keep[r] = Math.max(P.keep[r] || 0, q); P.mode = 'dir'; S.flow = compute(S); return { ok: true }; }
 function makeLand(S, id) {
   const G = newGame({ mode: S.mode, seed: (S.seed + 1013 * (LAND_KEYS.indexOf(id) + 1)) % 1e9, slot: `pays-${id}`, id: `${S.id}-${id}` });
-  const L = { ...G, land: id }; for (const k of ['credits', 'pr', 'techs', 'seenTech', 'mode', 'stage', 'prog', 'partners', 'lands', 'chal', 'held', 'event', 'done', 'sites', 'ways', 'project', 'hold', 'crew', 'perk', 'flow', 'gv', 'goal', 'site']) delete L[k]; L.orders = []; attach(S, L);
+  const L = { ...G, land: id }; for (const k of ['credits', 'pr', 'techs', 'seenTech', 'mode', 'stage', 'prog', 'partners', 'lands', 'chal', 'held', 'event', 'done', 'sites', 'ways', 'project', 'hold', 'crew', 'perk', 'tax', 'ships', 'merchant', 'flow', 'gv', 'goal', 'site']) delete L[k]; L.orders = []; attach(S, L);
   const put = (type, extra = {}) => { const p = suggest(L, type); if (!p) return; const b = Object.assign(make(L, type, p.c, p.r), extra); L.roads = [...L.roads, ...connection(L, p.c, p.r)]; L.buildings.push(b); relink(L); };
-  for (const type of ['ferme', 'cuisine', 'pompe', 'centrale', 'ferme', 'cuisine', 'tri', 'maintenance', 'entrepot']) put(type, { lvl: 2 }); for (let i = 0; i < 4; i += 1) put('residence', { lvl: 2, act: 2 }); put('marche', { lvl: 2 }); for (let i = 0; i < 2; i += 1) put('residence', { lock: true }); for (const b of L.buildings) if (b.type === 'residence' && b.lvl === 1) b.lock = true;
-  for (const [r, q] of Object.entries({ pierre: 80, beton: 60, acier: 30, bois: 30, repas: 60 })) L.stock[r] = q; relink(L); return L;
+  for (const type of ['ferme', 'cuisine', 'pompe', 'centrale', 'ferme', 'cuisine', 'tri', 'maintenance', 'entrepot']) put(type, { lvl: 2 }); for (let i = 0; i < 4; i += 1) put('residence', { lvl: 2, act: 2 }); put('marche', { lvl: 2 }); for (let i = 0; i < 2; i += 1) put('residence'); L.stay = { o: true };
+  for (const [r, q] of Object.entries({ pierre: 80, beton: 60, acier: 30, bois: 30, repas: 60 })) L.stock[r] = q; relink(L); L.lots = lotsOf(L); return L;
 }
 
 // --- Défis permanents

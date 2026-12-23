@@ -3,7 +3,7 @@
 
 import { MONUMENTS } from './chapters.js';
 
-export const VERSION = '7.0.0';
+export const VERSION = '8.0.0';
 // La carte fait 4 × 4 zones de 12 cases. Les quatre du centre sont offertes, les douze autour s'achètent.
 export const N = 48; export const ZONE = 12; export const OFF = 12; // OFF : décalage de l'ancienne carte de 24 cases
 export const SITE = { c: 21, r: 21, size: 6 }; // chantier central
@@ -119,16 +119,15 @@ export const SCRAP = 0.5; // part récupérée à la démolition
 
 export const PEOPLE = {
   work: 0.5, // part des habitants qui travaille
-  income: [1.5, 2.6, 4, 6], // crédits par habitant et par minute, par niveau
+  income: [1.5, 2.2, 3.4, 5], // crédits par habitant et par minute, par niveau
   meals: 0.1, // repas par habitant et par minute
-  furniture: 0.05, // confort dès les techniciens
+  furniture: 0.02, // meubles, dès les techniciens
   clothes: 0.05, // vêtements, dès les ingénieurs
   devices: 0.04, // électronique, pour les scientifiques
-  comfortBonus: 0.15,
 };
 
 // Ce que chaque métier demande en plus du précédent.
-export const WANTS = [['repas', 'eau'], ['courant'], ['vetements', 'sante'], ['electronique', 'savoirs']];
+export const WANTS = [['repas', 'eau'], ['courant', 'mobilier'], ['vetements', 'sante'], ['electronique', 'savoirs']];
 export const NEEDS = { ok: 0.9, low: 0.7, bad: 0.5, back: 0.8, regressAfter: 300, regressNext: 180, restoreEvery: 30, smooth: 45 };
 
 // stay : part des habitants qui restent quoi qu'il arrive ; leave : secondes pour partir quand repas ou eau manquent.
@@ -138,7 +137,14 @@ export const MODES = {
   expert: { cost: 1.2, yield: 1, regress: 0.5, stay: 0.2, leave: 75, start: 480, redress: 260 },
 };
 
-export const MONEY = { advanceStep: 250, advanceCap: 500, repay: 0.2, redressTime: 90, redressBelow: 60, redressNet: 25 };
+/** Impôts, en pour cent. `base` : taux neutre ; `stop` : plus personne ne s'installe ; `drag`/`push` : effet par point sur les usines. */
+export const TAX = { base: 10, max: 20, stop: 16, flee: 15, drag: 0.02, push: 0.01 };
+/** Navires : chacun vend une marchandise au loin, plus cher qu'au comptoir. */
+export const SHIP = { from: 3, max: 6, cost: 1500, more: 1.6, load: 6, gain: 1.3, upkeep: 25 };
+export const BUY_RATE = 12; // achat automatique, par minute et par marchandise
+/** Marchand de passage : arrivée, durée d'escale, prix par rapport au comptoir. */
+export const MERCHANT = { from: 1, every: [540, 900], stay: 300, sell: 1.5, buy: 0.85 };
+export const MONEY = { advanceStep: 250, advanceCap: 500, repay: 0.2, redressTime: 90, broke: 900, redressBelow: 60, redressNet: 25 };
 
 // Les douze étapes. Les nombres de pièces sont ceux du vrai ITER : 9 secteurs, 18 bobines, 440 écrans, 54 cassettes…
 export const STAGES = [
@@ -150,10 +156,10 @@ export const STAGES = [
   { id: 'cryostat', need: { paroi: 54, beton: 600 }, credits: 5000, pr: 50 },
   { id: 'module', need: { secteur: 1, bobine: 2, ecran: 48 }, credits: 6000, pr: 70 },
   { id: 'anneau', need: { secteur: 8, bobine: 16, ecran: 392 }, credits: 15000, pr: 120 },
-  { id: 'solenoide', need: { solenoide: 6, conducteur: 900, pieces: 300 }, credits: 12000, pr: 140 },
-  { id: 'equipements', need: { diverteur: 54, alim: 32, electronique: 1200 }, credits: 16000, pr: 160 },
-  { id: 'fermeture', need: { acier: 4000, poutre: 900, pieces: 700 }, credits: 20000, pr: 200 },
-  { id: 'tokamak', need: { electronique: 1600, outils: 1200, conducteur: 800 }, service: 'courant', cond: 's', credits: 50000, pr: 500 },
+  { id: 'solenoide', need: { solenoide: 6, conducteur: 1100, pieces: 400 }, credits: 12000, pr: 140 },
+  { id: 'equipements', need: { diverteur: 54, alim: 32, electronique: 1500 }, credits: 16000, pr: 160 },
+  { id: 'fermeture', need: { acier: 5000, poutre: 1100, pieces: 900 }, credits: 20000, pr: 200 },
+  { id: 'tokamak', need: { electronique: 2000, outils: 1500, conducteur: 1000 }, service: 'courant', cond: 's', credits: 50000, pr: 500 },
 ];
 export const SCIENTISTS = 30; // équipe demandée pour le premier plasma
 export const SITE_RATE = 40; // unités par minute que le chantier peut recevoir

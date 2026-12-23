@@ -1,7 +1,8 @@
 // Sauvegarde locale transactionnelle (IndexedDB) et format commun avec la future copie Google Drive.
 // Enveloppe : identifiant de partie, révisions par appareil, date, résumé lisible, somme de contrôle, état complet.
-import { STAGES, RES, RES_KEYS, SERVICE_KEYS, RELIEF, OFF, N, SITE, BUILDINGS } from './data.js';
+import { STAGES, RES, RES_KEYS, SERVICE_KEYS, RELIEF, OFF, N, SITE, BUILDINGS, TAX } from './data.js';
 import { attachAll } from './economy.js';
+import { lotsOf } from './commands.js';
 
 export const FORMAT = 'gotc-v5'; export const VERSION = 4;
 const DB = 'gotc-v5'; const LS = 'gotc5_';
@@ -27,9 +28,11 @@ export function migrate(S) { // ajoute ici chaque évolution de format, sans jam
     const old = 24; const cell = (k) => (Math.floor(k / old) + OFF) * N + (k % old) + OFF; for (const b of S.buildings) { b.c += OFF; b.r += OFF; if (b.lvl > 1 && !BUILDINGS[b.type].homes) b.lvl = 3; }
     S.roads = S.roads.map(cell); for (let c = OFF + old; c < N; c += 1) S.roads.push((SITE.r - 1) * N + c); S.zones = []; S.partners = {}; S.lands = {}; S.prog = {}; S.chal = {}; S.held = 0; S.event = null; if (S.time > 60) S.flags.news ??= 'complet';
   }
-  for (const n of ['vetements', 'electronique', 'sante', 'savoirs']) S.sat[n] ??= 1;
+  for (const n of ['mobilier', 'vetements', 'electronique', 'sante', 'savoirs']) S.sat[n] ??= 1;
   // V7 : suite du jeu, responsables, recettes et monuments
   S.done ??= []; S.sites ??= {}; S.ways ??= {}; S.crew ??= {}; S.project ??= null; S.hold ??= 0;
+  // V8 : quartiers et impôts
+  if (!S.tax) S.flags.old8 = true; S.tax ??= { h: TAX.base, e: TAX.base }; for (const T of [S, ...Object.values(S.lands || {})]) { T.lots ??= lotsOf(T); T.stay ??= {}; T.autobuy ??= {}; } S.ships ??= []; S.merchant ??= null;
   for (const L of Object.values(S.lands || {})) for (const r of RES_KEYS) { L.stock[r] ??= 0; L.reserve[r] ??= RES[r].reserve; }
   return attachAll(S);
 }
