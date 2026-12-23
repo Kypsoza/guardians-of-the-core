@@ -27,7 +27,7 @@ export function createGuide({ get, view, box }) {
   const STEPS = [
     { who: 'camille', key: 'tu_hello', next: true },
     { who: 'camille', key: 'tu_stats', next: true, target: () => q('#stats'), soft: true },
-    { who: 'camille', key: 'tu_res', next: true, target: () => q('#res'), soft: true },
+    { who: 'camille', key: 'tu_res', shows: 'res', next: true, target: () => q('#res'), soft: true },
     { who: 'marcel', key: 'tu_quarry', enter: () => { const b = find('carriere'); if (b) view.lookAt(b); }, target: () => { const b = find('carriere'); return b && mid(b); }, done: () => ui().panel?.k === 'building' && S().buildings.find((b) => b.id === ui().panel.id)?.type === 'carriere' },
     { who: 'marcel', key: 'tu_sheet', next: true, target: () => q('#pbody .why'), soft: true },
     placing('ferme', 'camille', 'tu_food'), placing('cuisine', 'camille', 'tu_food2'),
@@ -57,7 +57,7 @@ export function createGuide({ get, view, box }) {
     return lesson;
   }
   return {
-    get on() { return html !== ''; },
+    get on() { return html !== ''; }, get shows() { return html && running() ? step?.shows : ''; },
     /** Texte de la bulle : à rafraîchir après chaque action et deux fois par seconde. */
     draw() {
       const s = S() && current(); let h = '';
