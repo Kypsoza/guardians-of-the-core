@@ -1,7 +1,7 @@
 // Données de jeu (GDD V5.1). Aucun rendu ici : tout l'équilibrage se règle dans ce fichier.
 // Unités : quantités par minute simulée, argent en crédits, recherche en points (PR).
 
-export const VERSION = '6.0.0';
+export const VERSION = '6.1.0';
 // La carte fait 4 × 4 zones de 12 cases. Les quatre du centre sont offertes, les douze autour s'achètent.
 export const N = 48; export const ZONE = 12; export const OFF = 12; // OFF : décalage de l'ancienne carte de 24 cases
 export const SITE = { c: 21, r: 21, size: 6 }; // chantier central

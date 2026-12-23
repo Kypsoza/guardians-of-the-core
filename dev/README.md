@@ -46,4 +46,5 @@ Les données du joueur utilisent leurs propres noms (`gotc5_`, base `gotc-v5`). 
 - Modèles 3D : Kenney et KayKit (CC0), regroupés par `tools/pack-models.py`. Les autres pièces sont dessinées par le code.
 - Sons : Kenney (CC0). Musique : composition originale jouée en direct par `src/ui/music.js`.
 - Police Nunito : SIL Open Font License 1.1.
+- Carte du monde : contours Natural Earth (domaine public), préparés par `tools/make-worldmap.mjs`.
 - Three.js 0.170 : MIT, voir `vendor/LICENSE-three`.
