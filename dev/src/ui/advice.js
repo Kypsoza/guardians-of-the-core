@@ -44,12 +44,14 @@ function whyJob(S, k) {
 const WORDS = new Set(['route', 'commerce', 'sante', 'savoirs', 'eau', 'courant', 'dechets', 'entretien', 'air', 'solde', 'veille', 'stock']);
 /** Tous les problèmes du moment, chacun avec son icône, son titre, sa cause et le remède gardé pour le conseil. */
 export function signals(S) {
-  const A = alerts(S).map((a) => {
+  const empty = !S.flow?.popMax; const A = alerts(S).filter((a) => !(empty && (a.id === 'solde' || a.id.startsWith('jobs_')))).map((a) => {
     const n = { n: num(a.n), m: num(a.min || 0) }; const title = t(a.soon ? `a_${a.id}_soon` : `a_${a.id}`, n) + (SERVICES[a.id] && S.relief > 0 && a.min ? ` ${t('relief_s', { n: num(a.min) })}` : '');
-    const job = a.id.startsWith('jobs_') ? a.id.slice(5) : ''; const why = job ? whyJob(S, job) : WORDS.has(a.id) ? t(`y_${a.id}`) : RES[a.id] ? whyRes(S, a.id) : '';
+    const job = a.id.startsWith('jobs_') ? a.id.slice(5) : ''; const why = job ? whyJob(S, job) : a.id === 'commerce' && !S.buildings.some((b) => b.type === 'marche') ? t('y_commerce0') : WORDS.has(a.id) ? t(`y_${a.id}`) : RES[a.id] ? whyRes(S, a.id) : '';
     let fix = a.fix; if (job === 'o') { const g = growthBlock(S); if (g && !g.ok) fix = g.why === 'place' ? { quarter: true } : g.why === 'impots' ? { text: 'h_impots' } : g.why === 'emploi' ? { text: 'h_emploi' } : cure(S, g.why); }
     return { id: a.id, icon: ICONS[a.id] || (job || a.id), big: a.big, soon: a.soon, title, why, fix, at: a.id === 'air' ? sick(S) : fix?.roads || fix?.idle || 0 };
   });
+  // Terrain vide : c'est le premier problème à comprendre. Une fois le quartier dessiné, les maisons arrivent en quelques secondes.
+  const g = empty && growthBlock(S); if (g && !g.ok) A.push({ id: 'vide', icon: 'pop', big: true, title: t('a_vide'), why: t(S.lots.length ? 'y_vide2' : 'y_vide'), fix: g.why === 'impots' ? { text: 'h_impots' } : { text: 'h_vide' }, at: 0 });
   for (const x of shortages(S)) if (!A.some((a) => a.id === x.res)) A.push({ id: x.id, icon: x.res, title: t('y_res', { x: low(`r_${x.res}`) }), why: `${t('y_wait', { x: t(x.type) })} ${whyRes(S, x.res)}`, fix: x.fix, at: x.at });
   return A.sort((a, b) => !!b.big - !!a.big);
 }

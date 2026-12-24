@@ -1,5 +1,5 @@
 // Ordres du joueur. Chacun vérifie, applique puis renvoie { ok } ou { error }. Aucun ne dépend du rendu.
-import { BUILDINGS, RES, RES_KEYS, MODES, MONEY, TAX, SHIP, TECHS, ORDERS, MAX_LEVEL, LEVEL_CAP, SCRAP, SIZE, OFF, LANDS, LAND_KEYS, PROGRAMS, PROGRAMS_FROM, CHALLENGES, CHALLENGE_PAY, levelPrice, levelMats, branchOf, programPrice, zonePrice } from './data.js';
+import { BUILDINGS, RES, RES_KEYS, MODES, MONEY, TAX, SHIP, TECHS, ORDERS, EMPTY, MAX_LEVEL, LEVEL_CAP, SCRAP, SIZE, OFF, LANDS, LAND_KEYS, PROGRAMS, PROGRAMS_FROM, CHALLENGES, CHALLENGE_PAY, levelPrice, levelMats, branchOf, programPrice, zonePrice } from './data.js';
 import { rng, startRoads, placeError, connection, suggest, network, linked, fixedRoad, roadError, occupancy, footprint, key, zoneOpen } from './world.js';
 import { compute, has, priceOf, buyPrice, storeCap, stockTotal, promotionBlock, running, def, attach, clone } from './economy.js';
 import { PROJECTS, PROJECT_KEYS, MISSIONS_FOR_CITIES, CITIES_FOR_END, SITES, SITE_KEYS, SITE_GAIN, ALTS, NEAR, CREW, CREW_MAX, crewPrice } from './chapters.js';
@@ -8,13 +8,15 @@ const err = (error, data) => ({ error, ...data });
 const zero = () => Object.fromEntries(RES_KEYS.map((r) => [r, 0]));
 const uid = () => (globalThis.crypto?.randomUUID?.() || `g${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`);
 
-export function newGame({ mode = 'normal', seed = Math.floor(Math.random() * 1e9), slot = 'campagne', id = uid() } = {}) {
+/** Une campagne commence sur un terrain vide : seul le chantier et sa route existent. `village` ajoute une petite ville, pour les pays, les essais et le bac à sable. */
+export function newGame({ village = false, mode = 'normal', seed = Math.floor(Math.random() * 1e9), slot = 'campagne', id = uid() } = {}) {
   const S = {
-    v: 2, id, slot, seed, mode, time: 0, credits: MODES[mode].start, pr: 0, advance: 0, redress: 0, stage: 0, site: {}, feedSite: true,
-    stock: { ...zero(), pierre: 20, bois: 10, repas: 40 }, reserve: Object.fromEntries(RES_KEYS.map((r) => [r, RES[r].reserve])), autosell: {},
-    buildings: [], nextId: 1, roads: startRoads(), sat: { repas: 1, commerce: 1, eau: 1, courant: 1, mobilier: 1, dechets: 1, entretien: 1, vetements: 1, electronique: 1, sante: 1, savoirs: 1 }, relief: 0, gv: 2, occ: 1, hunger: 0, restore: 0, promo: 0,
+    v: 2, id, slot, seed, mode, time: 0, credits: MODES[mode].start + (village ? 0 : EMPTY.credits), pr: 0, advance: 0, redress: 0, stage: 0, site: {}, feedSite: true,
+    stock: { ...zero(), pierre: village ? 20 : 0, bois: village ? 10 : 0, repas: village ? 40 : EMPTY.meals }, reserve: Object.fromEntries(RES_KEYS.map((r) => [r, RES[r].reserve])), autosell: {},
+    buildings: [], nextId: 1, roads: startRoads(village), sat: { repas: 1, commerce: 1, eau: 1, courant: 1, mobilier: 1, dechets: 1, entretien: 1, vetements: 1, electronique: 1, sante: 1, savoirs: 1 }, relief: 0, gv: 2, occ: 1, hunger: 0, restore: 0, promo: 0,
     techs: [], seenTech: [], orders: [], ordersDone: 0, orderSeq: 0, priority: 'equilibre', speed: 1, goal: 0, flags: {}, made: {}, hist: [], zones: [], partners: {}, lands: {}, prog: {}, chal: {}, held: 0, event: null, done: [], sites: {}, ways: {}, project: null, hold: 0, crew: {}, tax: { h: TAX.base, e: TAX.base }, lots: [], stay: {}, autobuy: {}, ships: [], merchant: null, mis: {},
   };
+  if (!village) { S.flags.vide = true; refreshOrders(S); S.flow = compute(S); return S; }
   const put = (type, c, r) => { const b = make(S, type, c, r); S.buildings.push(b); return b; };
   for (const [type, c, r] of [['mairie', 12, 16], ['residence', 9, 16], ['residence', 9, 18], ['residence', 12, 18], ['marche', 14, 16]]) put(type, OFF + c, OFF + r);
   const q = suggest(S, 'carriere', OFF + 8, OFF + 6); S.roads.push(...connection(S, q.c, q.r)); put('carriere', q.c, q.r); relink(S); S.lots = lotsOf(S);
@@ -184,7 +186,7 @@ export function takeLand(S, id) { const P = S.partners[id]; if (!P) return err('
 /** Rendre le territoire : le directeur garde une bonne part de la cadence que tu avais obtenue. */
 export function leaveLand(S, id) { const P = S.partners[id]; if (!P || P.mode !== 'self') return err('type'); P.keep = { ...(P.keep || {}) }; for (const [r, q] of Object.entries(P.avg || {})) P.keep[r] = Math.max(P.keep[r] || 0, q); P.mode = 'dir'; S.flow = compute(S); return { ok: true }; }
 function makeLand(S, id) {
-  const G = newGame({ mode: S.mode, seed: (S.seed + 1013 * (LAND_KEYS.indexOf(id) + 1)) % 1e9, slot: `pays-${id}`, id: `${S.id}-${id}` });
+  const G = newGame({ village: true, mode: S.mode, seed: (S.seed + 1013 * (LAND_KEYS.indexOf(id) + 1)) % 1e9, slot: `pays-${id}`, id: `${S.id}-${id}` });
   const L = { ...G, land: id }; for (const k of ['credits', 'pr', 'techs', 'seenTech', 'mode', 'stage', 'prog', 'partners', 'lands', 'chal', 'held', 'event', 'done', 'sites', 'ways', 'project', 'hold', 'crew', 'perk', 'tax', 'ships', 'merchant', 'flow', 'gv', 'goal', 'site']) delete L[k]; L.orders = []; attach(S, L);
   const put = (type, extra = {}) => { const p = suggest(L, type); if (!p) return; const b = Object.assign(make(L, type, p.c, p.r), extra); L.roads = [...L.roads, ...connection(L, p.c, p.r)]; L.buildings.push(b); relink(L); };
   for (const type of ['ferme', 'cuisine', 'pompe', 'centrale', 'ferme', 'cuisine', 'tri', 'maintenance', 'entrepot']) put(type, { lvl: 2 }); for (let i = 0; i < 4; i += 1) put('residence', { lvl: 2, act: 2 }); put('marche', { lvl: 2 }); for (let i = 0; i < 2; i += 1) put('residence'); L.stay = { o: true };

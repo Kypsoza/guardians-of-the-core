@@ -7,6 +7,8 @@ const type = (S, k) => count(S, (b) => b.type === k);
 const folk = (i) => (S) => S.flow?.hab[i] || 0;
 /** `v` lit l'avancée, `n` est le but à atteindre. */
 export const MISSIONS = {
+  arrivee: { from: 0, icon: 'pop', v: (S) => S.flow?.pop || 0, n: 40, pay: [100, 0] },
+  pierre: { from: 0, icon: 'pierre', v: (S) => S.made.pierre || 0, n: 20, pay: [100, 0] },
   quartier: { from: 0, icon: 'home', v: (S) => type(S, 'residence'), n: 10, pay: [150, 0] },
   cuisine: { from: 0, icon: 'repas', v: (S) => S.made.repas || 0, n: 60, pay: [150, 0] },
   menuisier: { from: 1, icon: 'mobilier', v: (S) => S.made.mobilier || 0, n: 20, pay: [250, 4] },

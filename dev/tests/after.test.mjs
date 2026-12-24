@@ -10,7 +10,7 @@ import { migrate, pack, open } from '../src/core/save.js';
 import { SANDBOX, cheat, ready } from '../src/core/tests.js';
 import { BOOK, bookText, bookPanel } from '../src/ui/notebook.js';
 
-const rich = () => { const S = C.newGame({ seed: 7 }); S.relief = 1e9; S.credits = 1e6; S.pr = 1e5; for (const k of ['pierre', 'beton', 'bois', 'acier']) S.stock[k] = 200; return S; };
+const rich = () => { const S = C.newGame({ village: true, seed: 7 }); S.relief = 1e9; S.credits = 1e6; S.pr = 1e5; for (const k of ['pierre', 'beton', 'bois', 'acier']) S.stock[k] = 200; return S; };
 const add = (S, type, c, r) => { const p = c == null ? suggest(S, type) : { c, r }; const x = C.build(S, type, p.c, p.r); assert.ok(x.ok, `${type} ${JSON.stringify(x)}`); C.pave(S, x.b); return x.b; };
 
 test('Après le tokamak : les chapitres s’ouvrent dans l’ordre, jusqu’à la relève', () => {
@@ -40,11 +40,11 @@ test('Monuments : un par pays partenaire, une seule fois, avec un avantage durab
   const S = rich(); S.stage = 12; assert.ok(!C.available(S, 'm_japon')); S.partners.japon = { mode: 'dir', lvl: 1 }; assert.ok(C.available(S, 'm_japon')); S.stock.outils = 100; add(S, 'm_japon'); E.step(S); assert.ok(S.perk.equipe > 0); assert.equal(C.build(S, 'm_japon', 1, 1).error, 'unique'); assert.equal(Object.keys(MONUMENTS).length, LAND_KEYS.length + 1);
 });
 test('Une partie 6.2 s’ouvre, se rejoue et s’enregistre avec les nouveautés', () => {
-  const old = JSON.parse(JSON.stringify(C.newGame({ seed: 5 }))); for (const k of ['done', 'sites', 'ways', 'crew', 'project', 'hold', 'perk']) delete old[k]; delete old.stock.module; old.stage = 12; const S = migrate(old); C.relink(S); S.flow = E.compute(S); for (let i = 0; i < 50; i += 1) E.step(S); assert.ok(C.startProject(S, 'continuite').ok); const T = open(pack(S, 'a')); assert.equal(T.project, 'continuite'); for (const r of RES_KEYS) assert.ok(T.stock[r] >= 0);
+  const old = JSON.parse(JSON.stringify(C.newGame({ village: true, seed: 5 }))); for (const k of ['done', 'sites', 'ways', 'crew', 'project', 'hold', 'perk']) delete old[k]; delete old.stock.module; old.stage = 12; const S = migrate(old); C.relink(S); S.flow = E.compute(S); for (let i = 0; i < 50; i += 1) E.step(S); assert.ok(C.startProject(S, 'continuite').ok); const T = open(pack(S, 'a')); assert.equal(T.project, 'continuite'); for (const r of RES_KEYS) assert.ok(T.stock[r] >= 0);
 });
 test('Bac à sable et ville de test : tout est ouvert, et les outils refusent la campagne', () => {
-  const S = SANDBOX(); for (let i = 0; i < 30; i += 1) E.step(S); for (const k of Object.keys(BUILDINGS)) if (!BUILDINGS[k].land && !BUILDINGS[k].partner) assert.ok(C.available(S, k), k); assert.ok(cheat(C.newGame({ seed: 7 }), 'cash').error);
-  const L = ready(JSON.parse(JSON.stringify(C.newGame({ seed: 7 })))); L.flow = E.compute(L); const n = L.stage; assert.ok(cheat(L, 'stage').ok); E.step(L); assert.equal(L.stage, n + 1); cheat(L, 'season'); assert.ok(L.time > 1800);
+  const S = SANDBOX(); for (let i = 0; i < 30; i += 1) E.step(S); for (const k of Object.keys(BUILDINGS)) if (!BUILDINGS[k].land && !BUILDINGS[k].partner) assert.ok(C.available(S, k), k); assert.ok(cheat(C.newGame({ village: true, seed: 7 }), 'cash').error);
+  const L = ready(JSON.parse(JSON.stringify(C.newGame({ village: true, seed: 7 })))); L.flow = E.compute(L); const n = L.stage; assert.ok(cheat(L, 'stage').ok); E.step(L); assert.equal(L.stage, n + 1); cheat(L, 'season'); assert.ok(L.time > 1800);
 });
 test('Textes de la suite et carnet : tout est écrit', () => {
   const need = [...PROJECT_KEYS.flatMap((k) => [`x_${k}`, `xd_${k}`, ...Object.keys(PROJECTS[k].ways || {}).map((w) => `way_${k}_${w}`)]), ...SITE_KEYS.flatMap((k) => [`st_${k}`, ...Object.keys(SITES[k]).map((u) => `use_${u}`)]), ...Object.keys(ALTS).map((k) => `alt_${k}`), ...CREW_KEYS, ...[...PROJECT_KEYS.flatMap((k) => (PROJECTS[k].ways ? Object.values(PROJECTS[k].ways) : [PROJECTS[k]])), ...SITE_KEYS.flatMap((k) => Object.values(SITES[k]).map((perk) => ({ perk })))].flatMap((o) => Object.keys(o.perk).map((k) => `k_${k}`))]; for (const k of need) assert.ok(TEXTS[k], k);

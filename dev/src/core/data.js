@@ -3,7 +3,7 @@
 
 import { MONUMENTS } from './chapters.js';
 
-export const VERSION = '9.0.0';
+export const VERSION = '9.1.0';
 // La carte fait 4 × 4 zones de 12 cases. Les quatre du centre sont offertes, les douze autour s'achètent.
 export const N = 48; export const ZONE = 12; export const OFF = 12; // OFF : décalage de l'ancienne carte de 24 cases
 export const SITE = { c: 21, r: 21, size: 6 }; // chantier central
@@ -41,7 +41,7 @@ for (const r of Object.values(RES)) { r.sale ??= 0; r.reserve ??= 0; }
 export const RES_KEYS = Object.keys(RES).sort((a, b) => RES[a].rank - RES[b].rank);
 export const BUY_FACTOR = 1.6; // achat extérieur : toujours plus cher que la meilleure vente
 
-// Services globaux du territoire : ni tuyaux ni câbles à poser. La mairie en fournit une petite base, sans personnel :
+// Services globaux du territoire : ni tuyaux ni câbles à poser. Une petite base est fournie, sans personnel :
 // une ville sans rien d'autre peut donc toujours nourrir ses habitants et repartir.
 export const SERVICES = {
   eau: { base: 20, person: [0.2, 0.2, 0.2, 0.2], maker: 'pompe' },
@@ -145,6 +145,9 @@ export const BUY_RATE = 12; // achat automatique, par minute et par marchandise
 /** Marchand de passage : arrivée, durée d'escale, prix par rapport au comptoir. */
 export const MERCHANT = { from: 1, every: [540, 900], stay: 300, sell: 1.5, buy: 0.85 };
 export const MONEY = { advanceStep: 250, advanceCap: 500, repay: 0.2, redressTime: 90, broke: 900, redressBelow: 60, redressNet: 25 };
+
+// Départ sur un terrain vide : de quoi poser les premiers bâtiments, et des vivres le temps de lancer une cuisine.
+export const EMPTY = { credits: 260, meals: 60 };
 
 // Les douze étapes. Les nombres de pièces sont ceux du vrai ITER : 9 secteurs, 18 bobines, 440 écrans, 54 cassettes…
 export const STAGES = [

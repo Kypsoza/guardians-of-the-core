@@ -8,7 +8,7 @@ import { TRIALS } from '../src/core/trials.js';
 
 const BASE = ['ble', 'pierre', 'bois', 'fer', 'repas', 'mobilier', 'beton', 'acier', 'poutre']; // chaînes du début : tout le reste démarre à zéro
 const run = (S, n) => { const ev = []; for (let i = 0; i < n; i += 1) ev.push(...E.step(S, 1)); return ev; };
-const rich = (seed = 7) => { const S = C.newGame({ seed }); S.relief = 1e9; S.credits = 1e5; for (const r of BASE) S.stock[r] = 15; return S; };
+const rich = (seed = 7) => { const S = C.newGame({ village: true, seed }); S.relief = 1e9; S.credits = 1e5; for (const r of BASE) S.stock[r] = 15; return S; };
 const add = (S, type, extra = {}) => { S.stock.pierre = Math.max(20, S.stock.pierre); S.stock.beton = Math.max(15, S.stock.beton); const p = suggest(S, type); const x = C.build(S, type, p.c, p.r); assert.ok(x.ok, `${type} ${JSON.stringify(x)}`); C.pave(S, x.b); Object.assign(x.b, extra); return x.b; };
 const total = (S) => E.stockTotal(S);
 
@@ -45,7 +45,7 @@ test('Temps : ×1, ×3 et avance donnent exactement la même partie', () => {
 
 test('Solvabilité : ville rasée, caisse vide, avance au plafond, une reprise reste possible', () => {
   for (const mode of Object.keys(MODES)) {
-    const S = C.newGame({ seed: 5, mode }); for (const b of [...S.buildings]) if (b.type !== 'mairie') C.demolish(S, b.id);
+    const S = C.newGame({ village: true, seed: 5, mode }); for (const b of [...S.buildings]) if (b.type !== 'mairie') C.demolish(S, b.id);
     S.credits = 0; S.advance = 500; for (const r of RES_KEYS) S.stock[r] = 0; S.sat = { ...S.sat, repas: 0, commerce: 0 }; S.occ = 0.6; S.flow = E.compute(S);
     assert.ok(C.redressReady(S), 'commande proposée'); C.startRedress(S); run(S, 91);
     assert.ok(S.credits >= 220, `crédits ${S.credits}`); add(S, 'ferme'); add(S, 'cuisine'); run(S, 600);
@@ -81,7 +81,7 @@ test('Commerce : aucun aller-retour achat puis vente n’est rentable', () => {
 });
 
 test('Cartes : 300 graines offrent une place pour chaque bâtiment de départ', () => {
-  for (let seed = 1; seed <= 300; seed += 1) { const S = C.newGame({ seed }); S.credits = 1e6; for (const r of BASE) S.stock[r] = 100;
+  for (let seed = 1; seed <= 300; seed += 1) { const S = C.newGame({ village: true, seed }); S.credits = 1e6; for (const r of BASE) S.stock[r] = 100;
     for (const t of ['ferme', 'cuisine', 'residence', 'residence', 'residence', 'scierie', 'menuiserie', 'mine_fer', 'cimenterie', 'acierie', 'atelier', 'labo', 'entrepot', 'residence', 'residence', 'ferme', 'mine_fer', 'cuisine']) { const p = suggest(S, t); assert.ok(p, `graine ${seed} ${t}`); const x = C.build(S, t, p.c, p.r); assert.ok(x.ok, JSON.stringify(x)); C.pave(S, x.b); }
     for (const b of S.buildings) assert.equal(connection(S, b.c, b.r)?.length, 0); }
 });
@@ -103,7 +103,7 @@ test('Routes : rien ne se trace tout seul, un bâtiment isolé attend, et efface
   assert.ok(C.editRoads(S, [path[0]], false).ok); assert.ok(b.far); assert.ok(C.undo(S).ok); assert.ok(!b.far); assert.equal(C.editRoads(S, [[20, 20]], false).why, 'fixe');
 });
 test('Correction : dès que la cuisine suffit, les repas et les habitants reviennent aussitôt', () => {
-  const S = C.newGame({ seed: 7 }); S.credits = 5000; S.stock.pierre = 60; for (const t of ['ferme', 'cuisine', ...Array(7).fill('residence')]) { const p = suggest(S, t); C.pave(S, C.build(S, t, p.c, p.r).b); }
+  const S = C.newGame({ village: true, seed: 7 }); S.credits = 5000; S.stock.pierre = 60; for (const t of ['ferme', 'cuisine', ...Array(7).fill('residence')]) { const p = suggest(S, t); C.pave(S, C.build(S, t, p.c, p.r).b); }
   S.relief = 1e9; S.stock.repas = 0; S.stock.ble = 50; for (let i = 0; i < 400; i += 1) E.step(S); const short = S.sat.repas; assert.ok(short < 0.95 && S.occ < 1, `${short} ${S.occ}`);
   for (const t of ['cuisine', 'ferme']) { const p = suggest(S, t); C.pave(S, C.build(S, t, p.c, p.r).b); } E.settle(S); E.step(S); assert.equal(S.sat.repas, 1, JSON.stringify(S.flow.r.repas)); assert.equal(S.occ, 1);
   for (let i = 0; i < 300; i += 1) { E.step(S); assert.ok(S.occ === 1, 'pas de va-et-vient'); }

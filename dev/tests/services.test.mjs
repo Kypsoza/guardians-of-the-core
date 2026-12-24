@@ -10,7 +10,7 @@ import { pack, open, checksum } from '../src/core/save.js';
 const BASE = ['ble', 'pierre', 'bois', 'fer', 'repas', 'mobilier', 'beton', 'acier', 'poutre'];
 const run = (S, n) => { const ev = []; for (let i = 0; i < n; i += 1) ev.push(...E.step(S, 1)); return ev; };
 const town = (list, seed = 7, mode = 'normal') => {
-  const S = C.newGame({ seed, mode }); S.credits = 1e5;
+  const S = C.newGame({ village: true, seed, mode }); S.credits = 1e5;
   for (const t of list) { for (const r of BASE) S.stock[r] = Math.max(S.stock[r], 20); const p = suggest(S, t); const x = C.build(S, t, p.c, p.r); assert.ok(x.ok, `${t} ${JSON.stringify(x)}`); C.pave(S, x.b); }
   return S;
 };
@@ -75,7 +75,7 @@ test('Usure : sans atelier la cadence baisse sans jamais s’arrêter, avec un a
 });
 test('Usure : rien ne s’abîme pendant une absence', () => { const S = town(['ferme', 'cuisine', ...homes(6), 'mine_fer', 'scierie', 'menuiserie', 'menuiserie']); run(S, 900); const hp = S.buildings.map((b) => b.hp ?? 1); E.catchUp(S, 8 * 3600); S.buildings.forEach((b, i) => assert.ok((b.hp ?? 1) >= hp[i])); });
 test('Pollution : elle baisse avec la distance, coûte un revenu borné, et un parc la réduit', () => {
-  const S = C.newGame({ seed: 7 }); S.buildings = S.buildings.filter((b) => b.type !== 'carriere'); S.flow = E.compute(S); const clean = S.flow.money.homes; assert.equal(S.flow.airLost, 0); const h = of(S, 'residence');
+  const S = C.newGame({ village: true, seed: 7 }); S.buildings = S.buildings.filter((b) => b.type !== 'carriere'); S.flow = E.compute(S); const clean = S.flow.money.homes; assert.equal(S.flow.airLost, 0); const h = of(S, 'residence');
   S.buildings.push({ id: 90, type: 'acierie', c: h.c - 2, r: h.r, lvl: 1 }); const near = E.compute(S); assert.ok(near.money.homes < clean && near.money.homes > clean * (1 - AIR.loss)); assert.ok(near.airHomes > 0);
   S.buildings.at(-1).c = 0; S.buildings.at(-1).r = 0; assert.equal(E.compute(S).airLost, 0); S.buildings.at(-1).c = h.c - 2; S.buildings.at(-1).r = h.r; S.buildings.push({ id: 91, type: 'parc', c: h.c, r: h.r - 2, lvl: 1 }); assert.ok(E.compute(S).airLost < near.airLost);
 });
