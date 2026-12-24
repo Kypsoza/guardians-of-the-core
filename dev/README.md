@@ -60,3 +60,5 @@ Les données du joueur utilisent leurs propres noms (`gotc5_`, base `gotc-v5`). 
 - Police Nunito : SIL Open Font License 1.1.
 - Carte du monde : contours Natural Earth (domaine public), préparés par `tools/make-worldmap.mjs`.
 - Three.js 0.170 : MIT, voir `vendor/LICENSE-three`.
+
+Départ (version 9.1) : une campagne commence sur un terrain vide, avec la route du chantier, de l'argent et des vivres (`EMPTY`). Les 40 premiers habitants viennent dès qu'un quartier touche une route (`isNew()` dans `town.js`), sinon personne ne pourrait tenir la première cuisine. `newGame({ village: true })` garde l'ancienne petite ville pour les pays, les essais, le bac à sable et les tests.

@@ -8,7 +8,7 @@ import { zoneOpen, zoneContent, suggest, mine, ZONES, terrain, placeError } from
 import { BUILDINGS, LANDS, LAND_KEYS, PARTS, STAGES, RES, MAX_LEVEL, LEVEL, SCIENTISTS, N, zonePrice } from '../src/core/data.js';
 import { zoneFor, hasLand, currentGoal, GOALS } from '../src/core/goals.js';
 
-const rich = (seed = 7) => { const S = C.newGame({ seed }); S.credits = 1e6; S.relief = 1e9; return S; };
+const rich = (seed = 7) => { const S = C.newGame({ village: true, seed }); S.credits = 1e6; S.relief = 1e9; return S; };
 const add = (S, type, extra = {}) => { const p = suggest(S, type); assert.ok(p, type); S.roads = [...S.roads]; const b = { id: S.nextId++, type, ...p, lvl: 1, ...(BUILDINGS[type].homes ? { act: 1 } : {}), ...extra }; S.buildings.push(b); C.pave(S, b); C.relink(S); return b; };
 const run = (S, s) => { const ev = []; for (let i = 0; i < s; i += 1) ev.push(...E.step(S)); return ev; };
 
@@ -17,7 +17,7 @@ test('Zones : on n\'achète que les voisines, le prix monte, et on ne bâtit que
   assert.ok(C.buyZone(S, 1).ok); assert.ok(zoneOpen(S, 0)); assert.ok(C.nextZonePrice(S) > zonePrice(0)); S.credits = 1e9; for (let i = 0; i < 40; i += 1) for (let z = 0; z < ZONES; z += 1) if (zoneOpen(S, z)) C.buyZone(S, z); assert.equal(S.zones.length, 12); assert.ok(mine(S, 0, 0) && mine(S, N - 1, N - 1));
 });
 test('Zones : chaque matière nouvelle se trouve à un achat du départ, et la zone conseillée en contient', () => {
-  for (let seed = 1; seed <= 200; seed += 1) { const S = C.newGame({ seed }); for (const k of ['cuivre', 'charbon', 'sable']) { assert.ok(!hasLand(S, k)); const z = zoneFor(S, k); assert.ok(zoneContent(seed, z)[k] >= 6, `graine ${seed} ${k}`); } assert.ok(terrain(seed).filter((k) => k === 'champ').length > 40); }
+  for (let seed = 1; seed <= 200; seed += 1) { const S = C.newGame({ village: true, seed }); for (const k of ['cuivre', 'charbon', 'sable']) { assert.ok(!hasLand(S, k)); const z = zoneFor(S, k); assert.ok(zoneContent(seed, z)[k] >= 6, `graine ${seed} ${k}`); } assert.ok(terrain(seed).filter((k) => k === 'champ').length > 40); }
 });
 test('Chaque matière a une usine, chaque pièce du chantier a son pays, avant l\'étape qui la demande', () => {
   for (const r of Object.keys(RES)) assert.ok(Object.values(BUILDINGS).some((d) => d.out?.[r]), r);
@@ -59,6 +59,6 @@ test('Pause des autres territoires : seul le pays affiché avance, sans matière
   S.focus = 'inde'; assert.ok(E.advance(S, undefined, 20).seconds <= 20);
 });
 test('Difficulté : un manque long vide la ville en mode exigeant, pas en mode normal, et une correction ramène tout le monde', () => {
-  const low = {}; for (const mode of ['detente', 'normal', 'expert']) { const S = C.newGame({ seed: 7, mode }); S.credits = 1e6; S.relief = 1e9; const cook = S.buildings.filter((b) => BUILDINGS[b.type].out?.repas); for (const b of cook) b.paused = true; S.stock.repas = 0; const ev = run(S, 900); low[mode] = S.occ; assert.equal(ev.some((e) => e.type === 'depart'), mode === 'expert'); for (const b of cook) b.paused = false; S.stock.ble = 60; S.stock.repas = 60; run(S, 600); assert.ok(S.occ > 0.95, mode); }
+  const low = {}; for (const mode of ['detente', 'normal', 'expert']) { const S = C.newGame({ village: true, seed: 7, mode }); S.credits = 1e6; S.relief = 1e9; const cook = S.buildings.filter((b) => BUILDINGS[b.type].out?.repas); for (const b of cook) b.paused = true; S.stock.repas = 0; const ev = run(S, 900); low[mode] = S.occ; assert.equal(ev.some((e) => e.type === 'depart'), mode === 'expert'); for (const b of cook) b.paused = false; S.stock.ble = 60; S.stock.repas = 60; run(S, 600); assert.ok(S.occ > 0.95, mode); }
   assert.ok(low.expert < 0.35 && low.normal >= 0.6 && low.detente >= 0.8, JSON.stringify(low));
 });

@@ -4,7 +4,7 @@ import { NEEDS, SIZE, N, MAX_LEVEL, TAX, levelMats } from './data.js';
 import { terrain, key, inside, mine, network, linked, occupancy, placeError, roadError, footprint } from './world.js';
 import { compute, fork, homesOf, reserveOf } from './economy.js';
 
-export const GROW = { every: 18, idle: 24, share: 0.3 }; // secondes entre deux maisons ; au-delà de ces chômeurs, plus personne n'arrive
+export const GROW = { every: 18, idle: 24, share: 0.3, pioneers: 40, soon: 6 }; // secondes entre deux maisons ; au-delà de ces chômeurs, plus personne n'arrive
 const homes = (S) => S.buildings.filter((b) => b.type === 'residence');
 
 /** Peint (on) ou efface des cases de quartier. Les maisons déjà bâties restent : on les démolit à part. */
@@ -44,9 +44,12 @@ function nextGrow(S) {
   const list = homes(S).filter((b) => !b.far && (b.ext || 1) < MAX_LEVEL).sort((a, b) => (a.ext || 1) - (b.ext || 1)); const b = list[0]; if (!b) return { why: 'max' };
   const mats = levelMats((b.ext || 1) + 1, true); for (const [r, q] of Object.entries(mats)) if (S.stock[r] < q + reserveOf(S, r) * 0.5) return { why: 'matiere', res: r }; return { b, mats };
 }
+/** Les premiers habitants viennent sans rien attendre : sans eux, personne ne pourrait tenir la première cuisine. */
+export const isNew = (S) => { const n = S.flow.popMax; return n === 0 || (n < GROW.pioneers && S.occ >= 0.98 && S.stock.repas >= 1); };
 /** Pourquoi personne ne s'installe en ce moment. null : une maison arrive bientôt. */
 export function growthBlock(S) {
   if (!S.flow) return null; const spare = idle(S); if (S.tax.h >= TAX.stop) return { why: 'impots' };
+  if (isNew(S)) { const p = nextLot(S); return p ? { ok: true, p } : { why: 'place', then: { why: 'max' } }; }
   for (const n of ['repas', 'eau', 'commerce']) if (S.sat[n] < NEEDS.ok) return { why: n }; if (S.occ < 0.98) return { why: 'repas' };
   if (spare > GROW.idle + S.flow.jobs.o.have * GROW.share) return { why: 'emploi' };
   const p = nextLot(S); let g = null; if (!p) { g = nextGrow(S); if (g.why) return { why: 'place', then: g }; }
@@ -55,7 +58,7 @@ export function growthBlock(S) {
 }
 /** Une maison de plus, ou un étage de plus si le quartier est plein. */
 export function growTown(S, dt, push) {
-  S.settle = (S.settle || 0) + dt; const wait = GROW.every * (1 + Math.max(0, S.tax.h - TAX.base) / 5); if (S.settle < wait) return; S.settle = 0;
+  S.settle = (S.settle || 0) + dt; const wait = (S.flow && isNew(S) ? GROW.soon : GROW.every) * (1 + Math.max(0, S.tax.h - TAX.base) / 5); if (S.settle < wait) return; S.settle = 0;
   const g = growthBlock(S); S.grow = g && !g.ok ? { why: g.why, res: g.then?.res } : null; if (!g?.ok) return;
   if (g.p) { const b = { id: S.nextId++, type: 'residence', c: g.p.c, r: g.p.r, lvl: 1, act: 1 }; S.buildings.push(b); push('maison', { id: b.id }); } else { for (const [r, q] of Object.entries(g.g.mats)) S.stock[r] -= q; g.g.b.ext = (g.g.b.ext || 1) + 1; push('etage', { id: g.g.b.id }); }
 }

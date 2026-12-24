@@ -55,7 +55,7 @@ async function save() {
 }
 let chainSave = Promise.resolve(); const queueSave = () => (chainSave = chainSave.then(save, save));
 function use(state, m = {}) {
-  S = R = state; meta = m; frozen = false; later = null; Store.prefs.set('slot', /^essai-/.test(S.slot) ? 'campagne' : S.slot); S.flow = E.compute(S); C.refreshOrders(S); C.relink(S); if (S.slot !== 'campagne' || S.time > 60) S.flags.tuto = 99; music.era(S.stage); S.flow = E.compute(S); Object.assign(ui, { panel: null, place: null, road: null, sure: '', hint: '', importing: false }); view.setState(S); for (const L of Object.values(S.lands || {})) L.flow = E.compute(L); view.look(1, 7, innerWidth < innerHeight ? 62 : 56); closePanel(); placeBar(); hud(true);
+  S = R = state; meta = m; frozen = false; later = null; Store.prefs.set('slot', /^essai-/.test(S.slot) ? 'campagne' : S.slot); S.flow = E.compute(S); C.refreshOrders(S); C.relink(S); if (S.slot !== 'campagne' || S.time > 60) S.flags.tuto = 99; music.era(S.stage); S.flow = E.compute(S); Object.assign(ui, { panel: null, place: null, road: null, sure: '', hint: '', importing: false }); view.setState(S); for (const L of Object.values(S.lands || {})) L.flow = E.compute(L); if (S.buildings.length) view.look(1, 7, innerWidth < innerHeight ? 62 : 56); else view.lookSite(innerWidth < innerHeight ? 78 : 60); closePanel(); placeBar(); hud(true);
 }
 async function openSlot(slot) {
   const env = await Store.read(slot); if (!env) return null;
@@ -139,7 +139,7 @@ function placeBar() {
 // --- Tracé des routes : gratuit, à la main, avec retour arrière --------------------------------------------------
 function startRoad(id = 0) { ui.place = null; view.setGhost(null); closePanel(); ui.road = { erase: false }; view.setPen(true); const b = C.find(S, id); if (b) view.lookAt(b, Math.min(view.cam.td, 44)); placeBar(); hud(); inset(); }
 /** Dessin d'un quartier : même geste que les routes, avec un pinceau de deux cases. */
-function startLots() { ui.place = null; view.setGhost(null); closePanel(); ui.road = { erase: false, lots: true }; view.setPen('lots'); const b = suggest(S, 'residence', OFF + 9, OFF + 18) || S.buildings.find((x) => x.type === 'mairie'); if (b) view.lookAt(b, Math.max(46, Math.min(view.cam.td, 60))); placeBar(); hud(); inset(); }
+function startLots() { ui.place = null; view.setGhost(null); closePanel(); ui.road = { erase: false, lots: true }; view.setPen('lots'); const b = suggest(S, 'residence', OFF + 9, OFF + 18) || S.buildings.find((x) => x.type === 'residence'); if (b) view.lookAt(b, Math.max(46, Math.min(view.cam.td, 60))); placeBar(); hud(); inset(); }
 function drawLots(cells, first) {
   if (first || !S.undo?.lots) S.undo = { lots: S.lots }; const wide2 = ui.road.erase ? cells : cells.flatMap(([c, r]) => [[c, r], [c + 1, r], [c, r + 1], [c + 1, r + 1]]); const r = Town.editLots(S, wide2, !ui.road.erase);
   if (r.n) { dirty = true; ui.road.did = true; view.drawLots(); play('click', 0.2); } else if (r.error && first) fail(r); placeBar(); hud();
@@ -173,9 +173,9 @@ function visit(id) { closePanel(); if (ui.place) endPlace(); if (ui.road) endRoa
 /** Fin de la campagne : le premier plasma. */
 let show = null; let showIn = 0;
 function finale() {
-  closePanel(); if (ui.place) endPlace(); if (ui.road) endRoad(); if (S.land) visit(''); modalOpen = true; R.flags.film = true; dirty = true; music.era(3); const first = E.compute(C.newGame({ seed: R.seed })).pop;
+  closePanel(); if (ui.place) endPlace(); if (ui.road) endRoad(); if (S.land) visit(''); modalOpen = true; R.flags.film = true; dirty = true; music.era(3);
   show = createFinale({ view, box: $('film'), calm: prefs.calm, cues: { beep: () => play('click', 0.5), light: () => play('done', 0.8), party: () => play('coin', 0.5) },
-    facts: { time: R.time, pop: R.flow.pop, start: first, buildings: R.buildings.filter((b) => !E.def(b).fixed).length, zones: R.zones.length, made: Object.values(R.made).reduce((a, b) => a + b, 0), lands: Object.keys(R.partners).length },
+    facts: { time: R.time, pop: R.flow.pop, start: R.flags.vide ? 0 : 40, buildings: R.buildings.filter((b) => !E.def(b).fixed).length, zones: R.zones.length, made: Object.values(R.made).reduce((a, b) => a + b, 0), lands: Object.keys(R.partners).length },
     done(lines) { show = null; view.lookSite(56); hud(true); play('done', 0.6); modal(`<h2>${t('won_t')}</h2><p>${t('won_d')}</p><ul class="recap">${lines.join('')}</ul><button type="button" class="btn main wide" data-a="closemodal">${t('fin_go')}</button><button type="button" class="btn soft wide" data-a="film">${t('fin_again')}</button>`); } });
 }
 /** Petite scène d'une étape : attend que le joueur ait fini son geste. Coupée dans les réglages, elle disparaît sans bruit. */
@@ -199,7 +199,7 @@ function closeModal() { modalOpen = false; $('modal').hidden = true; }
 /** Ce qui freine un bâtiment, montré à côté de son icône. */
 function trouble(b) { if (b.far) return { cls: 'bad', html: ic('route') }; if (b.susp) return { cls: 'bad', html: ic('zzz') }; if (b.paused) return { cls: 'calm', html: ic('pause') }; const need = homeLack(S, b); if (need) return { cls: 'warn', html: ic(needIcon(need)) }; const f = S.flow?.b.get(b.id); const c = f?.causes[0]; if (!c || c.k === 'demande') return null; if (SERVICES[c.k] && c.v < 0.95) return { cls: 'warn', html: ic(c.k) }; if (c.k === 'travail' && c.v < 0.95) return { cls: 'warn', html: ic(Object.keys(f.jobs)[0]) }; if (c.k === 'intrant' && c.v < 0.6 && f.want > 0.5) return { cls: 'warn', html: ic(c.res) }; return null; }
 function settle() { const ev = E.settle(S); if (ev.length) tell([{ ...ev[0], land: S.land }]); }
-function select(id) { const b = C.find(S, id); if (!b) return; const from = ui.panel && ui.panel.k !== 'building' ? ui.panel : null; if (b.type === 'carriere') S.flags.carriere = true; openPanel({ k: 'building', id, from }); view.select(id); view.lookAt(b); play('click', 0.3); hud(); }
+function select(id) { const b = C.find(S, id); if (!b) return; const from = ui.panel && ui.panel.k !== 'building' ? ui.panel : null; openPanel({ k: 'building', id, from }); view.select(id); view.lookAt(b); play('click', 0.3); hud(); }
 
 const after = (r, sound = 'ok') => { if (r.error) return fail(r); play(sound); dirty = true; settle(); view.sync(); prepare(); hud(); draw(true); return true; };
 function act(a, v, w, el) {

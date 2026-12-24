@@ -13,8 +13,7 @@ const signed = (land) => ({ id: `p_${land}`, open: 'pays', land, done: (S) => !!
 const folk = (id, lvl) => ({ id, lvl, open: 'habitants', done: (S) => S.buildings.some((b) => b.lvl >= lvl && b.type === 'residence') });
 // Feuille de route du joueur automatique (tools/bot.mjs). Le jeu ne l'affiche plus : le joueur choisit lui-même son ordre.
 export const GOALS = [
-  { id: 'voir', see: 'carriere', done: (S) => !!S.flags.carriere },
-  built('ferme'), built('cuisine'), { id: 'b_residence', quarter: true, done: (S) => S.lots.length >= 16 || count(S, 'residence') >= 6 },
+  { id: 'b_residence', quarter: true, done: (S) => S.lots.length >= 16 || count(S, 'residence') >= 6 }, built('ferme'), built('cuisine'), built('marche'), built('carriere'),
   built('scierie'), built('pompe'), { id: 'j1', open: 'chantier', done: (S) => S.stage >= 1 },
   { id: 'b_centrale', build: 'centrale', done: (S) => S.buildings.some((b) => def(b).serv?.courant && !b.far) }, built('menuiserie'), { id: 'tech', open: 'habitants', done: (S) => S.buildings.some((b) => b.lvl > 1 && b.type === 'residence') },
   { id: 'j2', open: 'chantier', done: (S) => S.stage >= 2 }, built('labo'), built('cimenterie'), { id: 'recherche', open: 'recherche', done: (S) => S.techs.length >= 1 },

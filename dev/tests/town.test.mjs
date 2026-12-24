@@ -10,7 +10,7 @@ import { migrate } from '../src/core/save.js';
 const run = (S, n) => { const ev = []; for (let i = 0; i < n; i += 1) ev.push(...E.step(S, 1)); return ev; };
 const homes = (S) => S.buildings.filter((b) => b.type === 'residence').length;
 const town = (list = ['ferme', 'cuisine', 'cuisine', 'marche', 'pompe'], mode = 'normal') => {
-  const S = C.newGame({ seed: 7, mode }); S.relief = 1e9; S.credits = 1e5;
+  const S = C.newGame({ village: true, seed: 7, mode }); S.relief = 1e9; S.credits = 1e5;
   for (const t of list) { for (const r of ['pierre', 'bois', 'beton', 'mobilier', 'repas']) S.stock[r] = Math.max(20, S.stock[r]); const p = suggest(S, t); const x = C.build(S, t, p.c, p.r); assert.ok(x.ok, `${t} ${JSON.stringify(x)}`); C.pave(S, x.b); } return S;
 };
 /** Dessine `n` parcelles le long des routes. */

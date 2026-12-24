@@ -11,7 +11,7 @@ export async function townOf(id) { const r = await fetch(`assets/tests/${id}.jso
 export function ready(raw) { const S = migrate(raw); S.slot = 'test'; S.id = `test-${Date.now().toString(36)}`; S.speed = 1; S.flags.tuto = 99; S.flags.film = S.stage >= STAGES.length; delete S.flags.news; relink(S); return S; }
 /** Tout est ouvert, sans objectif. */
 export function SANDBOX() {
-  const S = newGame({ slot: 'libre', mode: 'detente' }); Object.assign(S, { stage: STAGES.length, credits: 1e6, pr: 5000, techs: Object.keys(TECHS), done: [...PROJECT_KEYS] }); S.flags.film = true; S.flags.tuto = 99;
+  const S = newGame({ village: true, slot: 'libre', mode: 'detente' }); Object.assign(S, { stage: STAGES.length, credits: 1e6, pr: 5000, techs: Object.keys(TECHS), done: [...PROJECT_KEYS] }); S.flags.film = true; S.flags.tuto = 99;
   for (const id of LAND_KEYS) S.partners[id] = { mode: 'dir', lvl: 1 }; for (let z = 0; z < ZONES; z += 1) if (!owns(S, z)) S.zones.push(z); for (const r of RES_KEYS) if (!RES[r].part) S.stock[r] = 20; S.flow = E.compute(S); return S;
 }
 /** Outils réservés aux parties de test. */

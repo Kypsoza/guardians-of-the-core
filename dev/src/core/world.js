@@ -53,11 +53,11 @@ export function terrain(seed) {
   return t;
 }
 
-export function startRoads() {
+export function startRoads(village = false) {
   const s = new Set();
   const a = SITE.c - 1; const b = SITE.c + SITE.size;
   for (let k = a; k <= b; k += 1) { s.add(key(k, a)); s.add(key(k, b)); s.add(key(a, k)); s.add(key(b, k)); }
-  for (let r = b; r < OFF + 20; r += 1) s.add(key(OFF + 11, r)); // rue du village
+  if (village) for (let r = b; r < OFF + 20; r += 1) s.add(key(OFF + 11, r)); // rue du village
   for (let c = b; c < N; c += 1) s.add(key(c, a)); // route du pont
   return [...s];
 }
