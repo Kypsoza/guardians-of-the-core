@@ -4,7 +4,8 @@ import * as C from './core/commands.js';
 import * as E from './core/economy.js';
 import { suggest, network, linked } from './core/world.js';
 import { t, setLang, getLang, num, short, signed } from './core/i18n.js';
-import { alerts, currentGoal, zoneFor, hasLand } from './core/goals.js';
+import { alerts, zoneFor, hasLand, prereqs } from './core/goals.js';
+import { checkMissions, missions, takeMission } from './core/missions.js';
 import * as Store from './core/save.js';
 import { TRIALS } from './core/trials.js';
 import { PROJECTS, SITE_GAIN } from './core/chapters.js';
@@ -18,16 +19,17 @@ import { makeThumbs } from './view/thumbs.js';
 import { ic } from './ui/icons.js';
 import * as P from './ui/panels.js';
 import { createFinale, createMoment } from './ui/finale.js';
-import { createGuide } from './ui/guide.js';
+import { createGuide, introPage } from './ui/guide.js';
+import { signals, hint, homeLack, needIcon } from './ui/advice.js';
 import { music } from './ui/music.js';
 import * as Update from './update.js';
 
 const $ = (id) => document.getElementById(id);
-const DEFAULTS = { drop: '', hand: true, mus: 70, sfx: 70, vib: true, quality: 'auto', still: false, saver: false, calm: false, awake: false, decor: true, scenes: true };
+const DEFAULTS = { drop: '', mus: 70, sfx: 70, vib: true, quality: 'auto', still: false, saver: false, calm: false, awake: false, decor: true, scenes: true };
 const prefs = { ...DEFAULTS, lang: (navigator.language || 'fr').toLowerCase().startsWith('fr') ? 'fr' : 'en', ...(Store.prefs.get('prefs') || {}) };
 if ('sound' in prefs) { if (!prefs.sound) prefs.sfx = 0; if (!prefs.music) prefs.mus = 0; delete prefs.sound; delete prefs.music; } // anciens interrupteurs
 const root = document.documentElement; const alone = () => matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone === true;
-const ui = { panel: null, cat: 'ville', page: 'bilan', site: 'etape', set: 'reglages', can: { vib: !!navigator.vibrate && matchMedia('(pointer: coarse)').matches, full: !!root.requestFullscreen && document.fullscreenEnabled && !alone(), awake: 'wakeLock' in navigator, install: false, update: !/claude/.test(location.hostname) }, full: false, update: { state: 'idle', found: '' }, hint: '', sure: '', prefs, saveText: '', quality: null, place: null, road: null, need: '', drop: prefs.drop, ping: null };
+const ui = { panel: null, cat: 'produits', prod: '', page: 'bilan', site: 'etape', set: 'reglages', can: { vib: !!navigator.vibrate && matchMedia('(pointer: coarse)').matches, full: !!root.requestFullscreen && document.fullscreenEnabled && !alone(), awake: 'wakeLock' in navigator, install: false, update: !/claude/.test(location.hostname) }, full: false, update: { state: 'idle', found: '' }, hint: '', sure: '', prefs, saveText: '', quality: null, place: null, road: null, need: '', drop: prefs.drop, sign: '' };
 let S = null; let R = null; // S : territoire affiché ; R : partie de Cadarache, celle qui avance et s'enregistre
 let view = null; let thumb = () => ''; let device = Store.deviceId(); let meta = {}; let frozen = false; let dirty = false; let modalOpen = false; let guide = null; let started = false;
 setLang(prefs.lang); const whole = (s) => s.slot === 'campagne' || s.slot === 'test'; // partie complète : objectifs, pays et scène de fin
@@ -53,7 +55,7 @@ async function save() {
 }
 let chainSave = Promise.resolve(); const queueSave = () => (chainSave = chainSave.then(save, save));
 function use(state, m = {}) {
-  S = R = state; meta = m; frozen = false; later = null; Store.prefs.set('slot', /^essai-/.test(S.slot) ? 'campagne' : S.slot); S.flow = E.compute(S); C.refreshOrders(S); C.relink(S); if (S.slot === 'campagne') S.flags.tuto ??= S.time > 60 ? 99 : 0; music.era(S.stage); S.flow = E.compute(S); Object.assign(ui, { panel: null, place: null, road: null, sure: '', hint: '', importing: false }); view.setState(S); for (const L of Object.values(S.lands || {})) L.flow = E.compute(L); view.look(1, 7, innerWidth < innerHeight ? 62 : 56); closePanel(); placeBar(); hud(true);
+  S = R = state; meta = m; frozen = false; later = null; Store.prefs.set('slot', /^essai-/.test(S.slot) ? 'campagne' : S.slot); S.flow = E.compute(S); C.refreshOrders(S); C.relink(S); if (S.slot !== 'campagne' || S.time > 60) S.flags.tuto = 99; music.era(S.stage); S.flow = E.compute(S); Object.assign(ui, { panel: null, place: null, road: null, sure: '', hint: '', importing: false }); view.setState(S); for (const L of Object.values(S.lands || {})) L.flow = E.compute(L); view.look(1, 7, innerWidth < innerHeight ? 62 : 56); closePanel(); placeBar(); hud(true);
 }
 async function openSlot(slot) {
   const env = await Store.read(slot); if (!env) return null;
@@ -62,12 +64,12 @@ async function openSlot(slot) {
 
 // --- Fiches -------------------------------------------------------------------------------------------------
 const wide = () => innerWidth > innerHeight || innerWidth >= 900;
-function openPanel(p) { ui.panel = p; document.body.classList.toggle('atlas', p.k === 'world'); ui.sure = ''; ui.importing = false; ui.fore = null; ui.upg = null; ui.promo = null; if (p.k !== 'building') view.select(0); prepare(); $('panel').hidden = false; document.body.classList.add('open'); draw(true); $('pbody').scrollTop = 0; inset(); if (ui.hint) $('pbody').querySelector('.hint')?.scrollIntoView({ block: 'nearest' }); }
+function openPanel(p) { ui.panel = p; P.tip.on = ''; ui.sign = ''; document.body.classList.toggle('atlas', p.k === 'world'); ui.sure = ''; ui.importing = false; ui.fore = null; ui.upg = null; ui.promo = null; if (p.k !== 'building') view.select(0); prepare(); $('panel').hidden = false; document.body.classList.add('open'); draw(true); $('pbody').scrollTop = 0; inset(); if (ui.hint) $('pbody').querySelector('.hint')?.scrollIntoView({ block: 'nearest' }); }
 function closePanel() { ui.panel = null; ui.hint = ''; $('panel').hidden = true; document.body.classList.remove('open', 'atlas'); view?.select(0); inset(); tabs(); }
 function inset() { requestAnimationFrame(() => { if (!view) return; if ($('panel').hidden) { if (!ui.place && !ui.road) return view.inset(0, 0); return wide() ? view.inset(innerHeight < 480 ? -innerWidth * 0.36 : 0, 70) : view.inset(0, 60); } const b = $('panel').getBoundingClientRect(); if (wide()) view.inset(b.width, 0); else view.inset(0, b.height + 60); }); }
 function prepare() { // prévisions, calculées à l'ouverture seulement
   const p = ui.panel; if (!p) return;
-  if (p.k === 'build') { if (ui.cat === 'pays' && !S.land) ui.cat = 'ville'; ui.fore = {}; for (const k of Object.keys(BUILDINGS)) if (BUILDINGS[k].cat === ui.cat && !BUILDINGS[k].fixed && C.available(S, k) && (!BUILDINGS[k].land || BUILDINGS[k].land === S.land)) ui.fore[k] = C.forecastBuild(S, k).net; }
+  if (p.k === 'build') { if (ui.cat === 'pays' && !S.land) ui.cat = 'produits'; ui.fore = {}; for (const k of P.buildTypes(S, ui)) if (C.available(S, k)) ui.fore[k] = C.forecastBuild(S, k).net; }
   if (p.k === 'building') { const b = C.find(S, p.id); if (!b) return; ui.alt = C.altOpen(S, b.type) ? C.forecastAlt(S, b.id) : null; ui.upg = E.def(b).fixed || E.def(b).poll < 0 || C.levelOf(b) >= 10 ? null : C.forecastUpgrade(S, b.id); ui.promo = b.type === 'residence' && b.lvl < 4 ? C.forecastPromote(S, b.id) : null; }
 }
 function panelNow() { const p = ui.panel; if (p.k === 'build') return P.buildPanel(S, ui, thumb); if (p.k === 'settings') return P.settingsPanel(R, ui); if (p.k === 'book') return bookPanel(answers, ui); if (p.k === 'world') return P.worldPanel(R, ui, S.land || ''); if (p.k === 'manage') return P.managePanel(S, ui); if (p.k === 'research') return P.researchPanel(S); if (p.k === 'site') return P.sitePanel(S, ui); if (p.k === 'zone') return P.zonePanel(S, p.z); if (p.k === 'res') return P.resourcePanel(p.from?.k === 'world' ? R : S, p.r); return P.buildingPanel(S, p.id, ui); }
@@ -84,31 +86,40 @@ function tabs() { const k = ui.panel?.k; const cur = k === 'build' ? 'build' : k
 function hud(force = false) {
   if (!S) return; const A = alerts(S); const n = S.flow.net;
   put('stats', `<button type="button" data-a="open" data-v="bilan" aria-label="${t('credits')}">${ic('credits')}<b>${short(S.credits)}</b></button><button type="button" data-a="open" data-v="bilan" aria-label="${t('net')}"><b class="${n < -0.5 ? 'neg' : 'pos'}${Math.abs(n) >= 1000 ? ' long' : ''}">${signed(n)}</b><small>${t('permin')}</small></button><button type="button" data-a="open" data-v="habitants" aria-label="${t('pop')}">${ic('pop')}<b>${num(S.flow.pop)}</b></button><button type="button" id="clock" data-a="drop" data-v="time" aria-label="${t('clock')}">${ic(R.speed ? R.speed > 1 ? 'fast' : 'play' : 'pause')}<small>${R.speed ? `×${R.speed}` : ''}</small></button><button type="button" id="gear" data-a="settings" aria-label="${t('settings')}">${ic('gear')}</button>`);
-  put('world', ic('monde')); $('world').setAttribute('aria-label', t('world_t')); $('world').hidden = !whole(R) || guide.on || (R.flags.tuto ?? 99) < 99; $('world').classList.toggle('dot', Object.keys(LANDS).some((k) => C.landState(R, k) === 'pret' && R.credits >= LANDS[k].fee));
+  put('world', ic('monde')); $('world').setAttribute('aria-label', t('world_t')); $('world').hidden = !whole(R) || (R.flags.tuto ?? 99) < 99; $('world').classList.toggle('dot', Object.keys(LANDS).some((k) => C.landState(R, k) === 'pret' && R.credits >= LANDS[k].fee));
   const F = S.flow; const need = performance.now() < ui.needAt ? ui.need : ''; const cost = ui.place && !ui.place.id ? BUILDINGS[ui.place.type].mats || {} : {};
   const lack = (r) => r === need || S.stock[r] < (cost[r] || 0) || (S.stock[r] < 1 && F.r[r].demand > F.r[r].made + 0.05);
   const known = P.knownRes(S, need);
   const load = SERVICE_KEYS.map((k) => { const v = F.serv[k]; const x = v.need / Math.max(1, v.cap); return { k, v, x, cls: x > 1.001 ? 'neg' : x > 0.85 ? 'mid' : '' }; });
-  const drop = ui.place || ui.road || (ui.panel && (!wide() || guide?.on)) ? '' : ui.drop;
+  const drop = ui.place || ui.road || (ui.panel && !wide()) ? '' : ui.drop;
   const bubble = (id, inner, label, low) => { const el = $(id); put(id, inner); el.classList.toggle('low', low); el.setAttribute('aria-expanded', String(drop === id)); el.setAttribute('aria-label', label); };
   bubble('res', ic('stock'), t('b_res'), known.some(lack)); $('clock')?.setAttribute('aria-expanded', String(drop === 'time'));
   bubble('serv', `<span class="gauges">${load.map((o) => `<i class="${o.cls} g-${o.k}"><u style="height:${Math.min(100, o.x * 100).toFixed(0)}%"></u></i>`).join('')}</span>`, `${t('services')} : ${load.map((o) => `${t(`v_${o.k}`)} ${num(o.v.need)} / ${num(o.v.cap)}`).join(', ')}`, load.some((o) => o.cls === 'neg'));
   $('drop').hidden = !drop; if (drop) { $('drop').className = `d-${drop}`; put('drop', drop === 'res' ? P.resTable(S, known, lack) : drop === 'serv' ? P.servTable(load) : P.clockMenu(R)); }
-  guide?.draw(); const g = whole(S) ? currentGoal(S) : null; const text = S.land ? t('land_goal', { x: t(S.land) }) : S.slot === 'libre' ? '' : !whole(S) ? t(`t_${S.slot.slice(6)}_d`) : g ? t(`g_${g.id}`) : ''; $('goal').hidden = !text || !!ui.place || !!ui.road || !!guide?.on;
-  const hint = g && guide && !guide.trail?.id ? guide.hint() : ''; put('goal', text ? `${ic(S.land || 'target')}<span>${text}${hint ? `<small>${hint}</small>` : ''}</span>` : ''); drawPing(A);
-  const dot = Object.keys(TECHS).some((k) => C.techState(R, k) === 'prete'); $('tabs').children[2].classList.toggle('dot', dot); $('tabs').children[1].classList.toggle('dot', C.challenges(R).some((c) => c.ready)); $('tabs').children[3].classList.toggle('dot', R.stage >= LANDS.inde.from && Object.keys(LANDS).some((k) => C.landState(R, k) === 'pret' && R.credits >= LANDS[k].fee));
+  const G = goalOf(); $('goal').hidden = !G || !!ui.place || !!ui.road; if (G) put('goal', `${ic(G.icon)}<span>${G.text}${G.sub ? `<small>${G.sub}</small>` : ''}${G.part != null ? `<i class="gbar"><u style="width:${Math.min(100, G.part * 100).toFixed(0)}%"></u></i>` : ''}</span>`); drawSigns(); guide?.draw();
+  const won = checkMissions(R); if (won.length) { dirty = true; toast(won.length > 1 ? t('mi_many', { n: won.length }) : t('mi_ok', { x: t(`mi_${won[0]}`) }), 'good', [t('show'), () => act('open', 'defis')]); }
+  const dot = Object.keys(TECHS).some((k) => C.techState(R, k) === 'prete'); $('tabs').children[2].classList.toggle('dot', dot); $('tabs').children[1].classList.toggle('dot', C.challenges(R).some((c) => c.ready) || missions(R).some((m) => m.ready)); $('tabs').children[3].classList.toggle('dot', R.stage >= LANDS.inde.from && Object.keys(LANDS).some((k) => C.landState(R, k) === 'pret' && R.credits >= LANDS[k].fee));
   if (force) { for (const b of $('tabs').children) b.innerHTML = `${ic(b.dataset.v)}<span>${t(b.dataset.v)}</span>`; for (const b of $('camera').children) b.setAttribute('aria-label', t(b.dataset.v === '1' ? 'turnR' : 'turnL')); }
 }
 
-/** Bulle d'alerte : une seule à la fois, la plus grave. On attend 3 s pour ne pas clignoter, et un toucher mène au remède. */
-const heard = new Map();
-function drawPing(A) {
-  const now = performance.now(); const list = [...A].sort((a, b) => !!b.big - !!a.big); const e = S.land ? null : P.eventText(S); if (e) list.push({ id: `ev${S.event.id}${e.on}`, info: true, ev: e, fix: { open: e.need === 'repas' ? 'stocks' : e.need ? 'services' : 'defis' } }); const ready = Object.keys(TECHS).find((k) => C.techState(R, k) === 'prete'); if (ready) list.push({ id: 'recherche', info: true, x: ready, fix: { open: 'recherche' } });
-  for (const k of heard.keys()) if (!list.some((a) => a.id === k)) heard.delete(k); for (const a of list) if (!heard.has(a.id)) heard.set(a.id, { at: now });
-  const show = list.filter((a) => now - heard.get(a.id).at > 3000 && !(heard.get(a.id).mute > now)); const a = (guide?.trail?.id && show.find((x) => x.id === guide.trail.id)) || show[0]; ui.ping = a || null; $('ping').hidden = !a || !!ui.place || !!ui.road || !!guide?.on || modalOpen; if ($('ping').hidden) return;
-  const h = heard.get(a.id); if (!h.said) { h.said = true; if (!a.info && S.time > 5) play('error', a.big ? 0.3 : 0.15); }
-  const step = guide?.trail?.id === a.id ? guide.hint() : ''; $('ping').className = a.big ? 'big' : a.info ? 'info' : '';
-  put('ping', `<button type="button" data-a="ping">${ic(a.ev ? a.ev.icon : a.info ? 'research' : P.ALERT_ICON[a.id] || 'alert')}<span>${a.ev ? a.ev.title : a.info ? t('m_recherche', { x: t(a.x) }) : P.alertText(a)}${step ? `<small>${step}</small>` : a.ev ? `<small>${a.ev.text}</small>` : ''}</span>${show.length > 1 ? `<em>+${show.length - 1}</em>` : ''}</button><button type="button" class="mute" data-a="mute" aria-label="${t('mute')}">${ic('close')}</button>`);
+/** But affiché en permanence : l'étape du chantier et son avancée. Toucher ouvre ses prérequis, rien d'autre. */
+function goalOf() {
+  if (S.land) return { icon: S.land, text: t('land_goal', { x: t(S.land) }) }; if (S.slot === 'libre') return null; if (!whole(S)) return { icon: 'target', text: t(`t_${S.slot.slice(6)}_d`) };
+  const st = E.stageOf(S); if (!st) return S.done.includes('releve') ? { icon: 'check', text: t('goal_done') } : { icon: 'site', text: t('goal_pick') };
+  const p = prereqs(S, st); const n = num(Math.floor(p.part * 100)); const left = p.mats.filter((m) => !m.ok); const slow = left.length && left.every((m) => m.rate > 0.004) ? Math.max(...left.map((m) => ((m.q - m.got) / m.rate) * 60)) : 0;
+  return { icon: st.ch ? A.projectIcon(st.id) : 'site', text: st.ch ? t(`x_${st.id}`) : t('goal_step', { n: S.stage + 1, x: t(`s_${st.id}`) }), part: p.part, sub: !S.feedSite ? t('goal_off') : !left.length ? t('goal_wait') : slow ? t('goal_eta', { n, x: P.fmtTime(Math.max(60, slow)) }) : t('goal_part', { n }) };
+}
+/** Alertes : une petite icône ronde par problème, sur le côté. Toucher explique la cause, sans ouvrir de menu. Trois secondes d'attente évitent de clignoter. */
+const heard = new Map(); let signList = [];
+function drawSigns() {
+  const now = performance.now(); const live = signals(S); const e = S.land ? null : P.eventText(S); if (e) live.push({ id: `ev${S.event.id}`, icon: e.icon, info: true, title: e.title, why: e.text });
+  for (const a of live) { const h = heard.get(a.id); if (!h) heard.set(a.id, { at: now, end: now, a }); else Object.assign(h, { end: now, a }); } for (const [k, h] of heard) if (now - h.end > 2500) heard.delete(k);
+  signList = [...heard.values()].filter((h) => now - h.at > 3000).map((h) => h.a); for (const a of signList) { const h = heard.get(a.id); if (!h.said) { h.said = true; if (!a.info && S.time > 5) play('error', a.big ? 0.3 : 0.12); } }
+  const rank = (a) => (a.big ? 0 : a.info ? 2 : 1); signList.sort((a, b) => rank(a) - rank(b)); const room = ui.panel && !wide() ? 3 : innerHeight < 480 ? 3 : 6; const hide = !!ui.place || !!ui.road || modalOpen || (!$('drop').hidden && innerHeight < 480);
+  const on = signList.find((a) => a.id === ui.sign); if (!on) ui.sign = ''; $('side').hidden = hide || !signList.length || ui.panel?.k === 'world' || (guide?.on && !!ui.panel && !wide()); $('side').classList.toggle('flat', !!ui.panel && !wide()); if ($('side').hidden) return;
+  put('signs', signList.slice(0, room).map((a) => `<button type="button" class="${a.big ? 'big' : a.info ? 'info' : ''}" data-a="sign" data-v="${a.id}" aria-expanded="${a.id === ui.sign}" aria-label="${a.title}">${ic(a.icon)}</button>`).join('') + (signList.length > room ? `<button type="button" class="more" data-a="open" data-v="bilan">+${signList.length - room}</button>` : ''));
+  $('ask').hidden = !on; if (!on) return; const tip = on.fix ? hint(S, on.fix) : ''; const asked = P.tip.on === `a${on.id}`;
+  put('ask', `<b>${on.title}</b><p>${on.why}</p>${asked ? `<p class="tipt">${tip}</p>` : ''}<div>${tip && !asked ? `<button type="button" class="ask" data-a="tip" data-v="a${on.id}" aria-label="${t('tip')}">?</button>` : ''}${on.at ? `<button type="button" class="btn soft small" data-a="see" data-v="${on.at}">${t('see')}</button>` : ''}<button type="button" class="round" data-a="sign" data-v="${on.id}" aria-label="${t('close')}">${ic('close')}</button></div>`);
 }
 
 // --- Pose d'un bâtiment --------------------------------------------------------------------------------------
@@ -158,11 +169,11 @@ function tell(ev) {
 /** Change de territoire affiché : un pays partenaire, ou Cadarache si `id` est vide. La partie continue partout. */
 /** Pause des autres territoires, si le joueur l'a choisie dans les réglages. */
 function focus() { R.focus = prefs.still && whole(R) ? S.land || '' : null; }
-function visit(id) { closePanel(); if (ui.place) endPlace(); if (ui.road) endRoad(); S = id ? R.lands[id] : R; S.flow = E.compute(S); Object.assign(ui, { cat: id ? 'pays' : 'ville', need: '', ping: null }); guide.stop(); view.setState(S); if (id) view.look(0, 3, innerWidth < innerHeight ? 66 : 58); else view.lookSite(56); hud(true); play('click', 0.3); }
+function visit(id) { closePanel(); if (ui.place) endPlace(); if (ui.road) endRoad(); S = id ? R.lands[id] : R; S.flow = E.compute(S); Object.assign(ui, { cat: id ? 'pays' : 'produits', prod: '', need: '', sign: '' }); view.setState(S); if (id) view.look(0, 3, innerWidth < innerHeight ? 66 : 58); else view.lookSite(56); hud(true); play('click', 0.3); }
 /** Fin de la campagne : le premier plasma. */
 let show = null; let showIn = 0;
 function finale() {
-  closePanel(); if (ui.place) endPlace(); if (ui.road) endRoad(); if (S.land) visit(''); guide.stop(); modalOpen = true; R.flags.film = true; dirty = true; music.era(3); const first = E.compute(C.newGame({ seed: R.seed })).pop;
+  closePanel(); if (ui.place) endPlace(); if (ui.road) endRoad(); if (S.land) visit(''); modalOpen = true; R.flags.film = true; dirty = true; music.era(3); const first = E.compute(C.newGame({ seed: R.seed })).pop;
   show = createFinale({ view, box: $('film'), calm: prefs.calm, cues: { beep: () => play('click', 0.5), light: () => play('done', 0.8), party: () => play('coin', 0.5) },
     facts: { time: R.time, pop: R.flow.pop, start: first, buildings: R.buildings.filter((b) => !E.def(b).fixed).length, zones: R.zones.length, made: Object.values(R.made).reduce((a, b) => a + b, 0), lands: Object.keys(R.partners).length },
     done(lines) { show = null; view.lookSite(56); hud(true); play('done', 0.6); modal(`<h2>${t('won_t')}</h2><p>${t('won_d')}</p><ul class="recap">${lines.join('')}</ul><button type="button" class="btn main wide" data-a="closemodal">${t('fin_go')}</button><button type="button" class="btn soft wide" data-a="film">${t('fin_again')}</button>`); } });
@@ -177,28 +188,31 @@ function checkMoment() {
 function checkFinale() { if (!whole(R) || R.stage < STAGES.length || R.flags.film || S.land || modalOpen || guide.on) { showIn = 0; return; } showIn += 1; if (showIn > 5) finale(); }
 function checkTrial() { if (S.land || !S.slot.startsWith('essai-') || S.flags.won) return; if (TRIALS[S.slot.slice(6)].won(S)) { S.flags.won = true; play('done', 0.6); modal(`<h2>${t('won', { n: num(S.time / 60) })}</h2><div class="acts">${`<button type="button" class="btn main" data-a="campaign">${t('back_campaign')}</button>`}<button type="button" class="btn soft" data-a="closemodal">${t('ok')}</button></div>`); } }
 function skip() {
-  const g = whole(S) ? currentGoal(S) : null; const d = g?.build && BUILDINGS[g.build]; const ready = d ? (s) => !C.canPay(s, d.cost, d.mats).error : undefined;
-  if (d && ready(S)) return toast(t('k_now', { x: t(`g_${g.id}`) }), '', [t('show'), () => act('goal')]);
-  focus(); const r = E.advance(R, ready); const n = num(Math.max(1, r.seconds / 60)); play('click');
-  if (r.events.length) { toast(t('k_event', { n })); tell(r.events); } else if (r.reached) toast(t('k_ready', { n, x: t(g.build) }), 'good', [t('show'), () => act('goal')]); else toast(t(S.flow.net > 0 ? 'k_nothing' : 'k_broke'), '', [t('x_open'), () => act('open', S.flow.net > 0 ? 'commandes' : 'bilan')]);
+  focus(); const r = E.advance(R); const n = num(Math.max(1, r.seconds / 60)); play('click');
+  if (r.events.length) { toast(t('k_event', { n })); tell(r.events); } else toast(t(S.flow.net > 0 ? 'k_nothing' : 'k_broke'), '', [t('x_open'), () => act('open', S.flow.net > 0 ? 'commerce' : 'bilan')]);
   dirty = true; view.sync(); hud(); draw(); checkTrial();
 }
+/** Présentation : trois écrans, puis la partie commence. */
+function intro(n) { if (n > 2) { S.flags.tuto = 99; dirty = true; closeModal(); offer(); hud(); return; } modal(introPage(n)); }
 function modal(html) { modalOpen = true; $('modal').hidden = false; $('mbox').innerHTML = html; ($('mbox').querySelector('.hint') || $('mbox').querySelector('button'))?.focus({ preventScroll: true }); }
 function closeModal() { modalOpen = false; $('modal').hidden = true; }
 /** Ce qui freine un bâtiment, montré à côté de son icône. */
-function trouble(b) { if (b.far) return { cls: 'bad', html: ic('route') }; if (b.susp) return { cls: 'bad', html: ic('zzz') }; if (b.paused) return { cls: 'calm', html: ic('pause') }; const f = S.flow?.b.get(b.id); const c = f?.causes[0]; if (!c || c.k === 'demande') return null; if (SERVICES[c.k] && c.v < 0.95) return { cls: 'warn', html: ic(c.k) }; if (c.k === 'travail' && c.v < 0.95) return { cls: 'warn', html: ic(Object.keys(f.jobs)[0]) }; if (c.k === 'intrant' && c.v < 0.6 && f.want > 0.5) return { cls: 'warn', html: ic(c.res) }; return null; }
+function trouble(b) { if (b.far) return { cls: 'bad', html: ic('route') }; if (b.susp) return { cls: 'bad', html: ic('zzz') }; if (b.paused) return { cls: 'calm', html: ic('pause') }; const need = homeLack(S, b); if (need) return { cls: 'warn', html: ic(needIcon(need)) }; const f = S.flow?.b.get(b.id); const c = f?.causes[0]; if (!c || c.k === 'demande') return null; if (SERVICES[c.k] && c.v < 0.95) return { cls: 'warn', html: ic(c.k) }; if (c.k === 'travail' && c.v < 0.95) return { cls: 'warn', html: ic(Object.keys(f.jobs)[0]) }; if (c.k === 'intrant' && c.v < 0.6 && f.want > 0.5) return { cls: 'warn', html: ic(c.res) }; return null; }
 function settle() { const ev = E.settle(S); if (ev.length) tell([{ ...ev[0], land: S.land }]); }
 function select(id) { const b = C.find(S, id); if (!b) return; const from = ui.panel && ui.panel.k !== 'building' ? ui.panel : null; if (b.type === 'carriere') S.flags.carriere = true; openPanel({ k: 'building', id, from }); view.select(id); view.lookAt(b); play('click', 0.3); hud(); }
 
 const after = (r, sound = 'ok') => { if (r.error) return fail(r); play(sound); dirty = true; settle(); view.sync(); prepare(); hud(); draw(true); return true; };
 function act(a, v, w, el) {
-  if (a !== 'demolish' && !['newgame', 'restore', 'convert', 'bookclear', 'sellship'].includes(a)) ui.sure = ''; if (ui.road && !['pen', 'undo', 'endroad', 'roads', 'quarter', 'drop', 'speed', 'turn', 'guide-next', 'guide-skip'].includes(a)) endRoad();
+  if (!['tip', 'sign', 'guide-ok'].includes(a)) P.tip.on = ''; if (a !== 'demolish' && !['newgame', 'restore', 'convert', 'bookclear', 'sellship'].includes(a)) ui.sure = ''; if (ui.road && !['pen', 'undo', 'endroad', 'roads', 'quarter', 'drop', 'speed', 'turn', 'guide-ok', 'sign', 'tip', 'see'].includes(a)) endRoad();
   switch (a) {
     case 'tab': ui.hint = ''; if (ui.panel?.k === v || (v === 'manage' && ui.panel?.k === 'manage')) { closePanel(); break; } if (v === 'site') ui.site = 'etape'; openPanel({ k: v }); if (v === 'site') view.lookSite(44); play('click', 0.3); break;
     case 'open': if (v === 'commandes') v = 'commerce'; if (v === 'chantier') return act('tab', 'site'); if (v === 'pays') return act('pays'); if (v === 'recherche') return act('tab', 'research'); ui.page = v; openPanel({ k: 'manage' }); break;
     case 'settings': if (ui.panel?.k === 'settings' && !v) { closePanel(); break; } ui.set = v || 'reglages'; openPanel({ k: 'settings' }); play('click', 0.3); if (ui.set === 'reglages') checkUpdate(); break; case 'set': ui.set = v; ui.importing = false; draw(true); $('pbody').scrollTop = 0; break;
     case 'close': closePanel(); break; case 'back': { const f = ui.panel.from; openPanel(f); break; }
-    case 'cat': ui.cat = v; ui.hint = ''; prepare(); draw(true); $('pbody').scrollTop = 0; break; case 'page': ui.page = v; ui.importing = false; draw(true); $('pbody').scrollTop = 0; break;
+    case 'prod': ui.prod = v; prepare(); draw(true); $('pbody').scrollTop = 0; play('click', 0.3); break; case 'tip': P.tip.on = v; play('click', 0.3); draw(true); hud(); break;
+    case 'sign': ui.sign = ui.sign === v ? '' : v; P.tip.on = ''; play('click', 0.3); hud(); break; case 'see': { const b = C.find(S, +v); if (!b) break; if (!wide()) closePanel(); view.lookAt(b, Math.min(view.cam.td, 46)); view.pop(b.id); play('click', 0.3); hud(); break; }
+    case 'mission': { const r = takeMission(R, v); if (after(r, 'coin')) toast(t('m_claim', { n: num(r.credits), m: r.pr }), 'good'); break; }
+    case 'cat': ui.cat = v; ui.prod = ''; ui.hint = ''; prepare(); draw(true); $('pbody').scrollTop = 0; break; case 'page': ui.page = v; ui.importing = false; draw(true); $('pbody').scrollTop = 0; break;
     case 'spage': ui.site = v; ui.hint = ''; draw(true); $('pbody').scrollTop = 0; break; case 'pays': if (S.land) visit(''); ui.site = 'pays'; ui.hint = v || ''; openPanel({ k: 'site' }); play('click', 0.3); break;
     case 'world': if (ui.panel?.k === 'world') { closePanel(); break; } ui.world = null; ui.hint = ''; openPanel({ k: 'world' }); play('click', 0.3); break; case 'wpick': ui.world = v === 'cadarache' ? '' : v; draw(true); play('click', 0.3); break;
     case 'visit': visit(v || ''); break; case 'sign': { const r = C.sign(R, v); if (after(r, 'done')) toast(t('m_signed', { x: t(v) }), 'good'); break; } case 'raise': after(C.raiseDirector(R, v)); break; case 'rest': after(C.restPartner(R, v, !R.partners[v].off), 'click'); break;
@@ -209,9 +223,9 @@ function act(a, v, w, el) {
     case 'program': after(C.advanceProgram(R, v), 'done'); break; case 'claim': { const r = C.claim(R, v); if (after(r, 'coin')) toast(t('m_claim', { n: num(r.credits), m: r.pr }), 'good'); break; }
     case 'aside': { const b = C.find(S, +v); if (!b) break; for (const [r, q] of Object.entries(C.upgradeMats(b))) if (S.stock[r] < q) C.setAside(S, r, q); after({ ok: true }, 'click'); toast(t('aside_ok'), 'good'); break; } case 'unaside': after(C.setAside(S, v, 0), 'click'); break;
     case 'build': if (v === 'residence') { startLots(); break; } startPlace(v); break; case 'move': startPlace(C.find(S, +v).type, +v); break; case 'noplace': endPlace(); break;
-    case 'place': { const p = ui.place; if (!p) break; const r = p.id ? C.move(S, p.id, p.c, p.r) : C.build(S, p.type, p.c, p.r); if (r.error) return fail(r); endPlace(); settle(); view.sync(); play('build', 0.35); dirty = true; hud(); const b = p.id ? C.find(S, p.id) : r.b; if (b.far) { startRoad(b.id); break; } if (!p.id && !guide.on) toast(t(p.type), 'good', [t('undo'), () => act('undo')]); break; }
+    case 'place': { const p = ui.place; if (!p) break; const r = p.id ? C.move(S, p.id, p.c, p.r) : C.build(S, p.type, p.c, p.r); if (r.error) return fail(r); endPlace(); settle(); view.sync(); play('build', 0.35); dirty = true; hud(); const b = p.id ? C.find(S, p.id) : r.b; if (b.far) { startRoad(b.id); break; } if (!p.id ) toast(t(p.type), 'good', [t('undo'), () => act('undo')]); break; }
     case 'quarter': startLots(); break; case 'roads': startRoad(+v || 0); break; case 'endroad': endRoad(); break; case 'pen': ui.road.erase = v === '1'; placeBar(); break; case 'undo': { const u = C.undo(S); if (!u.error) { view.sync(); view.drawLots(); play('click'); dirty = true; if (ui.road) placeBar(); hud(); } break; }
-    case 'guide-next': guide.next(); play('click', 0.3); hud(); break; case 'guide-skip': guide.skip(); hud(); break; case 'guide-ok': guide.ok(); hud(); break; case 'replay': guide.restart(); closePanel(); hud(); break;
+    case 'guide-ok': guide.ok(); play('click', 0.3); hud(); break; case 'replay': closePanel(); intro(0); break; case 'intro': play('click', 0.3); intro(+v); break;
     case 'drop': if (ui.panel && !wide()) { closePanel(); ui.drop = v; } else ui.drop = ui.drop === v ? '' : v; prefs.drop = ui.drop === 'time' ? '' : ui.drop; Store.prefs.set('prefs', prefs); play('click', 0.3); hud(); break;
     case 'select': select(+v); break; case 'res': openPanel({ k: 'res', r: v, from: ui.panel && ui.panel.k !== 'res' ? ui.panel : ui.panel?.from }); break;
     case 'upgrade': { const r = C.upgrade(S, +v); if (r.error === 'matiere') r.aside = +v; after(r); } view.select(+v); break; case 'pause': after(C.setPaused(S, +v, E.running(C.find(S, +v))), 'click'); break; case 'lock': after(C.setLock(S, +v, !C.find(S, +v).lock), 'click'); break;
@@ -220,9 +234,9 @@ function act(a, v, w, el) {
     case 'sell': { const r = C.sell(S, v, 10); if (after(r, 'coin')) toast(t('m_sold', { n: num(r.gain) }), 'good'); break; } case 'buy': { const r = C.buy(S, v, 10); if (after(r, 'click')) toast(t('m_bought', { n: num(r.cost) })); break; }
     case 'reserve': after(C.setReserve(S, v, S.reserve[v] + Number(w)), 'click'); break; case 'autosell': after(C.setAutosell(S, v, !S.autosell[v]), 'click'); break; case 'priority': after(C.setPriority(S, v), 'click'); break; case 'order': after(C.acceptOrder(S, +v, !S.orders.find((o) => o.id === +v)?.on), 'click'); break;
     case 'redress': after(C.startRedress(S)); break; case 'advance': after(C.takeAdvance(S), 'coin'); break; case 'learn': { const s = C.techState(R, v); if (s === 'prete') after(C.research(R, v), 'done'); else if (s === 'points') toast(`${num(Math.floor(S.pr))} / ${TECHS[v].pr}`, 'bad'); break; } case 'feed': S.feedSite = !S.feedSite; S.flow = E.compute(S); after({ ok: true }, 'click'); break;
-    case 'speed': R.speed = Number(v); if (ui.drop === 'time' && !guide.on) ui.drop = prefs.drop; play('click', 0.3); hud(); break; case 'skip': skip(); break; case 'turn': view.turn(Number(v)); break;
-    case 'goal': if (S.land) return visit(''); if (!whole(S) || !currentGoal(S)) return act('open', 'bilan'); if (ui.panel) closePanel(); guide.follow(null); play('click', 0.3); hud(); break;
-    case 'ping': if (!ui.ping) break; if (ui.panel) closePanel(); guide.follow(ui.ping); play('click', 0.3); hud(); break; case 'mute': if (ui.ping) heard.get(ui.ping.id).mute = performance.now() + 180000; guide.stop(); play('click', 0.3); hud(); break; case 'tour': closeModal(); guide.restart(); hud(); break;
+    case 'speed': R.speed = Number(v); if (ui.drop === 'time') ui.drop = prefs.drop; play('click', 0.3); hud(); break; case 'skip': skip(); break; case 'turn': view.turn(Number(v)); break;
+    case 'goal': if (S.land) return visit(''); if (!whole(S)) return act('open', 'bilan'); if (ui.panel?.k === 'site' && ui.site === 'etape') { closePanel(); hud(); break; } act('tab', 'site'); hud(); break;
+    case 'tour': intro(0); break;
     case 'mode': after(C.setMode(R, v), 'click'); break; case 'lang': prefs.lang = v; setLang(v); Store.prefs.set('prefs', prefs); hud(true); draw(true); break;
     case 'pref': prefs[v] = !prefs[v]; savePrefs(); play('click'); break; case 'quality': prefs.quality = v; savePrefs(); play('click'); break; case 'resetprefs': Object.assign(prefs, DEFAULTS); savePrefs(); toast(t('resetprefs_ok'), 'good'); break;
     case 'full': (document.fullscreenElement ? document.exitFullscreen() : root.requestFullscreen({ navigationUI: 'hide' })).catch(() => {}); break; case 'install': installer?.prompt(); installer = null; ui.can.install = false; draw(true); break; case 'update': update(); break;
@@ -246,7 +260,7 @@ function act(a, v, w, el) {
     case 'cheat': { const r = cheat(R, v); if (r.error) { toast(t('test_stage_no'), 'bad'); break; } after({ ok: true }, 'coin'); if (v === 'season') toast(t(`sn_${r.season}`)); if (v === 'mats') toast(t('test_full'), 'good'); if (v === 'stage') closePanel(); break; }
     case 'libre': closeModal(); change(async () => { const r = await openSlot('libre'); use(r ? r.st : SANDBOX(), r ? { seen: r.env.seen, sum: r.env.sum } : {}); }); break;
     case 'trial': change(() => use(TRIALS[v].make())); break; case 'campaign': closeModal(); change(campaign); break;
-    case 'kohello': hello(); break; case 'newgame': if (ui.sure !== 'new') { ui.sure = 'new'; draw(true); break; } hello(); break; case 'begin': closeModal(); use(C.newGame({ mode: el?.dataset.m || 'normal' })); offer(); queueSave(); break; case 'gift': closeModal(); hud(); break; case 'seenews': closeModal(); act('open', 'services'); break; case 'closemodal': closeModal(); break; default:
+    case 'kohello': hello(); break; case 'newgame': if (ui.sure !== 'new') { ui.sure = 'new'; draw(true); break; } hello(); break; case 'begin': closeModal(); use(C.newGame({ mode: el?.dataset.m || 'normal' })); queueSave(); intro(0); break; case 'gift': closeModal(); hud(); break; case 'seenews': closeModal(); act('open', 'services'); break; case 'closemodal': closeModal(); break; default:
   }
 }
 document.addEventListener('click', (e) => { const el = e.target.closest('[data-a]'); if (!el) return; if (el.getAttribute('aria-disabled') === 'true') { if (el.dataset.a === 'upgrade') fail(C.canUpgrade(S, C.find(S, +el.dataset.v))); else if (el.dataset.a === 'promote') { const b = C.find(S, +el.dataset.v); toast(t(`w_${E.promotionBlock(S, { ...b, lock: false }, S.flow, true) || 'pret'}`), 'bad'); } return; } act(el.dataset.a, el.dataset.v, el.dataset.w, el); });
@@ -280,7 +294,7 @@ async function change(fn) { if (S && !frozen) await queueSave(); await fn(); }
 async function campaign() {
   const r = await openSlot('campagne');
   if (r?.st.flags.old8 && r.st.time > 60 && !(await Store.write('ancienne-v7', r.env)).error) { use(C.newGame({ mode: r.st.mode })); frozen = true; hello('v8'); return r; }
-  if (r) use(r.st, { seen: r.env.seen, sum: r.env.sum }); else hello(); return r;
+  if (r) { use(r.st, { seen: r.env.seen, sum: r.env.sum }); if (R.flags.tuto !== 99) intro(0); } else hello(); return r;
 }
 /** Faillite, en mode Exigeant seulement : on reprend la dernière sauvegarde solide ou une partie neuve. */
 async function bankrupt() { const ok = await Store.read('campagne:sain'); play('error', 0.5); modal(`<h2>${t('ko_t')}</h2><p>${t('ko_d')}</p><div class="acts">${ok ? P.btn('koback', t('ko_back'), { cls: 'main', icon: 'undo' }) : ''}${P.btn('kohello', t('ko_new'), { cls: 'soft' })}</div>`); }
@@ -292,7 +306,7 @@ function offer() {
 }
 /** Première ouverture d'une ancienne partie : on présente les services et le délai accordé. */
 function news() { if (!S.flags.news) return; const old = S.flags.news === 'services'; const full = S.flags.news === 'complet' || !old; delete S.flags.news; dirty = true;
-  if (full) return modal(`<h2>${t('news3')}</h2><p>${t('news3_d')}</p><div class="gains">${[['map', 'n3_zones'], ['up', 'n3_lvl'], ['inde', 'n3_pays'], ['site', 'n3_steps']].map(([i, k]) => `<span>${ic(i)}${t(k)}</span>`).join('')}</div><div class="acts"><button type="button" class="btn main" data-a="closemodal">${t('ok')}</button><button type="button" class="btn soft" data-a="tour">${ic('hand')}<span>${t('tour')}</span></button></div>`);
+  if (full) return modal(`<h2>${t('news3')}</h2><p>${t('news3_d')}</p><div class="gains">${[['map', 'n3_zones'], ['up', 'n3_lvl'], ['inde', 'n3_pays'], ['site', 'n3_steps']].map(([i, k]) => `<span>${ic(i)}${t(k)}</span>`).join('')}</div><div class="acts"><button type="button" class="btn main" data-a="closemodal">${t('ok')}</button><button type="button" class="btn soft" data-a="tour"><span>${t('tour')}</span></button></div>`);
   modal(`<h2>${t('news')}</h2><p>${t('news_d', { n: Math.ceil(S.relief / 60) })}</p><div class="gains">${SERVICE_KEYS.map((k) => `<span>${ic(k)}${t(`v_${k}`)}</span>`).join('')}</div><button type="button" class="btn main wide" data-a="seenews">${t('x_open')}</button>`); }
 async function exportGame() { const text = JSON.stringify(Store.pack(R, device, meta.seen)); let ok = false; try { await navigator.clipboard.writeText(text); ok = true; } catch { /* presse-papiers refusé */ } try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' })); a.download = `guardians-${new Date().toISOString().slice(0, 10)}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); } catch { /* téléchargement refusé */ } if (ok) toast(t('copied'), 'good'); }
 async function importGame(text) { try { const env = JSON.parse(text); const st = Store.open(env); await queueSave(); use(st, { seen: env.seen }); await queueSave(); toast(t('import_ok'), 'good'); } catch { toast(t('import_bad'), 'bad'); } }
@@ -304,7 +318,7 @@ function loop(now) {
   requestAnimationFrame(loop); if (document.hidden || !S) return; if (prefs.saver && now - prevT < 31) return; const dt = Math.min(0.1, (now - prevT) / 1000 || 0); prevT = now; const live = R.speed > 0 && !modalOpen;
   if (live) { acc += dt * R.speed; let n = 0; while (acc >= 1 && n < 12) { acc -= 1; n += 1; focus(); const ev = E.step(R, 1); if (ev.length) tell(ev); } if (n) view.sync(); }
   uiClock += dt; if (uiClock >= 0.5) { uiClock = 0; hud(); draw(); if (ui.place || ui.road) placeBar(); if (live) checkTrial(); checkMoment(); checkFinale(); } saveClock += dt; if (saveClock > (dirty ? 3 : 15)) { saveClock = 0; queueSave(); }
-  if (show) show.tick(dt); view.frame(dt, now, live || !!show); guide.frame(now);
+  if (show) show.tick(dt); view.frame(dt, now, live || !!show); guide.frame();
 }
 function onHide() { if (ui.can.awake) stayAwake(); if (document.hidden) { hiddenAt = Date.now(); queueSave(); } else if (hiddenAt) { prevT = performance.now(); const s = (Date.now() - hiddenAt) / 1000; hiddenAt = 0; if (s > 60 && R?.speed > 0 && !modalOpen && !frozen) report(s); } }
 document.addEventListener('visibilitychange', onHide); addEventListener('pagehide', () => queueSave());
@@ -315,7 +329,7 @@ function report(seconds) {
 
 const hooks = {
   onRoad: drawRoad,
-  onTap(hit) { if (hit.id) select(hit.id); else if (hit.site) { if (ui.panel?.k !== 'site') act('tab', 'site'); } else if (hit.zone >= 0 && R.stage >= 1 && !guide.on) act('zone', hit.zone); else closePanel(); },
+  onTap(hit) { if (hit.id) select(hit.id); else if (hit.site) { if (ui.panel?.k !== 'site') act('tab', 'site'); } else if (hit.zone >= 0 && R.stage >= 1) act('zone', hit.zone); else closePanel(); },
   /** Prix affiché au milieu de chaque zone que l'on peut acheter. */
   zoneTag() { if (R.stage < 2 && !S.land) return null; const n = C.nextZonePrice(S); return { cls: `zone ${S.credits >= n ? 'ok' : ''}`, html: `${ic('plus')}<b>${short(n)}</b>` }; },
   onGhost(c, r) { if (!ui.place) return; ui.place.c = c; ui.place.r = r; view.setGhost(ui.place); placeBar(); }, fpsCap: () => (prefs.saver ? 30 : 60),
@@ -323,15 +337,15 @@ const hooks = {
   tagOf(b) {
     const id = P.iconOf(b); const a = trouble(b); return { cls: a ? a.cls : 'id', html: ic(id) + (a ? `<i>${a.html}</i>` : '') };
   },
-  onPulse() { const list = S.buildings.filter((b) => S.flow.b.get(b.id)?.rate > 0.5 && BUILDINGS[b.type].out); if (!list.length) return; const b = list[Math.floor(Math.random() * list.length)]; const r = Object.keys(BUILDINGS[b.type].out)[0]; view.float(b, `${ic(r)}<b>+${num(Math.max(0.1, S.flow.b.get(b.id).rate / 10), 1)}</b>`); },
+  onPulse() { const list = S.buildings.filter((b) => S.flow.b.get(b.id)?.rate > 0.5 && BUILDINGS[b.type].out); if (!list.length) return; const b = list[Math.floor(Math.random() * list.length)]; const r = Object.keys(BUILDINGS[b.type].out)[0]; view.float(b, `${ic(r)}<b>+${num(Math.max(1, S.flow.b.get(b.id).rate / 10))}</b>`); },
 };
 async function boot() {
   $('loadt').textContent = t('loading');
   try {
-    const models = await loadModels((p) => { $('loadbar').style.width = `${Math.round(p * 100)}%`; }); view = createScene($('stage'), models, hooks); ui.quality = view.quality; applyPrefs(); guide = createGuide({ prefs, get: () => ({ S, ui, modal: modalOpen }), view, box: $('guide') }); thumb = makeThumbs(models); const slot = Store.prefs.get('slot') || 'campagne'; ui.hasTest = !!(await Store.read('test').catch(() => null));
+    const models = await loadModels((p) => { $('loadbar').style.width = `${Math.round(p * 100)}%`; }); view = createScene($('stage'), models, hooks); ui.quality = view.quality; applyPrefs(); guide = createGuide({ get: () => ({ S, ui, modal: modalOpen }), box: $('guide') }); thumb = makeThumbs(models); const slot = Store.prefs.get('slot') || 'campagne'; ui.hasTest = !!(await Store.read('test').catch(() => null));
     const r = await openSlot(slot).catch(() => null);
     if (r?.st.flags.old8 && slot === 'campagne') await campaign(); // partie d'avant la version 8 : rangée à part
-    else if (r) { use(r.st, { seen: r.env.seen, sum: r.env.sum }); ui.saveText = t('saved', { t: '' }); report((Date.now() - new Date(r.env.savedAt)) / 1000); if (!modalOpen) offer(); if (!modalOpen) news(); } else { use(C.newGame({ seed: 7 })); S.speed = 1; frozen = true; hello(); }
+    else if (r) { use(r.st, { seen: r.env.seen, sum: r.env.sum }); ui.saveText = t('saved', { t: '' }); report((Date.now() - new Date(r.env.savedAt)) / 1000); if (!modalOpen && R.flags.tuto !== 99) intro(0); if (!modalOpen) offer(); if (!modalOpen) news(); } else { use(C.newGame({ seed: 7 })); S.speed = 1; frozen = true; hello(); }
     $('loading').classList.add('out'); setTimeout(() => $('loading').remove(), 500); prevT = performance.now(); requestAnimationFrame(loop); addEventListener('resize', inset);
     if (location.search.includes('debug')) window.game = { get S() { return S; }, get R() { return R; }, visit, view, act, E, C, ui, hooks, use, loop };
     if ('serviceWorker' in navigator && location.protocol === 'https:' && !/claude/.test(location.hostname)) navigator.serviceWorker.register('sw.js').catch(() => {});

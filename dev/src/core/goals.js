@@ -1,16 +1,17 @@
-// Objectifs qui guident la première heure, et alertes expliquées avec leur remède.
-import { BUILDINGS, RES_KEYS, NEEDS, SERVICES, SERVICE_KEYS, JOBS, PARTS, N } from './data.js';
+// Prérequis du chantier, alertes et maillons faibles. Aucun texte ici : l'interface les raconte (ui/advice.js).
+import { BUILDINGS, NEEDS, SERVICES, SERVICE_KEYS, JOBS, PARTS, LANDS, SCIENTISTS, N } from './data.js';
 import { terrain, mine, zoneOpen, zoneContent, zoneBox, ZONES } from './world.js';
 import { PROJECTS, SITE_KEYS, MISSIONS_FOR_CITIES, CITIES_FOR_END } from './chapters.js';
 import { stockTotal, storeCap, running, def, reserveOf } from './economy.js';
 
+const SOON = 12; // minutes de repas restantes avant de prévenir
 const count = (S, type) => S.buildings.filter((b) => b.type === type && !b.far).length;
 const built = (type, n = 1) => ({ id: `b_${type}`, build: type, done: (S) => count(S, type) >= n });
 const stage = (n) => ({ id: `j${n}`, open: 'chantier', done: (S) => S.stage >= n });
 const made = (S, ch) => S.done.filter((k) => PROJECTS[k].ch === ch).length; const aim = (id, done, page) => ({ id: `x_${id}`, open: 'chantier', page, done });
 const signed = (land) => ({ id: `p_${land}`, open: 'pays', land, done: (S) => !!S.partners[land] });
 const folk = (id, lvl) => ({ id, lvl, open: 'habitants', done: (S) => S.buildings.some((b) => b.lvl >= lvl && b.type === 'residence') });
-// La liste ne s'allonge que par la fin : les parties en cours retiennent leur rang.
+// Feuille de route du joueur automatique (tools/bot.mjs). Le jeu ne l'affiche plus : le joueur choisit lui-même son ordre.
 export const GOALS = [
   { id: 'voir', see: 'carriere', done: (S) => !!S.flags.carriere },
   built('ferme'), built('cuisine'), { id: 'b_residence', quarter: true, done: (S) => S.lots.length >= 16 || count(S, 'residence') >= 6 },
@@ -50,7 +51,7 @@ export const makerOf = (S, r) => Object.keys(BUILDINGS).find((k) => BUILDINGS[k]
 export function serviceFix(S, k) { const off = S.buildings.find((b) => def(b).serv?.[k] && !running(b) && !b.far); return off ? { idle: off.id } : { build: SERVICES[k].maker }; }
 export function alerts(S) {
   const F = S.flow; const A = []; if (!F) return A;
-  if (S.sat.repas < NEEDS.ok || (F.r.repas.made < F.r.repas.demand - 0.05 && S.stock.repas < reserveOf(S, 'repas') * 0.4)) A.push({ id: 'repas', soon: S.sat.repas >= NEEDS.ok, big: S.sat.repas < NEEDS.low, n: Math.round(S.sat.repas * 100), min: Math.max(1, Math.round(S.stock.repas / Math.max(0.05, F.r.repas.demand - F.r.repas.made))), fix: bottleneck(S, 'repas') });
+  if (S.sat.repas < NEEDS.ok || (F.r.repas.made < F.r.repas.demand - 0.05 && (S.stock.repas < reserveOf(S, 'repas') * 0.4 || S.stock.repas / (F.r.repas.demand - F.r.repas.made) < SOON))) A.push({ id: 'repas', soon: S.sat.repas >= NEEDS.ok, big: S.sat.repas < NEEDS.low, n: Math.round(S.sat.repas * 100), min: Math.max(1, Math.round(S.stock.repas / Math.max(0.05, F.r.repas.demand - F.r.repas.made))), fix: bottleneck(S, 'repas') });
   const far = S.buildings.filter((b) => b.far); if (far.length) A.push({ id: 'route', big: true, n: far.length, fix: { roads: far[0].id } });
   if (F.cov.commerce < NEEDS.ok) A.push({ id: 'commerce', n: Math.round(F.cov.commerce * 100), fix: { build: 'marche' } });
   for (const [k, type] of [['sante', 'clinique'], ['savoirs', 'ecole']]) if (F.cov[k] < NEEDS.ok) A.push({ id: k, n: Math.round(F.cov[k] * 100), fix: { build: type } });
@@ -64,4 +65,34 @@ export function alerts(S) {
   if (stockTotal(S) > storeCap(S) * 0.95) A.push({ id: 'stock', n: Math.round((stockTotal(S) / storeCap(S)) * 100), fix: { build: 'entrepot' } });
   return A;
 }
-export const resourcesShort = (S) => RES_KEYS.filter((r) => S.flow.r[r].used > S.flow.r[r].made + 0.05);
+/** Manques d'une usine : la première matière qui fait défaut dans sa chaîne, avec le bâtiment qui l'attend. Les besoins des habitants sont déjà dans `alerts`. */
+export function shortages(S) {
+  const F = S.flow; const out = new Map(); if (!F) return [];
+  for (const b of S.buildings) {
+    if (!running(b) || def(b).homes) continue; const f = F.b.get(b.id); const c = f?.causes.find((x) => x.k === 'intrant' && x.v < 0.6); if (!c || f.want < 0.5) continue;
+    let r = c.res; for (let i = 0; i < 6; i += 1) { const up = S.buildings.map((x) => running(x) && def(x).out?.[r] && F.b.get(x.id)?.causes.find((y) => y.k === 'intrant' && y.v < 0.6)).find(Boolean); if (!up) break; r = up.res; }
+    if (!out.has(r)) out.set(r, { id: `res_${r}`, res: r, at: b.id, type: b.type, made: F.r[r].made, want: F.r[r].want, fix: bottleneck(S, r) });
+  }
+  return [...out.values()];
+}
+
+/** Bâtiments d'une chaîne, du gisement au produit : [{ type, res }]. */
+export function chainOf(S, r, out = []) {
+  const type = makerOf(S, r); if (!type || out.some((x) => x.type === type)) return out;
+  for (const i of Object.keys(BUILDINGS[type].in || {})) chainOf(S, i, out); out.push({ type, res: r }); return out;
+}
+/** Où en est un maillon : 'ok', 'stop' (construit mais arrêté ou sans route), 'no' (à construire), 'land' (pays à signer), 'later'. */
+export function linkState(S, type) {
+  const d = BUILDINGS[type]; if (d.partner && !S.land) return { n: 0, land: d.partner, state: S.partners[d.partner] ? 'ok' : S.stage < LANDS[d.partner].from ? 'later' : 'land' };
+  const all = S.buildings.filter((b) => b.type === type); if (!all.length) return { n: 0, state: S.stage < (d.from || 0) ? 'later' : 'no' }; return { n: all.length, state: all.some((b) => running(b) && !b.far) ? 'ok' : 'stop' };
+}
+/** Tout ce que l'étape en cours réclame : matériaux et leurs chaînes, habitants, services, condition particulière. */
+export function prereqs(S, st) {
+  const F = S.flow; const mats = Object.entries(st.need).map(([r, q]) => { const got = Math.min(q, S.site[r] || 0); return { r, q, got, ok: q - got <= 0.01, rate: F.r[r].use.chantier || 0, chain: chainOf(S, r).map((l) => ({ ...l, ...linkState(S, l.type) })) }; });
+  const links = new Map(mats.filter((m) => !m.ok).flatMap((m) => m.chain).filter((l) => !l.land).map((l) => [l.type, l])); const jobs = {}; const serv = {};
+  for (const l of links.values()) { const d = BUILDINGS[l.type]; const miss = l.n ? 0 : 1; for (const [k, n] of Object.entries(d.jobs || {})) jobs[k] = (jobs[k] || 0) + n * miss; for (const [k, n] of Object.entries(d.use || {})) serv[k] = (serv[k] || 0) + n * miss; }
+  const row = (k, need, have) => ({ k, need: Math.ceil(need - 0.05), have: Math.floor(have + 0.05), ok: need <= have + 0.05 });
+  const list = { mats, jobs: JOBS.filter((k) => k in jobs).map((k) => row(k, F.jobs[k].need + jobs[k], F.jobs[k].have)), serv: SERVICE_KEYS.filter((k) => k in serv).map((k) => row(k, F.serv[k].need + serv[k], F.serv[k].cap)), cond: [] };
+  if (st.service) list.cond.push({ k: st.service, ok: S.buildings.some((b) => def(b).serv?.[st.service] && running(b)) }); if (st.cond === 's') list.cond.push({ k: 's', ok: F.hab[3] >= SCIENTISTS, need: SCIENTISTS, have: Math.floor(F.hab[3]) });
+  const all = mats.reduce((n, m) => n + m.got / m.q, 0) / Math.max(1, mats.length); return { ...list, part: all };
+}

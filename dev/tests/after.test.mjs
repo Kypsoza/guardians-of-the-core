@@ -5,7 +5,6 @@ import * as E from '../src/core/economy.js';
 import { BUILDINGS, RES_KEYS, STAGES, LAND_KEYS } from '../src/core/data.js';
 import { PROJECTS, PROJECT_KEYS, SITES, SITE_KEYS, ALTS, CREW, CREW_KEYS, MONUMENTS } from '../src/core/chapters.js';
 import { suggest } from '../src/core/world.js';
-import { GOALS } from '../src/core/goals.js';
 import { TEXTS } from '../src/core/i18n.js';
 import { migrate, pack, open } from '../src/core/save.js';
 import { SANDBOX, cheat, ready } from '../src/core/tests.js';
@@ -48,11 +47,11 @@ test('Bac à sable et ville de test : tout est ouvert, et les outils refusent la
   const L = ready(JSON.parse(JSON.stringify(C.newGame({ seed: 7 })))); L.flow = E.compute(L); const n = L.stage; assert.ok(cheat(L, 'stage').ok); E.step(L); assert.equal(L.stage, n + 1); cheat(L, 'season'); assert.ok(L.time > 1800);
 });
 test('Textes de la suite et carnet : tout est écrit', () => {
-  const need = [...PROJECT_KEYS.flatMap((k) => [`x_${k}`, `xd_${k}`, ...Object.keys(PROJECTS[k].ways || {}).map((w) => `way_${k}_${w}`)]), ...SITE_KEYS.flatMap((k) => [`st_${k}`, ...Object.keys(SITES[k]).map((u) => `use_${u}`)]), ...Object.keys(ALTS).map((k) => `alt_${k}`), ...CREW_KEYS, ...GOALS.map((g) => `g_${g.id}`), ...[...PROJECT_KEYS.flatMap((k) => (PROJECTS[k].ways ? Object.values(PROJECTS[k].ways) : [PROJECTS[k]])), ...SITE_KEYS.flatMap((k) => Object.values(SITES[k]).map((perk) => ({ perk })))].flatMap((o) => Object.keys(o.perk).map((k) => `k_${k}`))]; for (const k of need) assert.ok(TEXTS[k], k);
+  const need = [...PROJECT_KEYS.flatMap((k) => [`x_${k}`, `xd_${k}`, ...Object.keys(PROJECTS[k].ways || {}).map((w) => `way_${k}_${w}`)]), ...SITE_KEYS.flatMap((k) => [`st_${k}`, ...Object.keys(SITES[k]).map((u) => `use_${u}`)]), ...Object.keys(ALTS).map((k) => `alt_${k}`), ...CREW_KEYS, ...[...PROJECT_KEYS.flatMap((k) => (PROJECTS[k].ways ? Object.values(PROJECTS[k].ways) : [PROJECTS[k]])), ...SITE_KEYS.flatMap((k) => Object.values(SITES[k]).map((perk) => ({ perk })))].flatMap((o) => Object.keys(o.perk).map((k) => `k_${k}`))]; for (const k of need) assert.ok(TEXTS[k], k);
   const ids = BOOK.flatMap((g) => g.q.map(([k]) => `${g.id}.${k}`)); assert.equal(new Set(ids).size, ids.length); const A = Object.fromEntries(ids.map((k) => [k, 0])); A['bilan.note'] = '<b>'; assert.ok(bookText(A, 'x').split('\n').length > ids.length); for (const g of [...BOOK.map((x) => x.id), 'envoi']) assert.ok(!bookPanel(A, { book: g }).body.includes('<b>\n') && !/undefined/.test(bookPanel(A, { book: g }).body)); console.log(ids.length, 'questions');
 });
 test('Villes du mode test : les huit s’ouvrent au bon moment et tournent', async () => {
   const { readFile } = await import('node:fs/promises'); const { TOWNS } = await import('../src/ui/after.js'); const at = { debut: 4, pays: 6, anneau: 8, plasma: 11, apres: 12, reconversion: 12, villes: 12, releve: 12 };
-  for (const id of TOWNS) { const S = ready(JSON.parse(await readFile(new URL(`../assets/tests/${id}.json`, import.meta.url)))); S.flow = E.compute(S); assert.equal(S.stage, at[id], id); for (let i = 0; i < 120; i += 1) E.step(S); assert.ok(S.flow.net > 0 && S.flow.pop > 100, `${id} ${S.flow.net}`); }
+  for (const id of TOWNS) { const S = ready(JSON.parse(await readFile(new URL(`../assets/tests/${id}.json`, import.meta.url)))); S.flow = E.compute(S); assert.equal(S.stage, at[id], id); for (let i = 0; i < 600; i += 1) E.step(S); assert.ok(S.flow.net > 0 && S.flow.pop > 100, `${id} ${S.flow.net}`); }
   const open1 = async (id) => ready(JSON.parse(await readFile(new URL(`../assets/tests/${id}.json`, import.meta.url)))); assert.equal(C.chapterLock(await open1('reconversion'), 'reconversion'), null); assert.equal(C.chapterLock(await open1('villes'), 'villes'), null); assert.equal(C.chapterLock(await open1('releve'), 'releve'), null);
 });

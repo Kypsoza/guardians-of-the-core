@@ -1,18 +1,16 @@
 // Fiches de la ville : maisons, habitants, argent et commerce. Tout tient en « ce qu'il faut » et « ce qui manque ».
-import { JOBS, NEEDS, RES, RES_KEYS, SERVICES, TAX, SHIP, PEOPLE, MONEY, MODES, AIR, WANTS } from '../core/data.js';
+import { JOBS, NEEDS, RES, RES_KEYS, SERVICES, TAX, SHIP, PEOPLE, MONEY, MODES, AIR } from '../core/data.js';
 import * as E from '../core/economy.js';
 import * as C from '../core/commands.js';
 import { t, num, signed } from '../core/i18n.js';
-import { serviceFix, bottleneck, alerts } from '../core/goals.js';
+import { alerts } from '../core/goals.js';
 import { growthBlock } from '../core/town.js';
 import { ic } from './icons.js';
-import { btn, sw, bar, fixBtn, alertRows, fmtTime, knownRes } from './panels.js';
+import { btn, sw, bar, why as whyRow, alertRows, fmtTime, knownRes } from './panels.js';
+import { LISTS, ready, cure } from './advice.js';
 
-const ICON = { commerce: 'shop' }; const LISTS = WANTS.map((l, i) => (i ? l : [...l, 'commerce']));
+const ICON = { commerce: 'shop' };
 const tile = (n, ok) => `<span class="nt ${ok ? 'ok' : 'no'}">${ic(ICON[n] || n)}<b>${t(`n_${n}`)}</b>${ic(ok ? 'check' : 'close')}</span>`;
-const cure = (S, n) => ({ sante: { build: 'clinique' }, savoirs: { build: 'ecole' }, commerce: { build: 'marche' } }[n] || (SERVICES[n] ? serviceFix(S, n) : RES[n] ? bottleneck(S, n) : null));
-/** Le besoin `n` est-il couvert pour accueillir le métier de rang `i` ? */
-const ready = (S, n) => { const F = S.flow; const c = F.care[n]; if (c) return c.cap > c.need; if (SERVICES[n]) return F.serv[n].cap > F.serv[n].need; return S.stock[n] >= 4 || F.r[n].made > F.r[n].demand + 0.05; };
 const tiles = (S, i) => LISTS.slice(0, i + 1).flat().map((n) => tile(n, S.sat[n] >= NEEDS.ok)).join('');
 
 export function housePanel(S, b) {
@@ -20,16 +18,16 @@ export function housePanel(S, b) {
   h += `<div class="duo"><div><small>${t(`jobs_${JOBS[i]}`)}</small><b>${ic(JOBS[i])}${num(people)}</b></div><div><small>${t('tax_h')}</small><b>${ic('credits')}${num(pay)} ${t('permin')}</b></div></div><h3>${t('need_now')}</h3><div class="nts">${tiles(S, i)}</div>`;
   if (b.type === 'residence' && b.lvl < JOBS.length) {
     const to = JOBS[b.lvl]; const why = E.promotionBlock(S, b, S.flow, true) || S.climb; const f = why && cure(S, why);
-    h += `<h3>${t('need_next', { x: t(`jobs_${to}`).toLowerCase() })}</h3><div class="nts">${LISTS[b.lvl].map((n) => tile(n, ready(S, n))).join('')}</div><div class="why ${why ? '' : 'good'}"><p>${t(b.act < b.lvl ? 'w_act' : why === 'act' ? 'w_act' : `w_${why || 'pret'}`)}</p>${f ? fixBtn(S, f, 'soft small') : ''}</div>${sw('stay', !S.stay[JOBS[b.lvl - 1]], t('evolve', { x: t(`jobs_${JOBS[b.lvl - 1]}`).toLowerCase() }), t('evolve_d'), JOBS[b.lvl - 1])}`;
+    h += `<h3>${t('need_next', { x: t(`jobs_${to}`).toLowerCase() })}</h3><div class="nts">${LISTS[b.lvl].map((n) => tile(n, ready(S, n))).join('')}</div>${whyRow(S, 'evo', t(b.act < b.lvl ? 'w_act' : why === 'act' ? 'w_act' : `w_${why || 'pret'}`), f, why ? '' : 'good')}${sw('stay', !S.stay[JOBS[b.lvl - 1]], t('evolve', { x: t(`jobs_${JOBS[b.lvl - 1]}`).toLowerCase() }), t('evolve_d'), JOBS[b.lvl - 1])}`;
   } else if (b.type === 'residence') h += `<div class="why good"><p>${t('w_max')}</p></div>`;
-  if (air > AIR.bad) h += `<div class="why warn"><p>${t('air_home', { n: num(air * AIR.loss * 100) })}</p>${fixBtn(S, { build: 'parc' }, 'soft small')}</div>`;
+  if (air > AIR.bad) h += whyRow(S, 'air', t('air_home', { n: num(air * AIR.loss * 100) }), { build: 'parc' });
   return h;
 }
 
 /** Pourquoi la ville grandit ou non, avec le geste qui débloque. */
 export function growthBox(S) {
-  const g = growthBlock(S); if (!g || g.ok) return `<div class="why good"><p>${t('grow_ok')}</p>${btn('quarter', t('quarter'), { cls: 'soft small', icon: 'home' })}</div>`;
-  const f = g.why === 'place' ? null : cure(S, g.why); return `<div class="why warn"><p>${t(`grow_${g.why}`)}</p>${g.why === 'place' ? btn('quarter', t('quarter'), { cls: 'main small', icon: 'home' }) : g.why === 'impots' ? btn('open', t('bilan'), { v: 'bilan', cls: 'soft small' }) : f ? fixBtn(S, f, 'soft small') : ''}</div>`;
+  const g = growthBlock(S); if (!g || g.ok) return `<div class="why good"><p>${t('grow_ok')}</p></div>`;
+  return whyRow(S, 'grow', t(`grow_${g.why}`), g.why === 'place' ? { quarter: true } : g.why === 'impots' ? { text: 'h_impots' } : g.why === 'emploi' ? { text: 'h_emploi' } : cure(S, g.why));
 }
 export function peoplePage(S) {
   const F = S.flow; const top = Math.min(JOBS.length - 1, Math.max(0, ...F.hab.map((n, i) => (n > 0.5 ? i : 0))) + 1);

@@ -49,7 +49,7 @@ Après le tokamak : `src/core/chapters.js` décrit les 17 projets (expériences,
 
 Mode test (Paramètres, onglet Test) : huit villes toutes prêtes (`assets/tests`, refaites par `node tools/make-towns.mjs`), des outils qui n'agissent que dans une partie de test, et le carnet de questions (`src/ui/notebook.js`). La partie principale n'est jamais modifiée.
 
-Main qui guide : `src/ui/guide.js` calcule le prochain geste (`route`) pour l'objectif en cours ou le remède d'une alerte. Le joueur fait toujours le geste lui-même.
+Le joueur décide (version 9) : rien n'ouvre un menu ni ne pose un bâtiment à sa place. `src/ui/guide.js` donne la présentation en trois écrans puis une leçon par mécanique nouvelle (`LESSONS`, `WHEN`) ; `src/ui/advice.js` raconte la cause de chaque alerte (`signals`) et garde le remède pour le « ? » (`hint`) ; `prereqs` et `shortages` (goals.js) calculent les prérequis du chantier et les manques des usines ; `src/core/missions.js` contient les missions facultatives. `GOALS` ne sert plus qu'au joueur automatique.
 
 Les données du joueur utilisent leurs propres noms (`gotc5_`, base `gotc-v5`). La sauvegarde du jeu actuel n'est jamais ouverte ni modifiée : on regarde seulement si elle existe, pour offrir le cadeau de départ.
 
