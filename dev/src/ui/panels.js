@@ -16,6 +16,16 @@ import * as A from './after.js';
 import { housePanel, peoplePage, moneyPage, tradePage, counter } from './city.js';
 
 export const fmtTime = (s) => { const m = Math.round(s / 60); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} ${t('h')} ${String(m % 60).padStart(2, '0')}`; };
+const GLOGO = '<svg class="glogo" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>';
+/** Résumé d'une partie enregistrée. */
+export const sumText = (s) => t('two_sum', { a: Math.min(12, s.stage + 1), b: num(s.pop), c: fmtTime(s.time) });
+/** Copie en ligne : se connecter, voir quand elle date, reprendre après une coupure. */
+function googleBox(ui) {
+  const g = ui.google; if (!ui.can.google) return `<div class="box"><b>${t('google')}</b><p>${t('google_no')}</p></div>`;
+  const gbtn = (k) => `<button type="button" class="btn gbtn wide" data-a="g-in" ${g.busy ? 'aria-disabled="true"' : ''}>${GLOGO}<span>${t(k)}</span></button>`;
+  const text = g.busy ? t('google_run') : !g.on ? t('google_d') : g.paused ? t('google_pause') : g.at ? t('google_ok', { t: new Date(g.at).toLocaleString(getLang() === 'fr' ? 'fr-FR' : 'en-GB', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) }) : t('google_on');
+  return `<div class="box"><b>${t('google')}</b><p>${text}</p>${g.err ? `<p class="gerr">${t(`gx_${g.err}`)}</p>` : ''}${!g.on ? gbtn('google_in') : `<div class="acts">${g.paused ? btn('g-in', t('google_back'), { cls: 'main', off: g.busy }) : btn('g-sync', t('google_now'), { cls: 'main', icon: 'refresh', off: g.busy })}${btn('g-out', t(ui.sure === 'gout' ? 'google_out2' : 'google_out'), { cls: 'soft' })}</div>`}<small><a href="infos/confidentialite.html" target="_blank" rel="noopener">${t('google_priv')}</a></small></div>`;
+}
 export const btn = (a, label, o = {}) => `<button type="button" class="btn ${o.cls || ''}" data-a="${a}" ${o.v != null ? `data-v="${o.v}"` : ''} ${o.w != null ? `data-w="${o.w}"` : ''} ${o.off ? 'aria-disabled="true"' : ''}>${o.icon ? ic(o.icon) : ''}<span>${label}</span></button>`;
 export const sw = (a, on, label, sub = '', v = '') => `<button type="button" class="switch" role="switch" aria-checked="${on}" data-a="${a}" data-v="${v}"><span><b>${label}</b>${sub ? `<small>${sub}</small>` : ''}</span><i></i></button>`;
 export const bar = (x, cls = '') => `<span class="bar ${cls}"><i style="width:${Math.max(0, Math.min(100, x * 100)).toFixed(0)}%"></i></span>`;
@@ -181,14 +191,14 @@ const SETS = {
       ${btn('resetprefs', t('resetprefs'), { cls: 'soft wide' })}<p class="hintt">${t('diag')} : ${t('diag_d', { f: num(q.fps), c: num(q.calls || 0), q: num(q.steps[q.i], 2) })}</p>`;
   },
   sauvegarde(S, ui) {
-    return `<div class="box"><b>${t('save')}</b><p>${ui.saveText || t('saved_never')}</p><small>${t('save_auto')}</small><div class="acts">${btn('savenow', t('savenow'), { cls: 'main', icon: 'check' })}${btn('export', t('export'), { cls: 'soft' })}${btn('import', t('import'), { cls: 'soft' })}</div>${ui.importing ? `<textarea id="paste" rows="3" placeholder="${t('import_d')}" aria-label="${t('import_d')}"></textarea><div class="acts">${btn('import-go', t('import'), { cls: 'main' })}</div>` : ''}</div>
-      ${ui.hasPrev ? `<div class="box"><b>${t('restore')}</b><p>${t('restore_d')}</p>${btn('restore', t(ui.sure === 'restore' ? 'restore2' : 'restore'), { cls: 'soft' })}</div>` : ''}<div class="box"><b>${t('google')}</b><p>${t('google_d')}</p></div>`;
+    return `${googleBox(ui)}<div class="box"><b>${t('save')}</b><p>${ui.saveText || t('saved_never')}</p><small>${t('save_auto')}</small><div class="acts">${btn('savenow', t('savenow'), { cls: 'main', icon: 'check' })}${btn('export', t('export'), { cls: 'soft' })}${btn('import', t('import'), { cls: 'soft' })}</div>${ui.importing ? `<textarea id="paste" rows="3" placeholder="${t('import_d')}" aria-label="${t('import_d')}"></textarea><div class="acts">${btn('import-go', t('import'), { cls: 'main' })}</div>` : ''}</div>
+      ${ui.hasPrev ? `<div class="box"><b>${t('restore')}</b><p>${t('restore_d')}</p>${btn('restore', t(ui.sure === 'restore' ? 'restore2' : 'restore'), { cls: 'soft' })}</div>` : ''}`;
   },
   guide: () => guidePage(),
   test: (S, ui) => A.testPage(S, ui),
   partie(S, ui) {
     const main = S.slot === 'campagne';
-    return `${main ? '' : btn('campaign', t('back_campaign'), { cls: 'main wide', icon: 'back' })}<label class="tname"><b>${t('town')}</b><input type="text" maxlength="24" data-name value="${String(S.name || 'Cadarache').replace(/[&<>"]/g, '')}"></label><h3>${t('mode')}</h3>${seg('mode', Object.keys(MODES).map((m) => [m, t(m)]), S.mode)}<p class="hintt">${t(`mode_d_${S.mode}`)}</p>
+    return `${main ? '' : btn('campaign', t('back_campaign'), { cls: 'main wide', icon: 'back' })}<h3>${t('places')}</h3><div class="trials">${ui.places.map((p) => `<button type="button" class="card row" data-a="myplace" data-v="${p.n}" aria-pressed="${p.on}"><span class="ct"><b>${t('place_n', { n: p.n })}${p.on ? ` · ${t('place_on')}` : ''}</b><small>${p.sum ? sumText(p.sum) : t('place_no')}</small></span>${ic(p.on ? 'check' : 'chevron')}</button>`).join('')}</div><label class="tname"><b>${t('town')}</b><input type="text" maxlength="24" data-name value="${String(S.name || 'Cadarache').replace(/[&<>"]/g, '')}"></label><h3>${t('mode')}</h3>${seg('mode', Object.keys(MODES).map((m) => [m, t(m)]), S.mode)}<p class="hintt">${t(`mode_d_${S.mode}`)}</p>
       <h3>${t('trials')}</h3><p class="hintt">${t('trials_d')}</p><div class="trials">${Object.keys(TRIALS).map((k) => `<button type="button" class="card row" data-a="trial" data-v="${k}"><span class="ct"><b>${t(`t_${k}`)}</b><small>${t(`t_${k}_d`)}</small></span>${ic('chevron')}</button>`).join('')}</div>
       <h3>${t('libre')}</h3><p class="hintt">${t('libre_d')}</p>${btn('libre', t('libre'), { cls: 'soft wide', icon: 'build' })}
       ${main ? `<h3>${t('newgame')}</h3>${btn('newgame', t(ui.sure === 'new' ? 'newgame2' : 'newgame'), { cls: 'danger wide' })}` : ''}`;
