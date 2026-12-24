@@ -19,10 +19,10 @@ function house(v, floors = 1) {
   g.box(0.42, h + 0.2, -0.22, 0.2, 0.5, 0.2, 0xe9cfa4).box(0.42, h + 0.7, -0.22, 0.26, 0.06, 0.26, TILE[0]);
   return g;
 }
-function flats() { // niveau 2 : petit immeuble de techniciens avec boutique
-  const g = new Shape(); const h = 2.75;
-  g.box(-0.35, 0, -0.2, 2.1, h, 1.7, WALL[2], 0.04); openings(g, -0.35, -0.2, 2.1, 1.7, 0.1, 3, 3); g.hip(-0.35, h, -0.2, 2.1, 1.7, 0.62, TILE[0]);
-  g.box(-0.35, 0.86, -0.2, 2.16, 0.07, 1.76, 0xfff3d8); g.box(-0.35, 1.72, -0.2, 2.16, 0.07, 1.76, 0xfff3d8);
+function flats(n = 3) { // techniciens : petit immeuble avec boutique, de 2 à 5 étages
+  const g = new Shape(); const h = 0.17 + n * 0.86;
+  g.box(-0.35, 0, -0.2, 2.1, h, 1.7, WALL[2], 0.04); openings(g, -0.35, -0.2, 2.1, 1.7, 0.1, n, 3); g.hip(-0.35, h, -0.2, 2.1, 1.7, 0.62, TILE[0]);
+  for (let f = 1; f < n; f += 1) g.box(-0.35, f * 0.86, -0.2, 2.16, 0.07, 1.76, 0xfff3d8);
   for (let i = 0; i < 6; i += 1) { const x = -1.27 + i * 0.37; g.quad([x, 0.62, 1.08], [x + 0.37, 0.62, 1.08], [x + 0.37, 0.86, 0.66], [x, 0.86, 0.66], i % 2 ? 0xffffff : 0xffb61b); }
   g.box(1.15, 0, -0.45, 0.95, 1.5, 1.2, WALL[1], 0.03); openings(g, 1.15, -0.45, 0.95, 1.2, 0.06, 1, 1); g.box(1.15, 1.5, -0.45, 1.03, 0.08, 1.28, 0xe6d3b0); g.box(1.15, 1.58, -0.85, 0.7, 0.28, 0.3, 0x2678dc);
   return g;
@@ -59,13 +59,13 @@ function base(look, ground) {
 const plot = (look = 0) => base(look, 0xe2d7c1);
 const garden = (look = 0) => base(look, 0x9ccb57).box(0, 0.12 + look * 0.03, 0.95, 0.42, 0.015, 1.5, 0xe9dcc0);
 // --- Bâtiments de la seconde moitié de la campagne
-function condo() { // ingénieurs : immeuble moderne à terrasses
-  const g = new Shape(); for (let f = 0; f < 4; f += 1) { const w = 2.5 - f * 0.28; const z = -0.35 - f * 0.1; g.box(-0.1, f * 0.82, z, w, 0.74, 1.7 - f * 0.12, 0xf8f5ec, 0.03).box(-0.1, f * 0.82 + 0.74, z + 0.06, w + 0.12, 0.08, 1.86 - f * 0.12, 0xd5dde4); for (let i = 0; i < 4 - (f > 2 ? 1 : 0); i += 1) g.box(-0.1 + (i - (f > 2 ? 1 : 1.5)) * 0.52, f * 0.82 + 0.16, z + 0.86 - f * 0.06, 0.36, 0.46, 0.04, 0x5aa9d8); g.box(-0.1 - w / 2 + 0.2, f * 0.82 + 0.82, z + 0.72, 0.3, 0.16, 0.2, 0x6fae48, 0.03); }
+function condo(n = 4) { // ingénieurs : immeuble moderne à terrasses, de 2 à 5 étages
+  const g = new Shape(); for (let f = 0; f < n; f += 1) { const w = 2.5 - f * 0.28; const z = -0.35 - f * 0.1; g.box(-0.1, f * 0.82, z, w, 0.74, 1.7 - f * 0.12, 0xf8f5ec, 0.03).box(-0.1, f * 0.82 + 0.74, z + 0.06, w + 0.12, 0.08, 1.86 - f * 0.12, 0xd5dde4); for (let i = 0; i < 4 - (f > 2 ? 1 : 0); i += 1) g.box(-0.1 + (i - (f > 2 ? 1 : 1.5)) * 0.52, f * 0.82 + 0.16, z + 0.86 - f * 0.06, 0.36, 0.46, 0.04, 0x5aa9d8); g.box(-0.1 - w / 2 + 0.2, f * 0.82 + 0.82, z + 0.72, 0.3, 0.16, 0.2, 0x6fae48, 0.03); }
   g.box(1.25, 0, 0.35, 0.8, 1.6, 0.9, 0x2678dc, 0.04).box(1.25, 1.6, 0.35, 0.88, 0.08, 0.98, 0xf4f6f8); return g;
 }
-function tower() { // scientifiques : tour vitrée au toit planté
-  const g = new Shape(); g.cyl(0, 0, -0.3, 1.25, 1.25, 0.5, 0xf4f6f8, 22); for (let f = 0; f < 6; f += 1) g.cyl(0, 0.5 + f * 0.62, -0.3, 1.02, 1.02, 0.5, f % 2 ? 0x7cc4e6 : 0x64b2da, 22, false).cyl(0, 1.0 + f * 0.62, -0.3, 1.12, 1.12, 0.12, 0xf8f5ec, 22);
-  g.cyl(0, 4.24, -0.3, 1.0, 0.9, 0.16, 0x7dbb4c, 18).ball(0.3, 4.55, -0.1, 0.3, 0x5f9f3a, 0.26, 7).ball(-0.35, 4.5, -0.5, 0.26, 0x86b944, 0.22, 7).cyl(-0.1, 4.3, -0.4, 0.03, 0.02, 1.1, 0xc4ced8, 5).ball(-0.1, 5.45, -0.4, 0.07, 0xff7d3a, 0.07, 6); return g;
+function tower(n = 6) { // scientifiques : tour vitrée au toit planté, de 3 à 9 étages
+  const g = new Shape(); g.cyl(0, 0, -0.3, 1.25, 1.25, 0.5, 0xf4f6f8, 22); const y = (n - 6) * 0.62; for (let f = 0; f < n; f += 1) g.cyl(0, 0.5 + f * 0.62, -0.3, 1.02, 1.02, 0.5, f % 2 ? 0x7cc4e6 : 0x64b2da, 22, false).cyl(0, 1.0 + f * 0.62, -0.3, 1.12, 1.12, 0.12, 0xf8f5ec, 22);
+  g.cyl(0, y + 4.24, -0.3, 1.0, 0.9, 0.16, 0x7dbb4c, 18).ball(0.3, y + 4.55, -0.1, 0.3, 0x5f9f3a, 0.26, 7).ball(-0.35, y + 4.5, -0.5, 0.26, 0x86b944, 0.22, 7).cyl(-0.1, y + 4.3, -0.4, 0.03, 0.02, 1.1, 0xc4ced8, 5).ball(-0.1, y + 5.45, -0.4, 0.07, 0xff7d3a, 0.07, 6); return g;
 }
 function clinic() { const g = new Shape(); g.box(0, 0, -0.45, 2.8, 1.5, 1.6, 0xfafcfd, 0.04).box(0, 1.5, -0.45, 2.92, 0.1, 1.72, 0x34a58c, 0.03).box(0, 0.62, -0.45, 2.84, 0.32, 1.64, 0x8fd0e8).box(0, 0, 0.5, 1.1, 0.9, 0.5, 0xe8f3f1, 0.03).box(0, 0.9, 0.5, 1.24, 0.08, 0.62, 0x34a58c); g.box(0, 1.6, -0.1, 0.9, 0.9, 0.14, 0xfafcfd, 0.03).box(0, 1.92, -0.01, 0.6, 0.2, 0.04, 0x2fa56f).box(0, 1.72, -0.01, 0.2, 0.6, 0.04, 0x2fa56f); return g; }
 function school() { const g = new Shape(); g.box(0, 0, -0.55, 3.0, 1.6, 1.4, 0xf6d9a6, 0.03); openings(g, 0, -0.55, 3.0, 1.4, 0.08, 2, 5, 0x3f9d8f); g.gable(0, 1.65, -0.55, 3.0, 1.4, 0.55, TILE[0], 0.14, 0xf6d9a6); g.box(0, 1.6, 0.08, 0.9, 1.0, 0.5, 0xfff3d8, 0.03).hip(0, 2.6, 0.08, 0.9, 0.5, 0.4, TILE[0], 0.08).box(0, 2.0, 0.35, 0.4, 0.4, 0.03, 0xffffff).box(0, 2.19, 0.38, 0.04, 0.17, 0.02, 0x243b5e).box(0.05, 2.18, 0.38, 0.12, 0.04, 0.02, 0x243b5e); return g; }
@@ -135,22 +135,23 @@ export const CUSTOM = {
   ...Object.fromEntries([0, 1, 2, 3].flatMap((k) => [[`p/plot${k || ''}`, () => plot(k)], [`p/garden${k || ''}`, () => garden(k)]])),
   'p/orecu': () => new Shape().ball(0, 0.1, 0, 0.42, 0x3aa68f, 0.34, 6).ball(0.4, 0.05, 0.2, 0.26, 0x62c6ad, 0.22, 5).ball(-0.3, 0.05, 0.3, 0.2, 0xc67c48, 0.2, 5), 'p/orech': () => new Shape().ball(0, 0.1, 0, 0.42, 0x2f3138, 0.34, 6).ball(0.4, 0.05, 0.2, 0.26, 0x43464f, 0.22, 5).ball(-0.3, 0.05, 0.3, 0.2, 0x24262c, 0.2, 5), 'p/dune': () => new Shape().cyl(0, 0, 0, 0.8, 0.1, 0.32, 0xfbe7ae, 10).cyl(0.5, 0, 0.3, 0.45, 0.06, 0.18, 0xf2d58a, 9),
   'p/cactus': () => new Shape().cyl(0, 0, 0, 0.16, 0.14, 1.25, 0x5b9a53, 8).box(0.28, 0.5, 0, 0.34, 0.14, 0.14, 0x5b9a53).box(0.4, 0.5, 0, 0.14, 0.45, 0.14, 0x68a95f).box(-0.26, 0.72, 0, 0.3, 0.13, 0.13, 0x5b9a53).box(-0.36, 0.72, 0, 0.13, 0.36, 0.13, 0x68a95f), 'p/cherry': () => new Shape().cyl(0, 0, 0, 0.11, 0.08, 0.9, 0x7a5442, 7).ball(0, 1.35, 0, 0.62, 0xf7a8c4, 0.46, 8).ball(0.36, 1.2, 0.2, 0.4, 0xfcc4d6, 0.32, 7).ball(-0.32, 1.22, -0.18, 0.42, 0xf28fb2, 0.32, 7),
-  'p/condo': condo, 'p/tower': tower, 'p/clinic': clinic, 'p/school': school, 'p/fibre': fibre, 'p/sand': () => pileShape(0xefd89a, 0xf6e6b8), 'p/belt': belt, 'p/minecu': shaft(0x9a6b4a, 0xb07c55, 0x2fae9b), 'p/minech': shaft(0x55514f, 0x6a6663, 0x23262e), 'p/glass': glasshouse, 'p/clean': cleanroom, 'p/dome': bigDome,
-  ...Object.fromEntries(Object.keys(FLAG).map((l) => [`p/w_${l}`, works(l)])), ...Object.fromEntries(Object.keys(BUILDINGS).filter((k) => k.startsWith('u_')).map((k) => [`p/s_${k.slice(2)}`, () => sample(k.slice(2))])), 'p/house0': () => house(0), 'p/house1': () => house(1), 'p/house2': () => house(2, 2), 'p/house3': () => house(3), 'p/flats': flats, 'p/hall': townhall, 'p/cypress': cypress, 'p/plane': plane, 'p/olive': olive,
+  ...Object.fromEntries([1, 2, 3, 4].flatMap((k) => [[`p/flats${k}`, () => flats(k + 1)], [`p/condo${k}`, () => condo(k + 1)], [`p/tower${k}`, () => tower(1 + k * 2)], ...[0, 1, 2, 3].map((v) => [`p/house${v}_${k}`, () => house(v, k)])])),
+   'p/clinic': clinic, 'p/school': school, 'p/fibre': fibre, 'p/sand': () => pileShape(0xefd89a, 0xf6e6b8), 'p/belt': belt, 'p/minecu': shaft(0x9a6b4a, 0xb07c55, 0x2fae9b), 'p/minech': shaft(0x55514f, 0x6a6663, 0x23262e), 'p/glass': glasshouse, 'p/clean': cleanroom, 'p/dome': bigDome,
+  ...Object.fromEntries(Object.keys(FLAG).map((l) => [`p/w_${l}`, works(l)])), ...Object.fromEntries(Object.keys(BUILDINGS).filter((k) => k.startsWith('u_')).map((k) => [`p/s_${k.slice(2)}`, () => sample(k.slice(2))])), 'p/hall': townhall, 'p/cypress': cypress, 'p/plane': plane, 'p/olive': olive,
   'p/lavender': lavender, 'p/wheat': wheat, 'p/silo': silo, 'p/barn': barn, 'p/kitchen': kitchen, 'p/pit': quarryPit, 'p/mine': mineShaft, 'p/headframe': headframe, 'p/lab': lab, 'p/depot': depot, 'p/pump': pump, 'p/solarrow': solarRow, 'p/person': () => person(0x2678dc), 'p/person2': () => person(0xe8823a), 'p/person3': () => person(0x4b9c8e), 'p/solar': solar,
 };
 
 const S1 = { s: 1 };
 /** Liste des pièces d'un bâtiment selon son type, son niveau et son numéro (variantes stables). */
 export function parts(b) {
-  const v = b.id % 4; const look = lookOf(b.act ? b.ext || 1 : b.lvl); const up = look > 0; const P = [];
+  const v = b.id % 4; const big = b.size || 1; const look = lookOf(b.act ? 1 : b.lvl); const up = look > 0; const P = [];
   const add = (m, x, z, o = S1) => P.push([look && (m === 'p/plot' || m === 'p/garden') ? `${m}${look}` : m, x, z, o]);
   switch (b.type) {
     case 'mairie': add('p/plot', 0, 0); add('p/hall', 0, -0.35); add('fan/fountain-round', 0, 1.12, { w: 0.95 }); add('p/plane', -1.25, 1.1, { s: 0.85 }); add('p/plane', 1.25, 1.1, { s: 0.85 }); break;
     case 'residence':
       add('p/garden', 0, 0);
-      if (b.act >= 4) { add('p/tower', 0, 0); add('p/plane', -1.3, 1.25, { s: 0.7 }); add('p/plane', 1.35, 1.2, { s: 0.65 }); add('p/cypress', -1.5, -1.45, { s: 0.7 }); add('p/lavender', 0.2, 1.45, { s: 0.36 }); } else if (b.act === 3) { add('p/condo', -0.05, 0); add('p/olive', -1.35, 1.35, { s: 0.85 }); add('p/plane', 1.35, 1.35, { s: 0.65 }); add('p/lavender', -0.2, 1.4, { s: 0.36 }); } else if (b.act === 2) { add('p/flats', 0, -0.25); add('com/detail-parasol-a', -1.15, 1.25, { w: 0.75 }); add('p/plane', 1.2, 1.15, { s: 0.75 }); add('p/cypress', 1.5, -1.45, { s: 0.7 }); } else {
-        add(`p/house${v}`, -0.72, -0.65); add(`p/house${(v + 1) % 4}`, 0.95, -0.4, { rot: -Math.PI / 2 }); add('p/cypress', -1.5, 0.5, { s: 0.7 }); add('p/olive', 1.2, 1.25, { s: 0.9 }); add('p/lavender', -0.95, 1.2, { s: 0.42 });
+      if (b.act >= 4) { add(`p/tower${big}`, 0, 0); add('p/plane', -1.3, 1.25, { s: 0.7 }); add('p/plane', 1.35, 1.2, { s: 0.65 }); add('p/cypress', -1.5, -1.45, { s: 0.7 }); add('p/lavender', 0.2, 1.45, { s: 0.36 }); } else if (b.act === 3) { add(`p/condo${big}`, -0.05, 0); add('p/olive', -1.35, 1.35, { s: 0.85 }); add('p/plane', 1.35, 1.35, { s: 0.65 }); add('p/lavender', -0.2, 1.4, { s: 0.36 }); } else if (b.act === 2) { add(`p/flats${big}`, 0, -0.25); add('com/detail-parasol-a', -1.15, 1.25, { w: 0.75 }); add('p/plane', 1.2, 1.15, { s: 0.75 }); add('p/cypress', 1.5, -1.45, { s: 0.7 }); } else {
+        const f = Math.max(1, big - 1); if (big === 1) add(`p/house${v}_1`, -0.1, -0.5, { s: 1.12 }); else { add(`p/house${v}_${f}`, -0.72, -0.65); add(`p/house${(v + 1) % 4}_${f}`, 0.95, -0.4, { rot: -Math.PI / 2 }); } add('p/cypress', -1.5, 0.5, { s: 0.7 }); add('p/olive', 1.2, 1.25, { s: 0.9 }); add('p/lavender', -0.95, 1.2, { s: 0.42 });
       } break;
     case 'marche': add('p/plot', 0, 0); add('fan/stall-red', -1.0, -0.8, { w: 1.15 }); add('fan/stall-green', 0.45, -0.9, { w: 1.15 }); add('com/detail-parasol-b', 1.35, 0.4, { w: 0.9 }); add('com/detail-parasol-a', -1.2, 0.8, { w: 0.85 }); add('p/plane', 0.15, 0.95, { s: 0.95 }); if (up) { add('fan/stall-red', 1.3, 1.35, { w: 0.9, rot: Math.PI }); add('fan/cart-high', -0.35, 1.4, { w: 0.8 }); } break;
     case 'ferme': add('p/garden', 0, 0); add('p/wheat', -0.75, 0, { y: 0.1 }); add('p/barn', 0.95, -0.95); add('p/silo', 1.3, 0.35, { s: 0.75 }); add('car/tractor', 0.75, 1.25, { w: 0.6, rot: 2.4 }); if (up) { add('p/silo', 0.55, 0.35, { s: 0.75 }); add('res/Textiles_Stack_Large', 1.45, 1.35, { w: 0.5 }); } break;

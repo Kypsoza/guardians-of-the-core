@@ -1,6 +1,6 @@
 // Sauvegarde locale transactionnelle (IndexedDB) et format commun avec la future copie Google Drive.
 // Enveloppe : identifiant de partie, révisions par appareil, date, résumé lisible, somme de contrôle, état complet.
-import { STAGES, RES, RES_KEYS, SERVICE_KEYS, RELIEF, OFF, N, SITE, BUILDINGS, TAX } from './data.js';
+import { STAGES, RES, RES_KEYS, SERVICE_KEYS, RELIEF, OFF, N, SITE, BUILDINGS, TAX, JOBS } from './data.js';
 import { attachAll } from './economy.js';
 import { lotsOf } from './commands.js';
 
@@ -32,7 +32,9 @@ export function migrate(S) { // ajoute ici chaque évolution de format, sans jam
   // V7 : suite du jeu, responsables, recettes et monuments
   S.done ??= []; S.sites ??= {}; S.ways ??= {}; S.crew ??= {}; S.project ??= null; S.hold ??= 0;
   // V8 : quartiers et impôts
-  if (!S.tax) S.flags.old8 = true; S.tax ??= { h: TAX.base, e: TAX.base }; for (const T of [S, ...Object.values(S.lands || {})]) { T.lots ??= lotsOf(T); T.stay ??= {}; T.autobuy ??= {}; } S.ships ??= []; S.merchant ??= null;
+  if (!S.tax) S.flags.old8 = true; S.tax ??= { h: TAX.base, e: TAX.base }; for (const T of [S, ...Object.values(S.lands || {})]) { T.lots ??= lotsOf(T); T.autobuy ??= {}; } S.ships ??= []; S.merchant ??= null;
+  // 0.6.3 : place par matière, comptoir ouvert par l'entrepôt, verrou maison par maison
+  if (S.time > 0 && !S.each) for (const T of [S, ...Object.values(S.lands || {})]) { for (const b of T.buildings) { if (b.type === 'residence') { if (T.stay?.[JOBS[b.lvl - 1]]) b.lock = true; const room = Math.round([10, 15, 20, 25][b.lvl - 1] * (1 + 0.15 * ((b.ext || 1) - 1))); b.size = Math.min(4, Math.max(1, Math.floor(room / 10))); if (room > b.size * 10) b.room = room; delete b.ext; } else if (BUILDINGS[b.type].terrain || BUILDINGS[b.type].field) b.ground = 1; } delete T.stay; if (!T.buildings.some((b) => b.type === 'entrepot')) (T.flags ??= {}).comptoir = true; } S.each = true;
   S.mis ??= {}; // V9 : missions facultatives
   for (const L of Object.values(S.lands || {})) for (const r of RES_KEYS) { L.stock[r] ??= 0; L.reserve[r] ??= RES[r].reserve; }
   return attachAll(S);

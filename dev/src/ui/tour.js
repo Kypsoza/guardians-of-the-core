@@ -42,7 +42,7 @@ const menu = (k, face) => ({ id: `m_${k}`, who: face, menu: true, now: (S, ui) =
 export const STEPS = [
   { id: 'quartier', who: 'camille', done: (S, ui) => housed(S) && !ui.road, now(S, ui, spot) {
     if (ui.road && housed(S)) return { say: 'end', at: q('#placebar [data-a=endroad]') };
-    if (ui.road?.lots) return ui.road.erase ? { say: 'draw', at: q('#placebar [data-a=pen][data-v="0"]') } : { say: 'draw', path: spot() };
+    if (ui.road?.lots) return ui.road.mode !== 'draw' ? { say: 'pen', at: q('#placebar [data-a=pen][data-v=draw]') } : { say: 'draw', path: spot() };
     return ui.panel?.k === 'build' ? { say: 'pick', at: q('#pbody [data-a=quarter]') } : { say: 'open', at: tab('build') };
   } },
   build('ferme', { prod: 'repas' }), build('cuisine', { prod: 'repas' }), build('marche', { cat: 'ville' }),
@@ -53,6 +53,7 @@ export const STEPS = [
 /** Un bâtiment sans route passe avant tout : le doigt suit le chemin le plus court. */
 const ROAD = { id: 'route', who: 'marcel', now(S, ui) {
   const b = S.buildings.find((x) => x.far); if (ui.road && !ui.road.lots && !b) return { say: 'end', at: q('#placebar [data-a=endroad]') };
+  if (ui.road && !ui.road.lots && ui.road.mode !== 'draw') return { say: 'pen', at: q('#placebar [data-a=pen][data-v=draw]') };
   if (ui.road && !ui.road.lots) { const way = connection(S, b.c, b.r); return { say: 'draw', path: way?.length ? way.reverse().map((k) => [(k % N) + 0.5, Math.floor(k / N) + 0.5]) : null }; }
   return ui.panel?.k === 'build' ? { say: 'pick', at: q('#pbody [data-a=roads]') } : { say: 'open', at: tab('build') };
 } };

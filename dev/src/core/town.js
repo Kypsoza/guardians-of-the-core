@@ -1,6 +1,6 @@
 // La ville vit toute seule : le joueur dessine des quartiers, les habitants y bâtissent leurs maisons,
-// les agrandissent et changent de métier quand les biens et les services suivent. Aucun rendu ici.
-import { NEEDS, SIZE, N, MAX_LEVEL, TAX, CAMP, levelMats } from './data.js';
+// et changent de métier quand les biens et les services suivent. Aucun rendu ici.
+import { NEEDS, SIZE, N, TAX, CAMP, HOME_MATS } from './data.js';
 import { terrain, key, inside, mine, network, linked, occupancy, placeError, roadError, footprint } from './world.js';
 import { relink } from './commands.js';
 import { compute, fork, homesOf, reserveOf } from './economy.js';
@@ -41,15 +41,35 @@ export function planDistrict(S, [c0, r0, c1, r1]) {
     const used = new Set(); let n = 0; const ok = (c, r) => c >= c0 && r >= r0 && c <= c1 && r <= r1 && free[key(c, r)] && !roads.has(key(c, r)) && !used.has(key(c, r));
     for (let r = r0; r < r1; r += 1) for (let c = c0; c < c1; c += 1) if (footprint(c, r).every(([x, y]) => ok(x, y)) && linked(on, c, r)) { for (const [x, y] of footprint(c, r)) used.add(key(x, y)); n += 1; } return n;
   };
+  /** Cases qu'aucune maison ne pourra occuper : le coin d'un bloc trop loin d'une rue. */
+  const unused = (roads, on) => {
+    const hit = new Set(); const ok = (c, r) => c >= c0 && r >= r0 && c <= c1 && r <= r1 && free[key(c, r)] && !roads.has(key(c, r)); const far = new Set();
+    for (let r = r0; r < r1; r += 1) for (let c = c0; c < c1; c += 1) if (footprint(c, r).every(([x, y]) => ok(x, y))) for (const [x, y] of footprint(c, r)) (linked(on, c, r) ? hit : far).add(key(x, y));
+    return { hit, far: [...far].filter((k) => !hit.has(k)) };
+  };
   let best = null; const attempt = (streets) => {
-    const roads = new Set(streets); const on = join(roads); if (!on) return; const n = count(roads, on); let wide = 0; const any = (k) => roads.has(k) || old.has(k); for (const k of roads) if (any(k + 1) && any(k + N) && any(k + N + 1)) wide += 1;
-    const v = n * 10 - roads.size - wide * 3; if (n && (!best || v > best.v)) best = { v, n, roads: [...roads] };
+    const roads = new Set(streets); const on = join(roads); if (!on) return false; const n = count(roads, on); let wide = 0; const any = (k) => roads.has(k) || old.has(k); for (const k of roads) if (any(k + 1) && any(k + N) && any(k + N + 1)) wide += 1;
+    const dead = unused(roads, on).far.length; const v = n * 10 - roads.size - wide * 3 - dead * 6; if (n && (!best || v > best.v)) { best = { v, n, dead, roads: [...roads], on }; return true; } return false;
   };
   attempt([]); const span = { c: [c0, c1], r: [r0, r1] };
-  for (const [a, b] of [['r', 'c'], ['c', 'r']]) for (let shift = 0; shift < 5; shift += 1) for (const cross of [null, span[b][0], span[b][1], Math.floor((span[b][0] + span[b][1]) / 2)]) {
-    const s = []; for (const [c, r] of cells) { const p = { c, r }; if ((p[a] - span[a][0]) % 5 === shift || p[b] === cross) s.push(key(c, r)); } if (s.length) attempt(s);
+  for (const [a, b] of [['r', 'c'], ['c', 'r']]) for (const lines of rows(span[a][1] - span[a][0] + 1)) for (const cross of [null, span[b][0], span[b][1], Math.floor((span[b][0] + span[b][1]) / 2)]) {
+    const s = []; for (const [c, r] of cells) { const p = { c, r }; if (lines.has(p[a] - span[a][0]) || p[b] === cross) s.push(key(c, r)); } if (s.length) attempt(s);
   }
-  if (!best) return { error: 'place', why: 'petit' }; const street = new Set(best.roads); return { ok: true, n: best.n, roads: best.roads, lots: cells.filter(([c, r]) => !street.has(key(c, r))).map(([c, r]) => key(c, r)) };
+  if (!best) return { error: 'place', why: 'petit' };
+  // Un coin sans rue (gisement, rivière, usine au milieu) : on lui ouvre une ruelle.
+  for (let i = 0; i < 6 && best.dead; i += 1) { const { far } = unused(new Set(best.roads), best.on); const ways = [...new Set(far.flatMap((k) => [k, ...near(k)]))].filter((k) => free[k] && !best.roads.includes(k)); const now = best; if (!ways.slice(0, 24).map((k) => attempt([...now.roads, k])).some(Boolean)) break; }
+  const street = new Set(best.roads); const { hit } = unused(street, best.on); return { ok: true, n: best.n, dead: best.dead, roads: best.roads, lots: [...hit] };
+}
+/** Façons de couper une largeur en rues : chaque rangée de maisons (2 cases) touche une rue (1 case). */
+const cuts = new Map();
+function rows(w) {
+  if (cuts.has(w)) return cuts.get(w); const all = new Map(); const add = (s) => { const k = [...s].join(); if (s.size) all.set(k, s); };
+  for (let shift = 0; shift < 5; shift += 1) add(new Set(Array.from({ length: w }, (_, i) => i).filter((i) => i % 5 === shift)));
+  // Découpe exacte : blocs « maisons, rue, maisons » (5), demi-blocs (3) et rues seules (1), en gardant le plus de maisons.
+  for (let five = Math.floor(w / 5); five >= 0 && five >= Math.floor(w / 5) - 1; five -= 1) { const rest = w - five * 5; const three = Math.floor(rest / 3); const one = rest - three * 3; if (one > 2) continue;
+    for (let at = 0; at <= five; at += 1) for (const flip of [0, 1]) for (const tail of [0, 1]) { const s = new Set(); let p = 0; const put3 = () => { for (let j = 0; j < three; j += 1) { s.add(p + ((j + flip) % 2 ? 2 : 0)); p += 3; } }; const put1 = () => { for (let j = 0; j < one; j += 1) { s.add(p); p += 1; } };
+      if (!tail) put1(); for (let j = 0; j < five; j += 1) { if (j === at) put3(); s.add(p + 2); p += 5; } if (at === five) put3(); if (tail) put1(); add(s); } }
+  const list = [...all.values()]; cuts.set(w, list); return list;
 }
 /** Dessine un quartier sur tout le rectangle : rues tracées, parcelles réservées. Gratuit, et annulable d'un coup. */
 export function drawDistrict(S, box) {
@@ -71,44 +91,52 @@ export function nextLot(S) {
 
 // Les repas au-dessus de la réserve sont mis de côté : sinon les cuisines ralentissent et tout semble manquer.
 /** Ce qui manquerait si la ville changeait ainsi (null si tout suit). `next` : bâtiments après le changement. */
-function lacks(S, next) {
+function lacks(S, next, all = false) {
   const T = compute(fork(S, { occ: 1, buildings: next, stock: { ...S.stock, repas: Math.min(S.stock.repas, reserveOf(S, 'repas')) } }));
-  if (T.r.repas.made < T.r.repas.demand - 0.05) return 'repas'; if (T.cov.eau < 0.99) return 'eau';
-  if (T.care.commerce.cap < T.care.commerce.need - 1e-6) return 'commerce'; if (T.serv.courant.cov < 0.99) return 'courant'; return null;
+  const out = []; if (T.r.repas.made < T.r.repas.demand - 0.05) out.push('repas'); if (T.cov.eau < 0.99) out.push('eau');
+  if (T.care.commerce.cap < T.care.commerce.need - 1e-6) out.push('commerce'); if (T.serv.courant.cov < 0.99) out.push('courant'); return all ? out : out[0] || null;
 }
 const idle = (S) => S.flow.jobs.o.have - S.flow.jobs.o.used;
 const tooIdle = (S) => idle(S) > GROW.idle + S.flow.jobs.o.have * GROW.share;
 /** Travailleurs sans poste, quand ils sont trop nombreux pour que la ville grandisse encore. Sinon 0. */
 export const jobless = (S) => (S.flow && !S.land && tooIdle(S) ? Math.floor(idle(S)) : 0);
 
-/** Prochain agrandissement possible, payé avec les stocks au-dessus de la réserve : jamais avec l'argent du joueur. */
-function nextGrow(S) {
-  const list = homes(S).filter((b) => !b.far && (b.ext || 1) < MAX_LEVEL).sort((a, b) => (a.ext || 1) - (b.ext || 1)); const b = list[0]; if (!b) return { why: 'max' };
-  const mats = levelMats((b.ext || 1) + 1, true); for (const [r, q] of Object.entries(mats)) if (S.stock[r] < q + reserveOf(S, r) * 0.5) return { why: 'matiere', res: r }; return { b, mats };
+/** Prochaine maison à agrandir, payée avec le surplus : jamais avec ce que le joueur garde en réserve. `res` : ce qui manque. */
+function nextSize(S) {
+  const b = homes(S).filter((x) => !x.far && !x.hold && (x.size || 1) < 4).sort((x, y) => (x.size || 1) - (y.size || 1))[0]; if (!b) return { why: 'max' };
+  const mats = HOME_MATS[(b.size || 1) + 1]; for (const [r, q] of Object.entries(mats)) if (S.stock[r] - (S.aside?.[r] || 0) < q + reserveOf(S, r) * 0.5) return { why: 'matiere', res: r, b }; return { b, mats };
 }
+const bigger = (b) => ({ ...b, size: (b.size || 1) + 1, room: 0 });
 /** Les premiers habitants viennent sans rien attendre : sans eux, personne ne pourrait tenir la première cuisine. */
 export const isNew = (S) => { const n = S.flow.popMax; return n === 0 || (n < GROW.pioneers && S.occ >= 0.98 && (S.camp > 0 || S.stock.repas >= 1)); };
-/** Pourquoi personne ne s'installe en ce moment. null : une maison arrive bientôt. */
+const after = (S, p, b) => (p ? [...S.buildings, { id: -1, type: 'residence', c: p.c, r: p.r, lvl: 1, act: 1 }] : S.buildings.map((x) => (x === b ? bigger(x) : x)));
+/** Toutes les conditions pour qu'une maison de plus se construise, dans l'ordre où le jeu les regarde : [{ k, ok }]. */
+export function conditions(S) {
+  if (!S.flow) return []; const p = nextLot(S); const first = isNew(S); const g = p ? null : nextSize(S); const out = [{ k: 'place', ok: !!p || !!g?.mats }, { k: 'impots', ok: S.tax.h < TAX.stop }]; if (first) return out;
+  const short = lacks(S, after(S, p, g?.b), true); const miss = (n) => (short || []).includes(n) || (n === 'courant' ? S.flow.serv.courant.cov < 0.99 : S.sat[n] < NEEDS.ok);
+  return [...out, ...['repas', 'eau', 'commerce', 'courant'].map((k) => ({ k, ok: !miss(k) && (k !== 'repas' || S.occ >= 0.98) })), { k: 'emploi', ok: !tooIdle(S) }];
+}
+/** Pourquoi personne ne s'installe en ce moment. { ok } : une maison arrive bientôt. */
 export function growthBlock(S) {
   if (!S.flow) return null; if (S.tax.h >= TAX.stop) return { why: 'impots' };
-  if (isNew(S)) { const p = nextLot(S); return p ? { ok: true, p } : { why: 'place', then: { why: 'max' } }; }
+  const p = nextLot(S); if (isNew(S)) return p ? { ok: true, p } : { why: 'place' };
   for (const n of ['repas', 'eau', 'commerce']) if (S.sat[n] < NEEDS.ok) return { why: n }; if (S.occ < 0.98) return { why: 'repas' };
   if (tooIdle(S)) return { why: 'emploi' };
-  const p = nextLot(S); let g = null; if (!p) { g = nextGrow(S); if (g.why) return { why: 'place', then: g }; }
-  const next = p ? [...S.buildings, { id: -1, type: 'residence', c: p.c, r: p.r, lvl: 1, act: 1 }] : S.buildings.map((b) => (b === g.b ? { ...b, ext: (b.ext || 1) + 1 } : b)); const why = lacks(S, next);
-  return why ? { why } : { ok: true, p, g };
+  const g = p ? null : nextSize(S); if (g?.why) return { why: 'place', res: g.res }; const why = lacks(S, after(S, p, g?.b)); return why ? { why } : { ok: true, p, g };
 }
-/** Une maison de plus, ou un étage de plus si le quartier est plein. */
+const waitOf = (S) => (S.flow && isNew(S) ? GROW.soon : GROW.every) * (1 + Math.max(0, S.tax.h - TAX.base) / 5);
+/** Secondes avant la prochaine maison. */
+export const nextIn = (S) => Math.max(1, Math.ceil(waitOf(S) - (S.settle || 0)));
+/** Une maison de plus, ou une maison plus grande quand le quartier est plein. */
 export function growTown(S, dt, push) {
-  S.settle = (S.settle || 0) + dt; const wait = (S.flow && isNew(S) ? GROW.soon : GROW.every) * (1 + Math.max(0, S.tax.h - TAX.base) / 5); if (S.settle < wait) return; S.settle = 0;
-  const g = growthBlock(S); S.grow = g && !g.ok ? { why: g.why, res: g.then?.res } : null; if (!g?.ok) return;
-  if (g.p) { const b = { id: S.nextId++, type: 'residence', c: g.p.c, r: g.p.r, lvl: 1, act: 1 }; S.buildings.push(b); push('maison', { id: b.id }); } else { for (const [r, q] of Object.entries(g.g.mats)) S.stock[r] -= q; g.g.b.ext = (g.g.b.ext || 1) + 1; push('etage', { id: g.g.b.id }); }
+  S.settle = (S.settle || 0) + dt; if (S.settle < waitOf(S)) return; S.settle = 0;
+  const g = growthBlock(S); S.grow = g && !g.ok ? { why: g.why, res: g.res } : null; if (!g?.ok) return;
+  if (g.g) { for (const [r, q] of Object.entries(g.g.mats)) S.stock[r] -= q; g.g.b.size = (g.g.b.size || 1) + 1; delete g.g.b.room; push('etage', { id: g.g.b.id }); return; }
+  const b = { id: S.nextId++, type: 'residence', c: g.p.c, r: g.p.r, lvl: 1, act: 1 }; S.buildings.push(b); push('maison', { id: b.id });
 }
 /** Ce qui manquerait à la ville si cette maison changeait de métier (null si tout suit). */
 export const canClimb = (S, b) => lacks(S, S.buildings.map((x) => (x === b ? { ...x, lvl: x.lvl + 1, act: x.lvl + 1 } : x)));
 export const setTax = (S, k, v) => { S.tax = { ...S.tax, [k]: Math.max(0, Math.min(TAX.max, Math.round(v))) }; S.flow = compute(S); return { ok: true }; };
 export const forecastTax = (S, k, v) => compute(fork(S, { tax: { ...S.tax, [k]: v } })).net;
-/** Autorise ou bloque l'évolution d'un métier vers le suivant, pour toute la ville. */
-export function setStay(S, job, on) { S.stay = { ...S.stay }; if (on) S.stay[job] = true; else delete S.stay[job]; return { ok: true }; }
 export const lotsFree = (S) => !!nextLot(S);
 export const crowd = (S) => homes(S).reduce((n, b) => n + homesOf(b), 0);

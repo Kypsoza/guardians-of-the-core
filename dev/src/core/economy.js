@@ -7,7 +7,7 @@ import {
   JOBS, WANTS, SHIP, BUY_RATE, MERCHANT, LANDS, PROGRAMS, EVENTS, EVENT, SCIENTISTS, DIRECTOR_KEEPS, LAND_TAX,
 } from './data.js';
 import { growTown, canClimb } from './town.js';
-import { ringRoads } from './world.js';
+import { ringRoads, richAt } from './world.js';
 import { relink } from './commands.js';
 import { rng } from './world.js';
 import { PROJECTS, SITES, ALTS, NEAR, crewGain, seasonOf } from './chapters.js';
@@ -36,9 +36,11 @@ export const eventNow = (S) => (S.event && S.time >= S.event.at ? EVENTS[S.event
 /** Cadence d'un bâtiment par rapport au niveau 1. Les intrants suivent la même cadence. */
 /** Un impôt élevé sur les entreprises ralentit les usines, un impôt bas les encourage. */
 export const taxDrag = (S) => { const d = (S.tax?.e ?? TAX.base) - TAX.base; return 1 - d * (d > 0 ? TAX.drag : TAX.push); };
+/** Rendement du sol sous un bâtiment. `ground` : bâti avant la 0.6.3, il ne perd rien. */
+export const richOf = (S, b) => (b.c == null || b.id === 'x' ? 1 : Math.max(b.ground || 0, richAt(S.seed, b.type, b.c, b.r)));
 export function pace(S, b) {
   const c = def(b).cat; const k = c === 'extraction' || c === 'vivres' ? 'extraction' : 'usines'; const more = c === 'vivres' ? 1 : program(S, k) * best(S, k) * (1 + perk(S, k));
-  return LEVEL.out(b.lvl) * MODES[S.mode].yield * (b.boost || 1) * more * localGain(S, b) * (b.boost || def(b).partner ? 1 : taxDrag(S));
+  return LEVEL.out(b.lvl) * richOf(S, b) * MODES[S.mode].yield * (b.boost || 1) * more * localGain(S, b) * (b.boost || def(b).partner ? 1 : taxDrag(S));
 }
 export function capOf(S, b) { const [q] = Object.values(def(b).out || {}); return q ? q * pace(S, b) : 0; }
 /** Usines des pays confiées à leur directeur : elles comptent comme des ateliers de Cadarache, sans personnel ni parcelle. */
@@ -69,7 +71,7 @@ export function upkeepOf(S, b) {
 }
 /** Consommation d'un service à plein régime. La recherche réduit celle du courant puis celle de l'eau. */
 export const useOf = (S, b, k) => (def(b).use?.[k] || 0) * LEVEL.out(b.lvl) * (k === 'courant' || k === 'entretien' ? trait(S, k) : 1) * (k === 'courant' && has(S, 'env1') ? 0.85 : 1) * (k === 'eau' && has(S, 'env2') ? 0.7 : 1);
-export const servOf = (S, b) => { const [k, q] = Object.entries(def(b).serv || {})[0] || []; return k ? { k, q: q * LEVEL.out(b.lvl) * localGain(S, b) * (1 + perk(S, k)) * best(S, 'services') * (k === 'eau' ? trait(S, k) : 1) } : null; };
+export const servOf = (S, b) => { const [k, q] = Object.entries(def(b).serv || {})[0] || []; return k ? { k, q: q * LEVEL.out(b.lvl) * richOf(S, b) * localGain(S, b) * (1 + perk(S, k)) * best(S, 'services') * (k === 'eau' ? trait(S, k) : 1) } : null; };
 /** Part de la cadence permise par l'état de la machine. */
 export const wearOf = (b) => { const hp = b.hp ?? 1; return hp >= WEAR.ok ? 1 : WEAR.floor + (hp / WEAR.ok) * (1 - WEAR.floor); };
 /** Pollution (0 à 1) de chaque case. `extra` : bâtiment en cours de pose. */
@@ -82,8 +84,13 @@ export function airOf(S, extra = null) {
 }
 export const AIR_LOSS = AIR.loss;
 export const airAt = (m, b) => { let n = 0; for (let r = 0; r < SIZE; r += 1) for (let c = 0; c < SIZE; c += 1) n += m[(b.r + r) * N + b.c + c] || 0; return n / (SIZE * SIZE); };
-export const homesOf = (b) => (def(b).homes && !b.far ? Math.round(def(b).homes[(b.act || 1) - 1] * LEVEL.homes(b.ext || 1)) : 0);
-export const storeCap = (S) => BASE_STORE + S.buildings.reduce((n, b) => n + (def(b).store || 0) * LEVEL.out(b.lvl), 0);
+export const homesOf = (b) => (def(b).homes && !b.far ? Math.max(def(b).homes[(b.size || 1) - 1], b.room || 0) : 0); // `room` : place acquise avant la 0.6.3
+/** Place pour chaque matière, l'une après l'autre : un produit en trop ne bloque jamais les autres. */
+export const storeCap = (S) => BASE_STORE * (S.land ? 3 : 1) + S.buildings.reduce((n, b) => n + (b.far ? 0 : (def(b).store || 0) * LEVEL.out(b.lvl)), 0);
+export const capFor = (S, r) => (RES[r].part ? Infinity : storeCap(S));
+export const roomFor = (S, r) => Math.max(0, capFor(S, r) - S.stock[r]);
+/** Le comptoir s'ouvre avec le premier entrepôt. Les parties d'avant la 0.6.3 le gardent ouvert. */
+export const tradeOpen = (S) => !!S.land || !!S.flags?.comptoir || S.buildings.some((b) => def(b).store && !b.far);
 export const stockTotal = (S) => RES_KEYS.reduce((n, r) => n + (RES[r].part ? 0 : S.stock[r]), 0); // les pièces d'ITER ont leur propre hall
 export const priceOf = (S, r) => { const i = RES_KEYS.indexOf(r); return RES[r].price * (eventNow(S)?.sale && S.event.res === r ? eventNow(S).sale : 1) * (1 + 0.15 * Math.sin(S.time / 420 + i * 1.7)); };
 export const buyPrice = (S, r) => RES[r].price * BUY_FACTOR;
@@ -102,16 +109,12 @@ export const stageLeft = (S, r) => Math.max(0, (stageOf(S)?.need[r] || 0) - (S.s
 export const serviceReady = (S, st) => S.waive === S.stage || (!st.service || S.buildings.some((b) => def(b).serv?.[st.service] && running(b))) && (st.cond !== 's' || (S.flow?.hab[3] || 0) >= SCIENTISTS);
 export const running = (b) => !b.paused && !b.susp && !b.far;
 
-/** Réserves visées, ramenées à la place disponible pour que les entrepôts ne débordent jamais. */
-const reserveRatio = (S) => {
-  const sum = RES_KEYS.reduce((n, k) => n + (S.stock[k] > 0 || S.made[k] > 0 || S.autosell[k] ? S.reserve[k] : 0), 0); // seules les matières déjà connues prennent de la place
-  return Math.min(1, (0.9 * storeCap(S)) / Math.max(1, sum));
-};
-export const reserveOf = (S, r) => S.reserve[r] * reserveRatio(S);
+/** Réserve gardée avant de vendre, dans la limite de la place disponible. */
+export const reserveOf = (S, r) => Math.min(S.reserve[r], capFor(S, r) * 0.9);
 
 export function compute(S, dt = 1, opts = {}) {
   if (!S.land) S.perk = perksOf(S);
-  const m = dt / 60; const ev = eventNow(S); const ratio = reserveRatio(S); const set = S.aside || {}; const kept = (r) => Math.max(set[r] || 0, S.reserve[r] * ratio); /* `aside` : matières gardées pour une amélioration choisie par le joueur */ const paces = new Map(); const paceOf = (b) => { let v = paces.get(b.id); if (v === undefined) paces.set(b.id, v = pace(S, b)); return v; };
+  const m = dt / 60; const ev = eventNow(S); const top1 = storeCap(S); const topOf = (r) => (RES[r].part ? Infinity : top1); const open = tradeOpen(S); const set = S.aside || {}; const kept = (r) => Math.max(set[r] || 0, reserveOf(S, r)); /* `aside` : matières gardées pour une amélioration choisie par le joueur */ const paces = new Map(); const paceOf = (b) => { let v = paces.get(b.id); if (v === undefined) paces.set(b.id, v = pace(S, b)); return v; };
   const capOf = (_, b) => { for (const r in def(b).out) return def(b).out[r] * paceOf(b); return 0; }; // même valeur, gardée en mémoire pour ce calcul
   const F = { b: new Map(), r: {}, jobs: Object.fromEntries(JOBS.map((k) => [k, { have: 0, need: 0, used: 0 }])), pop: 0, popMax: 0, cov: {}, money: {} };
   const list = S.buildings.filter((b) => running(b) && !(opts.essentialOnly && !def(b).essential && !def(b).homes)).concat(partnersOf(S));
@@ -131,19 +134,22 @@ export function compute(S, dt = 1, opts = {}) {
   F.ship = {}; if (!S.land && S.focus !== '') for (const [land, P] of Object.entries(S.partners || {})) if (P.mode === 'self') for (const [r, q] of Object.entries(shortOf(S.lands[land]))) ask(r, 'pays', Math.min(ORDER_RATE, q / m), land);
   for (const o of S.orders) if (o.on) ask(o.res, 'commande', Math.min(ORDER_RATE, (o.qty - o.got) / m));
   if (skilled > 0) ask('mobilier', 'habitants', skilled * PEOPLE.furniture);
-  for (const r of RES_KEYS) if (S.autosell[r]) ask(r, 'vente', RES[r].sale); if (!S.land) for (const s of S.ships || []) if (s.res) ask(s.res, 'navire', SHIP.load * Math.max(1, RES[s.res].sale / 4));
+  if (open) for (const r of RES_KEYS) if (S.autosell[r]) ask(r, 'vente', RES[r].sale); if (open && !S.land) for (const s of S.ships || []) if (s.res) ask(s.res, 'navire', SHIP.load * Math.max(1, RES[s.res].sale / 4));
 
   // --- Remontée de la demande, puis partage des équipes (deux passes : une usine freinée demande moins d'amont)
   const makers = {}; for (const b of list) for (const r of Object.keys(def(b).out || {})) (makers[r] ||= []).push(b);
   const staff = new Map();
   const serv = new Map(); const worn = (b) => (def(b).use?.entretien ? wearOf(b) : 1); const limit = (b) => Math.min(staff.get(b.id) ?? 1, serv.get(b.id)?.v ?? 1, worn(b));
   const regime = new Map(); const wish = new Map(); let ideal = null;
+  // `core` : la part de la cadence que la ville demande vraiment. Elle passe avant le surplus pour tout ce qui se partage.
+  const core = new Map(); const must = (b) => (def(b).out ? Math.min(core.get(b.id) || 0, wish.get(b.id) || 0) : 1);
   for (let pass = 0; pass < 3; pass += 1) {
-    const need = Object.fromEntries(RES_KEYS.map((r) => [r, (direct[r] || []).reduce((n, [, q]) => n + q, 0)]));
+    const need = Object.fromEntries(RES_KEYS.map((r) => [r, (direct[r] || []).reduce((n, [, q]) => n + q, 0)])); const real = { ...need };
     for (const r of DOWN) {
-      const gap = S.land && LANDS[S.land].lines.includes(r) ? 2 * (S.root.flow?.r[r].want || 0) : RES[r].part ? Math.min(1e6, awaited(S, r)) - S.stock[r] - need[r] * 2 : kept(r) - S.stock[r];
-      const want = Math.max(0, need[r] + gap / 2); // l'écart à la réserve est comblé en deux minutes environ
-      F.r[r].want = want; F.r[r].demand = need[r];
+      const gap = S.land && LANDS[S.land].lines.includes(r) ? 2 * (S.root.flow?.r[r].want || 0) : RES[r].part ? Math.min(1e6, awaited(S, r)) - S.stock[r] - need[r] * 2 : 0;
+      const want = Math.max(0, need[r] + (S.land && LANDS[S.land].lines.includes(r) || RES[r].part ? gap / 2 : (topOf(r) - S.stock[r]) / m)); // chaque usine tourne à fond tant qu'il reste de la place pour ce qu'elle fait
+      const due = RES[r].part || S.land && LANDS[S.land].lines.includes(r) ? want : Math.min(want, real[r] + Math.max(0, kept(r) - S.stock[r]) / 2);
+      F.r[r].want = want; F.r[r].demand = real[r]; F.r[r].ask = need[r];
       const cap = (makers[r] || []).reduce((n, b) => n + capOf(S, b), 0); F.r[r].cap = cap;
       // Une équipe incomplète est compensée par les autres usines du même produit.
       let left = want; let open = (makers[r] || []).slice(); const part = new Map();
@@ -153,44 +159,43 @@ export function compute(S, dt = 1, opts = {}) {
         if (next.length === open.length) break; open = next;
       }
       for (const b of makers[r] || []) {
-        const x = part.get(b.id) || 0; regime.set(b.id, x); wish.set(b.id, Math.min(1, want / cap));
+        const x = part.get(b.id) || 0; regime.set(b.id, x); wish.set(b.id, Math.min(1, want / cap)); const y = Math.min(x, x * due / Math.max(EPS, want - left)); core.set(b.id, Math.min(1, due / cap));
         const f = paceOf(b); // les intrants suivent la production
-        for (const [i, q] of Object.entries(def(b).in || {})) need[i] += q * f * x;
+        for (const [i, q] of Object.entries(def(b).in || {})) { need[i] += q * f * x; real[i] += q * f * y; }
       }
     }
     if (pass === 0) { ideal = new Map(wish); for (const b of list) if (!def(b).out) ideal.set(b.id, 1); }
     if (pass === 2) break;
-    share(S, F, list, (b) => (def(b).out ? wish.get(b.id) || 0 : 1), staff, pass);
-    services(S, F, list, hab, (b) => (def(b).out ? Math.min(wish.get(b.id) || 0, staff.get(b.id) ?? 1) : staff.get(b.id) ?? 1), staff, serv, pass);
+    share(S, F, list, (b) => (def(b).out ? wish.get(b.id) || 0 : 1), staff, pass, must);
+    services(S, F, list, hab, (b) => (def(b).out ? Math.min(wish.get(b.id) || 0, staff.get(b.id) ?? 1) : staff.get(b.id) ?? 1), staff, serv, pass, must);
   }
   if (stageOf(S)?.cond === 's') F.jobs.s.need = Math.max(F.jobs.s.need, SCIENTISTS * PEOPLE.work); // l'équipe du premier plasma
   // --- Production réelle, de l'amont vers l'aval, dans la limite des stocks
-  const stock = { ...S.stock }; const grant = new Map(); let free = storeCap(S) - stockTotal(S);
-  const size = (r) => (RES[r].part ? 0 : 1); const take = (r, q) => { const x = Math.min(q, Math.max(0, stock[r])); stock[r] -= x; free += x * size(r); F.r[r].used += x / m; return x; };
+  const stock = { ...S.stock }; const grant = new Map(); 
+  const take = (r, q) => { const x = Math.min(q, Math.max(0, stock[r])); stock[r] -= x; F.r[r].used += x / m; return x; };
   for (const r of RES_KEYS) {
     for (const b of makers[r] || []) {
       let x = regime.get(b.id) || 0; const lim = staff.get(b.id) ?? 1; const sv = serv.get(b.id); const g = grant.get(b.id) ?? { ratio: 1, res: null };
       const f = paceOf(b); const inputs = Object.entries(def(b).in || {});
-      const eff = x * g.ratio; let q = capOf(S, b) * eff * m; const need = inputs.reduce((n, [, v]) => n + v, 0) * f * eff * m;
-      let room = 1; if (size(r) && q - need > free) { room = Math.max(0, free) / Math.max(EPS, q - need); q *= room; }
-      for (const [i, v] of inputs) take(i, v * f * eff * room * m);
-      stock[r] += q; free -= q * size(r); F.r[r].made += q / m; x = eff * room;
+      const eff = x * g.ratio; const q = capOf(S, b) * eff * m;
+      for (const [i, v] of inputs) take(i, v * f * eff * m);
+      stock[r] += q; F.r[r].made += q / m; x = eff;
       const want = ideal.get(b.id) || 0; const causes = [];
       if (lim < want - 1e-6) causes.push({ k: 'travail', v: lim });
       if (sv && sv.v < Math.min(want, lim) - 1e-6) causes.unshift({ k: sv.k, v: sv.v });
       if (worn(b) < Math.min(want, lim, sv?.v ?? 1) - 1e-6) causes.unshift({ k: 'usure', v: worn(b) });
       if (g.ratio < 0.999 && x > 0 || g.ratio === 0) causes.push({ k: 'intrant', v: g.ratio, res: g.res });
-      if (room < 0.999) causes.push({ k: 'place', v: room });
-      if (want < 0.999) causes.push({ k: 'demande', v: want });
+      if (want < 0.999) causes.push(RES[r].part ? { k: 'demande', v: want } : { k: 'place', v: want });
       F.b.set(b.id, { cap: capOf(S, b), rate: q / m, x, want: want * capOf(S, b), causes, res: r });
     }
     for (const who of ['habitants', 'recettes', 'chantier', 'commande', 'pays', 'navire', 'vente']) {
       if (who === 'recettes') {
-        const users = list.filter((b) => def(b).in?.[r]); let sum = 0;
-        for (const b of users) sum += def(b).in[r] * paceOf(b) * (regime.get(b.id) || 0) * m;
-        const ratio = sum > EPS ? Math.min(1, Math.max(0, stock[r] - (set[r] || 0)) / sum) : 1;
-        for (const b of users) { const g = grant.get(b.id); if (!g || ratio < g.ratio) grant.set(b.id, { ratio, res: r }); }
-        if (sum > EPS) { stock[r] -= sum * ratio; F.r[r].hold = sum * ratio; } // réservé aux usines, rendu juste après
+        const users = list.filter((b) => def(b).in?.[r]); let sum = 0; let sure = 0;
+        for (const b of users) { const q = def(b).in[r] * paceOf(b) * m; const x = regime.get(b.id) || 0; sum += q * x; sure += q * Math.min(x, must(b)); }
+        const have = Math.max(0, stock[r] - (set[r] || 0)); const others = (direct[r] || []).reduce((n, [w, q]) => n + (w === 'chantier' || w === 'commande' || w === 'pays' ? q * m : 0), 0);
+        const r1 = sure > EPS ? Math.min(1, have / sure) : 1; const extra = sum - sure; const r2 = extra > EPS ? Math.min(1, Math.max(0, have - sure - others) / extra) : 1; // le surplus ne prend que ce qui reste après le chantier
+        for (const b of users) { const x = regime.get(b.id) || 0; const y = Math.min(x, must(b)); const ratio = x > EPS ? (y * r1 + (x - y) * r2) / x : Math.min(r1, r2); const g = grant.get(b.id); if (!g || ratio < g.ratio) grant.set(b.id, { ratio, res: r }); }
+        const q = sure * r1 + extra * r2; if (sum > EPS) { stock[r] -= q; F.r[r].hold = q; } // réservé aux usines, rendu juste après
         continue;
       }
       for (const [w, rate, land] of direct[r] || []) if (w === who) {
@@ -230,58 +235,60 @@ export function compute(S, dt = 1, opts = {}) {
   let worth = 0; for (const b of list) { const d = def(b); const f = F.b.get(b.id); if (!d.out || d.partner || !f) continue; const [r] = Object.keys(d.out); worth += f.rate * RES[r].price; }
   F.money.firms = worth * (S.tax.e / 100) * (S.land ? LAND_TAX : 1);
   F.money.sales = RES_KEYS.reduce((n, r) => n + (F.r[r].use.vente || 0) * priceOf(S, r), 0) * (1 + perk(S, 'ventes'));
-  F.money.ships = 0; if (!S.land && S.ships?.length) { F.money.ships = RES_KEYS.reduce((n, r) => n + (F.r[r].use.navire || 0) * priceOf(S, r) * SHIP.gain, 0) - S.ships.length * SHIP.upkeep; }
+  F.money.ships = 0; if (open && !S.land && S.ships?.length) { F.money.ships = RES_KEYS.reduce((n, r) => n + (F.r[r].use.navire || 0) * priceOf(S, r) * SHIP.gain, 0) - S.ships.length * SHIP.upkeep; }
   // Achats automatiques : on remonte au seuil choisi, tant qu'il reste de l'argent et de la place.
-  F.money.buys = 0; if (S.credits > 0) for (const [r, min] of Object.entries(S.autobuy || {})) { const q = Math.min(BUY_RATE * m, min - stock[r], storeCap(S) - RES_KEYS.reduce((n, x) => n + (RES[x].part ? 0 : stock[x]), 0)); if (q > 0) { stock[r] += q; F.r[r].bought = q / m; F.money.buys += (q / m) * buyPrice(S, r); } }
+  F.money.buys = 0; if (open && S.credits > 0) for (const [r, min] of Object.entries(S.autobuy || {})) { const q = Math.min(BUY_RATE * m, min - stock[r], topOf(r) - stock[r]); if (q > 0) { stock[r] += q; F.r[r].bought = q / m; F.money.buys += (q / m) * buyPrice(S, r); } }
   F.money.charges = charges; F.net = F.money.homes + F.money.firms + F.money.sales + F.money.ships - F.money.buys - charges;
   F.money.repay = S.advance > 0 && F.net > 0 ? F.net * MONEY.repay : 0; F.net -= F.money.repay;
   return F;
 }
 
 // Partage des travailleurs : l'alimentation et le marché d'abord, puis la priorité choisie, puis le reste à parts égales.
-function share(S, F, list, load, staff, pass) {
+function share(S, F, list, load, staff, pass, must) {
   const siteChain = new Set(); const mark = (r) => { if (siteChain.has(r)) return; siteChain.add(r); for (const d of Object.values(BUILDINGS)) if (d.out?.[r]) Object.keys(d.in || {}).forEach(mark); };
   if (S.priority === 'chantier' && stageOf(S)) Object.keys(stageOf(S).need).filter((r) => stageLeft(S, r) > 0).forEach(mark);
   const tier = (b) => { const d = def(b); if (d.essential) return 0; if (S.priority === 'chantier' && Object.keys(d.out || {}).some((r) => siteChain.has(r))) return 1; if (S.priority === 'industrie' && d.cat === 'industrie') return 1; if (S.priority === 'population' && (d.out?.mobilier || d.out?.bois)) return 1; return 2; };
   // Un habitant qualifié sait tout faire : ceux qui n'ont pas de poste à leur niveau aident au niveau en dessous.
-  let help = 0;
-  for (const k of [...JOBS].reverse()) {
-    F.jobs[k].have = F.jobs[k].own + help; let left = F.jobs[k].have; let need = 0; const rows = list.filter((b) => def(b).jobs[k]).map((b) => ({ b, t: tier(b), full: jobsOf(S, b)[k] }));
-    for (const t of [0, 1, 2]) {
-      const g = rows.filter((x) => x.t === t); const sum = g.reduce((n, x) => n + x.full * load(x.b), 0); need += sum;
-      const ratio = sum > EPS ? Math.min(1, left / sum) : 1; left -= sum * ratio;
-      for (const x of g) staff.set(x.b.id, ratio >= 1 ? 1 : ratio * load(x.b));
-    }
-    if (pass === 0) F.jobs[k].need = need;
-    F.jobs[k].used = F.jobs[k].have - left; help = Math.max(0, left);
+  const free = JOBS.map((k) => F.jobs[k].own); const above = (i) => free.reduce((n, x, j) => (j >= i ? n + x : n), 0);
+  const draw = (i, q) => { let left = q; for (let j = i; j < free.length && left > 0; j += 1) { const x = Math.min(free[j], left); free[j] -= x; left -= x; } };
+  const posts = JOBS.map((k) => list.filter((b) => def(b).jobs[k]).map((b) => { const all = load(b); return { b, t: tier(b), full: jobsOf(S, b)[k], all, sure: Math.min(all, must(b)), got: 0 }; }));
+  // Deux tours : d'abord ce que la ville demande, à tous les niveaux, ensuite le surplus.
+  for (const of of [(x) => x.sure, (x) => x.all - x.sure]) for (let i = JOBS.length - 1; i >= 0; i -= 1) for (const t of [0, 1, 2]) {
+    const g = posts[i].filter((x) => x.t === t); const sum = g.reduce((n, x) => n + x.full * of(x), 0); if (sum <= EPS) continue;
+    const ratio = Math.min(1, above(i) / sum); draw(i, sum * ratio); for (const x of g) x.got += of(x) * ratio;
   }
+  JOBS.forEach((k, i) => {
+    const used = posts[i].reduce((n, x) => n + x.full * x.got, 0); if (pass === 0) F.jobs[k].need = posts[i].reduce((n, x) => n + x.full * x.all, 0);
+    F.jobs[k].used = used; F.jobs[k].have = used + above(i); for (const x of posts[i]) staff.set(x.b.id, x.got >= x.all - 1e-9 ? 1 : x.got);
+  });
 }
 
 const SOFT = { dechets: 1, entretien: 1 }; // ces deux services n'arrêtent rien : l'un salit la ville, l'autre use les machines
 // Partage des services, comme celui des équipes : foyers et vivres d'abord et à égalité, puis le reste à parts égales.
-function services(S, F, list, hab, load, staff, serv, pass) {
+function services(S, F, list, hab, load, staff, serv, pass, must) {
   serv.clear(); F.serv ||= {}; const free = S.relief > 0;
   // Un foyer en recul garde le besoin de son niveau acquis, sinon il oscillerait entre deux niveaux.
   const ev = eventNow(S); const folk = [0, 0, 0, 0]; for (const b of S.buildings) if (def(b).homes) folk[(b.lvl || 1) - 1] += homesOf({ ...b, act: b.lvl }) * S.occ;
   for (const k of SERVICE_KEYS) {
     const d = SERVICES[k]; let cap = d.base * (k === 'eau' ? trait(S, k) : 1); for (const b of list) { const s = servOf(S, b); if (s?.k === k) cap += s.q * (staff.get(b.id) ?? 1); }
-    const home = folk.reduce((n, h, i) => n + h * d.person[i], 0) * (k === 'courant' ? trait(S, 'froid') * (ev?.power || 1) : k === 'eau' ? ev?.water || 1 : 1); const users = list.filter((b) => def(b).use?.[k]); const sum = (g) => g.reduce((n, b) => n + useOf(S, b, k) * load(b), 0);
-    const need = home + sum(users); const first = home + sum(users.filter((b) => def(b).essential)); let left = cap; const cov = free || first < EPS ? 1 : Math.min(1, cap / first);
+    const home = folk.reduce((n, h, i) => n + h * d.person[i], 0) * (k === 'courant' ? trait(S, 'froid') * (ev?.power || 1) : k === 'eau' ? ev?.water || 1 : 1); const users = list.filter((b) => def(b).use?.[k]); const sure = (b) => Math.min(load(b), must(b)); const part = SOFT[k] ? sure : load; const sum = (g, of = part) => g.reduce((n, b) => n + useOf(S, b, k) * of(b), 0);
+    const need = home + sum(users); const first = home + sum(users.filter((b) => def(b).essential), sure); let left = cap; const cov = free || first < EPS ? 1 : Math.min(1, cap / first);
     // Les déchets se partagent entre tous et ne freinent jamais une usine : ils salissent la ville.
     const out = { cap, need: pass ? F.serv[k].need : need, home, load: cap > EPS ? Math.min(1, need / cap) : 0, cov: SOFT[k] ? (free || need < EPS ? 1 : Math.min(1, cap / need)) : cov };
     F.serv[k] = out; if (SOFT[k] || free) continue;
-    for (const vital of [true, false]) {
-      const g = users.filter((b) => !!def(b).essential === vital); const q = sum(g) + (vital ? home : 0); const ratio = q > EPS ? Math.min(1, Math.max(0, left) / q) : 1; left -= q * ratio; if (ratio >= 1) continue;
-      for (const b of g) { const v = ratio * load(b); if (!serv.has(b.id) || v < serv.get(b.id).v) serv.set(b.id, { v, k }); }
+    const got = new Map();
+    for (const of of [sure, (b) => load(b) - sure(b)]) for (const vital of [true, false]) {
+      const g = users.filter((b) => !!def(b).essential === vital); const q = sum(g, of) + (vital && of === sure ? home : 0); const ratio = q > EPS ? Math.min(1, Math.max(0, left) / q) : 1; left -= q * ratio;
+      for (const b of g) got.set(b, (got.get(b) || 0) + of(b) * ratio);
     }
+    for (const [b, v] of got) if (v < load(b) - 1e-9 && (!serv.has(b.id) || v < serv.get(b.id).v)) serv.set(b.id, { v, k });
   }
 }
 
 /** Ce qui manque à un territoire dirigé par le joueur pour nourrir ses usines de pièces (trois minutes d'avance). */
 export function shortOf(L) {
   const goal = {}; for (const b of L.buildings) if (def(b).land && running(b)) for (const [r, q] of Object.entries(def(b).in)) goal[r] = (goal[r] || 0) + q * pace(L, b) * 3;
-  const room = Math.max(0, storeCap(L) - stockTotal(L)); const sum = Object.entries(goal).map(([r, q]) => [r, Math.max(0, q - L.stock[r])]).filter(([, q]) => q > 0.05); const all = sum.reduce((n, [, q]) => n + q, 0);
-  return Object.fromEntries(sum.map(([r, q]) => [r, q * Math.min(1, room / Math.max(EPS, all))]));
+  return Object.fromEntries(Object.entries(goal).map(([r, q]) => [r, Math.min(roomFor(L, r), Math.max(0, q - L.stock[r]))]).filter(([, q]) => q > 0.05));
 }
 
 export const essentialWorkers = (S, k = 'o') => S.buildings.filter((b) => def(b).essential && running(b)).reduce((n, b) => n + (jobsOf(S, b)[k] || 0), 0);
@@ -291,7 +298,7 @@ const supplied = (S, F, r) => S.autobuy?.[r] > 0 || F.r[r].cap > 0;
 /** Pourquoi une résidence ne passe pas au métier suivant (null si tout est réuni). `forced` : demande du joueur. */
 export function promotionBlock(S, b, F, forced = false) {
   if (b.type !== 'residence' || b.lvl >= JOBS.length) return 'max';
-  if (b.lock || S.stay?.[JOBS[b.lvl - 1]]) return 'verrou'; const next = b.lvl; const grow = LEVEL.homes(b.ext || 1); const more = Math.round(def(b).homes[next] * grow); const less = Math.round(def(b).homes[next - 1] * grow);
+  if (b.lock) return 'verrou'; const next = b.lvl; const more = homesOf(b); const less = more;
   if (b.act < b.lvl) return 'act';
   for (const n of ['repas', 'eau', 'commerce']) if (S.sat[n] < NEEDS.ok) return n;
   const P = SERVICES.courant.person; if (!(S.relief > 0) && F.serv.courant.cap < F.serv.courant.home + more * P[next] - less * P[next - 1]) return 'courant';
@@ -390,7 +397,7 @@ function people(S, F, dt, ev) {
 
 /** Un marchand accoste de temps en temps avec trois offres, meilleures que le comptoir. */
 function merchants(S, F, ev) {
-  if (S.stage < MERCHANT.from) return; S.nextShop ??= S.time + 240; if (S.merchant) { if (S.time >= S.merchant.end) { S.merchant = null; push(ev, 'marchand_part'); } return; } if (S.time < S.nextShop) return;
+  if (S.stage < MERCHANT.from || !tradeOpen(S)) return; S.nextShop ??= S.time + 240; if (S.merchant) { if (S.time >= S.merchant.end) { S.merchant = null; push(ev, 'marchand_part'); } return; } if (S.time < S.nextShop) return;
   S.shopCount = (S.shopCount || 0) + 1; const R = rng(S.seed + 977 * S.shopCount); const pick = (l) => l.splice(Math.floor(R() * l.length), 1)[0];
   const mine = RES_KEYS.filter((r) => RES[r].sale && RES[r].rank > 0 && F.r[r].made > 0.3); const lack = RES_KEYS.filter((r) => RES[r].sale && !mine.includes(r) && RES[r].rank <= 1 + Math.floor(S.stage / 4)); const offers = [];
   const add = (k, r) => { if (!r) return; const qty = Math.max(5, Math.round((Math.min(60, RES[r].sale * (3 + R() * 3))) / 5) * 5); offers.push({ k, res: r, qty, credits: Math.max(5, Math.round((qty * RES[r].price * (k === 'sell' ? MERCHANT.sell : MERCHANT.buy)) / 5) * 5) }); };

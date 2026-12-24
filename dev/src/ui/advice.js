@@ -25,7 +25,7 @@ export function hint(S, f) {
 /** Pourquoi une ressource n'arrive pas en quantité suffisante. */
 function whyRes(S, r) {
   const F = S.flow; const own = S.buildings.filter((b) => E.def(b).out?.[r]); if (RES[r].part) return '';
-  const f = F.r[r]; const head = f.want > f.made + 0.5 && f.want < 5000 ? `${t('y_flow', { a: f.made < 0.5 ? num(0) : pace(f.made), b: pace(f.want) })} ` : ''; if (!own.length) return head + t('y_none');
+  const f = F.r[r]; const head = f.demand > f.made + 0.5 && f.demand < 5000 ? `${t('y_flow', { a: f.made < 0.5 ? num(0) : pace(f.made), b: pace(f.demand) })} ` : ''; if (!own.length) return head + t('y_none');
   const run = own.filter((b) => E.running(b)); if (!run.length) return head + t('y_stop', { x: t(own[0].type) });
   for (const b of run) {
     const c = F.b.get(b.id)?.causes.find((x) => x.k !== 'demande' && x.v < 0.95); if (!c) continue; const x = t(b.type);
@@ -36,8 +36,8 @@ function whyRes(S, r) {
 /** Pourquoi il manque des habitants de ce métier. */
 function whyJob(S, k) {
   if (k === 'o') { const g = growthBlock(S); return t(g?.ok || !g ? 'grow_ok' : `grow_${g.why}`); }
-  const i = JOBS.indexOf(k); const from = JOBS[i - 1]; const a = low(`jobs_${from}`); const needs = LISTS[i]; const head = t('y_evolve', { a, b: low(`jobs_${k}`), x: list(needs) }); if (S.stay[from]) return `${head} ${t('y_locked', { a })}`;
-  const homes = S.buildings.filter((b) => b.type === 'residence' && b.lvl === i); if (!homes.length) return `${head} ${t('y_nobody', { a })}`;
+  const i = JOBS.indexOf(k); const from = JOBS[i - 1]; const a = low(`jobs_${from}`); const needs = LISTS[i]; const head = t('y_evolve', { a, b: low(`jobs_${k}`), x: list(needs) });
+  const homes = S.buildings.filter((b) => b.type === 'residence' && b.lvl === i); if (!homes.length) return `${head} ${t('y_nobody', { a })}`; if (homes.every((b) => b.lock)) return `${head} ${t('y_locked', { a })}`;
   const miss = new Set([...LISTS.slice(0, i).flat().filter((n) => S.sat[n] < NEEDS.ok), ...needs.filter((n) => !ready(S, n))]); if (S.climb && t(`n_${S.climb}`) !== `n_${S.climb}`) miss.add(S.climb);
   return `${head} ${miss.size ? t('y_lacks', { x: list([...miss]) }) : t('y_soon')}`;
 }
@@ -46,7 +46,7 @@ const WORDS = new Set(['route', 'commerce', 'sante', 'savoirs', 'eau', 'courant'
 export function signals(S) {
   const empty = !S.flow?.popMax; const A = alerts(S).filter((a) => !(empty && (a.id === 'solde' || a.id.startsWith('jobs_')))).map((a) => {
     const n = { n: num(a.n), m: num(a.min || 0) }; const title = t(a.soon ? `a_${a.id}_soon` : `a_${a.id}`, n) + (SERVICES[a.id] && S.relief > 0 && a.min ? ` ${t('relief_s', { n: num(a.min) })}` : '');
-    const job = a.id.startsWith('jobs_') ? a.id.slice(5) : ''; const why = job ? whyJob(S, job) : a.id === 'commerce' && !S.buildings.some((b) => b.type === 'marche') ? t('y_commerce0') : WORDS.has(a.id) ? t(`y_${a.id}`) : RES[a.id] ? whyRes(S, a.id) : '';
+    const job = a.id.startsWith('jobs_') ? a.id.slice(5) : ''; const why = job ? whyJob(S, job) : a.id === 'commerce' && !S.buildings.some((b) => b.type === 'marche') ? t('y_commerce0') : a.id === 'stock' ? t('y_full_l', { x: a.list.slice(0, 4).map((r) => low(`r_${r}`)).join(', ') }) : WORDS.has(a.id) ? t(`y_${a.id}`) : RES[a.id] ? whyRes(S, a.id) : '';
     let fix = a.fix; if (job === 'o') { const g = growthBlock(S); if (g && !g.ok) fix = g.why === 'place' ? { quarter: true } : g.why === 'impots' ? { text: 'h_impots' } : g.why === 'emploi' ? { text: 'h_emploi' } : cure(S, g.why); }
     return { id: a.id, icon: ICONS[a.id] || (job || a.id), big: a.big, soon: a.soon, title, why, fix, at: a.id === 'air' ? sick(S) : fix?.roads || fix?.idle || 0 };
   });

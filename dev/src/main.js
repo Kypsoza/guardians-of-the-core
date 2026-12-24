@@ -4,13 +4,13 @@ import * as C from './core/commands.js';
 import * as E from './core/economy.js';
 import { suggest, network, linked } from './core/world.js';
 import { t, setLang, getLang, num, short, signed } from './core/i18n.js';
-import { alerts, zoneFor, hasLand, prereqs } from './core/goals.js';
+import { alerts, fullOf, zoneFor, hasLand, groundOf, prereqs } from './core/goals.js';
 import { checkMissions, missions, takeMission } from './core/missions.js';
 import * as Store from './core/save.js';
 import { TRIALS } from './core/trials.js';
 import { PROJECTS, SITE_GAIN } from './core/chapters.js';
 import * as Town from './core/town.js';
-import { taxText } from './ui/city.js';
+import { taxText, lotsPanel, waitIcon } from './ui/city.js';
 import { SANDBOX, townOf, cheat } from './core/tests.js';
 import * as A from './ui/after.js';
 import { bookPanel, bookText } from './ui/notebook.js';
@@ -96,7 +96,7 @@ function prepare() { // prévisions, calculées à l'ouverture seulement
   if (p.k === 'build') { if (ui.cat === 'pays' && !S.land) ui.cat = 'produits'; ui.fore = {}; for (const k of P.buildTypes(S, ui)) if (C.available(S, k)) ui.fore[k] = C.forecastBuild(S, k).net; }
   if (p.k === 'building') { const b = C.find(S, p.id); if (!b) return; ui.alt = C.altOpen(S, b.type) ? C.forecastAlt(S, b.id) : null; ui.upg = E.def(b).fixed || E.def(b).poll < 0 || C.levelOf(b) >= 10 ? null : C.forecastUpgrade(S, b.id); ui.promo = b.type === 'residence' && b.lvl < 4 ? C.forecastPromote(S, b.id) : null; }
 }
-function panelNow() { const p = ui.panel; if (p.k === 'build') return P.buildPanel(S, ui, thumb); if (p.k === 'settings') return P.settingsPanel(R, ui); if (p.k === 'book') return bookPanel(answers, ui); if (p.k === 'world') return P.worldPanel(R, ui, S.land || ''); if (p.k === 'manage') return P.managePanel(S, ui); if (p.k === 'research') return P.researchPanel(S); if (p.k === 'site') return P.sitePanel(S, ui); if (p.k === 'zone') return P.zonePanel(S, p.z); if (p.k === 'res') return P.resourcePanel(p.from?.k === 'world' ? R : S, p.r); return P.buildingPanel(S, p.id, ui); }
+function panelNow() { const p = ui.panel; if (p.k === 'build') return P.buildPanel(S, ui, thumb); if (p.k === 'settings') return P.settingsPanel(R, ui); if (p.k === 'book') return bookPanel(answers, ui); if (p.k === 'world') return P.worldPanel(R, ui, S.land || ''); if (p.k === 'manage') return P.managePanel(S, ui); if (p.k === 'research') return P.researchPanel(S); if (p.k === 'site') return P.sitePanel(S, ui); if (p.k === 'lots') return lotsPanel(S); if (p.k === 'zone') return P.zonePanel(S, p.z); if (p.k === 'res') return P.resourcePanel(p.from?.k === 'world' ? R : S, p.r); return P.buildingPanel(S, p.id, ui); }
 const last = {}; const put = (id, html) => { if (last[id] !== html) { last[id] = html; $(id).innerHTML = html; } };
 let pressing = false; addEventListener('pointerdown', () => { pressing = true; }, true); for (const e of ['pointerup', 'pointercancel']) addEventListener(e, () => setTimeout(() => { pressing = false; }, 60), true);
 function draw(force = false) {
@@ -108,7 +108,7 @@ function tabs() { const k = ui.panel?.k; const cur = k === 'build' ? 'build' : k
 
 // --- Bandeau ------------------------------------------------------------------------------------------------
 function hud(force = false) {
-  if (!S) return; const A = alerts(S); const n = S.flow.net;
+  if (!S) return; const A = alerts(S); const n = S.flow.net; const hold = !S.land && S.lots.length ? Town.growthBlock(S) : null; const at = hold && !hold.ok && Town.nextLot(S); ui.wait = at ? { ...at, icon: waitIcon(hold.why) } : null;
   put('stats', `<button type="button" data-a="open" data-v="bilan" aria-label="${t('credits')}">${ic('credits')}<b>${short(S.credits)}</b></button><button type="button" data-a="open" data-v="bilan" aria-label="${t('net')}"><b class="${n < -0.5 ? 'neg' : 'pos'}${Math.abs(n) >= 1000 ? ' long' : ''}">${signed(n)}</b><small>${t('permin')}</small></button><button type="button" data-a="open" data-v="habitants" aria-label="${t('pop')}">${ic('pop')}<b>${num(S.flow.pop)}</b></button><button type="button" id="clock" data-a="drop" data-v="time" aria-label="${t('clock')}">${ic(R.speed ? R.speed > 1 ? 'fast' : 'play' : 'pause')}<small>${R.speed ? `×${R.speed}` : ''}</small></button><button type="button" id="gear" data-a="settings" aria-label="${t('settings')}">${ic('gear')}</button>`);
   put('world', ic('monde')); $('world').setAttribute('aria-label', t('world_t')); $('world').hidden = !whole(R) || (R.flags.tuto ?? 99) < 99; $('world').classList.toggle('dot', Object.keys(LANDS).some((k) => C.landState(R, k) === 'pret' && R.credits >= LANDS[k].fee));
   const F = S.flow; const need = performance.now() < ui.needAt ? ui.need : ''; const cost = ui.place && !ui.place.id ? BUILDINGS[ui.place.type].mats || {} : {};
@@ -149,7 +149,7 @@ function drawSigns() {
 
 // --- Pose d'un bâtiment --------------------------------------------------------------------------------------
 function startPlace(type, id = 0) {
-  const sick = type === 'parc' && S.buildings.filter((b) => E.def(b).homes).sort((a, b) => E.airAt(E.airOf(S), b) - E.airAt(E.airOf(S), a))[0]; const [c0, r0] = id ? [C.find(S, id).c, C.find(S, id).r] : sick ? [sick.c, sick.r] : tour.near(type) || [OFF + 11, OFF + 17]; const kind = BUILDINGS[type].terrain; if (!id && kind && !hasLand(S, kind)) return act('zones', kind); const at = id ? { c: c0, r: r0 } : suggest(S, type, c0, r0); if (!at) return toast(t('zone_grow'), 'bad', [t('zones'), () => act('zones', kind || '')]);
+  const sick = type === 'parc' && S.buildings.filter((b) => E.def(b).homes).sort((a, b) => E.airAt(E.airOf(S), b) - E.airAt(E.airOf(S), a))[0]; const [c0, r0] = id ? [C.find(S, id).c, C.find(S, id).r] : sick ? [sick.c, sick.r] : tour.near(type) || [OFF + 11, OFF + 17]; const kind = groundOf(type); if (!id && kind && !hasLand(S, kind)) return act('zones', kind); const at = id ? { c: c0, r: r0 } : suggest(S, type, c0, r0); if (!at) return toast(t('zone_grow'), 'bad', [t('zones'), () => act('zones', kind || '')]);
   closePanel(); ui.place = { type, id, ...at }; view.look((at.c + 1 - N / 2) * 2, (at.r + 1 - N / 2) * 2, Math.min(view.cam.td, 46)); view.setGhost(ui.place); placeBar(); hud(); inset();
 }
 /** Effet de l'emplacement choisi sur l'air des résidences. */
@@ -159,30 +159,32 @@ function airHint(p) {
 }
 function placeBar() {
   const p = ui.place; $('placebar').hidden = !p && !ui.road; document.body.classList.toggle('placing', !!p || !!ui.road); document.body.classList.toggle('roading', !!ui.road); if (ui.road) return roadBar(); if (!p) return; const d = BUILDINGS[p.type]; const why = view.ghost?.why; const far = !why && !linked(network(S.roads), p.c, p.r); const pay = p.id ? { ok: true } : C.canPay(S, d.cost, d.mats);
-  put('placebar', `<div class="pinfo"><b>${t(p.type)}</b><p class="${why || pay.error ? 'neg' : ''}">${why ? P.whyText(why) : pay.error ? P.failText(pay) : [p.id ? '' : A.nearHint(S, p), airHint(p), far ? t('place_far') : t('place_hint')].filter(Boolean).join('. ')}</p></div><button type="button" class="btn soft" data-a="noplace">${ic('close')}<span>${t('cancel')}</span></button><button type="button" class="btn main" data-a="place" ${why || pay.error ? 'aria-disabled="true"' : ''}>${ic('check')}<span>${p.id ? t('confirm_move') : `${t('build')} · ${num(d.cost)}`}</span></button>`);
+  put('placebar', `<div class="pinfo"><b>${t(p.type)}</b><p class="${why || pay.error ? 'neg' : ''}">${why ? P.whyText(why) : pay.error ? P.failText(pay) : [P.soilText(S, p), p.id ? '' : A.nearHint(S, p), airHint(p), far ? t('place_far') : t('place_hint')].filter(Boolean).join('. ')}</p></div><button type="button" class="btn soft" data-a="noplace">${ic('close')}<span>${t('cancel')}</span></button><button type="button" class="btn main" data-a="place" ${why || pay.error ? 'aria-disabled="true"' : ''}>${ic('check')}<span>${p.id ? t('confirm_move') : `${t('build')} · ${num(d.cost)}`}</span></button>`);
 }
 // --- Tracé des routes : gratuit, à la main, avec retour arrière --------------------------------------------------
-function startRoad(id = 0) { ui.place = null; view.setGhost(null); closePanel(); ui.road = { erase: false }; view.setPen(true); const b = C.find(S, id) || (tour.on && S.buildings.find((x) => x.far)); const w = tour.way(b); if (w) view.lookAt(w, w.d); else if (b) view.lookAt(b, Math.min(view.cam.td, 44)); placeBar(); hud(); inset(); }
+/** Une route ou un quartier s'aménage en deux temps : se déplacer librement, puis choisir de tracer. */
+function setPen(mode) { ui.road.mode = mode; ui.road.erase = mode === 'erase'; ui.road.box = null; view.setPen(mode === 'move' ? false : ui.road.lots ? 'lots' : true, ui.road.lots ? 'lots' : true); placeBar(); }
+function startRoad(id = 0) { ui.place = null; view.setGhost(null); closePanel(); ui.road = {}; setPen('move'); const b = C.find(S, id) || (tour.on && S.buildings.find((x) => x.far)); const w = tour.way(b); if (w) view.lookAt(w, w.d); else if (b) view.lookAt(b, Math.min(view.cam.td, 44)); placeBar(); hud(); inset(); }
 /** Dessin d'un quartier : même geste que les routes, avec un pinceau de deux cases. */
-function startLots() { ui.place = null; view.setGhost(null); closePanel(); ui.road = { erase: false, lots: true }; view.setPen('lots'); const b = (tour.spot && middle(tour.spot)) || suggest(S, 'residence', OFF + 9, OFF + 18) || S.buildings.find((x) => x.type === 'residence'); if (b) view.lookAt(b, tour.spot ? 60 : Math.max(46, Math.min(view.cam.td, 60))); placeBar(); hud(); inset(); }
+function startLots() { ui.place = null; view.setGhost(null); closePanel(); ui.road = { lots: true }; setPen('move'); const b = (tour.spot && middle(tour.spot)) || suggest(S, 'residence', OFF + 9, OFF + 18) || S.buildings.find((x) => x.type === 'residence'); if (b) view.lookAt(b, tour.spot ? 60 : Math.max(46, Math.min(view.cam.td, 60))); placeBar(); hud(); inset(); }
 /** Du coin touché au doigt : toute la zone, avec au moins la place d'une maison. */
 const boxOf = ([[a, b], [c, r]]) => [Math.min(a, c), Math.min(b, r), Math.max(a, c, Math.min(a, c) + 1), Math.max(b, r, Math.min(b, r) + 1)];
 function drawLots(cells, first, last) {
   if (!ui.road.erase) {
     if (first) ui.road.box = [cells[0], cells[0]]; if (!ui.road.box) return; if (cells.length) ui.road.box[1] = cells.at(-1); if (!last) return view.drawLots(boxOf(ui.road.box));
-    const r = Town.drawDistrict(S, boxOf(ui.road.box)); ui.road.box = null; view.drawLots(); if (r.error) fail(r); else { dirty = true; view.sync(); settle(); play('build', 0.35); toast(t(r.n > 1 ? 'quarter_ok' : 'quarter_ok1', { n: num(r.n) }), 'good', [t('road_undo'), () => act('undo')]); } placeBar(); hud(); return;
+    const r = Town.drawDistrict(S, boxOf(ui.road.box)); ui.road.box = null; view.drawLots(); if (r.error) fail(r); else { dirty = true; view.sync(); settle(); play('build', 0.35); toast(t(r.n > 1 ? 'quarter_ok' : 'quarter_ok1', { n: num(r.n) }), 'good', [t('road_undo'), () => act('undo')]); setPen('move'); } placeBar(); hud(); return;
   }
   if (first || !S.undo?.lots) S.undo = { lots: S.lots }; const r = Town.editLots(S, cells, false);
   if (r.n) { dirty = true; ui.road.did = true; view.drawLots(); play('click', 0.2); } else if (r.error && first) fail(r); placeBar(); hud();
 }
 /** Ce que l'on trouve sur la case touchée, et les bâtiments qui s'en servent. */
 function tellLand(kind) {
-  const list = Object.keys(BUILDINGS).filter((k) => BUILDINGS[k].terrain === kind).map((k) => (C.available(S, k) ? t(k) : t('g_later', { x: t(k), n: BUILDINGS[k].from }))); toast(t('g_for', { x: t(`g_${kind}`), y: list.join(', ') })); play('click', 0.3);
+  const list = Object.keys(BUILDINGS).filter((k) => groundOf(k) === kind).map((k) => (C.available(S, k) ? t(k) : t('g_later', { x: t(k), n: BUILDINGS[k].from }))); toast(t('g_for', { x: t(`g_${kind}`), y: list.join(', ') })); play('click', 0.3);
 }
 function endRoad() { ui.road = null; view.setPen(false); placeBar(); hud(); inset(); }
 function roadBar() {
-  const lots = ui.road.lots; const far = lots ? [] : S.buildings.filter((b) => b.far); const seg = (e, k) => `<button type="button" data-a="pen" data-v="${e}" aria-pressed="${ui.road.erase === !!e}">${ic(e ? 'erase' : lots ? 'home' : 'route')}<span>${t(k)}</span></button>`;
-  put('placebar', `<div class="pinfo"><b>${t(lots ? 'quarter_t' : 'road_t')}</b><p>${lots ? t(ui.road.erase ? 'quarter_erase' : 'quarter_hint') : far.length ? t('road_need', { x: [...new Set(far.map((b) => t(b.type)))].slice(0, 2).join(', ') }) : t('road_hint')}</p></div><div class="seg pens">${seg(0, lots ? 'quarter_draw' : 'road_draw')}${seg(1, 'road_erase')}</div><button type="button" class="btn soft" data-a="undo" ${S.undo ? '' : 'aria-disabled="true"'}>${ic('undo')}<span>${t('road_undo')}</span></button><button type="button" class="btn main" data-a="endroad">${ic('check')}<span>${t('road_end')}</span></button>`);
+  const lots = ui.road.lots; const far = lots ? [] : S.buildings.filter((b) => b.far); const mode = ui.road.mode; const seg = (e, icon) => `<button type="button" data-a="pen" data-v="${e}" aria-pressed="${mode === e}">${ic(icon)}<span>${t(`pen_${e}`)}</span></button>`;
+  put('placebar', `<div class="pinfo"><b>${t(lots ? 'quarter_t' : 'road_t')}</b><p>${mode === 'move' ? t(lots ? 'pen_move_l' : 'pen_move_r') : lots ? t(ui.road.erase ? 'quarter_erase' : 'quarter_hint') : far.length ? t('road_need', { x: [...new Set(far.map((b) => t(b.type)))].slice(0, 2).join(', ') }) : t('road_hint')}</p></div><div class="seg pens">${seg('move', 'move')}${seg('draw', lots ? 'home' : 'route')}${seg('erase', 'erase')}</div><button type="button" class="btn soft" data-a="undo" ${S.undo ? '' : 'aria-disabled="true"'}>${ic('undo')}<span>${t('road_undo')}</span></button><button type="button" class="btn main" data-a="endroad">${ic('check')}<span>${t('road_end')}</span></button>`);
 }
 function drawRoad(cells, first, last) {
   if (!ui.road) return; if (ui.road.lots) return drawLots(cells, first, last); if (first) ui.road.bad = null; const far = S.buildings.filter((b) => b.far); if (cells.length) { const keep = !first && S.undo?.roads; const r = C.editRoads(S, cells, !ui.road.erase, !!keep); if (r.n) { dirty = true; ui.road.did = true; view.sync(); play('click', 0.25); } else if (r.error) ui.road.bad = r; }
@@ -233,7 +235,7 @@ function intro(n) { if (n > 1) { S.flags.tuto = 99; if (S.slot === 'campagne') S
 function modal(html) { modalOpen = true; $('modal').hidden = false; $('mbox').innerHTML = html; ($('mbox').querySelector('.hint') || $('mbox').querySelector('button'))?.focus({ preventScroll: true }); }
 function closeModal() { modalOpen = false; $('modal').hidden = true; }
 /** Ce qui freine un bâtiment, montré à côté de son icône. */
-function trouble(b) { if (b.far) return { cls: 'bad', html: ic('route') }; if (b.susp) return { cls: 'bad', html: ic('zzz') }; if (b.paused) return { cls: 'calm', html: ic('pause') }; const need = homeLack(S, b); if (need) return { cls: 'warn', html: ic(needIcon(need)) }; const f = S.flow?.b.get(b.id); const c = f?.causes[0]; if (!c || c.k === 'demande') return null; if (SERVICES[c.k] && c.v < 0.95) return { cls: 'warn', html: ic(c.k) }; if (c.k === 'travail' && c.v < 0.95) return { cls: 'warn', html: ic(Object.keys(f.jobs)[0]) }; if (c.k === 'intrant' && c.v < 0.6 && f.want > 0.5) return { cls: 'warn', html: ic(c.res) }; return null; }
+function trouble(b) { if (b.lock && !b.far) return homeLack(S, b) ? { cls: 'warn', html: ic(needIcon(homeLack(S, b))) } : { cls: 'calm', html: ic('cadenas') }; if (b.far) return { cls: 'bad', html: ic('route') }; if (b.susp) return { cls: 'bad', html: ic('zzz') }; if (b.paused) return { cls: 'calm', html: ic('pause') }; const need = homeLack(S, b); if (need) return { cls: 'warn', html: ic(needIcon(need)) }; const f = S.flow?.b.get(b.id); const c = f?.causes[0]; if (!c || c.k === 'demande') return null; if (c.k === 'place') return fullOf(S).includes(f.res) ? { cls: 'calm', html: ic('stock') } : null; if (SERVICES[c.k] && c.v < 0.95) return { cls: 'warn', html: ic(c.k) }; if (c.k === 'travail' && c.v < 0.95) return { cls: 'warn', html: ic(Object.keys(f.jobs)[0]) }; if (c.k === 'intrant' && c.v < 0.6 && f.want > 0.5) return { cls: 'warn', html: ic(c.res) }; return null; }
 function settle() { const ev = E.settle(S); if (ev.length) tell([{ ...ev[0], land: S.land }]); }
 function select(id) { const b = C.find(S, id); if (!b) return; const from = ui.panel && ui.panel.k !== 'building' ? ui.panel : null; openPanel({ k: 'building', id, from }); view.select(id); view.lookAt(b); play('click', 0.3); hud(); }
 
@@ -261,11 +263,11 @@ function act(a, v, w, el) {
     case 'aside': { const b = C.find(S, +v); if (!b) break; for (const [r, q] of Object.entries(C.upgradeMats(b))) if (S.stock[r] < q) C.setAside(S, r, q); after({ ok: true }, 'click'); toast(t('aside_ok'), 'good'); break; } case 'unaside': after(C.setAside(S, v, 0), 'click'); break;
     case 'build': if (v === 'residence') { startLots(); break; } startPlace(v); break; case 'move': startPlace(C.find(S, +v).type, +v); break; case 'noplace': endPlace(); break;
     case 'place': { const p = ui.place; if (!p) break; const r = p.id ? C.move(S, p.id, p.c, p.r) : C.build(S, p.type, p.c, p.r); if (r.error) return fail(r); endPlace(); settle(); view.sync(); play('build', 0.35); dirty = true; hud(); const b = p.id ? C.find(S, p.id) : r.b; if (b.far) { startRoad(b.id); break; } if (!p.id ) toast(t(p.type), 'good', [t('undo'), () => act('undo')]); break; }
-    case 'quarter': startLots(); break; case 'roads': startRoad(+v || 0); break; case 'endroad': endRoad(); break; case 'pen': ui.road.erase = v === '1'; placeBar(); break; case 'undo': { const u = C.undo(S); if (!u.error) { view.sync(); view.drawLots(); play('click'); dirty = true; if (ui.road) placeBar(); hud(); } break; }
+    case 'quarter': startLots(); break; case 'roads': startRoad(+v || 0); break; case 'endroad': endRoad(); break; case 'pen': setPen(v); play('click', 0.3); hud(); break; case 'undo': { const u = C.undo(S); if (!u.error) { view.sync(); view.drawLots(); play('click'); dirty = true; if (ui.road) placeBar(); hud(); } break; }
     case 'guide-ok': guide.ok(); play('click', 0.3); hud(); break; case 'tour-skip': tour.skip(); play('click', 0.3); hud(); break; case 'replay': closePanel(); delete S.flags.tour; intro(0); break; case 'intro': play('click', 0.3); intro(+v); break;
     case 'drop': if (ui.panel && !wide()) { closePanel(); ui.drop = v; } else ui.drop = ui.drop === v ? '' : v; prefs.drop = ui.drop === 'time' ? '' : ui.drop; Store.prefs.set('prefs', prefs); play('click', 0.3); hud(); break;
     case 'select': select(+v); break; case 'res': openPanel({ k: 'res', r: v, from: ui.panel && ui.panel.k !== 'res' ? ui.panel : ui.panel?.from }); break;
-    case 'upgrade': { const r = C.upgrade(S, +v); if (r.error === 'matiere') r.aside = +v; after(r); } view.select(+v); break; case 'pause': after(C.setPaused(S, +v, E.running(C.find(S, +v))), 'click'); break; case 'lock': after(C.setLock(S, +v, !C.find(S, +v).lock), 'click'); break;
+    case 'upgrade': { const r = C.upgrade(S, +v); if (r.error === 'matiere') r.aside = +v; after(r); } view.select(+v); break; case 'pause': after(C.setPaused(S, +v, E.running(C.find(S, +v))), 'click'); break; case 'hold': after(C.setHold(S, +v, !C.find(S, +v).hold), 'click'); break; case 'enlarge': { const r = C.enlarge(S, +v); if (r.error) return fail(r); view.sync(); view.pop(+v); after(r, 'build'); break; } case 'lock': after(C.setLock(S, +v, !C.find(S, +v).lock), 'click'); break;
     case 'promote': { const b = C.find(S, +v); const was = b.lock; b.lock = false; const r = C.promote(S, +v); if (r.error) b.lock = was; after(r); break; }
     case 'demolish': if (ui.sure !== `d${v}`) { ui.sure = `d${v}`; draw(true); break; } C.demolish(S, +v); ui.sure = ''; closePanel(); view.sync(); play('build', 0.3); dirty = true; hud(); break;
     case 'sell': { const r = C.sell(S, v, 10); if (after(r, 'coin')) toast(t('m_sold', { n: num(r.gain) }), 'good'); break; } case 'buy': { const r = C.buy(S, v, 10); if (after(r, 'click')) toast(t('m_bought', { n: num(r.cost) })); break; }
@@ -289,7 +291,6 @@ function act(a, v, w, el) {
     case 'trade': C.setAutosell(S, v, w === 'sell'); after(C.setAutobuy(S, v, w === 'buy' ? 20 : 0), 'click'); break; case 'autobuy': after(C.setAutobuy(S, v, Math.max(5, (S.autobuy[v] || 0) + Number(w))), 'click'); break;
     case 'deal': { const r = C.deal(R, +v); if (after(r, 'coin')) toast(t(r.later ? 'm_deal2' : 'm_deal'), 'good'); break; }
     case 'buyship': after(C.buyShip(R), 'done'); break; case 'load': after(C.loadShip(R, +v, w), 'click'); break; case 'sellship': if (ui.sure !== `n${v}`) { ui.sure = `n${v}`; draw(true); break; } ui.sure = ''; after(C.sellShip(R, +v), 'coin'); break;
-    case 'stay': after(Town.setStay(S, v, !S.stay[v]), 'click'); break;
     case 'koback': Store.read(`${keyOf()}:sain`).then((env) => { closeModal(); if (!env) return hello(); const st = Store.open(env); st.broke = 0; use(st, { seen: meta.seen, sum: meta.sum }); dirty = true; return null; }); break;
     case 'more': ui.more = !ui.more; play('click', 0.3); draw(true); break;
     case 'bookclear': if (ui.sure !== 'book') { ui.sure = 'book'; draw(true); break; } ui.sure = ''; for (const k of Object.keys(answers)) delete answers[k]; Store.prefs.set('carnet', answers); draw(true); break;
@@ -370,9 +371,9 @@ function report(seconds) {
 
 const hooks = {
   onRoad: drawRoad,
-  onTap(hit) { if (hit.id) select(hit.id); else if (hit.site) { if (ui.panel?.k !== 'site') act('tab', 'site'); } else if (hit.zone >= 0 && R.stage >= 1) act('zone', hit.zone); else { closePanel(); if (hit.land) tellLand(hit.land); } },
-  /** Icône posée sur chaque gisement encore libre. */
-  landTag: (kind) => ic(P.LODE[kind] || kind),
+  onTap(hit) { if (ui.road) return toast(t('pen_first'), ''); if (hit.lot) { openPanel({ k: 'lots' }); play('click', 0.3); return; } if (hit.id) select(hit.id); else if (hit.site) { if (ui.panel?.k !== 'site') act('tab', 'site'); } else if (hit.zone >= 0 && R.stage >= 1) act('zone', hit.zone); else { closePanel(); if (hit.land) tellLand(hit.land); } },
+  /** Sur un quartier où rien ne se construit : ce que les habitants attendent. */
+  lotTag: () => (ui.wait ? { ...ui.wait, html: `${ic('home')}<b>${t('lot_wait')}</b>${ic(ui.wait.icon)}` } : null),
   /** Prix affiché au milieu de chaque zone que l'on peut acheter. */
   zoneTag() { if (R.stage < 2 && !S.land) return null; const n = C.nextZonePrice(S); return { cls: `zone ${S.credits >= n ? 'ok' : ''}`, html: `${ic('plus')}<b>${short(n)}</b>` }; },
   onGhost(c, r) { if (!ui.place) return; ui.place.c = c; ui.place.r = r; view.setGhost(ui.place); placeBar(); }, fpsCap: () => (prefs.saver ? 30 : 60),

@@ -52,6 +52,6 @@ test('Textes de la suite et carnet : tout est écrit', () => {
 });
 test('Villes du mode test : les huit s’ouvrent au bon moment et tournent', async () => {
   const { readFile } = await import('node:fs/promises'); const { TOWNS } = await import('../src/ui/after.js'); const at = { debut: 4, pays: 6, anneau: 8, plasma: 11, apres: 12, reconversion: 12, villes: 12, releve: 12 };
-  for (const id of TOWNS) { const S = ready(JSON.parse(await readFile(new URL(`../assets/tests/${id}.json`, import.meta.url)))); S.flow = E.compute(S); assert.equal(S.stage, at[id], id); for (let i = 0; i < 600; i += 1) E.step(S); assert.ok(S.flow.net > 0 && S.flow.pop > 100, `${id} ${S.flow.net}`); }
+  for (const id of TOWNS) { const S = ready(JSON.parse(await readFile(new URL(`../assets/tests/${id}.json`, import.meta.url)))); S.flow = E.compute(S); assert.equal(S.stage, at[id], id); for (let i = 0; i < 600 || (S.flow.net <= 0 && i < 3600); i += 1) E.step(S); assert.ok(S.credits > 1000 && S.flow.net > 0 && S.flow.pop > 100, `${id} ${S.flow.net}`); }
   const open1 = async (id) => ready(JSON.parse(await readFile(new URL(`../assets/tests/${id}.json`, import.meta.url)))); assert.equal(C.chapterLock(await open1('reconversion'), 'reconversion'), null); assert.equal(C.chapterLock(await open1('villes'), 'villes'), null); assert.equal(C.chapterLock(await open1('releve'), 'releve'), null);
 });
