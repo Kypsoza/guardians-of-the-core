@@ -33,6 +33,7 @@ export function migrate(S) { // ajoute ici chaque évolution de format, sans jam
   S.done ??= []; S.sites ??= {}; S.ways ??= {}; S.crew ??= {}; S.project ??= null; S.hold ??= 0;
   // V8 : quartiers et impôts
   if (!S.tax) S.flags.old8 = true; S.tax ??= { h: TAX.base, e: TAX.base }; for (const T of [S, ...Object.values(S.lands || {})]) { T.lots ??= lotsOf(T); T.stay ??= {}; T.autobuy ??= {}; } S.ships ??= []; S.merchant ??= null;
+  S.mis ??= {}; // V9 : missions facultatives
   for (const L of Object.values(S.lands || {})) for (const r of RES_KEYS) { L.stock[r] ??= 0; L.reserve[r] ??= RES[r].reserve; }
   return attachAll(S);
 }

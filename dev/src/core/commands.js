@@ -13,7 +13,7 @@ export function newGame({ mode = 'normal', seed = Math.floor(Math.random() * 1e9
     v: 2, id, slot, seed, mode, time: 0, credits: MODES[mode].start, pr: 0, advance: 0, redress: 0, stage: 0, site: {}, feedSite: true,
     stock: { ...zero(), pierre: 20, bois: 10, repas: 40 }, reserve: Object.fromEntries(RES_KEYS.map((r) => [r, RES[r].reserve])), autosell: {},
     buildings: [], nextId: 1, roads: startRoads(), sat: { repas: 1, commerce: 1, eau: 1, courant: 1, mobilier: 1, dechets: 1, entretien: 1, vetements: 1, electronique: 1, sante: 1, savoirs: 1 }, relief: 0, gv: 2, occ: 1, hunger: 0, restore: 0, promo: 0,
-    techs: [], seenTech: [], orders: [], ordersDone: 0, orderSeq: 0, priority: 'equilibre', speed: 1, goal: 0, flags: {}, made: {}, hist: [], zones: [], partners: {}, lands: {}, prog: {}, chal: {}, held: 0, event: null, done: [], sites: {}, ways: {}, project: null, hold: 0, crew: {}, tax: { h: TAX.base, e: TAX.base }, lots: [], stay: {}, autobuy: {}, ships: [], merchant: null,
+    techs: [], seenTech: [], orders: [], ordersDone: 0, orderSeq: 0, priority: 'equilibre', speed: 1, goal: 0, flags: {}, made: {}, hist: [], zones: [], partners: {}, lands: {}, prog: {}, chal: {}, held: 0, event: null, done: [], sites: {}, ways: {}, project: null, hold: 0, crew: {}, tax: { h: TAX.base, e: TAX.base }, lots: [], stay: {}, autobuy: {}, ships: [], merchant: null, mis: {},
   };
   const put = (type, c, r) => { const b = make(S, type, c, r); S.buildings.push(b); return b; };
   for (const [type, c, r] of [['mairie', 12, 16], ['residence', 9, 16], ['residence', 9, 18], ['residence', 12, 18], ['marche', 14, 16]]) put(type, OFF + c, OFF + r);
