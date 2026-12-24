@@ -1,11 +1,11 @@
 // La ville vit toute seule : le joueur dessine des quartiers, les habitants y bâtissent leurs maisons,
 // et changent de métier quand les biens et les services suivent. Aucun rendu ici.
-import { NEEDS, SIZE, N, TAX, CAMP, HOME_MATS } from './data.js';
+import { NEEDS, SIZE, N, TAX, LEAVE, JOBS, PEOPLE, CAMP, HOME_MATS } from './data.js';
 import { terrain, key, inside, mine, network, linked, occupancy, placeError, roadError, footprint } from './world.js';
 import { relink } from './commands.js';
-import { compute, fork, homesOf, reserveOf } from './economy.js';
+import { compute, fork, homesOf, keepOf, reserveOf } from './economy.js';
 
-export const GROW = { every: 18, idle: 24, share: 0.3, pioneers: CAMP.people, soon: 6 }; // secondes entre deux maisons ; au-delà de ces chômeurs, plus personne n'arrive
+export const GROW = { every: 18, pioneers: CAMP.people, soon: 6 }; // secondes entre deux maisons 
 const homes = (S) => S.buildings.filter((b) => b.type === 'residence');
 
 /** Peint (on) ou efface des cases de quartier. Les maisons déjà bâties restent : on les démolit à part. */
@@ -96,10 +96,9 @@ function lacks(S, next, all = false) {
   const out = []; if (T.r.repas.made < T.r.repas.demand - 0.05) out.push('repas'); if (T.cov.eau < 0.99) out.push('eau');
   if (T.care.commerce.cap < T.care.commerce.need - 1e-6) out.push('commerce'); if (T.serv.courant.cov < 0.99) out.push('courant'); return all ? out : out[0] || null;
 }
-const idle = (S) => S.flow.jobs.o.have - S.flow.jobs.o.used;
-const tooIdle = (S) => idle(S) > GROW.idle + S.flow.jobs.o.have * GROW.share;
+const tooIdle = (S) => S.flow.idle > LEAVE.idle + S.flow.hab.reduce((n, x) => n + x, 0) * PEOPLE.work * LEAVE.share;
 /** Travailleurs sans poste, quand ils sont trop nombreux pour que la ville grandisse encore. Sinon 0. */
-export const jobless = (S) => (S.flow && !S.land && tooIdle(S) ? Math.floor(idle(S)) : 0);
+export const jobless = (S) => (S.flow && !S.land && tooIdle(S) ? Math.floor(S.flow.idle) : 0);
 
 /** Prochaine maison à agrandir, payée avec le surplus : jamais avec ce que le joueur garde en réserve. `res` : ce qui manque. */
 function nextSize(S) {
@@ -112,19 +111,19 @@ export const isNew = (S) => { const n = S.flow.popMax; return n === 0 || (n < GR
 const after = (S, p, b) => (p ? [...S.buildings, { id: -1, type: 'residence', c: p.c, r: p.r, lvl: 1, act: 1 }] : S.buildings.map((x) => (x === b ? bigger(x) : x)));
 /** Toutes les conditions pour qu'une maison de plus se construise, dans l'ordre où le jeu les regarde : [{ k, ok }]. */
 export function conditions(S) {
-  if (!S.flow) return []; const p = nextLot(S); const first = isNew(S); const g = p ? null : nextSize(S); const out = [{ k: 'place', ok: !!p || !!g?.mats }, { k: 'impots', ok: S.tax.h < TAX.stop }]; if (first) return out;
+  if (!S.flow) return []; const p = nextLot(S); const first = isNew(S); const g = p ? null : nextSize(S); const out = [{ k: 'place', ok: !!p || !!g?.mats }, { k: 'impots', ok: S.tax.o < TAX.stop }]; if (first) return out;
   const short = lacks(S, after(S, p, g?.b), true); const miss = (n) => (short || []).includes(n) || (n === 'courant' ? S.flow.serv.courant.cov < 0.99 : S.sat[n] < NEEDS.ok);
   return [...out, ...['repas', 'eau', 'commerce', 'courant'].map((k) => ({ k, ok: !miss(k) && (k !== 'repas' || S.occ >= 0.98) })), { k: 'emploi', ok: !tooIdle(S) }];
 }
 /** Pourquoi personne ne s'installe en ce moment. { ok } : une maison arrive bientôt. */
 export function growthBlock(S) {
-  if (!S.flow) return null; if (S.tax.h >= TAX.stop) return { why: 'impots' };
+  if (!S.flow) return null; if (S.tax.o >= TAX.stop) return { why: 'impots' };
   const p = nextLot(S); if (isNew(S)) return p ? { ok: true, p } : { why: 'place' };
-  for (const n of ['repas', 'eau', 'commerce']) if (S.sat[n] < NEEDS.ok) return { why: n }; if (S.occ < 0.98) return { why: 'repas' };
+  for (const n of ['repas', 'eau', 'commerce']) if (S.sat[n] < NEEDS.ok) return { why: n }; if (S.occ < 0.98) return { why: 'repas' }; if (keepOf(S, 0) < 0.98) return { why: S.fled ? 'emploi' : 'impots' };
   if (tooIdle(S)) return { why: 'emploi' };
   const g = p ? null : nextSize(S); if (g?.why) return { why: 'place', res: g.res }; const why = lacks(S, after(S, p, g?.b)); return why ? { why } : { ok: true, p, g };
 }
-const waitOf = (S) => (S.flow && isNew(S) ? GROW.soon : GROW.every) * (1 + Math.max(0, S.tax.h - TAX.base) / 5);
+const waitOf = (S) => (S.flow && isNew(S) ? GROW.soon : GROW.every) * (1 + Math.max(0, S.tax.o - TAX.base) / 5);
 /** Secondes avant la prochaine maison. */
 export const nextIn = (S) => Math.max(1, Math.ceil(waitOf(S) - (S.settle || 0)));
 /** Une maison de plus, ou une maison plus grande quand le quartier est plein. */
@@ -136,7 +135,9 @@ export function growTown(S, dt, push) {
 }
 /** Ce qui manquerait à la ville si cette maison changeait de métier (null si tout suit). */
 export const canClimb = (S, b) => lacks(S, S.buildings.map((x) => (x === b ? { ...x, lvl: x.lvl + 1, act: x.lvl + 1 } : x)));
-export const setTax = (S, k, v) => { S.tax = { ...S.tax, [k]: Math.max(0, Math.min(TAX.max, Math.round(v))) }; S.flow = compute(S); return { ok: true }; };
-export const forecastTax = (S, k, v) => compute(fork(S, { tax: { ...S.tax, [k]: v } })).net;
+/** `k` : un métier, 'e' pour les entreprises, ou 'h' pour tous les habitants d'un coup. */
+const taxed = (S, k, v) => ({ ...S.tax, ...Object.fromEntries((k === 'h' ? JOBS : [k]).map((x) => [x, v])) });
+export const setTax = (S, k, v) => { S.tax = taxed(S, k, Math.max(0, Math.min(TAX.max, Math.round(v)))); S.flow = compute(S); return { ok: true }; };
+export const forecastTax = (S, k, v) => compute(fork(S, { tax: taxed(S, k, v) })).net;
 export const lotsFree = (S) => !!nextLot(S);
 export const crowd = (S) => homes(S).reduce((n, b) => n + homesOf(b), 0);

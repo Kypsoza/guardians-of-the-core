@@ -2,7 +2,7 @@
 import { BUILDINGS, NEEDS, SERVICES, SERVICE_KEYS, JOBS, PARTS, LANDS, SCIENTISTS, N, RES, RES_KEYS } from './data.js';
 import { terrain, mine, zoneOpen, zoneContent, zoneBox, ZONES } from './world.js';
 import { PROJECTS, SITE_KEYS, MISSIONS_FOR_CITIES, CITIES_FOR_END } from './chapters.js';
-import { storeCap, running, def, reserveOf } from './economy.js';
+import { capFor, safeCap, running, def, reserveOf } from './economy.js';
 
 const SOON = 12; // minutes de repas restantes avant de prévenir
 const count = (S, type) => S.buildings.filter((b) => b.type === type && !b.far).length;
@@ -51,7 +51,7 @@ export const makerOf = (S, r) => Object.keys(BUILDINGS).find((k) => BUILDINGS[k]
 /** Remède à un service saturé : relancer une installation arrêtée, sinon en construire une. */
 export function serviceFix(S, k) { const off = S.buildings.find((b) => def(b).serv?.[k] && !running(b) && !b.far); return off ? { idle: off.id } : { build: SERVICES[k].maker }; }
 /** Produits dont la place est prise et que la ville n'utilise pas assez vite : leurs usines ralentissent. */
-export const fullOf = (S) => RES_KEYS.filter((r) => !RES[r].part && S.stock[r] >= storeCap(S) - 0.5 && S.flow.r[r].cap > S.flow.r[r].demand + 0.5);
+export const fullOf = (S) => RES_KEYS.filter((r) => !RES[r].part && capFor(S, r) && S.stock[r] >= capFor(S, r) - 0.5 && S.flow.r[r].cap > S.flow.r[r].demand + 0.5);
 export function alerts(S) {
   const F = S.flow; const A = []; if (!F) return A;
   if (S.sat.repas < NEEDS.ok || (F.r.repas.made < F.r.repas.demand - 0.05 && (S.stock.repas < reserveOf(S, 'repas') * 0.4 || S.stock.repas / (F.r.repas.demand - F.r.repas.made) < SOON))) A.push({ id: 'repas', soon: S.sat.repas >= NEEDS.ok, big: S.sat.repas < NEEDS.low, n: Math.round(S.sat.repas * 100), min: Math.max(1, Math.round(S.stock.repas / Math.max(0.05, F.r.repas.demand - F.r.repas.made))), fix: bottleneck(S, 'repas') });
@@ -65,7 +65,8 @@ export function alerts(S) {
   for (const k of JOBS) if (F.jobs[k].need > F.jobs[k].have + 0.05) A.push({ id: `jobs_${k}`, big: false, n: Math.ceil(F.jobs[k].need - F.jobs[k].have), fix: k === 'o' ? { build: 'residence' } : { open: 'habitants' } });
   if (F.net < 0) A.push({ id: 'solde', big: S.credits < -F.net * 3, n: Math.round(-F.net), min: Math.floor(S.credits / -F.net), fix: { open: 'bilan' } });
   const off = S.buildings.filter((b) => b.susp); if (off.length) A.push({ id: 'veille', big: true, n: off.length, fix: { idle: off[0].id } });
-  const full = fullOf(S); if (full.length) A.push({ id: 'stock', n: full.length, list: full, fix: { build: 'entrepot' } });
+  const full = fullOf(S); if (full.length) A.push({ id: 'stock', n: full.length, list: full, fix: { build: RES[full[0]].danger ? 'depot' : 'entrepot' } });
+  const bare = safeCap(S) ? null : S.buildings.find((b) => running(b) && Object.keys(def(b).out || {}).some((r) => RES[r].danger)); if (bare) A.push({ id: 'coffre', big: false, n: 1, at: bare.id, fix: { build: 'depot' } });
   return A;
 }
 /** Manques d'une usine : la première matière qui fait défaut dans sa chaîne, avec le bâtiment qui l'attend. Les besoins des habitants sont déjà dans `alerts`. */

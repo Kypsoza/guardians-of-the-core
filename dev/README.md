@@ -71,6 +71,8 @@ Premiers pas (version 0.6.2) : `src/ui/tour.js` montre avec un doigt où toucher
 
 Quartiers, maisons et surplus (version 0.6.3) : tracer une route ou un quartier commence par « Déplacer » ; `planDistrict` ne laisse plus de case sans rue. Une maison a une taille (`size`, places) et un type d'habitants (`lvl`) séparés, avec un verrou chacun (`hold`, `lock`). Une usine produit à fond tant que son produit a de la place (`storeCap`, par produit) ; l'entrepôt ajoute de la place et ouvre le comptoir (`tradeOpen`). Travailleurs, courant, eau et matières servent d'abord ce que la ville demande (`must` dans `compute`), puis le surplus. Fertilité et nappe (`field`, `richAt`) sont en couleur seulement pendant la pose d'un bâtiment. Les textes sont dans `texts10.js`.
 
+Entrepôts, impôts et chômage (version 0.6.4) : l'entrepôt (`store`) donne de la place à chaque produit et le comptoir (`trade`) ouvre le commerce, sans dépendre l'un de l'autre. Les matières dangereuses (`danger` : deutérium, tritium) vont dans le dépôt sécurisé (`safe`, `safeCap`) ; sans lui, leurs usines ne démarrent pas (cause `coffre`), et elles ne se vendent pas. Chaque métier paie pour les biens qu'il reçoit (`PEOPLE.give`, `payOf`) avec son propre taux (`S.tax`), et chaque usine selon le rang de son produit (`QUALITY`). `leaving` fait partir les habitants trop taxés (`TAX.flee`) ou trop longtemps sans travail (`LEAVE`, `wait` selon le mode) ; au-dessus de `TAX.base`, les usines produisent moins.
+
 ## Numéros de version
 
 Le jeu reste en 0.x tant qu'il est en développement. Les anciens numéros (5.1 à 9.2) étaient des numéros d'essai : la 9.2.0 devient la base de la 0.6.

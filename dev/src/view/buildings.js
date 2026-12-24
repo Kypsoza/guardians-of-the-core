@@ -47,6 +47,18 @@ function quarryPit() { const g = new Shape(); const t = [[1.5, 0xe9d9b6], [1.15,
 function mineShaft() { const g = new Shape(); g.box(-0.55, 0, -0.65, 2.0, 0.75, 1.7, 0xa9745a, 0.18).box(-0.7, 0.75, -0.8, 1.2, 0.5, 1.0, 0xbb8468, 0.16).box(-0.45, 0, 0.21, 0.62, 0.66, 0.08, 0x2a2320).box(-0.8, 0, 0.26, 0.1, 0.72, 0.1, wood).box(-0.1, 0, 0.26, 0.1, 0.72, 0.1, wood).box(-0.45, 0.7, 0.26, 0.86, 0.1, 0.12, wood); g.box(-0.6, 0.02, 0.9, 0.05, 0.04, 1.3, 0x5a6478).box(-0.3, 0.02, 0.9, 0.05, 0.04, 1.3, 0x5a6478).box(-0.45, 0.06, 1.0, 0.46, 0.3, 0.5, 0x3c4a63, 0.04).box(-0.45, 0.32, 1.0, 0.36, 0.1, 0.4, 0xb4664a, 0.04); return g; }
 function headframe() { const g = new Shape(); for (const [x, z] of [[-0.3, -0.3], [0.3, -0.3], [-0.3, 0.3], [0.3, 0.3]]) g.box(x, 0, z, 0.1, 1.9, 0.1, 0xffb61b); g.box(0, 0.9, 0, 0.72, 0.08, 0.72, 0xe09a10).box(0, 1.85, 0, 0.85, 0.12, 0.85, 0xe09a10); return g; }
 function lab() { const g = new Shape(); g.box(0, 0, -0.4, 2.7, 1.05, 1.7, 0xf4f8fb, 0.08).box(0, 0.38, -0.4, 2.74, 0.34, 1.74, 0x3d8fd0).box(-0.6, 1.05, -0.4, 1.1, 0.5, 1.2, 0xe2ecf3, 0.06); for (let i = 0; i < 4; i += 1) { const a0 = i * 0.38; const a1 = (i + 1) * 0.38; g.cyl(0.65, 1.05 + Math.sin(a0) * 0.62, -0.4, Math.cos(a0) * 0.62, Math.cos(a1) * 0.62, (Math.sin(a1) - Math.sin(a0)) * 0.62, i % 2 ? 0x8fd8f2 : 0xbdeaf9, 16); } g.box(0, 0, 0.5, 0.5, 0.72, 0.1, 0x243b5e).cyl(-0.6, 1.55, -0.4, 0.03, 0.02, 0.9, 0xc4ced8, 5).ball(-0.6, 2.5, -0.4, 0.08, 0xff7d3a, 0.08, 6); return g; }
+function vault() { // dépôt sécurisé : bloc de béton, portes jaunes et noires, deux cuves
+  const g = new Shape(); g.box(-0.35, 0, -0.45, 2.3, 1.15, 1.7, 0xd5dbe2, 0.12).box(-0.35, 1.15, -0.45, 2.4, 0.14, 1.8, 0x8c97a8, 0.05).box(-0.35, 0, 0.42, 1.1, 0.9, 0.08, 0x3b4a63); for (let i = 0; i < 5; i += 1) g.box(-0.79 + i * 0.22, 0.9, 0.44, 0.22, 0.16, 0.08, i % 2 ? 0x24324c : 0xffc21f);
+  for (const z of [-0.95, 0.05]) g.cyl(1.3, 0, z, 0.4, 0.4, 1.0, 0xffc21f, 14).ball(1.3, 1.0, z, 0.4, 0xffd75a, 0.24, 10).cyl(1.3, 0.45, z, 0.415, 0.415, 0.14, 0x24324c, 14, false); return g;
+}
+function gasworks(hex) { // usine de gaz : bâtiment blanc à bandeau, colonnes et sphère
+  const g = new Shape(); g.box(-0.5, 0, -0.5, 2.0, 1.25, 1.7, 0xf4f8fb, 0.06).box(-0.5, 0.75, -0.5, 2.04, 0.22, 1.74, hex); for (const x of [0.85, 1.3]) g.cyl(x, 0, -1.05, 0.17, 0.17, 2.1, 0xc3ced9, 10).cyl(x, 1.7, -1.05, 0.18, 0.18, 0.16, hex, 10, false);
+  g.cyl(1.1, 0, 0.25, 0.1, 0.1, 0.4, 0x6b7b90, 8).ball(1.1, 0.85, 0.25, 0.52, hex, 0.52, 12).box(0.55, 0.5, 0.25, 0.7, 0.1, 0.1, 0x6b7b90); return g;
+}
+function tradeHouse() { // comptoir : halle ouverte à auvent rayé et enseigne à pièce
+  const g = new Shape(); g.box(-0.2, 0, -0.55, 2.4, 1.25, 1.4, WALL[1], 0.03); openings(g, -0.2, -0.55, 2.4, 1.4, 0.06, 1, 3); g.hip(-0.2, 1.25, -0.55, 2.4, 1.4, 0.55, TILE[0]); for (let i = 0; i < 6; i += 1) { const x = -1.4 + i * 0.4; g.quad([x, 0.72, 0.75], [x + 0.4, 0.72, 0.75], [x + 0.4, 1.02, 0.15], [x, 1.02, 0.15], i % 2 ? 0xffffff : 0xffb61b); }
+  g.box(1.35, 0, 0.7, 0.1, 1.7, 0.1, wood).cyl(1.35, 1.7, 0.7, 0.3, 0.3, 0.1, 0xffc21f, 16); return g;
+}
 function depot() { const g = new Shape(); g.box(0, 0, -0.45, 2.9, 1.3, 1.7, 0xdfe7ee, 0.03).gable(0, 1.3, -0.45, 2.9, 1.7, 0.45, 0x2678dc, 0.1, 0xdfe7ee); for (let i = 0; i < 3; i += 1) g.box(-0.95 + i * 0.95, 0, 0.4, 0.7, 0.85, 0.06, i % 2 ? 0xffb61b : 0x3b4a63); return g; }
 // Le socle raconte le niveau : pierre, puis bordure bleue (3), bornes lumineuses (6), et liseré doré avec fanions (10).
 const EDGE = [0xf6efe0, 0x5b9be0, 0x2456b8, 0xffb61b];
@@ -131,7 +143,7 @@ function parkGround() { const g = new Shape(); g.box(0, 0, 0, 3.72, 0.1, 3.72, 0
 
 export const CUSTOM = {
   'p/fusion': fusionPlant, 'p/modhall': moduleHall, 'p/s_module': () => sample('module'), ...Object.fromEntries(Object.entries(LAND_MARKS).map(([k, f]) => [`p/m_${k}`, f])),
-  'p/garage': garage, 'p/tools': tools, 'p/park': parkGround,
+  'p/vault': vault, 'p/gas_d': () => gasworks(0x56c4ee), 'p/gas_t': () => gasworks(0x6fd08c), 'p/trade': tradeHouse, 'p/garage': garage, 'p/tools': tools, 'p/park': parkGround,
   ...Object.fromEntries([0, 1, 2, 3].flatMap((k) => [[`p/plot${k || ''}`, () => plot(k)], [`p/garden${k || ''}`, () => garden(k)]])),
   'p/orecu': () => new Shape().ball(0, 0.1, 0, 0.42, 0x3aa68f, 0.34, 6).ball(0.4, 0.05, 0.2, 0.26, 0x62c6ad, 0.22, 5).ball(-0.3, 0.05, 0.3, 0.2, 0xc67c48, 0.2, 5), 'p/orech': () => new Shape().ball(0, 0.1, 0, 0.42, 0x2f3138, 0.34, 6).ball(0.4, 0.05, 0.2, 0.26, 0x43464f, 0.22, 5).ball(-0.3, 0.05, 0.3, 0.2, 0x24262c, 0.2, 5), 'p/dune': () => new Shape().cyl(0, 0, 0, 0.8, 0.1, 0.32, 0xfbe7ae, 10).cyl(0.5, 0, 0.3, 0.45, 0.06, 0.18, 0xf2d58a, 9),
   'p/cactus': () => new Shape().cyl(0, 0, 0, 0.16, 0.14, 1.25, 0x5b9a53, 8).box(0.28, 0.5, 0, 0.34, 0.14, 0.14, 0x5b9a53).box(0.4, 0.5, 0, 0.14, 0.45, 0.14, 0x68a95f).box(-0.26, 0.72, 0, 0.3, 0.13, 0.13, 0x5b9a53).box(-0.36, 0.72, 0, 0.13, 0.36, 0.13, 0x68a95f), 'p/cherry': () => new Shape().cyl(0, 0, 0, 0.11, 0.08, 0.9, 0x7a5442, 7).ball(0, 1.35, 0, 0.62, 0xf7a8c4, 0.46, 8).ball(0.36, 1.2, 0.2, 0.4, 0xfcc4d6, 0.32, 7).ball(-0.32, 1.22, -0.18, 0.42, 0xf28fb2, 0.32, 7),
@@ -171,6 +183,9 @@ export function parts(b) {
     case 'parc': add('p/park', 0, 0); add('fan/fountain-round', 0, 0, { w: 1.1, y: 0.1 }); add('p/plane', -1.15, -1.1, { s: 1.05 }); add('p/plane', 1.2, 1.15, { s: 0.95 }); add('nat/Tree_2_A_Color1', 1.25, -1.2, { h: 1.6 }); add('p/olive', -1.35, 1.35, { s: 0.95 }); add('p/lavender', -0.8, 1.0, { s: 0.42 }); add('p/lavender', 0.85, -1.05, { s: 0.36 }); add('p/cypress', 1.55, -0.55, { s: 0.6 }); break;
     case 'labo': add('p/garden', 0, 0); add('p/lab', 0, -0.2); add('p/solar', -1.2, 1.25); add('p/solar', -0.75, 1.25, { s: 0.9 }); add('p/cypress', 1.45, 1.3, { s: 0.75 }); if (up) add('p/solar', 1.2, 0.95); break;
     case 'entrepot': add('p/plot', 0, 0); add('p/depot', 0, -0.25); add('ind/shipping-container-a', -1.1, 1.3, { w: 1.0 }); add('fac/box-large', 0.1, 1.3, { w: 0.55 }); add('car/truck', 1.2, 1.2, { w: 0.62, rot: Math.PI }); if (up) { add('ind/shipping-container-c', -1.1, 1.3, { w: 1.0, y: 0.62 }); } break;
+    case 'depot': add('p/plot', 0, 0); add('p/vault', 0, 0); add('ind/shipping-container-c', -1.0, 1.35, { w: 0.9 }); add('car/truck', 0.6, 1.3, { w: 0.6, rot: Math.PI }); break;
+    case 'usine_d': case 'usine_t': add('p/plot', 0, 0); add(b.type === 'usine_d' ? 'p/gas_d' : 'p/gas_t', 0, 0); add('ind/detail-tank-large', -1.2, 1.15, { h: 0.9 }); add('car/truck', 0.3, 1.35, { w: 0.6, rot: Math.PI / 2 }); if (up) add('ind/detail-tank-large', -0.55, 1.15, { h: 0.9 }); break;
+    case 'comptoir': add('p/plot', 0, 0); add('p/trade', 0, 0); add('fac/box-large', -1.2, 1.3, { w: 0.5 }); add('fac/box-large', -0.6, 1.4, { w: 0.4 }); add('car/van', 0.5, 1.35, { w: 0.6, rot: Math.PI / 2 }); break;
     case 'clinique': add('p/plot', 0, 0); add('p/clinic', 0, -0.1); add('car/van', 1.2, 1.25, { w: 0.6, rot: Math.PI / 2 }); add('p/olive', -1.35, 1.25, { s: 0.8 }); if (up) add('p/solar', -0.3, 1.4); break;
     case 'ecole': add('p/garden', 0, 0); add('p/school', 0, 0); add('p/plane', -1.25, 1.15, { s: 0.85 }); add('com/detail-parasol-a', 1.1, 1.2, { w: 0.75 }); if (up) add('p/lavender', 0.1, 1.45, { s: 0.36 }); break;
     case 'ferme_fibres': add('p/garden', 0, 0); add('p/fibre', -0.6, 0, { y: 0.02 }); add('p/barn', 1.05, -0.95, { s: 0.85 }); add('car/tractor', 1.05, 1.15, { w: 0.6, rot: 2.6 }); if (up) add('res/Textiles_Stack_Large', 1.4, 0.15, { w: 0.55 }); break;
