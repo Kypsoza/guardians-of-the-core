@@ -4,13 +4,13 @@ import assert from 'node:assert/strict';
 import * as C from '../src/core/commands.js';
 import * as E from '../src/core/economy.js';
 import { migrate } from '../src/core/save.js';
-import { BUILDINGS, STAGES } from '../src/core/data.js';
+import { BUILDINGS, STAGES, PREP, RES_KEYS } from '../src/core/data.js';
 import { prereqs, chainOf, linkState } from '../src/core/goals.js';
 import { MISSION_KEYS, MISSIONS, missions, checkMissions, takeMission } from '../src/core/missions.js';
 import { signals, hint } from '../src/ui/advice.js';
 import { LESSON_IDS } from '../src/ui/guide.js';
 import { TEXTS } from '../src/core/i18n.js';
-import { suggest } from '../src/core/world.js';
+import { suggest, network } from '../src/core/world.js';
 import { editLots } from '../src/core/town.js';
 
 /** Dessine un quartier de `n` maisons au bord de la route. */
@@ -41,9 +41,20 @@ test('Terrain vide : un quartier au bord d’une route fait venir 40 habitants, 
   const S = C.newGame({ seed: 7 }); draw(S, 8); for (let i = 0; i < 40; i += 1) E.step(S); assert.equal(S.flow.pop, 40); for (let i = 0; i < 300; i += 1) E.step(S); assert.equal(S.flow.popMax, 40);
   assert.ok(signals(S).some((x) => x.id === 'commerce')); for (const k of ['ferme', 'cuisine', 'marche']) { const p = suggest(S, k); assert.ok(C.pave(S, C.build(S, k, p.c, p.r).b)); } for (let i = 0; i < 300; i += 1) E.step(S); assert.ok(S.flow.popMax > 40, 'la ville grandit');
 });
-test('Terrain vide : dans chaque difficulté, on finit la première étape, même en commençant par le mauvais bout', () => {
+test('Terrain vague : dans chaque difficulté, on peut acheter le terrain, même en commençant par le mauvais bout', () => {
   for (const mode of ['detente', 'normal', 'expert']) for (const order of [['carriere', 'marche', 'cuisine', 'ferme'], ['ferme', 'cuisine', 'marche', 'carriere']]) {
     const S = C.newGame({ seed: 5, mode }); const put = (k) => { const p = suggest(S, k); const b = C.build(S, k, p.c, p.r); assert.ok(b.ok, `${mode} ${k} ${b.error}`); C.pave(S, b.b); };
-    for (const k of order) put(k); for (let i = 0; i < 600; i += 1) E.step(S); assert.equal(S.stage, 0); draw(S, 10); for (let i = 0; i < 900; i += 1) E.step(S); assert.ok(S.stage >= 1, `${mode} ${order[0]}`); assert.ok(S.flow.net > 0, `${mode} net ${S.flow.net}`);
+    for (const k of order) put(k); for (let i = 0; i < 600; i += 1) E.step(S); assert.equal(S.prep, 0); draw(S, 14); const next = ['pompe', 'cuisine', 'marche']; for (let i = 0; i < 2400; i += 1) { E.step(S); if (next.length && S.credits > 200) put(next.shift()); } assert.ok(C.canPrep(S).ok, `${mode} ${order[0]} ${JSON.stringify(C.canPrep(S))} ${S.flow.pop}`); assert.ok(S.flow.net > 0, `${mode} net ${S.flow.net}`);
   }
+});
+
+test('Terrain vague : ni matière ni chantier au départ, puis achat, quatre travaux et ouverture', () => {
+  const S = C.newGame({ seed: 7 }); assert.ok(RES_KEYS.every((r) => S.stock[r] === 0)); assert.equal(E.stageOf(S), null); assert.equal(S.roads.length, 28); assert.equal(network(S.roads).size, 28);
+  assert.equal(C.startPrep(S).error, 'habitants'); assert.ok(C.build(S, 'marche', 20, 26).error, 'le tour du terrain est réservé'); draw(S, 10);
+  for (let i = 0; i < 300; i += 1) E.step(S); assert.equal(S.flow.pop, 40); assert.equal(S.occ, 1, 'les premiers habitants ont leurs vivres'); assert.equal(S.stage, 0);
+  S.flow.pop = 100; S.credits = 100; assert.equal(C.startPrep(S).error, 'credits'); S.credits = 5000; const seen = [];
+  assert.ok(C.startPrep(S).ok); assert.equal(S.credits, 5000 - PREP[0].cost); assert.equal(S.prep, 1); assert.equal(E.stageOf(S), null, 'rien n’est livré avant de lancer un travail');
+  for (const w of PREP.slice(1)) { S.credits = 5000; assert.ok(C.startPrep(S).ok); assert.equal(C.startPrep(S).error, 'type'); for (const [r, q] of Object.entries(w.need)) S.stock[r] = q + 60; for (let i = 0; i < 240 && S.paid; i += 1) for (const e of E.step(S)) if (e.type === 'travaux') seen.push(e.id); if (w.id === 'acces') assert.ok(S.roads.length > 28); }
+  assert.deepEqual(seen, ['degager', 'acces', 'base', 'grue']); assert.equal(S.prep, undefined); assert.equal(E.stageOf(S).id, 'terrain'); assert.equal(S.stage, 0);
+  const T = C.newGame({ village: true }); assert.equal(T.prep, undefined); assert.equal(E.stageOf(migrate(JSON.parse(JSON.stringify(T)))).id, 'terrain', 'une partie déjà commencée garde son chantier');
 });

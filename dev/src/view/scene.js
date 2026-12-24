@@ -2,7 +2,7 @@
 // Performances : un seul matériau à couleurs de sommets, pièces dessinées par lots (InstancedMesh),
 // ombres recalculées seulement quand la ville change, netteté ajustée à la vitesse mesurée.
 import * as THREE from 'three';
-import { N, SITE, SIZE, BUILDINGS, STAGES, OFF, ZONE, LANDS } from '../core/data.js';
+import { N, SITE, SIZE, BUILDINGS, STAGES, PREP, OFF, ZONE, LANDS } from '../core/data.js';
 import { terrain, key, inside, placeError, occupancy, around, roadError, mine, owns, zoneAt, zoneBox, zoneOpen, riverEdge, ZONES } from '../core/world.js';
 import { airOf, awaited } from '../core/economy.js';
 import { SEASONS, seasonOf } from '../core/chapters.js';
@@ -105,6 +105,8 @@ export function createScene(host, models, hooks = {}) {
     bounds.splice(0, 4, Infinity, Infinity, -Infinity, -Infinity); for (let z = 0; z < ZONES; z += 1) if (owns(S, z)) { const [c, r] = zoneBox(z); bounds[0] = Math.min(bounds[0], wx(c)); bounds[1] = Math.min(bounds[1], wx(r)); bounds[2] = Math.max(bounds[2], wx(c + ZONE)); bounds[3] = Math.max(bounds[3], wx(r + ZONE)); }
     const x = (bounds[0] + bounds[2]) / 2; const z = (bounds[1] + bounds[3]) / 2; const half = Math.hypot(bounds[2] - bounds[0], bounds[3] - bounds[1]) / 2; sun.position.set(x - 26 * 1.5, 44 * 1.5, z + 20 * 1.5); sun.target.position.set(x, 0, z); sun.target.updateMatrixWorld(); Object.assign(sun.shadow.camera, { left: -half, right: half, top: half, bottom: -half, near: 5, far: 170 }); sun.shadow.camera.updateProjectionMatrix();
   }
+  /** Avant le premier travail, le futur chantier n'est qu'un terrain vague : herbe, buissons et un panneau. */
+  const vague = () => S.prep <= 1;
   function drawLand() {
     for (const o of [...landGroup.children]) { landGroup.remove(o); o.geometry.dispose(); } const sn = SEASON[seasonNow()]; leaf.color.setRGB(...sn.leaf); const hue = {}; const turf = new THREE.Color(sn.ground); for (const k of Object.keys(TINT)) { hue[k] = new THREE.Color(tintOf(k)); if (k === 'herbe' || k === 'foret') hue[k].lerp(turf, k === 'herbe' ? sn.k : sn.k * 0.7); }
     const pad = 18; const a = -pad; const b = N + pad; const w = b - a + 1; const pos = []; const col = []; const idx = []; const cc = new THREE.Color(); const c2 = new THREE.Color();
@@ -112,11 +114,12 @@ export function createScene(host, models, hooks = {}) {
       const near = [[c, r], [c - 1, r], [c, r - 1], [c - 1, r - 1]].map(([x, y]) => kindAt(x, y)); const wet = near.filter((k) => k === 'eau').length; const jx = !inside(c, r) || wet ? hash(c, r, 3) * 0.7 - 0.35 : 0;
       const h = wet === 4 ? -1.5 : wet ? -0.12 : hill(c, r); pos.push(wx(c) + jx * T * 0.5, h, wx(r) + jx * 0.6);
       cc.setRGB(0, 0, 0); for (const k of near) { cc.r += hue[k].r / 4; cc.g += hue[k].g / 4; cc.b += hue[k].b / 4; }
+      if (vague() && c >= SITE.c && r >= SITE.r && c <= SITE.c + SITE.size && r <= SITE.r + SITE.size) cc.lerp(c2.set(0xc9a468), 0.25 + noise(c / 1.7, r / 1.7, 8) * 0.7); // terre sèche du terrain vague
       if (wet) cc.set(0xf0e4c6); const v = 0.9 + noise(c / 2.6, r / 2.6, 5) * 0.2 - (h > 3 ? 0.05 : 0); if (h > 6.2) cc.lerp(c2.set(0xe9dcbc), 0.75); const own = [[c, r], [c - 1, r], [c, r - 1], [c - 1, r - 1]].filter(([x, y]) => mine(S, x, y)).length; if (own < 4) cc.lerp(c2.set(0x5f7f74), (inside(c, r) ? 0.42 : 0.55) * (1 - own / 4)); // hors de la ville, le sol s'éteint
       col.push(cc.r * v, cc.g * v, cc.b * v * 0.98);
     }
     for (let r = a; r < b; r += 1) for (let c = a; c < b; c += 1) {
-      if (c >= SITE.c && r >= SITE.r && c < SITE.c + SITE.size && r < SITE.r + SITE.size) continue;
+      if (!vague() && c >= SITE.c && r >= SITE.r && c < SITE.c + SITE.size && r < SITE.r + SITE.size) continue;
       const i = (r - a) * w + (c - a); if ((c + r) % 2) idx.push(i, i + w, i + 1, i + 1, i + w, i + w + 1); else idx.push(i, i + w, i + w + 1, i, i + w + 1, i + 1);
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
@@ -159,10 +162,11 @@ export function createScene(host, models, hooks = {}) {
   function drawDecor() {
     const TALL = S.land === 'usa' ? 'p/cactus' : S.land === 'japon' || S.land === 'coree' ? 'p/cherry' : 'p/cypress';
     const list = []; const occ = occupancy(S); const roads = new Set(S.roads); const land = terrain(S.seed); if (ghost) for (let y = 0; y < SIZE; y += 1) for (let x = 0; x < SIZE; x += 1) occ.set(key(ghost.c + x, ghost.r + y), -1);
-    const busy = (c, r) => !inside(c, r) || occ.has(key(c, r)) || roads.has(key(c, r)) || (c >= SITE.c - 0 && r >= SITE.r && c < SITE.c + SITE.size && r < SITE.r + SITE.size);
+    const busy = (c, r) => !inside(c, r) || occ.has(key(c, r)) || roads.has(key(c, r)) || (!vague() && c >= SITE.c - 0 && r >= SITE.r && c < SITE.c + SITE.size && r < SITE.r + SITE.size);
     const put = (m, c, r, o, j = 0.45) => list.push([m, mid(c) + (hash(c, r, 1) - 0.5) * 2 * j, mid(r) + (hash(c, r, 2) - 0.5) * 2 * j, { rot: hash(c, r, 4) * 6.3, ...o }]);
     for (let r = 0; r < N; r += 1) for (let c = 0; c < N; c += 1) {
       if (busy(c, r)) continue; const h = hash(c, r, S.seed); const k = land[key(c, r)]; const own = mine(S, c, r); if (!own && hash(c, r, 77) > 0.55) continue; // les zones voisines restent légères
+      if (vague() && c >= SITE.c - 1 && r >= SITE.r && c <= SITE.c + SITE.size && r <= SITE.r + SITE.size && !(c > SITE.c && c < SITE.c + 4 && r === SITE.r)) { const w = hash(c, r, 21); if (w < 0.3) put('nat/Bush_1_A_Color1', c, r, { w: 0.6 + w * 2 }, 0.8); else if (w < 0.38) put('nat/Rock_1_J_Color1', c, r, { w: 0.7 }); else if (w < 0.44) put('nat/Tree_2_A_Color1', c, r, { h: 1.8 }); continue; }
       if (k === 'foret') { put(`nat/Tree_${1 + Math.floor(h * 3.99)}_A_Color1`, c, r, { h: 1.7 + h * 0.9 }); if (h > 0.6) put('nat/Bush_1_A_Color1', c, r, { w: 0.6, y: 0 }, 0.9); } else if (k === 'pierre') { if (h < 0.6) put(h < 0.3 ? 'nat/Rock_1_J_Color1' : 'nat/Rock_3_A_Color1', c, r, { w: 0.6 + h * 1.4 }); } else if (k === 'fer') { if (h < 0.35) put('nat/Rock_3_K_Color1', c, r, { w: 0.8 + h }); else if (h < 0.6) put('res/Iron_Nuggets', c, r, { w: 0.6 }); } else if (k === 'cuivre') { if (h < 0.55) put('p/orecu', c, r, { s: 0.6 + h }); } else if (k === 'charbon') { if (h < 0.55) put('p/orech', c, r, { s: 0.6 + h }); } else if (k === 'sable') { if (h < 0.4) put('p/dune', c, r, { s: 0.7 + h }); } else if (k === 'champ') { if (h < 0.5) put('p/lavender', c, r, { s: 0.85, rot: 0 }, 0); } else if (k === 'herbe') { if (h < 0.05) put('p/olive', c, r, { s: 1 }); else if (h < 0.09) put(TALL, c, r, { s: 0.85 }); else if (h < 0.115) put('p/plane', c, r, { s: 0.95 }); else if (h < 0.19) put('nat/Bush_3_A_Color1', c, r, { w: 0.5 }); else if (h < 0.215) put('nat/Rock_1_A_Color1', c, r, { w: 0.5 }); }
     }
     for (let r = -9; r < N + 9; r += 1) for (let c = -9; c < N + 9; c += 1) { if (inside(c, r) || kindAt(c, r) === 'eau' || kindAt(c - 1, r) === 'eau' || Math.abs(r - SITE.r + 1) < 2) continue; const h = hash(c, r, S.seed + 9); if (h > 0.16) continue; put(h < 0.08 ? TALL : h < 0.13 ? 'p/plane' : 'p/olive', c, r, { s: 0.9 + h * 2, y: hill(c + 0.5, r + 0.5) - 0.15 }); }
@@ -209,6 +213,13 @@ export function createScene(host, models, hooks = {}) {
   // Plasma : le seul objet lumineux du jeu, réservé au tokamak terminé.
   const glow = new THREE.MeshBasicMaterial({ color: 0xff4fd0 });
   const plasma = new THREE.Mesh(new THREE.TorusGeometry(1.95, 0.42, 14, 60).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff7de0, transparent: true, opacity: 0.8, depthWrite: false, blending: THREE.AdditiveBlending })); plasma.visible = false; plasma.position.set(siteAt[0], 0.25, siteAt[1]); plasma.renderOrder = 3; scene.add(plasma); for (const [r, w, y] of [[2.95, 0.14, 1.95], [2.0, 0.11, 2.62]]) { const halo = new THREE.Mesh(new THREE.TorusGeometry(r, w, 8, 60).rotateX(Math.PI / 2), glow); halo.position.y = y; halo.renderOrder = 3; plasma.add(halo); }
+  /** Terrain vague : un panneau au bord de la route. Une fois acheté, des piquets en marquent le tour. */
+  function lotShape(bought) {
+    const g = new Shape(); const H = SITE.size; for (const s of [-1, 1]) g.box(-2 + s * 0.95, 0, -H + 0.9, 0.12, 1.5, 0.12, 0x8a5a36);
+    g.box(-2, 0.75, -H + 0.9, 2.5, 1.1, 0.1, 0xf4f8fb, 0.03).box(-2, 1.52, -H + 0.96, 2.5, 0.33, 0.04, bought ? 0x35a58f : 0x2678dc).box(-2, 1.2, -H + 0.96, 1.9, 0.09, 0.03, 0x8b95a5).box(-2, 0.98, -H + 0.96, 1.4, 0.09, 0.03, 0x8b95a5);
+    if (bought) { const P = 8; for (let i = 0; i <= P; i += 1) { const v = -H + 0.3 + (i / P) * (H * 2 - 0.6); for (const [x, z] of [[v, -H + 0.3], [v, H - 0.3], [-H + 0.3, v], [H - 0.3, v]]) g.box(x, 0, z, 0.1, 0.65, 0.1, i % 2 ? 0xffffff : 0xe8823a); } for (const s of [-1, 1]) g.box(0, 0.5, s * (H - 0.3), H * 2 - 0.6, 0.05, 0.03, 0xe8823a).box(s * (H - 0.3), 0.5, 0, 0.03, 0.05, H * 2 - 0.6, 0xe8823a); }
+    return g;
+  }
   function siteShape(stage, part) {
     const g = new Shape(); const H = SITE.size; const R = 4.35; const done = (k) => (stage > k ? 1 : stage === k ? part : 0); const flat = done(0); const dig = done(1); const slab = done(2); const frame = done(3);
     const top = flat >= 1 ? 0xe8dcc0 : 0xc79f6c; const seg = 48; const depth = dig > 0 ? 0.25 + dig * 2.1 : 0;
@@ -228,10 +239,10 @@ export function createScene(host, models, hooks = {}) {
     machine(g, stage, part, y0);
     const U = S.sites || {}; reuse(g, U);
     // Abords : cabanes, matériaux, balisage
-    if (!U.ateliers)     g.box(-5.1, 0.1, 4.9, 1.7, 0.8, 0.85, 0x2678dc, 0.04).box(-5.1, 0.9, 4.9, 1.7, 0.75, 0.85, 0xf4f6f8, 0.04).box(-5.5, 1.1, 5.34, 0.35, 0.35, 0.04, 0x7fc4e8).box(-4.7, 1.1, 5.34, 0.35, 0.35, 0.04, 0x7fc4e8).box(-5.1, 0.12, 5.34, 0.36, 0.62, 0.05, 0xf4f6f8);
-    if (!U.laboratoire) for (let i = 0; i < 3; i += 1) g.box(5.0, 0.1 + i * 0.16, 4.9, 1.5, 0.14, 0.9 - i * 0.12, i % 2 ? 0xd9b98a : 0xc69c66);
+    const P = S.prep ?? 9; if (!U.ateliers && P > 3) g.box(-5.1, 0.1, 4.9, 1.7, 0.8, 0.85, 0x2678dc, 0.04).box(-5.1, 0.9, 4.9, 1.7, 0.75, 0.85, 0xf4f6f8, 0.04).box(-5.5, 1.1, 5.34, 0.35, 0.35, 0.04, 0x7fc4e8).box(-4.7, 1.1, 5.34, 0.35, 0.35, 0.04, 0x7fc4e8).box(-5.1, 0.12, 5.34, 0.36, 0.62, 0.05, 0xf4f6f8);
+    if (!U.laboratoire && P > 2) for (let i = 0; i < 3; i += 1) g.box(5.0, 0.1 + i * 0.16, 4.9, 1.5, 0.14, 0.9 - i * 0.12, i % 2 ? 0xd9b98a : 0xc69c66);
     if (stage >= 3 && !U.hall) for (let i = 0; i < 4; i += 1) g.box(-5.0, 0.1 + i * 0.15, -5.0 + (i % 2) * 0.1, 1.7, 0.13, 0.7, 0xe8823a);
-    if (stage < 1) for (let i = 0; i < 16; i += 1) { const a = (i / 16) * Math.PI * 2; g.box(Math.cos(a) * R, 0.1, Math.sin(a) * R, 0.09, 0.5, 0.09, i % 2 ? 0xffffff : 0xe8823a); if (i / 16 < part) g.add(new Shape().box(0, 0, 0, 1.5, 0.05, 1.3, 0xe8dcc0), Math.cos(a) * 2.6, 0.1, Math.sin(a) * 2.6, -a); }
+    if (stage < 1 && P > 4) for (let i = 0; i < 16; i += 1) { const a = (i / 16) * Math.PI * 2; g.box(Math.cos(a) * R, 0.1, Math.sin(a) * R, 0.09, 0.5, 0.09, i % 2 ? 0xffffff : 0xe8823a); if (i / 16 < part) g.add(new Shape().box(0, 0, 0, 1.5, 0.05, 1.3, 0xe8dcc0), Math.cos(a) * 2.6, 0.1, Math.sin(a) * 2.6, -a); }
     return g;
   }
   /** Nouvel usage de chaque installation, visible autour de la machine. */
@@ -249,9 +260,9 @@ export function createScene(host, models, hooks = {}) {
   }
   function drawSite() {
     drawCities();
-    if (S.land) { if (siteKey === S.land) return false; siteKey = S.land; } const st = S.land ? null : STAGES[S.stage]; const part = st ? Object.keys(st.need).reduce((n, r) => n + Math.min(1, (S.site[r] || 0) / st.need[r]), 0) / Object.keys(st.need).length : 0; const q = Math.floor(part * 18) / 18; if (!S.land) { const k = `${S.stage}|${q}|${Object.values(S.sites || {})}`; if (k === siteKey) return false; siteKey = k; } plasma.visible = !S.land && S.stage >= STAGES.length; crane.visible = !S.land && S.stage < 5;
+    if (S.land) { if (siteKey === S.land) return false; siteKey = S.land; } const st = S.land ? null : S.prep != null ? (S.paid ? PREP[S.prep] : null) : STAGES[S.stage]; const part = st ? Object.keys(st.need).reduce((n, r) => n + Math.min(1, (S.site[r] || 0) / st.need[r]), 0) / Object.keys(st.need).length : 0; const q = Math.floor(part * 18) / 18; if (!S.land) { const k = `${S.prep}|${S.stage}|${q}|${Object.values(S.sites || {})}`; if (k === siteKey) return false; siteKey = k; } plasma.visible = !S.land && S.stage >= STAGES.length; const up = S.prep === 4 ? q : 1; crane.visible = !S.land && S.stage < 5 && !(S.prep < 4) && up > 0; crane.scale.y = Math.max(0.15, up);
     if (siteMesh) { scene.remove(siteMesh); siteMesh.geometry.dispose(); }
-    siteMesh = new THREE.Mesh((S.land ? dockShape(S.land) : siteShape(S.stage, q)).geometry(), paint); siteMesh.position.set(siteAt[0], 0, siteAt[1]); siteMesh.castShadow = true; siteMesh.receiveShadow = true; scene.add(siteMesh); return true;
+    siteMesh = new THREE.Mesh((S.land ? dockShape(S.land) : vague() ? lotShape(S.prep) : S.prep != null ? siteShape(0, 0) : siteShape(S.stage, q)).geometry(), paint); siteMesh.position.set(siteAt[0], 0, siteAt[1]); siteMesh.castShadow = true; siteMesh.receiveShadow = true; scene.add(siteMesh); return true;
   }
 
   // --- Véhicules, passants, fumée : purement décoratifs ---------------------------------------------------
@@ -261,13 +272,15 @@ export function createScene(host, models, hooks = {}) {
   models['p/puff'] = { g: new Shape().ball(0, 0, 0, 1, 0xf4f1ea, 1, 7).geometry(), s: [2, 2, 2] }; models['p/shade'] = { g: new Shape().quad([-0.45, 0, 0.75], [0.45, 0, 0.75], [0.45, 0, -0.75], [-0.45, 0, -0.75], 0x323d50).geometry(), s: [1, 0, 1] };
   models['p/barge'] = { g: new Shape().box(0, 0, 0, 2.5, 0.55, 6.4, 0x24324c, 0.18).box(0, 0.55, 0, 2.2, 0.08, 6.0, 0xd8b27a).box(0, 0.6, 2.35, 1.5, 1.1, 1.0, 0xf4f8fb, 0.05).box(0, 1.2, 1.83, 1.2, 0.34, 0.05, 0x3c5a78).box(0, 1.7, 2.35, 1.7, 0.1, 1.2, 0xe8823a).box(0, 0.05, -3.1, 1.4, 0.4, 0.5, 0x24324c, 0.12).geometry(), s: [2.5, 1.8, 6.4] };
   models['p/crates'] = { g: new Shape().box(-0.5, 0, 0.9, 0.9, 0.6, 1.4, 0x2678dc, 0.02).box(0.5, 0, 0.9, 0.9, 0.6, 1.4, 0xffb61b, 0.02).box(-0.5, 0, -0.7, 0.9, 0.6, 1.4, 0x35a58f, 0.02).box(0.5, 0, -0.7, 0.9, 0.6, 1.4, 0xd83a3a, 0.02).box(-0.5, 0.6, 0.1, 0.9, 0.6, 1.4, 0xf4f8fb, 0.02).geometry(), s: [2, 1.2, 3] };
+  /** Où les camions déchargent : au bord de la route du pont tant que le tour du chantier n'est pas tracé. */
+  const gate = () => (S.prep <= 2 ? key(SITE.c + 2, SITE.r - 1) : key(SITE.c + 2, SITE.r + SITE.size));
   const boat = { z: 200, rest: 12, dir: 0, load: '' };
   /** Pièce qu'un pays partenaire est en train d'envoyer, pour la charger sur la barge puis sur le convoi. */
   function cargo() { if (S.land) return LANDS[S.land].lines[0]; const l = Object.entries(S.partners || {}).flatMap(([id]) => LANDS[id].lines).filter((r) => awaited(S, r) - S.stock[r] > 0.01); return l.length ? l[Math.floor(Math.random() * l.length)] : S.flow?.r.module.made > 0.05 ? 'module' : ''; }
   /** La barge remonte la Durance, s'arrête sous le pont, et un camion emporte la pièce jusqu'au chantier. */
   function sail(dt, now, live) {
     const dock = wx(SITE.r) + 5.5; const end = HALF + 34; if (live && hooks.decor?.() !== false) {
-      if (!boat.dir) { boat.rest -= dt; if (boat.rest <= 0) { boat.dir = -1; boat.z = end; boat.load = cargo(); } } else if (boat.dir < 0) { const left = boat.z - dock; boat.z -= dt * Math.min(3.4, 0.35 + left * 0.45); if (left < 0.06) { boat.dir = 2; boat.rest = 3; } } else if (boat.dir === 2) { boat.rest -= dt; if (boat.rest <= 0) { if (boat.load && !S.land) { const p = path(key(riverEdge(S.seed, SITE.r - 1) - 1, SITE.r - 1), key(SITE.c + 2, SITE.r + SITE.size)); if (p) trips.push({ p, t: 0, m: 'car/truck-flat', v: 1.5, rot: null, cargo: `p/s_${boat.load}`, big: 1.35 }); boat.load = '-'; } boat.dir = 1; } } else { boat.z += dt * Math.min(3.4, 0.4 + (boat.z - dock) * 0.5); if (boat.z > end) { boat.dir = 0; boat.rest = 25 + Math.random() * 30; } }
+      if (!boat.dir) { boat.rest -= dt; if (boat.rest <= 0) { boat.dir = -1; boat.z = end; boat.load = cargo(); } } else if (boat.dir < 0) { const left = boat.z - dock; boat.z -= dt * Math.min(3.4, 0.35 + left * 0.45); if (left < 0.06) { boat.dir = 2; boat.rest = 3; } } else if (boat.dir === 2) { boat.rest -= dt; if (boat.rest <= 0) { if (boat.load && !S.land) { const p = path(key(riverEdge(S.seed, SITE.r - 1) - 1, SITE.r - 1), gate()); if (p) trips.push({ p, t: 0, m: 'car/truck-flat', v: 1.5, rot: null, cargo: `p/s_${boat.load}`, big: 1.35 }); boat.load = '-'; } boat.dir = 1; } } else { boat.z += dt * Math.min(3.4, 0.4 + (boat.z - dock) * 0.5); if (boat.z > end) { boat.dir = 0; boat.rest = 25 + Math.random() * 30; } }
     }
     if (!boat.dir) return; const x = wx(riverEdge(S.seed, Math.max(0, Math.min(N - 1, Math.floor((boat.z + HALF) / T)))) + 2.5); boat.x = boat.x == null ? x : boat.x + (x - boat.x) * Math.min(1, dt); const y = -0.62 + Math.sin(now * 0.0016) * 0.05; const rot = 0; putMover('p/barge', boat.x, y, boat.z, rot, 0.95, 2);
     if (boat.load !== '-') putMover(boat.load ? `p/s_${boat.load}` : 'p/crates', boat.x, y + 0.58, boat.z - 0.9, rot, boat.load ? 1.05 : 0.85, 4);
@@ -294,7 +307,7 @@ export function createScene(host, models, hooks = {}) {
   function newTrip() {
     const src = S.buildings.filter((b) => S.flow?.b.get(b.id)?.rate > 0.3 && BUILDINGS[b.type].out); if (!src.length) return; const b = src[Math.floor(Math.random() * src.length)]; const r = Object.keys(BUILDINGS[b.type].out)[0];
     const users = S.buildings.filter((x) => BUILDINGS[x.type].in?.[r] || (r === 'repas' && x.type === 'residence') || (r === 'mobilier' && x.type === 'marche')); const toSite = S.flow.r[r].use.chantier > 0 && Math.random() < 0.6; let end = -1;
-    if (toSite || !users.length) end = key(SITE.c + 2, SITE.r + SITE.size); else end = doorOf(users[Math.floor(Math.random() * users.length)]);
+    if (toSite || !users.length) end = gate(); else end = doorOf(users[Math.floor(Math.random() * users.length)]);
     const p = path(doorOf(b), end); if (p && p.length > 2) trips.push({ p: [...p, ...p.slice(0, -1).reverse()], t: 0, m: TRUCK[r] || 'car/truck', v: 2.1 + Math.random() * 0.5, rot: null });
   }
   function along(p, t, side) { // position sur le trajet, en tenant sa droite
@@ -304,6 +317,7 @@ export function createScene(host, models, hooks = {}) {
     for (const k of movers.values()) k.n = 0;
     sail(dt, now, live); weather(dt, now, live); if (!quality.low && hooks.decor?.() !== false) gather(now);
     if (live) { tripClock -= dt; const max = Math.min(quality.low ? 6 : 12, 2 + Math.floor(S.buildings.length / 2)); if (tripClock <= 0 && trips.length < max) { tripClock = 1.1; newTrip(); } }
+    if (S.paid && S.prep <= 2) { const a = now * 0.0003; for (const [r, d, m] of [[3.6, 0, 'car/tractor-shovel'], [2, 2.4, 'car/truck']]) putMover(m, siteAt[0] + Math.cos(a + d) * r, 0.12, siteAt[1] + Math.sin(a + d) * r, -a - d, 0.8 / models[m].s[0], 12); } // engins au travail
     for (let i = trips.length - 1; i >= 0; i -= 1) {
       const o = trips[i]; if (live) o.t += (dt * o.v) / T; if (o.t >= o.p.length - 1.01 || o.p.some((k) => !roadSet.has(k))) { trips.splice(i, 1); continue; }
       const [x, z, rot] = along(o.p, o.t, 0.4); o.x = o.x == null ? x : o.x + (x - o.x) * Math.min(1, dt * 9); o.z = o.z == null ? z : o.z + (z - o.z) * Math.min(1, dt * 9); let d = rot - (o.rot ?? rot); d = Math.atan2(Math.sin(d), Math.cos(d)); o.rot = (o.rot ?? rot) + d * Math.min(1, dt * 8);
@@ -410,7 +424,7 @@ export function createScene(host, models, hooks = {}) {
   function pop(id, kind = 'pop') { anims.set(id, { t: 0, kind }); }
   const lookKey = (b) => `${b.lvl}${b.act || ''}${b.ext || ''}`;
   function sync(force = false) {
-    if (!S) return; const lk = `${S.seed}|${S.zones.length}|${seasonNow()}`; const grown = lk !== landKey; if (grown) { landKey = lk; frameZones(); drawLand(); } const r = drawRoads() || grown; if (r) roadSet = new Set(S.roads); const st = drawSite();
+    if (!S) return; const lk = `${S.seed}|${S.zones.length}|${seasonNow()}|${vague()}`; const grown = lk !== landKey; if (grown) { landKey = lk; frameZones(); drawLand(); } const r = drawRoads() || grown; if (r) roadSet = new Set(S.roads); const st = drawSite();
     const s = S.buildings.map((b) => `${b.id}${b.type}${b.c},${b.r},${lookKey(b)}`).join('|'); if (!force && !r && s === sig) { if (st) gl.shadowMap.needsUpdate = true; return; }
     if (sig) for (const b of S.buildings) { const o = entities.get(b.id); if (!o) pop(b.id, 'new'); else if (o.look !== lookKey(b)) pop(b.id); }
     sig = s; for (const [id, e] of [...entities]) if (e.id && !S.buildings.some((b) => b.id === id)) entities.delete(id);

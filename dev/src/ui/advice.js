@@ -52,6 +52,7 @@ export function signals(S) {
   });
   // Terrain vide : c'est le premier problème à comprendre. Une fois le quartier dessiné, les maisons arrivent en quelques secondes.
   const g = empty && growthBlock(S); if (g && !g.ok) A.push({ id: 'vide', icon: 'pop', big: true, title: t('a_vide'), why: t(S.lots.length ? 'y_vide2' : 'y_vide'), fix: g.why === 'impots' ? { text: 'h_impots' } : { text: 'h_vide' }, at: 0 });
+  if (S.camp > 0 && S.camp < 420 && S.flow.r.repas.cap < S.flow.pop * 0.09) A.push({ id: 'camp', icon: 'repas', soon: true, title: t('a_camp', { n: num(Math.ceil(S.camp / 60)) }), why: t('y_camp'), fix: bottleneck(S, 'repas'), at: 0 });
   const idle = jobless(S); if (idle) A.push({ id: 'emploi', icon: 'o', title: t('a_emploi', { n: num(idle) }), why: t('y_emploi'), fix: { text: 'h_emploi' }, at: 0 });
   for (const x of shortages(S)) if (!A.some((a) => a.id === x.res)) A.push({ id: x.id, icon: x.res, title: t('y_res', { x: low(`r_${x.res}`) }), why: `${t('y_wait', { x: t(x.type) })} ${whyRes(S, x.res)}`, fix: x.fix, at: x.at });
   return A.sort((a, b) => !!b.big - !!a.big);

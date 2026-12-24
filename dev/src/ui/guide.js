@@ -15,7 +15,7 @@ export function introPage(n) {
 }
 
 // Ordre du guide. `who` : personnage qui parle. Le moment où la leçon arrive est décidé plus bas.
-export const LESSONS = { chantier: 'marcel', construire: 'marcel', routes: 'marcel', quartier: 'camille', usine: 'marcel', alerte: 'camille', tech: 'camille', labo: 'ines', eau: 'marcel', courant: 'ines', dechets: 'marcel', entretien: 'marcel', air: 'ines', net: 'camille', vente: 'camille', store: 'camille', carte: 'camille', mission: 'camille', pays: 'marcel', event: 'ines' };
+export const LESSONS = { terrain: 'marcel', chantier: 'marcel', construire: 'marcel', routes: 'marcel', quartier: 'camille', usine: 'marcel', alerte: 'camille', tech: 'camille', labo: 'ines', eau: 'marcel', courant: 'ines', dechets: 'marcel', entretien: 'marcel', air: 'ines', net: 'camille', vente: 'camille', store: 'camille', carte: 'camille', mission: 'camille', pays: 'marcel', event: 'ines' };
 export const LESSON_IDS = Object.keys(LESSONS);
 /** Page du guide, dans les paramètres : toutes les leçons, à relire quand on veut. */
 export const guidePage = () => `<p class="hintt">${t('guide_d')}</p><button type="button" class="btn soft wide" data-a="replay">${t('in_again')}</button>${LESSON_IDS.map((k) => `<div class="box less"><div class="face">${FACES[LESSONS[k]]}</div><div><b>${t(`lt_${k}`)}</b><p>${t(`le_${k}`)}</p></div></div>`).join('')}`;
@@ -25,7 +25,7 @@ export function createGuide({ get, box }) {
   const panel = (k) => ui().panel?.k === k; const free = () => !ui().panel && !ui().place && !ui().road;
   // `when` : la mécanique vient d'apparaître. `spot` : l'endroit de l'écran dont on parle, simplement entouré.
   const WHEN = {
-    chantier: { when: () => panel('site') && ui().site === 'etape' && !S().land }, construire: { when: () => panel('build') }, quartier: { when: () => !!ui().road?.lots },
+    terrain: { when: () => panel('site') && ui().site === 'etape' && S().prep != null }, chantier: { when: () => panel('site') && ui().site === 'etape' && !S().land && S().prep == null }, construire: { when: () => panel('build') }, quartier: { when: () => !!ui().road?.lots },
     usine: { when: () => panel('building') && !!def(S().buildings.find((b) => b.id === ui().panel.id) || S().buildings[0]).out, spot: () => q('#pbody .duo') },
     routes: { when: () => free() && S().buildings.some((b) => b.far) }, alerte: { when: () => free() && !!q('#signs button'), spot: () => q('#signs') },
     tech: { when: () => free() && S().flow.jobs.t.need > S().flow.jobs.t.have + 0.05 }, labo: { when: () => free() && has('labo') },

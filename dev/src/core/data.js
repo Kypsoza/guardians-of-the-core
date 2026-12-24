@@ -3,7 +3,7 @@
 
 import { MONUMENTS } from './chapters.js';
 
-export const VERSION = '0.6.0';
+export const VERSION = '0.6.1';
 // La carte fait 4 × 4 zones de 12 cases. Les quatre du centre sont offertes, les douze autour s'achètent.
 export const N = 48; export const ZONE = 12; export const OFF = 12; // OFF : décalage de l'ancienne carte de 24 cases
 export const SITE = { c: 21, r: 21, size: 6 }; // chantier central
@@ -146,8 +146,19 @@ export const BUY_RATE = 12; // achat automatique, par minute et par marchandise
 export const MERCHANT = { from: 1, every: [540, 900], stay: 300, sell: 1.5, buy: 0.85 };
 export const MONEY = { advanceStep: 250, advanceCap: 500, repay: 0.2, redressTime: 90, broke: 900, redressBelow: 60, redressNet: 25 };
 
-// Départ sur un terrain vide : de quoi poser les premiers bâtiments, et des vivres le temps de lancer une cuisine.
-export const EMPTY = { credits: 260, meals: 60 };
+// Départ sur un terrain vague : de l'argent, aucune matière. Les premiers habitants apportent leurs repas pour `time` secondes.
+export const EMPTY = { credits: 260 };
+export const CAMP = { people: 40, time: 900 };
+
+// Avant la première étape, il n'y a pas de chantier : ITER attend une ville de `pop` habitants, le joueur achète le terrain,
+// puis lance quatre travaux. Chacun se paie, puis reçoit ses matériaux. `S.prep` : rang en cours, absent quand le chantier est ouvert.
+export const PREP = [
+  { id: 'achat', pop: 100, cost: 1500, need: {} },
+  { id: 'degager', cost: 150, need: { pierre: 20 } },
+  { id: 'acces', cost: 200, need: { pierre: 40 } },
+  { id: 'base', cost: 300, need: { bois: 30, mobilier: 8 } },
+  { id: 'grue', cost: 500, need: { pierre: 30, bois: 30 } },
+];
 
 // Les douze étapes. Les nombres de pièces sont ceux du vrai ITER : 9 secteurs, 18 bobines, 440 écrans, 54 cassettes…
 export const STAGES = [

@@ -3,10 +3,12 @@
 // 2. step() applique le résultat : une quantité produite est créditée une seule fois, dans le même pas.
 //    Les camions affichés ne font qu'illustrer ce transfert et ne peuvent donc jamais le bloquer.
 import {
-  RES, RES_KEYS, BUILDINGS, BASE_STORE, LEVEL, PEOPLE, NEEDS, MODES, MONEY, TAX, STAGES, SERVICES, SERVICE_KEYS, WASTE_LOSS, WEAR, AIR, N, SIZE, SITE_RATE, ORDER_RATE, TECHS, BUY_FACTOR,
+  RES, RES_KEYS, BUILDINGS, BASE_STORE, LEVEL, PEOPLE, NEEDS, MODES, MONEY, TAX, STAGES, PREP, CAMP, SERVICES, SERVICE_KEYS, WASTE_LOSS, WEAR, AIR, N, SIZE, SITE_RATE, ORDER_RATE, TECHS, BUY_FACTOR,
   JOBS, WANTS, SHIP, BUY_RATE, MERCHANT, LANDS, PROGRAMS, EVENTS, EVENT, SCIENTISTS, DIRECTOR_KEEPS, LAND_TAX,
 } from './data.js';
 import { growTown, canClimb } from './town.js';
+import { ringRoads } from './world.js';
+import { relink } from './commands.js';
 import { rng } from './world.js';
 import { PROJECTS, SITES, ALTS, NEAR, crewGain, seasonOf } from './chapters.js';
 
@@ -86,7 +88,7 @@ export const stockTotal = (S) => RES_KEYS.reduce((n, r) => n + (RES[r].part ? 0 
 export const priceOf = (S, r) => { const i = RES_KEYS.indexOf(r); return RES[r].price * (eventNow(S)?.sale && S.event.res === r ? eventNow(S).sale : 1) * (1 + 0.15 * Math.sin(S.time / 420 + i * 1.7)); };
 export const buyPrice = (S, r) => RES[r].price * BUY_FACTOR;
 /** Étape du chantier, ou projet choisi une fois le tokamak terminé. */
-export const stageOf = (S) => { if (S.land) return null; const st = STAGES[S.stage]; if (st) return st; const p = PROJECTS[S.project]; return p ? (p.ways ? { ...p, ...p.ways[S.ways?.[p.id] || 'a'] } : p) : null; };
+export const stageOf = (S) => { if (S.land) return null; if (S.prep != null) return S.paid ? PREP[S.prep] : null; const st = STAGES[S.stage]; if (st) return st; const p = PROJECTS[S.project]; return p ? (p.ways ? { ...p, ...p.ways[S.ways?.[p.id] || 'a'] } : p) : null; };
 /** Territoire où se mesure un projet : le pays concerné si le joueur le dirige, sinon Cadarache. */
 export const placeOf = (S, p) => (p.land && S.partners[p.land]?.mode === 'self' ? S.lands[p.land] : S);
 /** État de chaque condition d'un projet : valeur, but, et réussite. */
@@ -124,7 +126,7 @@ export function compute(S, dt = 1, opts = {}) {
   for (const r of RES_KEYS) F.r[r] = { want: 0, use: {}, made: 0, used: 0, cap: 0, demand: 0 };
   const direct = {};
   const ask = (r, who, rate, land) => { if (rate > EPS) { (direct[r] ||= []).push([who, rate, land]); } };
-  ask('repas', 'habitants', folk * PEOPLE.meals * (ev?.meals || 1)); ask('vetements', 'habitants', (hab[2] + hab[3]) * PEOPLE.clothes); ask('electronique', 'habitants', hab[3] * PEOPLE.devices);
+  ask('repas', 'habitants', Math.max(0, folk - (S.camp > 0 ? CAMP.people : 0)) * PEOPLE.meals * (ev?.meals || 1)); ask('vetements', 'habitants', (hab[2] + hab[3]) * PEOPLE.clothes); ask('electronique', 'habitants', hab[3] * PEOPLE.devices);
   if (S.feedSite && stageOf(S)) for (const r of Object.keys(stageOf(S).need)) ask(r, 'chantier', Math.min(SITE_RATE * (ev?.site || 1), stageLeft(S, r) / m));
   F.ship = {}; if (!S.land && S.focus !== '') for (const [land, P] of Object.entries(S.partners || {})) if (P.mode === 'self') for (const [r, q] of Object.entries(shortOf(S.lands[land]))) ask(r, 'pays', Math.min(ORDER_RATE, q / m), land);
   for (const o of S.orders) if (o.on) ask(o.res, 'commande', Math.min(ORDER_RATE, (o.qty - o.got) / m));
@@ -306,7 +308,7 @@ export function step(S, dt = 1, opts = {}) {
   if (S.focus && S.lands?.[S.focus] && S.partners[S.focus]?.mode === 'self') return visitStep(S, S.focus, dt, opts);
   const ev = []; const away = !!opts.away; const m = dt / 60; const F = compute(S, dt, { essentialOnly: opts.essentialOnly });
   for (const r of RES_KEYS) S.stock[r] = Math.max(0, F.stock[r]);
-  S.time += dt; S.pr += F.pr * m;
+  S.time += dt; S.pr += F.pr * m; if (S.flags?.vide && F.popMax) S.camp = Math.max(0, (S.camp ?? CAMP.time) - dt); // vivres des premiers habitants
   const cash = away ? Math.max(0, F.net) : F.net;
   if (F.money.repay) S.advance = Math.max(0, S.advance - F.money.repay * m);
   S.credits = Math.max(0, S.credits + cash * m); // sous zéro, le fonds de continuité couvre les services vitaux
@@ -322,6 +324,8 @@ export function step(S, dt = 1, opts = {}) {
   if (st?.ch) { // projet : la condition doit être tenue pendant un certain temps ; diriger soi-même le pays va deux fois plus vite
     if ((S.hold || 0) < st.hold) { S.flow = F; if (meets(S, st).every((c) => c.ok)) S.hold = Math.min(st.hold, (S.hold || 0) + dt * (placeOf(S, st) === S ? 1 : 2)); }
     if (S.hold >= st.hold && Object.keys(st.need).every((r) => stageLeft(S, r) < 1e-6)) { S.done.push(st.id); S.project = null; S.site = {}; S.hold = 0; S.credits += st.credits; S.pr += st.pr; S.perk = perksOf(S); push(ev, 'projet', { id: st.id, credits: st.credits, pr: st.pr }); }
+  } else if (S.prep != null) {
+    if (st && Object.keys(st.need).every((r) => stageLeft(S, r) < 1e-6)) { if (st.id === 'acces') { S.roads = [...new Set([...S.roads, ...ringRoads()])]; relink(S); } S.site = {}; S.paid = false; if (S.prep + 1 < PREP.length) S.prep += 1; else { delete S.prep; delete S.paid; } push(ev, 'travaux', { id: st.id }); }
   } else if (st && Object.keys(st.need).every((r) => stageLeft(S, r) < 1e-6) && serviceReady(S, st)) {
     S.stage += 1; S.site = {}; S.credits += st.credits; S.pr += st.pr; push(ev, 'jalon', { id: st.id, credits: st.credits, pr: st.pr });
   }
