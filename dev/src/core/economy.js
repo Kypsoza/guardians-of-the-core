@@ -3,7 +3,7 @@
 // 2. step() applique le résultat : une quantité produite est créditée une seule fois, dans le même pas.
 //    Les camions affichés ne font qu'illustrer ce transfert et ne peuvent donc jamais le bloquer.
 import {
-  RES, RES_KEYS, BUILDINGS, BASE_STORE, LEVEL, PEOPLE, NEEDS, MODES, MONEY, TAX, STAGES, PREP, CAMP, SERVICES, SERVICE_KEYS, WASTE_LOSS, WEAR, AIR, N, SIZE, SITE_RATE, ORDER_RATE, TECHS, BUY_FACTOR,
+  RES, RES_KEYS, BUILDINGS, BASE_STORE, LEVEL, storeOut, PEOPLE, NEEDS, MODES, MONEY, TAX, QUALITY, LEAVE, STAGES, PREP, CAMP, SERVICES, SERVICE_KEYS, WASTE_LOSS, WEAR, AIR, N, SIZE, SITE_RATE, ORDER_RATE, TECHS, BUY_FACTOR,
   JOBS, WANTS, SHIP, BUY_RATE, MERCHANT, LANDS, PROGRAMS, EVENTS, EVENT, SCIENTISTS, DIRECTOR_KEEPS, LAND_TAX,
 } from './data.js';
 import { growTown, canClimb } from './town.js';
@@ -85,12 +85,22 @@ export function airOf(S, extra = null) {
 export const AIR_LOSS = AIR.loss;
 export const airAt = (m, b) => { let n = 0; for (let r = 0; r < SIZE; r += 1) for (let c = 0; c < SIZE; c += 1) n += m[(b.r + r) * N + b.c + c] || 0; return n / (SIZE * SIZE); };
 export const homesOf = (b) => (def(b).homes && !b.far ? Math.max(def(b).homes[(b.size || 1) - 1], b.room || 0) : 0); // `room` : place acquise avant la 0.6.3
+/** Part des habitants d'un métier encore là : elle baisse quand il est trop taxé ou trop longtemps sans travail. */
+export const keepOf = (S, i) => S.keep?.[JOBS[i]] ?? 1;
+export const liveIn = (S, b) => homesOf(b) * S.occ * keepOf(S, (b.act || 1) - 1);
+/** Ce que paie un habitant, bien par bien, par minute : un bien qui manque ne rapporte rien. */
+export function payList(S, i) { const rate = S.tax[JOBS[i]] / TAX.base; return PEOPLE.give.slice(0, i + 1).flatMap((g) => Object.entries(g)).map(([k, v]) => ({ k, top: v * rate, v: v * rate * Math.min(1, S.sat[k]) })); }
+export const payOf = (S, i) => payList(S, i).reduce((n, x) => n + x.v, 0);
+/** Habitants sans poste, par métier. On compte les postes, pas l'activité : une usine au stock plein garde son équipe. */
+export function idleOf(S, own, posts) { let open = 0; return JOBS.map((k, i) => { const x = own[i] - posts[i]; if (x <= 0) { open -= x; return 0; } const y = Math.min(open, x); open -= y; return x - y; }); }
 /** Place pour chaque matière, l'une après l'autre : un produit en trop ne bloque jamais les autres. */
-export const storeCap = (S) => BASE_STORE * (S.land ? 3 : 1) + S.buildings.reduce((n, b) => n + (b.far ? 0 : (def(b).store || 0) * LEVEL.out(b.lvl)), 0);
-export const capFor = (S, r) => (RES[r].part ? Infinity : storeCap(S));
+export const storeCap = (S) => BASE_STORE * (S.land ? 3 : 1) + S.buildings.reduce((n, b) => n + (b.far ? 0 : (def(b).store || 0) * storeOut(b.lvl)), 0);
+/** Place pour chaque matière dangereuse : rien sans dépôt sécurisé. */
+export const safeCap = (S) => S.buildings.reduce((n, b) => n + (b.far ? 0 : (def(b).safe || 0) * storeOut(b.lvl)), 0);
+export const capFor = (S, r) => (RES[r].part ? Infinity : RES[r].danger ? safeCap(S) : storeCap(S));
 export const roomFor = (S, r) => Math.max(0, capFor(S, r) - S.stock[r]);
-/** Le comptoir s'ouvre avec le premier entrepôt. Les parties d'avant la 0.6.3 le gardent ouvert. */
-export const tradeOpen = (S) => !!S.land || !!S.flags?.comptoir || S.buildings.some((b) => def(b).store && !b.far);
+/** Vendre et acheter demande un comptoir, avec ou sans entrepôt. Les parties d'avant la 0.6.4 le gardent ouvert. */
+export const tradeOpen = (S) => !!S.land || !!S.flags?.comptoir || S.buildings.some((b) => def(b).trade && running(b));
 export const stockTotal = (S) => RES_KEYS.reduce((n, r) => n + (RES[r].part ? 0 : S.stock[r]), 0); // les pièces d'ITER ont leur propre hall
 export const priceOf = (S, r) => { const i = RES_KEYS.indexOf(r); return RES[r].price * (eventNow(S)?.sale && S.event.res === r ? eventNow(S).sale : 1) * (1 + 0.15 * Math.sin(S.time / 420 + i * 1.7)); };
 export const buyPrice = (S, r) => RES[r].price * BUY_FACTOR;
@@ -114,14 +124,14 @@ export const reserveOf = (S, r) => Math.min(S.reserve[r], capFor(S, r) * 0.9);
 
 export function compute(S, dt = 1, opts = {}) {
   if (!S.land) S.perk = perksOf(S);
-  const m = dt / 60; const ev = eventNow(S); const top1 = storeCap(S); const topOf = (r) => (RES[r].part ? Infinity : top1); const open = tradeOpen(S); const set = S.aside || {}; const kept = (r) => Math.max(set[r] || 0, reserveOf(S, r)); /* `aside` : matières gardées pour une amélioration choisie par le joueur */ const paces = new Map(); const paceOf = (b) => { let v = paces.get(b.id); if (v === undefined) paces.set(b.id, v = pace(S, b)); return v; };
+  const m = dt / 60; const ev = eventNow(S); const top1 = storeCap(S); const top2 = safeCap(S); const topOf = (r) => (RES[r].part ? Infinity : RES[r].danger ? top2 : top1); const open = tradeOpen(S); const set = S.aside || {}; const kept = (r) => Math.max(set[r] || 0, reserveOf(S, r)); /* `aside` : matières gardées pour une amélioration choisie par le joueur */ const paces = new Map(); const paceOf = (b) => { let v = paces.get(b.id); if (v === undefined) paces.set(b.id, v = pace(S, b)); return v; };
   const capOf = (_, b) => { for (const r in def(b).out) return def(b).out[r] * paceOf(b); return 0; }; // même valeur, gardée en mémoire pour ce calcul
   const F = { b: new Map(), r: {}, jobs: Object.fromEntries(JOBS.map((k) => [k, { have: 0, need: 0, used: 0 }])), pop: 0, popMax: 0, cov: {}, money: {} };
   const list = S.buildings.filter((b) => running(b) && !(opts.essentialOnly && !def(b).essential && !def(b).homes)).concat(partnersOf(S));
 
   // --- Habitants et effectifs, arrondis au niveau du territoire
   const hab = [0, 0, 0, 0];
-  for (const b of S.buildings) if (def(b).homes) { hab[(b.act || 1) - 1] += homesOf(b) * S.occ; F.popMax += homesOf(b); }
+  for (const b of S.buildings) if (def(b).homes) { hab[(b.act || 1) - 1] += liveIn(S, b); F.popMax += homesOf(b); }
   F.hab = hab; const folk = hab[0] + hab[1] + hab[2] + hab[3]; const skilled = folk - hab[0]; F.pop = Math.round(folk);
   JOBS.forEach((k, i) => { F.jobs[k].own = F.jobs[k].have = Math.floor(hab[i] * PEOPLE.work + EPS); });
 
@@ -147,7 +157,7 @@ export function compute(S, dt = 1, opts = {}) {
     const need = Object.fromEntries(RES_KEYS.map((r) => [r, (direct[r] || []).reduce((n, [, q]) => n + q, 0)])); const real = { ...need };
     for (const r of DOWN) {
       const gap = S.land && LANDS[S.land].lines.includes(r) ? 2 * (S.root.flow?.r[r].want || 0) : RES[r].part ? Math.min(1e6, awaited(S, r)) - S.stock[r] - need[r] * 2 : 0;
-      const want = Math.max(0, need[r] + (S.land && LANDS[S.land].lines.includes(r) || RES[r].part ? gap / 2 : (topOf(r) - S.stock[r]) / m)); // chaque usine tourne à fond tant qu'il reste de la place pour ce qu'elle fait
+      const want = !topOf(r) ? 0 : Math.max(0, need[r] + (S.land && LANDS[S.land].lines.includes(r) || RES[r].part ? gap / 2 : (topOf(r) - S.stock[r]) / m)); // chaque usine tourne à fond tant qu'il reste de la place pour ce qu'elle fait
       const due = RES[r].part || S.land && LANDS[S.land].lines.includes(r) ? want : Math.min(want, real[r] + Math.max(0, kept(r) - S.stock[r]) / 2);
       F.r[r].want = want; F.r[r].demand = real[r]; F.r[r].ask = need[r];
       const cap = (makers[r] || []).reduce((n, b) => n + capOf(S, b), 0); F.r[r].cap = cap;
@@ -169,6 +179,7 @@ export function compute(S, dt = 1, opts = {}) {
     share(S, F, list, (b) => (def(b).out ? wish.get(b.id) || 0 : 1), staff, pass, must);
     services(S, F, list, hab, (b) => (def(b).out ? Math.min(wish.get(b.id) || 0, staff.get(b.id) ?? 1) : staff.get(b.id) ?? 1), staff, serv, pass, must);
   }
+  for (const k of JOBS) F.jobs[k].posts = 0; for (const b of list) for (const [k, n] of Object.entries(jobsOf(S, b))) F.jobs[k].posts += n; F.idle = idleOf(S, hab.map((n) => n * PEOPLE.work), JOBS.map((k) => F.jobs[k].posts)).reduce((a, b) => a + b, 0);
   if (stageOf(S)?.cond === 's') F.jobs.s.need = Math.max(F.jobs.s.need, SCIENTISTS * PEOPLE.work); // l'équipe du premier plasma
   // --- Production réelle, de l'amont vers l'aval, dans la limite des stocks
   const stock = { ...S.stock }; const grant = new Map(); 
@@ -185,7 +196,7 @@ export function compute(S, dt = 1, opts = {}) {
       if (sv && sv.v < Math.min(want, lim) - 1e-6) causes.unshift({ k: sv.k, v: sv.v });
       if (worn(b) < Math.min(want, lim, sv?.v ?? 1) - 1e-6) causes.unshift({ k: 'usure', v: worn(b) });
       if (g.ratio < 0.999 && x > 0 || g.ratio === 0) causes.push({ k: 'intrant', v: g.ratio, res: g.res });
-      if (want < 0.999) causes.push(RES[r].part ? { k: 'demande', v: want } : { k: 'place', v: want });
+      if (want < 0.999) causes.push(RES[r].part ? { k: 'demande', v: want } : { k: topOf(r) ? 'place' : 'coffre', v: want });
       F.b.set(b.id, { cap: capOf(S, b), rate: q / m, x, want: want * capOf(S, b), causes, res: r });
     }
     for (const who of ['habitants', 'recettes', 'chantier', 'commande', 'pays', 'navire', 'vente']) {
@@ -225,14 +236,15 @@ export function compute(S, dt = 1, opts = {}) {
   }
   F.care = { commerce: { cap: care.commerce, need: F.pop }, sante: { cap: care.sante, need: hab[2] + hab[3] }, savoirs: { cap: care.savoirs, need: hab[3] } };
   for (const [k, c] of Object.entries(F.care)) F.cov[k] = c.need > 0 ? Math.min(1, c.cap / c.need) : 1; for (const k of ['repas', 'mobilier', 'vetements', 'electronique']) F.cov[k] ??= 1; for (const k of SERVICE_KEYS) F.cov[k] = F.serv[k].cov;
-  const vital = Math.min(S.sat.repas, S.sat.eau); const mood = (vital >= NEEDS.low ? 1 : 0.5 + 0.5 * (vital / NEEDS.low)) * (1 - WASTE_LOSS * (1 - S.sat.dechets));
+  const mood = 1 - WASTE_LOSS * (1 - S.sat.dechets);
   // L'air pollué ne touche que les foyers proches des usines : la perte dépend de l'emplacement de chacun.
-  const map = airOf(S); let lost = 0; F.air = 0; let homes = 0;
-  for (const b of S.buildings) if (def(b).homes && !b.far) { const a = airAt(map, b); const n = homesOf(b) * S.occ; lost += n * PEOPLE.income[(b.act || 1) - 1] * a * (ev?.clean ? 0 : AIR.loss); F.air = Math.max(F.air, a); if (a > AIR.bad) homes += 1; }
+  const map = airOf(S); const pays = JOBS.map((k, i) => payOf(S, i)); let lost = 0; F.air = 0; let homes = 0;
+  for (const b of S.buildings) if (def(b).homes && !b.far) { const a = airAt(map, b); const n = liveIn(S, b); lost += n * pays[(b.act || 1) - 1] * a * (ev?.clean ? 0 : AIR.loss); F.air = Math.max(F.air, a); if (a > AIR.bad) homes += 1; }
   F.airHomes = homes; F.airLost = lost * mood;
-  F.money.homes = (hab.reduce((n, h, i) => n + h * PEOPLE.income[i] , 0) - lost) * mood * (ev?.income || 1) * program(S, 'foyers') * (1 + perk(S, 'foyers')) * best(S, 'foyers') * (S.land ? LAND_TAX : 1) * (S.tax.h / TAX.base);
+  F.money.homes = (hab.reduce((n, h, i) => n + h * pays[i], 0) - lost) * mood * (ev?.income || 1) * program(S, 'foyers') * (1 + perk(S, 'foyers')) * best(S, 'foyers') * (S.land ? LAND_TAX : 1);
+  const gross = hab.reduce((n, h, i) => n + h * pays[i], 0); F.taxes = hab.map((h, i) => (gross > EPS ? F.money.homes * h * pays[i] / gross : 0)); // part de chaque métier
   // Impôt sur les entreprises : une part de ce que chaque usine produit, au prix courant.
-  let worth = 0; for (const b of list) { const d = def(b); const f = F.b.get(b.id); if (!d.out || d.partner || !f) continue; const [r] = Object.keys(d.out); worth += f.rate * RES[r].price; }
+  let worth = 0; for (const b of list) { const d = def(b); const f = F.b.get(b.id); if (!d.out || d.partner || !f) continue; const [r] = Object.keys(d.out); worth += f.rate * RES[r].price * QUALITY[RES[r].rank]; }
   F.money.firms = worth * (S.tax.e / 100) * (S.land ? LAND_TAX : 1);
   F.money.sales = RES_KEYS.reduce((n, r) => n + (F.r[r].use.vente || 0) * priceOf(S, r), 0) * (1 + perk(S, 'ventes'));
   F.money.ships = 0; if (open && !S.land && S.ships?.length) { F.money.ships = RES_KEYS.reduce((n, r) => n + (F.r[r].use.navire || 0) * priceOf(S, r) * SHIP.gain, 0) - S.ships.length * SHIP.upkeep; }
@@ -268,7 +280,7 @@ const SOFT = { dechets: 1, entretien: 1 }; // ces deux services n'arrêtent rien
 function services(S, F, list, hab, load, staff, serv, pass, must) {
   serv.clear(); F.serv ||= {}; const free = S.relief > 0;
   // Un foyer en recul garde le besoin de son niveau acquis, sinon il oscillerait entre deux niveaux.
-  const ev = eventNow(S); const folk = [0, 0, 0, 0]; for (const b of S.buildings) if (def(b).homes) folk[(b.lvl || 1) - 1] += homesOf({ ...b, act: b.lvl }) * S.occ;
+  const ev = eventNow(S); const folk = [0, 0, 0, 0]; for (const b of S.buildings) if (def(b).homes) folk[(b.lvl || 1) - 1] += homesOf(b) * S.occ * keepOf(S, (b.lvl || 1) - 1);
   for (const k of SERVICE_KEYS) {
     const d = SERVICES[k]; let cap = d.base * (k === 'eau' ? trait(S, k) : 1); for (const b of list) { const s = servOf(S, b); if (s?.k === k) cap += s.q * (staff.get(b.id) ?? 1); }
     const home = folk.reduce((n, h, i) => n + h * d.person[i], 0) * (k === 'courant' ? trait(S, 'froid') * (ev?.power || 1) : k === 'eau' ? ev?.water || 1 : 1); const users = list.filter((b) => def(b).use?.[k]); const sure = (b) => Math.min(load(b), must(b)); const part = SOFT[k] ? sure : load; const sum = (g, of = part) => g.reduce((n, b) => n + useOf(S, b, k) * of(b), 0);
@@ -299,7 +311,7 @@ const supplied = (S, F, r) => S.autobuy?.[r] > 0 || F.r[r].cap > 0;
 export function promotionBlock(S, b, F, forced = false) {
   if (b.type !== 'residence' || b.lvl >= JOBS.length) return 'max';
   if (b.lock) return 'verrou'; const next = b.lvl; const more = homesOf(b); const less = more;
-  if (b.act < b.lvl) return 'act';
+  if (b.act < b.lvl) return 'act'; if (S.tax[JOBS[next]] > TAX.flee) return 'impots';
   for (const n of ['repas', 'eau', 'commerce']) if (S.sat[n] < NEEDS.ok) return n;
   const P = SERVICES.courant.person; if (!(S.relief > 0) && F.serv.courant.cap < F.serv.courant.home + more * P[next] - less * P[next - 1]) return 'courant';
   for (let i = 1; i <= next; i += 1) for (const n of WANTS[i]) { if (n === 'courant') continue; if (!F.care[n] && !supplied(S, F, n)) return n; if (F.care[n] ? F.care[n].cap < F.care[n].need + (i === next ? more : 0) - 1e-6 : S.sat[n] < NEEDS.ok || (S.stock[n] < 4 && F.r[n].made < F.r[n].demand + 0.05)) return n; }
@@ -343,9 +355,9 @@ export function step(S, dt = 1, opts = {}) {
   const k = Math.min(1, dt / NEEDS.smooth);
   for (const n of Object.keys(S.sat)) { const v = S.sat[n] + (F.cov[n] - S.sat[n]) * k; S.sat[n] = away || F.cov[n] > S.sat[n] ? Math.max(S.sat[n], F.cov[n]) : v; }
   if (S.relief > 0 && !away) { S.relief = Math.max(0, S.relief - dt); if (!S.relief) push(ev, 'provisoire'); }
-  const vital = Math.min(S.sat.repas, S.sat.eau); const { stay, leave } = MODES[S.mode]; const goal = Math.min(vital >= NEEDS.ok ? 1 : stay + (1 - stay) * (vital / NEEDS.ok), S.mode === 'expert' && S.tax.h > TAX.flee ? 1 - (S.tax.h - TAX.flee) * 0.08 : 1); const occ = S.occ + (goal - S.occ) * Math.min(1, dt / leave);
+  const vital = Math.min(S.sat.repas, S.sat.eau); const { stay, leave } = MODES[S.mode]; const goal = vital >= NEEDS.ok ? 1 : stay + (1 - stay) * (vital / NEEDS.ok); const occ = S.occ + (goal - S.occ) * Math.min(1, dt / leave);
   S.occ = away ? Math.max(S.occ, occ) : occ; if (goal === 1 && S.occ > 0.995) S.occ = 1; if (S.occ >= 0.98) S.going = false; else if (!away && !S.going && S.mode === 'expert' && S.occ < 0.85) { S.going = true; push(ev, 'depart', { res: S.sat.repas < S.sat.eau ? 'repas' : 'eau' }); }
-  if (!away) recover(S, F, ev);
+  if (!away) { leaving(S, F, dt, ev); recover(S, F, ev); }
   wear(S, F, m, away);
   if (!away) { people(S, F, dt, ev); S.flow = F; if (!S.slot?.startsWith('essai')) growTown(S, dt, (type, data) => push(ev, type, data)); }
   if (!S.land) { if (!away) { seasons(S, F, ev); merchants(S, F, ev); } trade(S, F, dt, m, opts, ev); }
@@ -369,7 +381,7 @@ export function step(S, dt = 1, opts = {}) {
 /** Dès que la ville peut nourrir et servir tout le monde, les habitants et les niveaux perdus reviennent d'un coup.
  *  On le vérifie sur la ville pleine : sinon elle se remplirait puis se viderait sans fin. */
 function recover(S, F, ev) {
-  const lost = S.buildings.filter((b) => b.act && b.act < b.lvl); if ((S.mode === 'expert' && S.tax.h > TAX.flee) || (S.occ >= 1 && !lost.length) || Math.min(F.cov.repas, F.cov.eau) < NEEDS.ok) return;
+  const lost = S.buildings.filter((b) => b.act && b.act < b.lvl); if ((S.occ >= 1 && !lost.length) || Math.min(F.cov.repas, F.cov.eau) < NEEDS.ok) return;
   const full = fork(S, { occ: 1, stock: { ...S.stock, repas: Math.min(S.stock.repas, reserveOf(S, 'repas')) }, buildings: S.buildings.map((b) => (lost.includes(b) ? { ...b, act: b.lvl } : b)) }); const T = compute(full);
   if (T.r.repas.made < T.r.repas.demand - 0.05 || Math.min(T.cov.repas, T.cov.eau) < NEEDS.ok || lost.some((b) => WANTS.slice(1, b.lvl).flat().some((n) => T.cov[n] < NEEDS.back || (T.r[n] && T.r[n].made < T.r[n].demand - 0.05)))) return;
   S.occ = 1; S.hunger = 0; S.restore = 0; for (const b of lost) { b.act = b.lvl; push(ev, 'retour', { id: b.id }); }
@@ -377,6 +389,18 @@ function recover(S, F, ev) {
 /** Après une décision du joueur : applique tout de suite ce qu'elle corrige, même en pause. */
 export function settle(S) { const ev = []; S.flow = compute(S); for (const n of Object.keys(S.sat)) S.sat[n] = Math.max(S.sat[n], S.flow.cov[n] ?? 0); recover(S, S.flow, ev); S.flow = compute(S); return ev; }
 
+/** Un métier trop taxé, ou sans travail trop longtemps, s'en va peu à peu. Il revient dès que la cause disparaît. */
+function leaving(S, F, dt, ev) {
+  const M = MODES[S.mode]; const full = [0, 0, 0, 0]; for (const b of S.buildings) if (def(b).homes) full[(b.act || 1) - 1] += homesOf(b);
+  const own = full.map((n) => n * PEOPLE.work); const idle = idleOf(S, own, JOBS.map((k) => F.jobs[k].posts)); const all = idle.reduce((a, b) => a + b, 0); const over = Math.max(0, all - LEAVE.idle - LEAVE.share * own.reduce((a, b) => a + b, 0));
+  S.idle = over > 0 && !S.land ? Math.min(M.wait, (S.idle || 0) + dt) : Math.max(0, (S.idle || 0) - dt * 3);
+  if (over <= 0) S.fled = false; else if (S.idle >= M.wait) S.fled = true; const floor = F.popMax ? Math.min(1, LEAVE.floor / F.popMax) : 1;
+  JOBS.forEach((k, i) => {
+    const tax = S.tax[k] > TAX.flee ? 1 - (S.tax[k] - TAX.flee) * M.flee : 1; const work = S.fled && own[i] ? 1 - (over * idle[i]) / all / own[i] : 1; const goal = Math.max(floor, Math.min(tax, work)); const was = keepOf(S, i); if (was === 1 && goal === 1) return;
+    let now = was + (goal - was) * Math.min(1, dt / LEAVE.time); if (goal === 1 && now > 0.995) now = 1; S.keep = { ...S.keep, [k]: now };
+    if (was >= 0.98 && now < 0.98 && full[i]) push(ev, 'fuite', { job: k, why: tax < work ? 'impots' : 'emploi' });
+  });
+}
 /** Usure selon la production réelle, puis réparations : les machines les plus abîmées d'abord, sans rien demander au joueur. */
 function wear(S, F, m, away) {
   const list = S.buildings.filter((b) => def(b).use?.entretien); let pool = F.serv.entretien.cap * m;

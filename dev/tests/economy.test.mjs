@@ -33,7 +33,7 @@ test('Conservation : chaque unité produite se retrouve en stock, livrée ou con
 test('Stocks : la capacité n’est jamais dépassée et rien ne devient négatif', () => {
   const S = rich(); for (const t of ['ferme', 'scierie', 'mine_fer', 'cimenterie']) add(S, t); S.feedSite = false; for (const r of RES_KEYS) S.stock[r] = Math.min(S.stock[r], 20);
   for (let i = 0; i < 2400; i += 1) { E.step(S, 1); for (const r of RES_KEYS) assert.ok(S.stock[r] >= 0 && (RES[r].part || S.stock[r] <= E.storeCap(S) + 0.5), `${r} ${S.stock[r]}`); }
-  assert.ok(S.stock.bois > 19.5); const cut = S.buildings.find((b) => b.type === 'scierie'); assert.equal(S.flow.b.get(cut.id).causes.at(-1).k, 'place'); const n = E.storeCap(S); add(S, 'entrepot'); assert.equal(E.storeCap(S), n + 50); run(S, 1000); assert.ok(S.stock.bois > 60, `surplus ${S.stock.bois}`);
+  assert.ok(S.stock.bois > 19.5); const cut = S.buildings.find((b) => b.type === 'scierie'); assert.equal(S.flow.b.get(cut.id).causes.at(-1).k, 'place'); const n = E.storeCap(S); add(S, 'entrepot'); assert.equal(E.storeCap(S), n + 100); run(S, 1000); assert.ok(S.stock.bois > 60, `surplus ${S.stock.bois}`);
 });
 
 test('Amélioration : un bâtiment amélioré produit plus, même si la demande est déjà couverte', () => {
@@ -41,7 +41,7 @@ test('Amélioration : un bâtiment amélioré produit plus, même si la demande 
 });
 
 test('Comptoir : fermé sans entrepôt, ouvert avec, et les achats restent dans la place disponible', () => {
-  const S = rich(); assert.equal(C.buy(S, 'fer', 5).error, 'comptoir'); assert.equal(C.setAutosell(S, 'bois', true).error, 'comptoir'); add(S, 'entrepot'); S.stock.fer = 0; assert.equal(C.buy(S, 'fer', 500).q, 70); assert.equal(C.buy(S, 'fer', 1).error, 'entrepot'); assert.ok(C.setAutosell(S, 'bois', true).ok);
+  const S = rich(); assert.equal(C.buy(S, 'fer', 5).error, 'comptoir'); assert.equal(C.setAutosell(S, 'bois', true).error, 'comptoir'); add(S, 'comptoir'); S.stock.fer = 0; assert.equal(C.buy(S, 'fer', 500).q, 20); assert.equal(C.buy(S, 'fer', 1).error, 'entrepot'); assert.ok(C.setAutosell(S, 'bois', true).ok);
 });
 
 test('Temps : ×1, ×3 et avance donnent exactement la même partie', () => {
@@ -114,4 +114,9 @@ test('Correction : dès que la cuisine suffit, les repas et les habitants revien
   S.relief = 1e9; S.stock.repas = 0; S.stock.ble = 50; for (let i = 0; i < 400; i += 1) E.step(S); const short = S.sat.repas; assert.ok(short < 0.95 && S.occ < 1, `${short} ${S.occ}`);
   for (const t of ['cuisine', 'ferme']) { const p = suggest(S, t); C.pave(S, C.build(S, t, p.c, p.r).b); } E.settle(S); E.step(S); assert.equal(S.sat.repas, 1, JSON.stringify(S.flow.r.repas)); assert.equal(S.occ, 1);
   for (let i = 0; i < 300; i += 1) { E.step(S); assert.ok(S.occ === 1, 'pas de va-et-vient'); }
+});
+
+test('Matières dangereuses : sans dépôt sécurisé, l’usine attend ; avec lui, elle démarre, et l’entrepôt normal n’y change rien', () => {
+  const S = rich(); S.stage = 10; S.credits = 1e6; add(S, 'entrepot'); const mats = () => { for (const r of ['beton', 'pieces', 'acier', 'electronique']) S.stock[r] = 100; }; for (const r of RES_KEYS) S.stock[r] = Math.min(S.stock[r], 100); for (let i = 0; i < 8; i += 1) { const h = add(S, 'residence'); h.lvl = 3; h.act = 3; h.size = 4; } mats(); const b = add(S, 'usine_d'); run(S, 30); assert.equal(S.stock.deuterium, 0); assert.ok(S.flow.b.get(b.id).causes.some((c) => c.k === 'coffre'));
+  mats(); add(S, 'depot'); const cap = E.storeCap(S); assert.equal(E.safeCap(S), 100); assert.equal(E.capFor(S, 'tritium'), 100); assert.equal(E.capFor(S, 'bois'), cap); run(S, 60); assert.ok(S.stock.deuterium > 0);
 });

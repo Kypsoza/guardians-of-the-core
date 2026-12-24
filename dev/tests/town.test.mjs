@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as C from '../src/core/commands.js';
 import * as E from '../src/core/economy.js';
-import { TAX, SHIP, MONEY, OFF } from '../src/core/data.js';
+import { TAX, QUALITY, RES, SHIP, MONEY, OFF } from '../src/core/data.js';
 import { suggest, footprint, key, network, field, richAt, placeError } from '../src/core/world.js';
 import { editLots, setTax, forecastTax, conditions, planDistrict, growthBlock, lotsFree, drawDistrict, nextLot } from '../src/core/town.js';
 import { migrate } from '../src/core/save.js';
@@ -13,6 +13,7 @@ const town = (list = ['ferme', 'cuisine', 'cuisine', 'marche', 'pompe'], mode = 
   const S = C.newGame({ village: true, seed: 7, mode }); S.relief = 1e9; S.credits = 1e5;
   for (const t of list) { for (const r of ['pierre', 'bois', 'beton', 'mobilier', 'repas']) S.stock[r] = Math.max(20, S.stock[r]); const p = suggest(S, t); const x = C.build(S, t, p.c, p.r); assert.ok(x.ok, `${t} ${JSON.stringify(x)}`); C.pave(S, x.b); } return S;
 };
+const add = (S, type) => { for (const r of ['pierre', 'bois', 'beton']) S.stock[r] = Math.max(20, S.stock[r]); const p = suggest(S, type); const x = C.build(S, type, p.c, p.r); assert.ok(x.ok, `${type} ${JSON.stringify(x)}`); C.pave(S, x.b); return x.b; };
 /** Dessine `n` parcelles le long des routes. */
 const draw = (S, n) => { for (let i = 0; i < n; i += 1) { const p = suggest(S, 'residence'); const b = { ...p, id: -1 - i, type: 'residence' }; S.buildings.push(b); C.pave(S, b); } const l = S.buildings.filter((b) => b.id < 0); S.buildings = S.buildings.filter((b) => b.id > 0); for (const b of l) assert.ok(editLots(S, footprint(b.c, b.r)).ok); };
 
@@ -30,23 +31,30 @@ test('Évolution : bloquée par le joueur, elle ne se fait pas', () => {
   const list = ['ferme', 'cuisine', 'cuisine', 'marche', 'pompe', 'scierie', 'menuiserie', 'labo']; const S = town(list); const all = S.buildings.filter((b) => b.type === 'residence'); for (const b of all) C.setLock(S, b.id, true); assert.ok(!run(S, 200).some((e) => e.type === 'promotion')); C.setLock(S, all[1].id, false); const ev = run(S, 300).filter((e) => e.type === 'promotion'); assert.ok(ev.length && ev.every((e) => e.id === all[1].id), 'seule la maison libre évolue');
 });
 test('Impôts : la prévision est exacte, un taux élevé freine puis arrête les arrivées', () => {
-  const S = town(); const f = forecastTax(S, 'h', 14); setTax(S, 'h', 14); assert.ok(Math.abs(S.flow.net - f) < 1e-9); setTax(S, 'h', TAX.stop); assert.equal(growthBlock(S).why, 'impots'); setTax(S, 'h', 99); assert.equal(S.tax.h, TAX.max);
+  const S = town(); const f = forecastTax(S, 'h', 14); setTax(S, 'h', 14); assert.ok(Math.abs(S.flow.net - f) < 1e-9); setTax(S, 'h', TAX.stop); assert.equal(growthBlock(S).why, 'impots'); setTax(S, 'h', 99); assert.equal(S.tax.o, TAX.max); assert.equal(S.tax.s, TAX.max);
 });
-test('Impôt trop haut : les habitants ne partent qu’en mode Exigeant', () => {
-  for (const [mode, leave] of [['detente', false], ['normal', false], ['expert', true]]) { const S = town(undefined, mode); run(S, 60); const p = S.flow.pop; setTax(S, 'h', 20); run(S, 900); assert.equal(S.flow.pop < p - 1, leave, `${mode} ${p} ${S.flow.pop}`); }
+test('Impôt trop haut : le métier trop taxé s’en va, plus ou moins vite selon la difficulté, et revient', () => {
+  const left = {}; for (const mode of ['detente', 'normal', 'expert']) { const S = town(['ferme', 'cuisine', 'cuisine', 'marche', 'pompe'], mode); for (let i = 0; i < 8; i += 1) add(S, 'residence'); run(S, 60); const p = S.flow.pop; assert.ok(p > 60); setTax(S, 't', 20); run(S, 300); assert.ok(S.flow.pop > p - 4, 'un autre métier n’est pas touché'); setTax(S, 'o', 20); const ev = run(S, 900); assert.ok(ev.some((e) => e.type === 'fuite' && e.why === 'impots')); left[mode] = S.flow.pop / p; assert.ok(S.flow.pop >= 40); setTax(S, 'o', 10); run(S, 900); assert.ok(S.flow.pop >= p * 0.95, `${mode} ${p} ${S.flow.pop}`); }
+  assert.ok(left.detente > left.normal && left.normal > left.expert && left.detente < 0.9, JSON.stringify(left));
+});
+test('Chômage : sans travail trop longtemps, des habitants partent, puis reviennent quand il y a des postes', () => {
+  const S = town(['ferme', 'ferme', 'cuisine', 'cuisine', 'cuisine', 'marche', 'marche', 'pompe', 'pompe']); for (let i = 0; i < 16; i += 1) add(S, 'residence'); const list = S.buildings.filter((b) => ['scierie', 'carriere', 'menuiserie'].includes(b.type)); for (const b of list) b.paused = true; S.flow = E.compute(S); assert.ok(S.flow.idle > 0); const p = S.flow.pop; run(S, 240); assert.equal(S.flow.pop, p, 'on prévient avant'); const ev = run(S, 600); assert.ok(ev.some((e) => e.type === 'fuite' && e.why === 'emploi'), `${S.flow.idle} ${p}`); assert.ok(S.flow.pop < p && S.flow.pop >= 40); const q = S.flow.pop; run(S, 600); assert.ok(Math.abs(S.flow.pop - q) <= 3, 'le départ s’arrête'); for (const b of list) b.paused = false; for (let i = 0; i < 8; i += 1) add(S, 'cimenterie'); run(S, 900); assert.ok(S.flow.pop >= p * 0.95, `${p} ${S.flow.pop}`);
+});
+test('Impôts : un bien qui manque ne rapporte plus, et un produit de pointe rapporte plus qu’une matière brute', () => {
+  const S = town(); const a = E.payOf(S, 1); S.sat.mobilier = 0; assert.ok(E.payOf(S, 1) < a); assert.ok(Math.abs(E.payOf(S, 1) - a + 0.4) < 1e-9); assert.ok(QUALITY[RES.electronique.rank] > QUALITY[RES.ble.rank]);
 });
 test('Marchand : il passe, repart, et un manque de stock devient une livraison', () => {
-  const S = town(['entrepot', 'ferme', 'cuisine', 'cuisine', 'scierie', 'menuiserie']); S.stage = 1; S.stock.mobilier = 0; const ev = run(S, 400); assert.ok(ev.some((e) => e.type === 'marchand')); const i = S.merchant.offers.findIndex((o) => o.k === 'sell'); assert.ok(i >= 0);
+  const S = town(['comptoir', 'ferme', 'cuisine', 'cuisine', 'scierie', 'menuiserie']); S.stage = 1; S.stock.mobilier = 0; const ev = run(S, 400); assert.ok(ev.some((e) => e.type === 'marchand')); const i = S.merchant.offers.findIndex((o) => o.k === 'sell'); assert.ok(i >= 0);
   const o = S.merchant.offers[i]; S.stock[o.res] = 0; const n = S.orders.length; const r = C.deal(S, i); assert.ok(r.ok && r.later); assert.equal(S.orders.length, n + 1); assert.ok(C.deal(S, i).error, 'une seule fois'); assert.ok(run(S, 400).some((e) => e.type === 'marchand_part'));
 });
-test('Comptoir : l’achat automatique remplit jusqu’au seuil, et se paie', () => { const S = town(['ferme', 'cuisine', 'cuisine', 'marche', 'pompe', 'entrepot']); S.stage = 1; S.stock.fer = 0; C.setAutobuy(S, 'fer', 20); const s0 = S.flow.money.buys; run(S, 400); assert.ok(S.stock.fer > 18 && S.stock.fer <= 21, String(S.stock.fer)); assert.ok(s0 > 0); });
+test('Comptoir : l’achat automatique remplit jusqu’au seuil, et se paie', () => { const S = town(['ferme', 'cuisine', 'cuisine', 'marche', 'pompe', 'comptoir']); S.stage = 1; S.stock.fer = 0; C.setAutobuy(S, 'fer', 20); const s0 = S.flow.money.buys; run(S, 400); assert.ok(S.stock.fer > 18 && S.stock.fer <= 21, String(S.stock.fer)); assert.ok(s0 > 0); });
 test('Navire : il coûte à quai, rapporte chargé, et se revend moins cher', () => {
-  const S = town(['entrepot', 'scierie', 'scierie', 'menuiserie', 'menuiserie']); assert.ok(C.buyShip(S).error); S.stage = SHIP.from; const net = S.flow.net; const price = C.shipPrice(S); assert.ok(C.buyShip(S).ok); assert.ok(S.flow.net < net); const idle = S.flow.money.ships; C.loadShip(S, 0, 'mobilier'); run(S, 60); assert.ok(S.flow.money.ships > idle); assert.ok(C.sellShip(S, 0).back < price); assert.equal(S.ships.length, 0);
+  const S = town(['comptoir', 'scierie', 'scierie', 'menuiserie', 'menuiserie']); assert.ok(C.buyShip(S).error); S.stage = SHIP.from; const net = S.flow.net; const price = C.shipPrice(S); assert.ok(C.buyShip(S).ok); assert.ok(S.flow.net < net); const idle = S.flow.money.ships; C.loadShip(S, 0, 'mobilier'); run(S, 60); assert.ok(S.flow.money.ships > idle); assert.ok(C.sellShip(S, 0).back < price); assert.equal(S.ships.length, 0);
 });
 test('Faillite : seulement en mode Exigeant, après deux avertissements', () => {
   for (const mode of ['normal', 'expert']) { const S = town([], mode); S.stage = 3; S.flags.comptoir = true; S.ships = [{ res: '' }, { res: '' }, { res: '' }, { res: '' }, { res: '' }, { res: '' }]; S.credits = 0; S.flow = E.compute(S); const ev = run(S, MONEY.broke + 10); assert.equal(ev.filter((e) => e.type === 'alerte_faillite').length, mode === 'expert' ? 2 : 0); assert.equal(ev.some((e) => e.type === 'faillite'), mode === 'expert'); }
 });
-test('Partie d’avant la version 8 : marquée, sans rien perdre', () => { const S = town(); const n = S.buildings.length; const o = JSON.parse(JSON.stringify({ ...S, flow: undefined, undo: undefined })); delete o.lots; delete o.tax; delete o.ships; const M = migrate(o); assert.ok(M.flags.old8); assert.equal(M.buildings.length, n); assert.equal(M.tax.h, TAX.base); });
+test('Partie d’avant la version 8 : marquée, sans rien perdre', () => { const S = town(); const n = S.buildings.length; const o = JSON.parse(JSON.stringify({ ...S, flow: undefined, undo: undefined })); delete o.lots; delete o.tax; delete o.ships; const M = migrate(o); assert.ok(M.flags.old8); assert.equal(M.buildings.length, n); assert.equal(M.tax.o, TAX.base); });
 
 test('Quartier : toute la zone dessinée se remplit, avec ses rues reliées, puis un seul geste l’annule', () => {
   for (let seed = 1; seed <= 12; seed += 1) for (const box of [[OFF + 2, OFF + 15, OFF + 11, OFF + 22], [OFF + 10, OFF + 17, OFF + 16, OFF + 23], [OFF + 13, OFF + 6, OFF + 14, OFF + 7], [OFF, OFF + 17, OFF + 3, OFF + 23]]) {

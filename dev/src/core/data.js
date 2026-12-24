@@ -3,7 +3,7 @@
 
 import { MONUMENTS } from './chapters.js';
 
-export const VERSION = '0.6.3';
+export const VERSION = '0.6.4';
 // La carte fait 4 × 4 zones de 12 cases. Les quatre du centre sont offertes, les douze autour s'achètent.
 export const N = 48; export const ZONE = 12; export const OFF = 12; // OFF : décalage de l'ancienne carte de 24 cases
 export const SITE = { c: 21, r: 21, size: 6 }; // chantier central
@@ -35,6 +35,8 @@ export const RES = {
   // Pièces d'ITER, fabriquées par les pays partenaires. Elles ne servent qu'au chantier : ni réserve, ni vente.
   bobine: { rank: 3, price: 900, part: true }, ecran: { rank: 3, price: 90, part: true }, alim: { rank: 3, price: 350, part: true }, diverteur: { rank: 3, price: 260, part: true },
   secteur: { rank: 4, price: 2600, part: true }, paroi: { rank: 4, price: 420, part: true }, solenoide: { rank: 4, price: 2400, part: true },
+  // Matières dangereuses : elles ne vont que dans un dépôt sécurisé. Sans lui, leurs usines ne démarrent pas.
+  deuterium: { rank: 2, price: 60, reserve: 0, danger: true }, tritium: { rank: 3, price: 160, reserve: 0, danger: true },
   module: { rank: 4, price: 700, reserve: 4 }, // module de fusion, pour les villes de l'énergie
 };
 for (const r of Object.values(RES)) { r.sale ??= 0; r.reserve ??= 0; }
@@ -87,6 +89,8 @@ export const BUILDINGS = {
   verrerie: { poll: 0.6, cat: 'industrie', from: 5, in: { sable: 8, charbon: 2 }, out: { silicium: 4 }, cost: 900, mats: { beton: 20, acier: 10 }, jobs: { t: 6 }, use: { entretien: 4, courant: 14, eau: 4, dechets: 3 }, upkeep: [18, 44] },
   electronique: { cat: 'industrie', from: 5, in: { cuivre: 4, silicium: 4 }, out: { electronique: 4 }, cost: 1600, mats: { beton: 20, outils: 10 }, jobs: { i: 10 }, use: { entretien: 4, courant: 12, eau: 4, dechets: 3 }, upkeep: [30, 70] },
   fonderie: { poll: 0.9, cat: 'industrie', from: 5, in: { fer: 4, charbon: 4 }, out: { alliage: 4 }, cost: 1300, mats: { beton: 25, acier: 15 }, jobs: { t: 8 }, use: { entretien: 5, courant: 14, eau: 4, dechets: 5 }, upkeep: [24, 70] },
+  usine_d: { cat: 'industrie', from: 9, out: { deuterium: 4 }, cost: 6000, mats: { beton: 60, pieces: 20 }, jobs: { i: 6 }, use: { entretien: 5, courant: 30, eau: 12, dechets: 1 }, upkeep: [30, 60] },
+  usine_t: { cat: 'industrie', from: 10, in: { deuterium: 2 }, out: { tritium: 2 }, cost: 9000, mats: { beton: 80, pieces: 30, electronique: 20 }, jobs: { i: 4, s: 3 }, use: { entretien: 6, courant: 30, eau: 4, dechets: 2 }, upkeep: [50, 80] },
   pompe: { field: 'nappe', cat: 'services', essential: true, serv: { eau: 40 }, cost: 140, jobs: { o: 2 }, upkeep: [2, 5] },
   centrale: { poll: 0.7, cat: 'services', essential: true, serv: { courant: 40 }, cost: 240, mats: { pierre: 15 }, jobs: { o: 3 }, upkeep: [5, 20] },
   solaire: { cat: 'services', essential: true, serv: { courant: 14 }, cost: 320, mats: { beton: 8 }, jobs: {}, upkeep: [1, 0] },
@@ -96,7 +100,9 @@ export const BUILDINGS = {
   assemblage: { cat: 'industrie', after: 'derniere', in: { conducteur: 1.5, alliage: 3, electronique: 2 }, out: { module: 1 }, cost: 12000, mats: { beton: 80, pieces: 30, electronique: 30 }, jobs: { i: 6, s: 3 }, use: { entretien: 6, courant: 20, eau: 4, dechets: 3 }, upkeep: [60, 120] },
   labo: { cat: 'savoir', pr: 2, cost: 280, mats: { pierre: 15 }, jobs: { t: 1 }, use: { courant: 3 }, upkeep: [6, 10] },
   institut: { cat: 'savoir', from: 7, pr: 9, cost: 3500, mats: { beton: 40, electronique: 15 }, jobs: { s: 10 }, use: { courant: 12 }, upkeep: [40, 60] },
-  entrepot: { cat: 'savoir', store: 50, cost: 150, mats: { bois: 10 }, jobs: { o: 1 }, upkeep: [2, 2] },
+  entrepot: { cat: 'savoir', store: 100, cost: 150, mats: { bois: 10 }, jobs: { o: 1 }, upkeep: [2, 2] },
+  depot: { cat: 'savoir', from: 9, safe: 100, cost: 4000, mats: { beton: 60, acier: 40 }, jobs: { t: 2 }, use: { courant: 6 }, upkeep: [20, 10] },
+  comptoir: { cat: 'savoir', trade: true, unique: true, cost: 150, mats: { bois: 10 }, jobs: { o: 1 }, upkeep: [2, 2] },
   ...MONUMENTS,
 };
 export const CATS = ['ville', 'vivres', 'services', 'extraction', 'industrie', 'savoir', 'monuments'];
@@ -107,6 +113,8 @@ export const HOME_MATS = { 2: { mobilier: 4, beton: 5 }, 3: { mobilier: 8, beton
 /** Rendement d'un bâtiment selon le sol, du plus pauvre au plus riche. `min` : en dessous, le sol ne donne rien. */
 export const FERTILE = { min: 0.3, low: 0.7, high: 1.3 };
 // Dix niveaux : la production monte plus vite que l'équipe et les charges, agrandir vaut donc mieux que multiplier.
+/** Un entrepôt de niveau 10 garde dix fois plus qu'au niveau 1 : tous les plafonds montent ensemble. */
+export const storeOut = (l = 1) => l;
 export const LEVEL = { out: (l) => 1 + 0.25 * (l - 1), jobs: (l) => 1 + 0.125 * (l - 1), upkeep: (l) => 1 + 0.175 * (l - 1) };
 export const MAX_LEVEL = 10;
 export const LEVEL_CAP = [3, 5, 8, 10]; // niveau permis selon la recherche de la branche (aucune, I, II, III)
@@ -123,7 +131,8 @@ export const SCRAP = 0.5; // part récupérée à la démolition
 
 export const PEOPLE = {
   work: 0.5, // part des habitants qui travaille
-  income: [1.5, 2.2, 3.4, 5], // crédits par habitant et par minute, par niveau
+  // Impôt : chaque bien ou service reçu rapporte, en crédits par habitant et par minute au taux normal. Un métier paie aussi pour ceux d'avant.
+  give: [{ repas: 0.8, eau: 0.5, commerce: 0.2 }, { courant: 0.3, mobilier: 0.4 }, { vetements: 0.7, sante: 0.5 }, { electronique: 1, savoirs: 0.6 }],
   meals: 0.1, // repas par habitant et par minute
   furniture: 0.02, // meubles, dès les techniciens
   clothes: 0.05, // vêtements, dès les ingénieurs
@@ -136,13 +145,19 @@ export const NEEDS = { ok: 0.9, low: 0.7, bad: 0.5, back: 0.8, regressAfter: 300
 
 // stay : part des habitants qui restent quoi qu'il arrive ; leave : secondes pour partir quand repas ou eau manquent.
 export const MODES = {
-  detente: { cost: 0.8, yield: 1.15, regress: 1.6, stay: 0.8, leave: 120, start: 900, redress: 320 },
-  normal: { cost: 1, yield: 1, regress: 1, stay: 0.6, leave: 90, start: 650, redress: 260 },
-  expert: { cost: 1.2, yield: 1, regress: 0.5, stay: 0.2, leave: 75, start: 480, redress: 260 },
+  detente: { flee: 0.04, wait: 480, cost: 0.8, yield: 1.15, regress: 1.6, stay: 0.8, leave: 120, start: 900, redress: 320 },
+  normal: { flee: 0.06, wait: 300, cost: 1, yield: 1, regress: 1, stay: 0.6, leave: 90, start: 650, redress: 260 },
+  expert: { flee: 0.08, wait: 180, cost: 1.2, yield: 1, regress: 0.5, stay: 0.2, leave: 75, start: 480, redress: 260 },
 };
 
 /** Impôts, en pour cent. `base` : taux neutre ; `stop` : plus personne ne s'installe ; `drag`/`push` : effet par point sur les usines. */
-export const TAX = { base: 10, max: 20, stop: 16, flee: 15, drag: 0.02, push: 0.01 };
+export const TAX = { base: 10, max: 20, stop: 16, flee: 15, drag: 0.04, push: 0.01, warn: 12 };
+/** Taux de départ : un par métier, et un pour les entreprises (e). */
+export const newTax = (h = TAX.base, e = TAX.base) => ({ o: h, t: h, i: h, s: h, e });
+/** Impôt des entreprises selon la qualité du produit : brut, transformé, avancé, de pointe. */
+export const QUALITY = [0.5, 1, 1.5, 2, 2];
+/** Départ des habitants. `idle` + `share` : chômeurs tolérés ; `floor` : habitants qui restent toujours ; `time` : secondes pour partir. */
+export const LEAVE = { idle: 20, share: 0.25, floor: 40, time: 120 };
 /** Navires : chacun vend une marchandise au loin, plus cher qu'au comptoir. */
 export const SHIP = { from: 3, max: 6, cost: 1500, more: 1.6, load: 6, gain: 1.3, upkeep: 25 };
 export const BUY_RATE = 12; // achat automatique, par minute et par marchandise
@@ -177,7 +192,7 @@ export const STAGES = [
   { id: 'solenoide', need: { solenoide: 6, conducteur: 1100, pieces: 400 }, credits: 12000, pr: 140 },
   { id: 'equipements', need: { diverteur: 54, alim: 32, electronique: 1500 }, credits: 16000, pr: 160 },
   { id: 'fermeture', need: { acier: 5000, poutre: 1100, pieces: 900 }, credits: 20000, pr: 200 },
-  { id: 'tokamak', need: { electronique: 2000, outils: 1500, conducteur: 1000 }, service: 'courant', cond: 's', credits: 50000, pr: 500 },
+  { id: 'tokamak', need: { electronique: 2000, outils: 1500, conducteur: 1000, deuterium: 300, tritium: 120 }, service: 'courant', cond: 's', credits: 50000, pr: 500 },
 ];
 export const SCIENTISTS = 30; // équipe demandée pour le premier plasma
 export const SITE_RATE = 40; // unités par minute que le chantier peut recevoir

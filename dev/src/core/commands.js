@@ -1,5 +1,5 @@
 // Ordres du joueur. Chacun vérifie, applique puis renvoie { ok } ou { error }. Aucun ne dépend du rendu.
-import { BUILDINGS, RES, RES_KEYS, MODES, MONEY, TAX, SHIP, TECHS, ORDERS, EMPTY, MAX_LEVEL, HOME_MATS, LEVEL_CAP, SCRAP, SIZE, OFF, LANDS, LAND_KEYS, PROGRAMS, PROGRAMS_FROM, CHALLENGES, CHALLENGE_PAY, PREP, levelPrice, levelMats, branchOf, programPrice, zonePrice } from './data.js';
+import { BUILDINGS, RES, RES_KEYS, MODES, MONEY, newTax, SHIP, TECHS, ORDERS, EMPTY, MAX_LEVEL, HOME_MATS, LEVEL_CAP, SCRAP, SIZE, OFF, LANDS, LAND_KEYS, PROGRAMS, PROGRAMS_FROM, CHALLENGES, CHALLENGE_PAY, PREP, levelPrice, levelMats, branchOf, programPrice, zonePrice } from './data.js';
 import { rng, startRoads, placeError, connection, suggest, network, linked, fixedRoad, roadError, occupancy, footprint, key, zoneOpen } from './world.js';
 import { compute, has, priceOf, buyPrice, roomFor, capFor, tradeOpen, promotionBlock, running, def, attach, clone } from './economy.js';
 import { PROJECTS, PROJECT_KEYS, MISSIONS_FOR_CITIES, CITIES_FOR_END, SITES, SITE_KEYS, SITE_GAIN, ALTS, NEAR, CREW, CREW_MAX, crewPrice } from './chapters.js';
@@ -14,7 +14,7 @@ export function newGame({ village = false, mode = 'normal', seed = Math.floor(Ma
     v: 2, id, slot, seed, mode, time: 0, credits: MODES[mode].start + (village ? 0 : EMPTY.credits), pr: 0, advance: 0, redress: 0, stage: 0, site: {}, feedSite: true,
     stock: { ...zero(), pierre: village ? 20 : 0, bois: village ? 10 : 0, repas: village ? 40 : 0 }, reserve: Object.fromEntries(RES_KEYS.map((r) => [r, RES[r].reserve])), autosell: {},
     buildings: [], nextId: 1, roads: startRoads(village), sat: { repas: 1, commerce: 1, eau: 1, courant: 1, mobilier: 1, dechets: 1, entretien: 1, vetements: 1, electronique: 1, sante: 1, savoirs: 1 }, relief: 0, gv: 2, occ: 1, hunger: 0, restore: 0, promo: 0,
-    techs: [], seenTech: [], orders: [], ordersDone: 0, orderSeq: 0, priority: 'equilibre', speed: 1, goal: 0, flags: {}, made: {}, hist: [], zones: [], partners: {}, lands: {}, prog: {}, chal: {}, held: 0, event: null, done: [], sites: {}, ways: {}, project: null, hold: 0, crew: {}, tax: { h: TAX.base, e: TAX.base }, lots: [], each: true, autobuy: {}, ships: [], merchant: null, mis: {},
+    techs: [], seenTech: [], orders: [], ordersDone: 0, orderSeq: 0, priority: 'equilibre', speed: 1, goal: 0, flags: {}, made: {}, hist: [], zones: [], partners: {}, lands: {}, prog: {}, chal: {}, held: 0, event: null, done: [], sites: {}, ways: {}, project: null, hold: 0, crew: {}, tax: newTax(), lots: [], each: true, autobuy: {}, ships: [], merchant: null, mis: {},
   };
   if (!village) { S.flags.vide = true; S.prep = 0; refreshOrders(S); S.flow = compute(S); return S; }
   const put = (type, c, r) => { const b = make(S, type, c, r); S.buildings.push(b); return b; };
@@ -135,8 +135,8 @@ export function techState(S, id) {
 }
 export function research(S, id) { if (techState(S, id) !== 'prete') return err('recherche'); S.pr -= TECHS[id].pr; S.techs.push(id); S.flow = compute(S); return { ok: true }; }
 
-export function sell(S, r, q) { if (!tradeOpen(S)) return err('comptoir'); const x = Math.min(q, Math.floor(S.stock[r])); if (x <= 0) return err('stock'); S.stock[r] -= x; const gain = x * priceOf(S, r); S.credits += gain; return { ok: true, q: x, gain }; }
-export function buy(S, r, q) {
+export function sell(S, r, q) { if (RES[r].danger) return err('danger'); if (!tradeOpen(S)) return err('comptoir'); const x = Math.min(q, Math.floor(S.stock[r])); if (x <= 0) return err('stock'); S.stock[r] -= x; const gain = x * priceOf(S, r); S.credits += gain; return { ok: true, q: x, gain }; }
+export function buy(S, r, q) { if (RES[r].danger) return err('danger');
   if (!tradeOpen(S)) return err('comptoir'); const x = Math.min(q, Math.floor(roomFor(S, r))); if (x <= 0) return err('entrepot');
   const cost = x * buyPrice(S, r); if (S.credits < cost) return err('credits', { lack: Math.ceil(cost - S.credits) });
   S.credits -= cost; S.stock[r] += x; return { ok: true, q: x, cost };
