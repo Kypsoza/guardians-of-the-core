@@ -2,7 +2,7 @@
 // haut montre le stock et le bilan par seconde. Trois quêtes en haut à droite, trois onglets en bas
 // (Construire, Quêtes, Chantier). On touche un bâtiment pour l'améliorer, le rétrograder ou le vendre.
 
-import { onAuthChange, signIn, signUp, signOut, signInWithGoogle, preloadGoogleSignIn } from './auth.js';
+import { onAuthChange, signIn, signUp, signOut, signInWithGoogle, preloadGoogleSignIn, authReady } from './auth.js';
 import { loadGame, saveGame } from './save.js';
 import { RES, BUILDINGS, ERAS, SITES, WORLD_ORDER, CATS, ZONES, TERRAIN, BONUSES, POLL_FREE } from './game/data.js';
 import { createGame, hydrate, TOWNS, ZONE_CENTER } from './game/world.js';
@@ -742,6 +742,7 @@ function settingsModal() {
       ${IS_PWA ? '' : '<button class="secondary small" data-act="fullscreen">⛶ Plein écran</button>'}
       ${connected ? '<button class="ghost small" data-act="signout">Se déconnecter</button>' : '<button class="ghost small" data-act="signin">☁️ Sauvegarde cloud</button>'}
       <button class="ghost small" data-act="save">Sauvegarder</button>
+      ${connected ? `<button class="ghost small" data-act="restore-cloud">${ui.confirmRestore ? 'Vraiment écraser la partie en cours ?' : '⬇️ Restaurer depuis le cloud'}</button>` : ''}
       <button class="ghost small" data-act="tuto-replay">👷 Revoir le tutoriel</button>
       <button class="ghost small" data-act="update">🔄 Mettre à jour le jeu</button>
     </div>
@@ -953,6 +954,10 @@ function handleAct(el) {
     case 'signin': closeModal(); $('auth-modal').showModal(); preloadGoogleSignIn(); break;
     case 'signout': signOut(); connected = false; closeModal(); break;
     case 'reset': if (!ui.confirmReset) { ui.confirmReset = true; settingsModal(); } else resetAll(); break;
+    case 'restore-cloud':
+      if (!ui.confirmRestore) { ui.confirmRestore = true; settingsModal(); }
+      else { ui.confirmRestore = false; closeModal(); restoreFromCloud(); }
+      break;
     default: break;
   }
   lastPanel = '';
@@ -1063,7 +1068,7 @@ function bindInput() {
   $('modal').addEventListener('change', (e) => { const el = e.target.closest('[data-act]'); if (el) handleAct(el); });
   $('modal').addEventListener('input', (e) => { const el = e.target.closest('[data-vol]'); if (el) sfx.setVolume(el.dataset.vol, Number(el.value) / 100); });
   document.querySelectorAll('#tabs .tab').forEach((b) => b.addEventListener('click', () => { sfx.unlock(); vibe(6); sfx.play('click', 0.3); openTab(b.dataset.tab); }));
-  $('btn-settings').addEventListener('click', () => { sfx.unlock(); ui.confirmReset = false; settingsModal(); });
+  $('btn-settings').addEventListener('click', () => { sfx.unlock(); ui.confirmReset = false; ui.confirmRestore = false; settingsModal(); });
   $('btn-full').addEventListener('click', toggleFullscreen);
   if (IS_PWA) $('btn-full').hidden = true;
   $('story-next').addEventListener('click', nextStory);
@@ -1126,6 +1131,27 @@ async function restore() {
   return true;
 }
 
+/**
+ * Récupère et recharge explicitement la sauvegarde cloud du compte connecté, en remplacement de la
+ * partie en cours (bouton "Restaurer" des réglages). Contrairement à restore() (appelée une seule
+ * fois au démarrage), celle-ci peut être rappelée à tout moment une fois le jeu déjà lancé.
+ */
+async function restoreFromCloud() {
+  let saved = null;
+  try { saved = await loadGame(); } catch (err) { console.warn(err); toast('Sauvegarde cloud introuvable pour le moment.'); return; }
+  if (!saved?.game_state) { toast('Aucune sauvegarde cloud trouvée pour ce compte.'); return; }
+  const s = hydrate(saved.game_state);
+  if (!s) { toast('Sauvegarde cloud illisible.'); return; }
+  G.capLevels(s);
+  S = s;
+  stopPlace(); closePanel(); closeModal();
+  ui.tab = 'build'; ui.panel = null; ui.panelTab = 'info'; ui.resExpanded = false;
+  const away = (Date.now() - (S.savedAt || Date.now())) / 1000;
+  if (away > 60) ui.pendingReturn = G.catchUp(S, away);
+  centerStart();
+  toast('Partie restaurée depuis le cloud.', true);
+}
+
 // --- Boucle -----------------------------------------------------------------------------------------
 
 let last = performance.now();
@@ -1164,12 +1190,18 @@ function centerStart() { const w = G.find(S, 'entrepot') || G.find(S, 'chantier'
 
 async function boot() {
   applyDark();
-  const assets = await loadAssets((p) => { $('load-pct').textContent = `${Math.round(p * 100)} %`; });
+  onAuthChange((session) => { connected = !!session; });
+  const [assets] = await Promise.all([
+    loadAssets((p) => { $('load-pct').textContent = `${Math.round(p * 100)} %`; }),
+    // Attend la reprise éventuelle de la session Google (retour de redirection OAuth, ou cookie
+    // déjà présent) avant de charger la sauvegarde : sinon restore() peut encore voir "non connecté"
+    // juste après un retour Google et repartir sur la sauvegarde locale au lieu du cloud.
+    authReady(),
+  ]);
   const hadSave = await restore();
   renderer = await createRenderer($('stage'), assets);
   tutorial = createTutorial({ getS: () => S, G, ui, onTap, openTab, closePanel, startPlace, renderer, sfx });
   bindInput();
-  onAuthChange((session) => { connected = !!session; });
   window.addEventListener('resize', () => setTimeout(() => renderer.fit(), 50));
   document.addEventListener('visibilitychange', () => { if (document.hidden) persist(); });
   window.addEventListener('pagehide', () => { persist(); });

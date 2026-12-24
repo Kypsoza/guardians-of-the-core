@@ -4,7 +4,7 @@
 // - Joueur non connecté : repli local (localStorage), pour pouvoir jouer sans compte.
 
 import { CONFIG } from './config.js';
-import { getAccessToken, getUserId } from './auth.js';
+import { getFreshAccessToken, getUserId } from './auth.js';
 
 function localLoad() {
   try {
@@ -22,7 +22,7 @@ function localSave(gameState) {
 }
 
 async function cloudRequest(path, options = {}) {
-  const token = getAccessToken();
+  const token = await getFreshAccessToken();
   // keepalive : la requête de sauvegarde doit survivre même si la page est mise en
   // arrière-plan ou fermée juste après l'appel (mobile/PWA). Les navigateurs limitent
   // ces requêtes à ~64 Ko : on ne l'active que si le corps tient dans cette limite.

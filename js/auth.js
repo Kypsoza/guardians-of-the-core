@@ -57,6 +57,46 @@ export function getAccessToken() {
   return currentSession?.access_token ?? null;
 }
 
+function tokenExpiresSoon(token) {
+  try {
+    const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+    return !payload.exp || payload.exp * 1000 < Date.now() + 60000;
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * Jeton d'accès encore valide pour la sauvegarde cloud. Les jetons Stack Auth expirent vite
+ * (quelques minutes) : sans renouvellement, la sauvegarde et la restauration échouaient en silence
+ * dès que le jeton mémorisé à la connexion était périmé.
+ */
+export async function getFreshAccessToken() {
+  if (!currentSession?.access_token) return null;
+  if (!tokenExpiresSoon(currentSession.access_token)) return currentSession.access_token;
+  try {
+    let token = null;
+    if (currentSession.provider === 'google') {
+      const user = await (await loadStackApp()).getUser({ or: 'return-null' });
+      token = user && (await user.getAccessToken());
+    } else if (currentSession.refresh_token) {
+      const response = await fetch(`${CONFIG.STACK_API_BASE}/auth/sessions/current/refresh`, {
+        method: 'POST',
+        headers: clientHeaders({ 'X-Stack-Refresh-Token': currentSession.refresh_token }),
+        body: '{}',
+      });
+      token = (await parseOrThrow(response)).access_token;
+    }
+    if (token) {
+      currentSession = { ...currentSession, access_token: token };
+      saveSession(currentSession);
+    }
+  } catch (err) {
+    console.warn('Renouvellement du jeton impossible :', err);
+  }
+  return currentSession.access_token;
+}
+
 export function getUserId() {
   return currentSession?.user_id ?? null;
 }
@@ -179,4 +219,14 @@ async function syncGoogleSession() {
     // le jeu continue sans connexion cloud plutôt que de planter.
   }
 }
-syncGoogleSession();
+const googleSyncPromise = syncGoogleSession();
+
+/**
+ * Promesse résolue une fois la tentative de reprise de session Google terminée (réussie ou non).
+ * Sert à éviter une course au boot : sans ça, la toute première sauvegarde/restauration ou le premier
+ * affichage des réglages pouvait encore voir "non connecté" alors que la session Google venait tout
+ * juste d'être validée (retour tout juste après la redirection Google, avant la fin des appels réseau).
+ */
+export function authReady() {
+  return googleSyncPromise;
+}
