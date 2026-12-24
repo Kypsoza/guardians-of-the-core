@@ -363,8 +363,8 @@ export function createScene(host, models, hooks = {}) {
   }
   // Quartiers dessinés : une nappe verte, visible seulement pendant le dessin.
   const lotMat = new THREE.MeshBasicMaterial({ color: 0x4fd08a, transparent: true, opacity: 0.5, depthWrite: false }); let lotMesh = null;
-  function drawLots() {
-    if (lotMesh) { scene.remove(lotMesh); lotMesh.geometry.dispose(); lotMesh = null; } if (pen !== 'lots' || !S.lots.length) return; const s = new Shape();
+  function drawLots(box = null) { // `box` : zone en cours de tracé, plus claire
+    if (lotMesh) { scene.remove(lotMesh); lotMesh.geometry.dispose(); lotMesh = null; } if (pen !== 'lots' || !(S.lots.length || box)) return; const s = new Shape(); if (box) { const [a, b, c, r] = box; const x = wx(a); const z = wx(b); const w = (c - a + 1) * T; const h = (r - b + 1) * T; s.quad([x, 0.17, z + h], [x + w, 0.17, z + h], [x + w, 0.17, z], [x, 0.17, z], 0xffffff); }
     for (const k of S.lots) { const x = wx(k % N) + 0.06; const z = wx(Math.floor(k / N)) + 0.06; const w = T - 0.12; s.quad([x, 0.15, z + w], [x + w, 0.15, z + w], [x + w, 0.15, z], [x, 0.15, z], 0xffffff); } lotMesh = new THREE.Mesh(s.geometry(), lotMat); scene.add(lotMesh);
   }
   function setPen(on) { pen = on; drawLots(); drag.stroke = null; drawAccess(); }
@@ -379,6 +379,16 @@ export function createScene(host, models, hooks = {}) {
     }
     drawAir(g); sync(true); return ghost?.why ?? null;
   }
+  /** Un point par gisement : la case libre la plus proche de son milieu. Recalculé quand la carte ou la ville change. */
+  let lodes = []; let lodeKey = '';
+  function findLodes() {
+    const id = `${S.seed}|${S.zones.length}|${S.buildings.length}|${S.roads.length}|${S.land || ''}`; if (id === lodeKey) return; lodeKey = id; lodes = []; const t = terrain(S.seed); const occ = occupancy(S); const roads = new Set(S.roads); const seen = new Set();
+    for (let i = 0; i < t.length; i += 1) {
+      if (seen.has(i) || /herbe|eau/.test(t[i])) continue; const q = [i]; seen.add(i); const open = []; const near = (c, r) => mine(S, c, r) || zoneOpen(S, zoneAt(c, r));
+      for (let j = 0; j < q.length; j += 1) { const c = q[j] % N; const r = (q[j] - c) / N; if (near(c, r) && !occ.has(q[j]) && !roads.has(q[j])) open.push([c, r]); for (const [x, y] of [[c + 1, r], [c - 1, r], [c, r + 1], [c, r - 1]]) { const k = key(x, y); if (inside(x, y) && !seen.has(k) && t[k] === t[i]) { seen.add(k); q.push(k); } } }
+      if (open.length < 4) continue; const mc = open.reduce((n, [c]) => n + c, 0) / open.length; const mr = open.reduce((n, [, r]) => n + r, 0) / open.length; const [c, r] = open.sort((a, b) => (a[0] - mc) ** 2 + (a[1] - mr) ** 2 - (b[0] - mc) ** 2 - (b[1] - mr) ** 2)[0]; lodes.push({ kind: t[i], x: wx(c) + T / 2, z: wx(r) + T / 2 });
+    }
+  }
   const pool = []; const tags = new Map();
   function tag(id, cls, html) { let t = tags.get(id); if (!t) { const el = document.createElement('div'); labels.appendChild(el); t = { el, cls: '', html: '' }; tags.set(id, t); } if (t.cls !== cls) { t.el.className = `tag ${cls}`; t.cls = cls; } if (t.html !== html) { t.el.innerHTML = html; t.html = html; } t.on = true; return t; }
   const screen = new THREE.Vector3();
@@ -388,6 +398,7 @@ export function createScene(host, models, hooks = {}) {
     labels.classList.toggle('far', cam.d > 58);
     for (const t of tags.values()) t.on = false;
     if (!ghost && hooks.tagOf) for (const b of S.buildings) { const h = hooks.tagOf(b); if (h) { const [x, z] = center(b); const t = tag(b.id, h.cls, h.html); place(t.el, x, BUILDINGS[b.type].monument ? 5.2 : 2.9, z); } }
+    if (!ghost && hooks.landTag) { findLodes(); lodes.forEach((l, i) => place(tag(`g${i}`, 'land', hooks.landTag(l.kind)).el, l.x, 1.1, l.z)); }
     const bx = (bounds[0] + bounds[2]) / 2; const bz = (bounds[1] + bounds[3]) / 2; if (!ghost && !pen && hooks.zoneTag) for (let z = 0; z < ZONES; z += 1) if (zoneOpen(S, z)) { const h = hooks.zoneTag(z); if (!h) break; const [c, r] = zoneBox(z); const t = tag(`z${z}`, h.cls, h.html); const k = 0.76; /* étiquette rapprochée de la ville, pour rester à l'écran */ place(t.el, bx + (wx(c + ZONE / 2) - bx) * k, 1, bz + (wx(r + ZONE / 2) - bz) * k); }
     for (const [id, t] of tags) if (!t.on) { t.el.remove(); tags.delete(id); }
     for (const f of pool) place(f.el, f.x, 3.5 + f.t * 1.5, f.z);
@@ -423,7 +434,7 @@ export function createScene(host, models, hooks = {}) {
   const ray = new THREE.Raycaster(); const ndc = new THREE.Vector2();
   function ground(px, py, y = 0) { const b = gl.domElement.getBoundingClientRect(); ndc.set(((px - b.left) / b.width) * 2 - 1, 1 - ((py - b.top) / b.height) * 2); ray.setFromCamera(ndc, camera); const o = ray.ray.origin; const d = ray.ray.direction; const t = (y - o.y) / d.y; return [o.x + d.x * t, o.z + d.z * t]; }
   const cellAt = (px, py, y) => { const [x, z] = ground(px, py, y); return [Math.floor((x + HALF) / T), Math.floor((z + HALF) / T)]; };
-  function pick(px, py) { const occ = occupancy(S); for (const y of [1.7, 0.9, 0]) { const [c, r] = cellAt(px, py, y); if (!inside(c, r)) continue; const id = occ.get(key(c, r)); if (id) return { id }; if (c >= SITE.c && r >= SITE.r && c < SITE.c + SITE.size && r < SITE.r + SITE.size) return { site: true }; } const [c, r] = cellAt(px, py, 0); const z = zoneAt(c, r); return zoneOpen(S, z) ? { zone: z } : {}; }
+  function pick(px, py) { const occ = occupancy(S); for (const y of [1.7, 0.9, 0]) { const [c, r] = cellAt(px, py, y); if (!inside(c, r)) continue; const id = occ.get(key(c, r)); if (id) return { id }; if (c >= SITE.c && r >= SITE.r && c < SITE.c + SITE.size && r < SITE.r + SITE.size) return { site: true }; } const [c, r] = cellAt(px, py, 0); const z = zoneAt(c, r); if (zoneOpen(S, z)) return { zone: z }; const k = inside(c, r) && mine(S, c, r) ? terrain(S.seed)[key(c, r)] : 'herbe'; return /herbe|eau/.test(k) ? {} : { land: k }; }
 
   // Gestes : un doigt déplace, deux doigts zooment ; un appui court sélectionne.
   const drag = { on: false, pts: new Map(), moved: 0, ghost: false, last: null, t: 0 }; const el = gl.domElement; el.style.touchAction = 'none';

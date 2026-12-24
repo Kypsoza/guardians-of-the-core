@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as C from '../src/core/commands.js';
 import * as E from '../src/core/economy.js';
-import { TAX, SHIP, MONEY } from '../src/core/data.js';
-import { suggest, footprint, key } from '../src/core/world.js';
-import { editLots, setTax, setStay, forecastTax, growthBlock, lotsFree } from '../src/core/town.js';
+import { TAX, SHIP, MONEY, OFF } from '../src/core/data.js';
+import { suggest, footprint, key, network } from '../src/core/world.js';
+import { editLots, setTax, setStay, forecastTax, growthBlock, lotsFree, drawDistrict, nextLot } from '../src/core/town.js';
 import { migrate } from '../src/core/save.js';
 
 const run = (S, n) => { const ev = []; for (let i = 0; i < n; i += 1) ev.push(...E.step(S, 1)); return ev; };
@@ -47,3 +47,12 @@ test('Faillite : seulement en mode Exigeant, après deux avertissements', () => 
   for (const mode of ['normal', 'expert']) { const S = town([], mode); S.stage = 3; S.ships = [{ res: '' }, { res: '' }, { res: '' }, { res: '' }, { res: '' }, { res: '' }]; S.credits = 0; S.flow = E.compute(S); const ev = run(S, MONEY.broke + 10); assert.equal(ev.filter((e) => e.type === 'alerte_faillite').length, mode === 'expert' ? 2 : 0); assert.equal(ev.some((e) => e.type === 'faillite'), mode === 'expert'); }
 });
 test('Partie d’avant la version 8 : marquée, sans rien perdre', () => { const S = town(); const n = S.buildings.length; const o = JSON.parse(JSON.stringify({ ...S, flow: undefined, undo: undefined })); delete o.lots; delete o.tax; delete o.ships; const M = migrate(o); assert.ok(M.flags.old8); assert.equal(M.buildings.length, n); assert.equal(M.tax.h, TAX.base); });
+
+test('Quartier : toute la zone dessinée se remplit, avec ses rues reliées, puis un seul geste l’annule', () => {
+  for (let seed = 1; seed <= 12; seed += 1) for (const box of [[OFF + 2, OFF + 15, OFF + 11, OFF + 22], [OFF + 10, OFF + 17, OFF + 16, OFF + 23], [OFF + 13, OFF + 16, OFF + 14, OFF + 17], [OFF, OFF + 17, OFF + 3, OFF + 23]]) {
+    const S = C.newGame({ seed }); const roads = S.roads; const p = drawDistrict(S, box); assert.ok(p.ok, `${seed} ${box} ${p.why}`); const net = network(S.roads); assert.ok(p.roads.every((k) => net.has(k)), 'rues reliées'); assert.ok(S.lots.every((k) => !S.roads.includes(k)));
+    let n = 0; for (let l = nextLot(S); l; l = nextLot(S)) { S.buildings.push({ id: S.nextId++, type: 'residence', ...l, lvl: 1, act: 1 }); n += 1; } assert.ok(n >= p.n * 0.85, `${seed} ${box} : ${n} maisons sur ${p.n}`); const w = box[2] - box[0] + 1; const h = box[3] - box[1] + 1; if (w * h >= 70 && seed < 3) assert.ok(n * 4 >= w * h * 0.6, `${n * 4} cases bâties sur ${w * h}`);
+    S.buildings = []; assert.ok(C.undo(S).ok); assert.deepEqual(S.roads, roads); assert.equal(S.lots.length, 0);
+  }
+  const S = C.newGame({ seed: 7 }); assert.equal(drawDistrict(S, [0, 0, 5, 5]).error, 'place'); for (let i = 0; i < 1; i += 1) drawDistrict(S, [OFF + 2, OFF + 15, OFF + 11, OFF + 22]); for (let i = 0; i < 60; i += 1) E.step(S); assert.equal(S.flow.pop, 40);
+});
