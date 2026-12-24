@@ -1,8 +1,8 @@
 // Présentation du début (deux écrans), puis une leçon à chaque nouvelle mécanique. On explique, on ne joue jamais à la place du joueur.
 import { BUILDINGS, SERVICE_KEYS } from '../core/data.js';
 import { t } from '../core/i18n.js';
-import { alerts } from '../core/goals.js';
-import { stockTotal, storeCap, def } from '../core/economy.js';
+import { fullOf, alerts } from '../core/goals.js';
+import { def } from '../core/economy.js';
 import { ic } from './icons.js';
 import { FACES } from './faces.js';
 
@@ -30,7 +30,7 @@ export function createGuide({ get, box, tour }) {
     routes: { when: () => free() && S().buildings.some((b) => b.far) }, alerte: { when: () => free() && !!q('#signs button'), spot: () => q('#signs') },
     tech: { when: () => free() && S().flow.jobs.t.need > S().flow.jobs.t.have + 0.05 }, labo: { when: () => free() && has('labo') },
     ...Object.fromEntries(SERVICE_KEYS.map((k) => [k, { when: () => { const v = S().flow.serv[k]; return free() && !(S().relief > 0) && v.need > v.cap * 0.85 && !S().buildings.some((b) => BUILDINGS[b.type].serv?.[k]); }, spot: () => q('#serv') }])),
-    air: { when: () => free() && alerts(S()).some((a) => a.id === 'air') }, net: { when: () => free() && S().flow.net < -1, spot: () => q('#stats') }, vente: { when: () => free() && S().stage >= 3 }, store: { when: () => free() && stockTotal(S()) > storeCap(S()) * 0.92 },
+    air: { when: () => free() && alerts(S()).some((a) => a.id === 'air') }, net: { when: () => free() && S().flow.net < -1, spot: () => q('#stats') }, vente: { when: () => free() && S().stage >= 3 }, store: { when: () => free() && fullOf(S()).length > 0 },
     carte: { when: () => free() && S().stage >= 4 }, mission: { when: () => free() && Object.values(S().mis || {}).includes(1) }, pays: { when: () => free() && S().stage >= 5 }, event: { when: () => free() && !!S().event && S().time < S().event.at },
   };
   const spot = document.createElement('div'); spot.id = 'spot'; spot.hidden = true; document.body.append(spot);

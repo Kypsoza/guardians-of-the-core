@@ -3,7 +3,7 @@
 
 import { MONUMENTS } from './chapters.js';
 
-export const VERSION = '0.6.2';
+export const VERSION = '0.6.3';
 // La carte fait 4 × 4 zones de 12 cases. Les quatre du centre sont offertes, les douze autour s'achètent.
 export const N = 48; export const ZONE = 12; export const OFF = 12; // OFF : décalage de l'ancienne carte de 24 cases
 export const SITE = { c: 21, r: 21, size: 6 }; // chantier central
@@ -63,17 +63,17 @@ export const RELIEF = 1200; // secondes de réseau provisoire pour une partie co
 export const JOBS = ['o', 't', 'i', 's'];
 export const BUILDINGS = {
   mairie: { cat: 'ville', fixed: true, homes: [10, 10, 10, 10], cost: 0, jobs: {}, upkeep: [0, 0] },
-  residence: { cat: 'ville', homes: [10, 15, 20, 25], cost: 120, jobs: {}, upkeep: [0, 0] },
+  residence: { cat: 'ville', homes: [10, 20, 30, 40], cost: 120, jobs: {}, upkeep: [0, 0] },
   parc: { cat: 'ville', poll: -0.8, cost: 90, jobs: {}, upkeep: [2, 0] },
   marche: { cat: 'ville', essential: true, service: { commerce: 60 }, cost: 160, jobs: { o: 3 }, upkeep: [4, 6] },
   clinique: { cat: 'ville', from: 4, essential: true, service: { sante: 60 }, cost: 600, mats: { beton: 15, acier: 5 }, jobs: { t: 4 }, use: { courant: 5, eau: 3 }, upkeep: [10, 14] },
   ecole: { cat: 'ville', from: 6, essential: true, service: { savoirs: 50 }, cost: 1400, mats: { beton: 30, mobilier: 20 }, jobs: { i: 3 }, use: { courant: 5 }, upkeep: [16, 24] },
-  ferme: { cat: 'vivres', essential: true, terrain: 'champ', out: { ble: 12 }, cost: 100, jobs: { o: 4 }, use: { eau: 6 }, upkeep: [2, 8] },
+  ferme: { cat: 'vivres', essential: true, field: 'champ', out: { ble: 12 }, cost: 100, jobs: { o: 4 }, use: { eau: 6 }, upkeep: [2, 8] },
   cuisine: { cat: 'vivres', essential: true, in: { ble: 6 }, out: { repas: 6 }, cost: 120, jobs: { o: 4 }, use: { eau: 2, dechets: 1 }, upkeep: [4, 10] },
   carriere: { poll: 0.4, cat: 'extraction', terrain: 'pierre', out: { pierre: 12 }, cost: 100, jobs: { o: 4 }, use: { entretien: 2, courant: 3, dechets: 2 }, upkeep: [2, 8] },
   scierie: { cat: 'extraction', terrain: 'foret', out: { bois: 8 }, cost: 100, jobs: { o: 4 }, use: { entretien: 2, courant: 2 }, upkeep: [2, 8] },
   mine_fer: { poll: 0.4, cat: 'extraction', terrain: 'fer', out: { fer: 12 }, cost: 200, mats: { pierre: 10 }, jobs: { o: 6 }, use: { entretien: 2, courant: 4, dechets: 2 }, upkeep: [4, 14] },
-  ferme_fibres: { cat: 'extraction', from: 4, terrain: 'champ', out: { fibres: 10 }, cost: 220, mats: { bois: 10 }, jobs: { o: 4 }, use: { eau: 5 }, upkeep: [3, 9] },
+  ferme_fibres: { cat: 'extraction', from: 4, field: 'champ', out: { fibres: 10 }, cost: 220, mats: { bois: 10 }, jobs: { o: 4 }, use: { eau: 5 }, upkeep: [3, 9] },
   sabliere: { poll: 0.3, cat: 'extraction', from: 5, terrain: 'sable', out: { sable: 12 }, cost: 400, mats: { beton: 10 }, jobs: { o: 5 }, use: { entretien: 2, courant: 4, dechets: 2 }, upkeep: [4, 12] },
   mine_cuivre: { poll: 0.4, cat: 'extraction', from: 5, terrain: 'cuivre', out: { cuivre: 10 }, cost: 600, mats: { beton: 15, acier: 5 }, jobs: { o: 7 }, use: { entretien: 3, courant: 5, dechets: 2 }, upkeep: [8, 20] },
   mine_charbon: { poll: 0.6, cat: 'extraction', from: 5, terrain: 'charbon', out: { charbon: 10 }, cost: 500, mats: { beton: 15, poutre: 2 }, jobs: { o: 7 }, use: { entretien: 3, courant: 5, dechets: 3 }, upkeep: [8, 18] },
@@ -87,7 +87,7 @@ export const BUILDINGS = {
   verrerie: { poll: 0.6, cat: 'industrie', from: 5, in: { sable: 8, charbon: 2 }, out: { silicium: 4 }, cost: 900, mats: { beton: 20, acier: 10 }, jobs: { t: 6 }, use: { entretien: 4, courant: 14, eau: 4, dechets: 3 }, upkeep: [18, 44] },
   electronique: { cat: 'industrie', from: 5, in: { cuivre: 4, silicium: 4 }, out: { electronique: 4 }, cost: 1600, mats: { beton: 20, outils: 10 }, jobs: { i: 10 }, use: { entretien: 4, courant: 12, eau: 4, dechets: 3 }, upkeep: [30, 70] },
   fonderie: { poll: 0.9, cat: 'industrie', from: 5, in: { fer: 4, charbon: 4 }, out: { alliage: 4 }, cost: 1300, mats: { beton: 25, acier: 15 }, jobs: { t: 8 }, use: { entretien: 5, courant: 14, eau: 4, dechets: 5 }, upkeep: [24, 70] },
-  pompe: { cat: 'services', essential: true, serv: { eau: 40 }, cost: 140, jobs: { o: 2 }, upkeep: [2, 5] },
+  pompe: { field: 'nappe', cat: 'services', essential: true, serv: { eau: 40 }, cost: 140, jobs: { o: 2 }, upkeep: [2, 5] },
   centrale: { poll: 0.7, cat: 'services', essential: true, serv: { courant: 40 }, cost: 240, mats: { pierre: 15 }, jobs: { o: 3 }, upkeep: [5, 20] },
   solaire: { cat: 'services', essential: true, serv: { courant: 14 }, cost: 320, mats: { beton: 8 }, jobs: {}, upkeep: [1, 0] },
   maintenance: { cat: 'services', essential: true, serv: { entretien: 20 }, cost: 200, mats: { pierre: 15 }, jobs: { o: 3 }, upkeep: [3, 7] },
@@ -96,21 +96,25 @@ export const BUILDINGS = {
   assemblage: { cat: 'industrie', after: 'derniere', in: { conducteur: 1.5, alliage: 3, electronique: 2 }, out: { module: 1 }, cost: 12000, mats: { beton: 80, pieces: 30, electronique: 30 }, jobs: { i: 6, s: 3 }, use: { entretien: 6, courant: 20, eau: 4, dechets: 3 }, upkeep: [60, 120] },
   labo: { cat: 'savoir', pr: 2, cost: 280, mats: { pierre: 15 }, jobs: { t: 1 }, use: { courant: 3 }, upkeep: [6, 10] },
   institut: { cat: 'savoir', from: 7, pr: 9, cost: 3500, mats: { beton: 40, electronique: 15 }, jobs: { s: 10 }, use: { courant: 12 }, upkeep: [40, 60] },
-  entrepot: { cat: 'savoir', store: 150, cost: 150, mats: { bois: 10 }, jobs: { o: 1 }, upkeep: [2, 2] },
+  entrepot: { cat: 'savoir', store: 50, cost: 150, mats: { bois: 10 }, jobs: { o: 1 }, upkeep: [2, 2] },
   ...MONUMENTS,
 };
 export const CATS = ['ville', 'vivres', 'services', 'extraction', 'industrie', 'savoir', 'monuments'];
 export const SIZE = 2; // tous les bâtiments occupent une parcelle de 2 × 2 cases
-export const BASE_STORE = 220;
+export const BASE_STORE = 20; // place pour chaque matière avant le premier entrepôt
+/** Ce qu'il faut pour agrandir une maison à la taille 2, 3 ou 4. La taille règle le nombre d'habitants, le métier règle qui y vit. */
+export const HOME_MATS = { 2: { mobilier: 4, beton: 5 }, 3: { mobilier: 8, beton: 10 }, 4: { mobilier: 12, beton: 15, acier: 8 } };
+/** Rendement d'un bâtiment selon le sol, du plus pauvre au plus riche. `min` : en dessous, le sol ne donne rien. */
+export const FERTILE = { min: 0.3, low: 0.7, high: 1.3 };
 // Dix niveaux : la production monte plus vite que l'équipe et les charges, agrandir vaut donc mieux que multiplier.
-export const LEVEL = { out: (l) => 1 + 0.25 * (l - 1), jobs: (l) => 1 + 0.125 * (l - 1), upkeep: (l) => 1 + 0.175 * (l - 1), homes: (l) => 1 + 0.15 * (l - 1) };
+export const LEVEL = { out: (l) => 1 + 0.25 * (l - 1), jobs: (l) => 1 + 0.125 * (l - 1), upkeep: (l) => 1 + 0.175 * (l - 1) };
 export const MAX_LEVEL = 10;
 export const LEVEL_CAP = [3, 5, 8, 10]; // niveau permis selon la recherche de la branche (aucune, I, II, III)
 /** Prix d'un niveau. `next` : niveau visé. Les matériaux suivent les progrès de la ville. */
 export const levelPrice = (base, next) => Math.round((base * 0.42 * 1.5 ** (next - 2)) / 5) * 5;
-export function levelMats(next, home = false) {
-  if (next < 3) return {}; if (next <= 5) return home ? { mobilier: 4 * (next - 2), beton: 5 * (next - 2) } : { pierre: 8 * (next - 2), beton: 6 * (next - 2) };
-  if (next <= 8) return home ? { mobilier: 6 * (next - 3), outils: 4 * (next - 5) } : { acier: 8 * (next - 4), outils: 6 * (next - 5) };
+export function levelMats(next) {
+  if (next < 3) return {}; if (next <= 5) return { pierre: 8 * (next - 2), beton: 6 * (next - 2) };
+  if (next <= 8) return { acier: 8 * (next - 4), outils: 6 * (next - 5) };
   return { pieces: 10 * (next - 8), electronique: 12 * (next - 8) };
 }
 /** L'allure d'un bâtiment change aux niveaux 3, 6 et 10. */
@@ -244,7 +248,7 @@ export const EVENTS = {
 };
 
 // Défis permanents, par paliers. `v` lit l'état, `n` donne les seuils.
-const lvls = (n) => (S) => S.buildings.filter((b) => (b.ext || b.lvl) >= n && b.type !== 'mairie').length;
+const lvls = (n) => (S) => S.buildings.filter((b) => b.lvl >= n && !BUILDINGS[b.type].homes).length;
 export const CHALLENGES = {
   habitants: { v: (S) => S.flow?.pop || 0, n: [80, 200, 400, 800] }, ingenieurs: { v: (S) => S.flow?.hab[2] || 0, n: [15, 60, 150] }, scientifiques: { v: (S) => S.flow?.hab[3] || 0, n: [15, 50, 120] },
   solde: { v: (S) => S.flow?.net || 0, n: [150, 500, 1500, 4000] }, repas: { v: (S) => S.made.repas || 0, n: [300, 3000, 15000] }, beton: { v: (S) => S.made.beton || 0, n: [150, 1000, 5000] }, acier: { v: (S) => S.made.acier || 0, n: [100, 1500, 8000] },

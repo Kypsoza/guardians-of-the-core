@@ -1,11 +1,11 @@
 // Contenu des fiches, en HTML. Aucune décision de jeu ici : on lit l'état et on propose des actions (data-a).
 import { BUILDINGS, CATS, RES, RES_KEYS, STAGES, TECHS, BRANCHES, MODES, MONEY, NEEDS, AIR, PEOPLE, SERVICES, SERVICE_KEYS, VERSION, JOBS, LEVEL, MAX_LEVEL, SCIENTISTS, LANDS, LAND_KEYS, PROGRAMS, PROGRAMS_FROM, PREP, lookOf, EVENTS } from '../core/data.js';
 import { VIEW, REST, SHAPES } from './worldmap.js';
-import { zoneContent, ZONES, zoneOpen } from '../core/world.js';
+import { soilOf, richAt, zoneContent, ZONES, zoneOpen } from '../core/world.js';
 import * as E from '../core/economy.js';
 import * as C from '../core/commands.js';
 import { t, num, short, signed, getLang } from '../core/i18n.js';
-import { bottleneck, serviceFix, makerOf, hasLand, prereqs, chainOf, linkState } from '../core/goals.js';
+import { bottleneck, serviceFix, makerOf, hasLand, groundOf, fullOf, prereqs, chainOf, linkState } from '../core/goals.js';
 import { missions } from '../core/missions.js';
 import { signals, hint, shelf } from './advice.js';
 import { guidePage } from './guide.js';
@@ -40,8 +40,11 @@ const jobText = (jobs) => Object.entries(jobs).filter(([, n]) => n).map(([k, n])
 const perMin = (q) => (q >= 1 ? num(q) : `1 / ${num(1 / q)} min`);
 const flowText = (d) => `${Object.entries(d.in || {}).map(([r, q]) => `<span>${ic(r)}${perMin(q)}</span>`).join('')}${d.in ? `<em>${ic('chevron')}</em>` : ''}${Object.entries({ ...d.out, ...d.serv }).map(([r, q]) => `<span>${d.serv ? '+' : ''}${ic(r)}${perMin(q)}</span>`).join('')}`;
 const useText = (d) => (d.use ? `<span class="uses">${t('uses')} ${Object.entries(d.use).map(([k, q]) => `${ic(k)}${q}`).join(' ')}</span>` : '');
-export const failText = (e) => (e.error === 'credits' ? t('e_credits', { n: num(e.lack) }) : e.error === 'matiere' ? t('e_matiere', { n: num(e.lack), x: t(`r_${e.res}`).toLowerCase() }) : e.error === 'recherche' ? t('e_recherche', { x: t(e.tech) }) : e.error === 'promotion' ? t(`w_${e.why}`) : e.error === 'points' ? t('e_points', { n: num(e.lack) }) : t(`e_${e.error}`));
-export const whyText = (w) => (w.startsWith('terrain:') ? t('p_terrain', { x: t(`z_${w.slice(8)}`) }) : t(`p_${w}`));
+export const failText = (e) => (e.error === 'credits' ? t('e_credits', { n: num(e.lack) }) : e.error === 'matiere' && e.need > e.top ? t('e_place_max', { n: num(e.need), m: num(e.top), x: t(`r_${e.res}`).toLowerCase() }) : e.error === 'matiere' ? t('e_matiere', { n: num(e.lack), x: t(`r_${e.res}`).toLowerCase() }) : e.error === 'recherche' ? t('e_recherche', { x: t(e.tech) }) : e.error === 'promotion' ? t(`w_${e.why}`) : e.error === 'points' ? t('e_points', { n: num(e.lack) }) : t(`e_${e.error}`));
+const SOIL = { champ: 'so_champ', nappe: 'so_nappe', foret: 'so_foret' };
+/** « Fertilité ici : 110 % » : ce que vaut le sol à l'endroit choisi. */
+export const soilText = (S, p) => { const k = soilOf(p.type); return k ? `${t(SOIL[k] || 'so_mine')} : ${num(richAt(S.seed, p.type, p.c, p.r) * 100)} %` : ''; };
+export const whyText = (w) => (w.startsWith('sol:') ? t(`p_sol_${w.slice(4)}`) : w.startsWith('terrain:') ? t('p_terrain', { x: t(`z_${w.slice(8)}`) }) : t(`p_${w}`));
 /** Un manque expliqué. Le « ? » donne un conseil écrit, seulement si le joueur le demande : aucun menu ne s'ouvre à sa place. */
 export const tip = { on: '' };
 export const why = (S, key, text, fix, cls = 'warn') => { const h = fix ? hint(S, fix) : ''; const on = h && tip.on === key; return `<div class="why ${cls}"><p>${text}${on ? `<small class="tipt">${h}</small>` : ''}</p>${h && !on ? `<button type="button" class="ask" data-a="tip" data-v="${key}" aria-label="${t('tip')}">?</button>` : ''}</div>`; };
@@ -60,10 +63,10 @@ export const alertRows = (S) => signals(S).map((a) => why(S, a.id, `<b>${a.title
 
 /** Carte d'un bâtiment à construire. `own` : combien le joueur en possède déjà. */
 function buildCard(S, ui, thumb, k, step = '') {
-  const d = BUILDINGS[k]; const f = ui.fore?.[k]; const none = d.terrain && !hasLand(S, d.terrain); const own = S.buildings.filter((b) => b.type === k).length; const open = C.available(S, k);
+  const d = BUILDINGS[k]; const f = ui.fore?.[k]; const none = groundOf(k) && !hasLand(S, groundOf(k)); const own = S.buildings.filter((b) => b.type === k).length; const open = C.available(S, k);
   const mark = own ? `<span class="own">${ic('check')}${t('bp_own', { n: own })}</span>` : step ? `<span class="own no">${t(open ? 'bp_miss' : 'pr_later')}</span>` : ''; const name = `<b>${ic(iconOf({ type: k, act: 1, lvl: 1 }))}${step ? `${step}. ` : ''}${t(k)}</b>`;
   if (!open) return `<div class="card shut">${name}${mark}<small>${A.laterText(S, k)}</small></div>`;
-  return `<button type="button" class="card" data-a="${none ? 'zones' : 'build'}" data-v="${none ? d.terrain : k}"><img alt="" src="${thumb(k)}" width="96" height="84"><span class="ct">${name}${mark}<small>${none ? t('zone_need', { x: t(`z_${d.terrain}`) }) : t(`d_${k}`)}</small><span class="meta">${d.perk ? `<span class="pk">${A.perkText(d.perk)}</span>` : ''}${flowText(d)}${jobText(d.jobs)}${useText(d)}${d.poll > 0 ? `<span>${ic('air')}${t('pollutes')}</span>` : ''}${f != null ? `<span class="${tone(f)}">${ic('credits')}${signed(f)}${t('permin')}</span>` : ''}</span>${price(S, d)}</span></button>`;
+  return `<button type="button" class="card" data-a="${none ? 'zones' : 'build'}" data-v="${none ? groundOf(k) : k}"><img alt="" src="${thumb(k)}" width="96" height="84"><span class="ct">${name}${mark}<small>${none ? t('zone_need', { x: t(`z_${groundOf(k)}`) }) : t(`d_${k}`)}</small><span class="meta">${d.perk ? `<span class="pk">${A.perkText(d.perk)}</span>` : ''}${flowText(d)}${jobText(d.jobs)}${useText(d)}${d.poll > 0 ? `<span>${ic('air')}${t('pollutes')}</span>` : ''}${f != null ? `<span class="${tone(f)}">${ic('credits')}${signed(f)}${t('permin')}</span>` : ''}</span>${price(S, d)}</span></button>`;
 }
 const GOODS = { bp_goods: ['repas', 'mobilier', 'vetements', 'electronique'], bp_works: ['beton', 'acier', 'poutre', 'outils', 'pieces', 'silicium', 'alliage', 'module'], bp_raw: ['ble', 'pierre', 'bois', 'fer', 'fibres', 'sable', 'cuivre', 'charbon'] };
 /** Bâtiments montrés par un onglet de Construire, ou par la chaîne du produit choisi. */
@@ -75,7 +78,7 @@ function goodsPage(S, ui, thumb) {
   if (ui.prod) return `<div class="prodh"><button type="button" class="round" data-a="prod" data-v="" aria-label="${t('bp_all')}">${ic('back')}</button><h3>${ic(ui.prod)}<span>${t(`r_${ui.prod}`)}<small>${t('bp_chain')}</small></span></h3></div><div class="cards steps1">${buildTypes(S, ui).map((k, i) => buildCard(S, ui, thumb, k, i + 1)).join('')}</div>`;
   const st = !S.land && E.stageOf(S); const now = st ? new Set(Object.keys(st.need).filter((r) => E.stageLeft(S, r) > 0).flatMap((r) => (RES[r].part ? [] : [r]))) : new Set();
   return Object.entries(GOODS).map(([g, l]) => `<h3>${t(g)}</h3><div class="goods">${l.map((r) => { const k = makerOf(S, r); const links = chainOf(S, r).filter((x) => !BUILDINGS[x.type].partner); const open = C.available(S, k); const all = links.every((x) => S.buildings.some((b) => b.type === x.type)); const f = S.flow.r[r];
-    return open ? `<button type="button" class="good ${all ? 'ok' : ''}" data-a="prod" data-v="${r}">${ic(r)}<span><b>${t(`r_${r}`)}</b><small class="${all && f.want > f.made + 0.5 ? 'neg' : ''}">${all ? flowOf(f.made) : now.has(r) ? t('bp_site') : t('bp_none')}</small></span>${all ? ic('check') : ''}</button>` : `<div class="good shut">${ic(r)}<span><b>${t(`r_${r}`)}</b><small>${A.laterText(S, k)}</small></span></div>`; }).join('')}</div>`).join('');
+    return open ? `<button type="button" class="good ${all ? 'ok' : ''}" data-a="prod" data-v="${r}">${ic(r)}<span><b>${t(`r_${r}`)}</b><small class="${all && f.demand > f.made + 0.5 ? 'neg' : ''}">${all ? flowOf(f.made) : now.has(r) ? t('bp_site') : t('bp_none')}</small></span>${all ? ic('check') : ''}</button>` : `<div class="good shut">${ic(r)}<span><b>${t(`r_${r}`)}</b><small>${A.laterText(S, k)}</small></span></div>`; }).join('')}</div>`).join('');
 }
 export function buildPanel(S, ui, thumb) {
   const more = Array.from({ length: ZONES }, (_, z) => z).some((z) => zoneOpen(S, z)); const cats = S.land ? ['pays', 'produits', 'services', 'ville'] : ['produits', 'services', 'ville', 'monuments']; const list = buildTypes(S, ui); const open = list.filter((k) => C.available(S, k)); const later = list.filter((k) => !C.available(S, k));
@@ -87,6 +90,7 @@ function causeRows(S, b, f) {
   if (b.far) return `<div class="why warn"><p>${t('c_route')}</p></div>`;
   if (b.susp) return `<div class="why warn"><p>${t('c_susp')}</p></div>`; if (b.paused) return `<div class="why"><p>${t('c_pause')}</p></div>`; if (!f) return '';
   const rows = f.causes.filter((c) => c.k !== 'demande'); const only = f.causes.find((c) => c.k === 'demande');
+  if (!rows.filter((c) => c.k !== 'place').length && rows.length) return `<div class="why ${fullOf(S).includes(f.res) ? 'warn' : 'good'}"><p>${t(fullOf(S).includes(f.res) ? 'c_full' : 'c_even', { x: t(`r_${f.res}`).toLowerCase() })}</p></div>`;
   if (!rows.length) return `<div class="why good"><p>${only ? (f.x < 0.01 ? t('c_nodemand') : t('c_demande', { n: num(f.x * 100) })) : t('c_ok')}</p></div>`;
   return rows.map((c) => { let text = t('c_place'); let fix = { build: 'entrepot' };
     if (c.k === 'travail') { const k = Object.keys(f.jobs)[0]; const load = Math.max(c.v, f.want && f.cap ? f.want / f.cap : 1); text = t('c_travail', { n: num(Math.max(1, Math.ceil(f.jobs[k] * (load - c.v)))), x: t(`jobs_${k}`).toLowerCase() }); fix = k === 'o' ? { build: 'residence' } : { open: 'habitants' }; }
@@ -122,8 +126,8 @@ export function buildingPanel(S, id, ui) {
   } else {
     const jobs = f?.jobs || E.jobsOf(S, b); const k = Object.keys(jobs)[0]; const r = Object.keys(d.out || {})[0]; const cost = f ? f.cost : 0;
     if (d.monument) h += A.extras(S, b, ui);
-    if (r) { const want = Math.min(F.r[r].want, 9999); const all = F.r[r].made; const ok = all >= want * 0.98 || want < 0.05; h += `<div class="duo"><div><small>${t('h_made')}</small><b>${ic(r)}${flowOf(all)}</b></div><div class="${ok ? 'good' : 'bad'}"><small>${t('demand')}</small><b>${ic(ok ? 'check' : 'alert')}${flowOf(want)}</b></div></div>`; }
-    else if (d.service || d.serv || d.pr || d.store) { h += '<div class="facts">'; if (d.service) h += fact(t('serves'), num(f?.rate || 0), t('pop').toLowerCase()); else if (d.serv) { const o = E.servOf(S, b); const v = F.serv[o.k]; h += `${fact(t('v_gives'), num(f?.rate || 0))}<div class="fact ${v.need > v.cap + 0.05 ? 'warn' : ''}"><small>${t('v_town')}</small><b>${v.need > v.cap + 0.05 ? t('sv_lack', { n: num(Math.ceil(v.need - v.cap)) }) : t('sv_left', { n: num(v.cap - v.need) })}</b></div>`; } else if (d.pr) h += fact(t('research'), signed(f?.rate || 0), t('permin')); else if (d.store) h += fact(t('places'), num(d.store * LEVEL.out(b.lvl))); h += '</div>'; }
+    if (r) { const want = Math.min(RES[r].part ? F.r[r].want : F.r[r].ask, 9999); const all = F.r[r].made; const ok = all >= want * 0.98 || want < 0.05; h += `<div class="duo"><div><small>${t('h_made')}</small><b>${ic(r)}${flowOf(all)}</b></div><div class="${ok ? 'good' : 'bad'}"><small>${t('demand')}</small><b>${ic(ok ? 'check' : 'alert')}${flowOf(want)}</b></div></div>`; if (!RES[r].part) h += `<div class="facts">${fact(t('this_one'), flowOf(f?.rate || 0))}${fact(t('h_stock'), `${num(Math.floor(S.stock[r]))} / ${num(E.capFor(S, r))}`)}${soilOf(b.type) ? fact(t(SOIL[soilOf(b.type)] || 'so_mine'), `${num(E.richOf(S, b) * 100)} %`) : ''}</div>`; }
+    else if (d.service || d.serv || d.pr || d.store) { h += '<div class="facts">'; if (d.service) h += fact(t('serves'), num(f?.rate || 0), t('pop').toLowerCase()); else if (d.serv) { const o = E.servOf(S, b); const v = F.serv[o.k]; h += `${fact(t('v_gives'), num(f?.rate || 0))}<div class="fact ${v.need > v.cap + 0.05 ? 'warn' : ''}"><small>${t('v_town')}</small><b>${v.need > v.cap + 0.05 ? t('sv_lack', { n: num(Math.ceil(v.need - v.cap)) }) : t('sv_left', { n: num(v.cap - v.need) })}</b></div>`; } else if (d.pr) h += fact(t('research'), signed(f?.rate || 0), t('permin')); else if (d.store) h += fact(t('places'), `+${num(d.store * LEVEL.out(b.lvl))}`) + fact(t('store_all'), num(E.storeCap(S))); h += '</div>'; }
     h += causeRows(S, b, f);
     const g = grow(S, b, ui, id, maxGain(S, b, r)); if (g.html) h += `<div class="box up">${g.html}${g.acts.length ? `<div class="acts">${g.acts.join('')}</div>` : ''}</div>`;
     if (!d.monument) {
@@ -146,17 +150,17 @@ function chain(S, r, depth = 0) {
 export function resourcePanel(S, r) {
   const f = S.flow.r[r]; const maker = makerOf(S, r); const part = RES[r].part && !S.land; const land = BUILDINGS[maker].partner;
   const users = [...S.buildings.concat(E.partnersOf(S)).reduce((m, b) => { const q = E.def(b).in?.[r]; const x = S.flow.b.get(b.id); if (q && x) { const u = (q / Object.values(E.def(b).out)[0]) * x.rate; m.set(b.type, (m.get(b.type) || 0) + u); } return m; }, new Map())].map(([k, q]) => [BUILDINGS[k].partner ? t(BUILDINGS[k].partner) : t(k), q]).concat(Object.entries(f.use).map(([k, q]) => [t(`u_${k}`), q])).filter(([, q]) => q > 0.05);
-  return { title: t(`r_${r}`), icon: r, body: `<div class="facts">${fact(t('h_stock'), num(S.stock[r]))}${fact(t('h_made'), flowOf(f.made))}${fact(t('demand'), `<span class="${f.made < f.want * 0.98 ? 'neg' : 'pos'}">${flowOf(Math.min(f.want, 9999))}</span>`)}</div>
+  return { title: t(`r_${r}`), icon: r, body: `<div class="facts">${fact(t('h_stock'), RES[r].part ? num(S.stock[r]) : `${num(Math.floor(S.stock[r]))} / ${num(E.capFor(S, r))}`)}${fact(t('h_made'), flowOf(f.made))}${fact(t('demand'), `<span class="${f.made < f.ask * 0.98 ? 'neg' : 'pos'}">${flowOf(Math.min(RES[r].part ? f.want : f.ask, 9999))}</span>`)}</div>
     <h3>${t('chain')}</h3><div class="chain">${chain(S, r)}</div><h3>${t('usedby')}</h3>${users.length ? `<ul class="rows">${users.map(([k, q]) => `<li><span>${k}</span><b>${flowOf(q)}</b></li>`).join('')}</ul>` : `<p class="hintt">${t('nothing')}</p>`}
     ${part ? `<div class="acts">${btn('pays', t('page_pays'), { v: land, cls: 'main', icon: land })}</div>` : `${S.aside?.[r] ? `<div class="why"><p>${t('aside_on', { x: num(S.aside[r]) })}</p>${btn('unaside', t('cancel'), { v: r, cls: 'soft small' })}</div>` : ''}${S.land ? '' : `<div class="box"><b>${t('counter')}</b>${counter(S, r)}</div>`}
-    <div class="acts">${btn('sell', `${t('sell', { n: 10 })} · +${num(E.priceOf(S, r) * Math.min(10, Math.max(1, Math.floor(S.stock[r]))))}`, { v: r, cls: 'soft', off: S.stock[r] < 1 })}${btn('buy', `${t('buy', { n: 10 })} · −${num(E.buyPrice(S, r) * 10)}`, { v: r, cls: 'soft', off: S.credits < E.buyPrice(S, r) })}</div>`}` };
+    ${E.tradeOpen(S) ? `<div class="acts">${btn('sell', `${t('sell', { n: 10 })} · +${num(E.priceOf(S, r) * Math.min(10, Math.max(1, Math.floor(S.stock[r]))))}`, { v: r, cls: 'soft', off: S.stock[r] < 1 })}${btn('buy', `${t('buy', { n: 10 })} · −${num(E.buyPrice(S, r) * 10)}`, { v: r, cls: 'soft', off: S.credits < E.buyPrice(S, r) })}</div>` : ''}`}` };
 }
 
 const PAGES = {
   bilan: (S) => moneyPage(S), habitants: (S) => peoplePage(S), commerce: (S, ui) => tradePage(S, ui),
   stocks(S) {
-    const cap = E.storeCap(S); const all = E.stockTotal(S);
-    return `<div class="storage"><span>${t('storage', { a: num(all), b: num(cap) })}</span>${bar(all / cap, all / cap > 0.95 ? 'warn' : '')}</div><table class="grid"><thead><tr><th>${t('h_res')}</th><th>${t('h_stock')}</th><th>${t('h_gain')}</th></tr></thead><tbody>${knownRes(S).map((r) => { const g = gainOf(S, r); return `<tr data-a="res" data-v="${r}" tabindex="0"><td>${ic(r)}<b>${t(`r_${r}`)}</b></td><td>${num(S.stock[r])}</td><td class="${g.cls}">${g.text}</td></tr>`; }).join('')}</tbody></table>`;
+    const cap = E.storeCap(S);
+    return `<div class="storage"><span>${t('storage', { b: num(cap) })}</span></div>${E.tradeOpen(S) ? '' : `<p class="hintt">${t('store_no')}</p>`}<table class="grid"><thead><tr><th>${t('h_res')}</th><th>${t('h_stock')}</th><th>${t('h_gain')}</th></tr></thead><tbody>${knownRes(S).map((r) => { const g = gainOf(S, r); return `<tr data-a="res" data-v="${r}" tabindex="0"><td>${ic(r)}<b>${t(`r_${r}`)}</b></td><td>${num(Math.floor(S.stock[r]))}${RES[r].part ? '' : ` / ${num(cap)}${bar(S.stock[r] / cap, S.stock[r] >= cap - 0.5 ? 'warn' : '')}`}</td><td class="${g.cls}">${g.text}</td></tr>`; }).join('')}</tbody></table>`;
   },
   equipe: (S) => A.crewPage(S),
   defis(S) {

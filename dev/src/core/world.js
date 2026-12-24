@@ -1,5 +1,5 @@
 // Carte de Cadarache : chantier central, Durance à l'est, gisements variables selon la graine.
-import { N, SITE, SIZE, BUILDINGS, ZONE, OFF, HOME_ZONES } from './data.js';
+import { N, SITE, SIZE, BUILDINGS, ZONE, OFF, HOME_ZONES, FERTILE } from './data.js';
 
 export function rng(seed) { let s = (seed >>> 0) || 1; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 export const key = (c, r) => r * N + c;
@@ -53,6 +53,27 @@ export function terrain(seed) {
   return t;
 }
 
+const fields = new Map();
+/** Richesse du sol pour un usage, case par case ; 0 où il ne donne rien. `champ` : terre fertile, `nappe` : eau sous terre, sinon un gisement. */
+export function field(seed, kind) {
+  const id = `${seed}|${kind}`; if (fields.has(id)) return fields.get(id); const t = terrain(seed); const out = new Float32Array(N * N); const span = FERTILE.high - FERTILE.low; const far = (from) => { // distance de chaque case à celles de départ
+    const d = new Float32Array(N * N).fill(99); let edge = []; t.forEach((k, i) => { if (from(k)) { d[i] = 0; edge.push(i); } }); while (edge.length) { const next = []; for (const i of edge) { const c = i % N; const r = (i - c) / N; for (const [x, y] of [[c + 1, r], [c - 1, r], [c, r + 1], [c, r - 1]]) if (inside(x, y) && d[key(x, y)] > d[i] + 1) { d[key(x, y)] = d[i] + 1; next.push(key(x, y)); } } edge = next; } return d; };
+  const p = (seed % 97) * 0.7 + (kind === 'nappe' ? 2.1 : 0); const wave = (c, r) => (Math.sin(c * 0.55 + p) + Math.cos(r * 0.48 - p) + Math.sin((c + r) * 0.31 + p * 2)) / 3; // -1 à 1
+  const d = kind === 'champ' ? far((k) => k === 'champ') : kind === 'nappe' ? far((k) => k === 'eau') : far((k) => k !== kind);
+  t.forEach((k, i) => {
+    const c = i % N; const r = (i - c) / N; const w = wave(c, r); let v = 0; if (k === 'eau') return;
+    if (kind === 'champ') { if (k !== 'herbe' && k !== 'champ') return; v = k === 'champ' ? 0.86 + w * 0.14 : 0.72 * Math.exp(-d[i] / 5) + Math.max(0, 1 - Math.abs(c - riverEdge(seed, r)) / 5) * 0.25 + 0.13 * (1 + w); }
+    else if (kind === 'nappe') v = 0.75 * Math.exp(-d[i] / 7) + 0.42 * (1 + w);
+    else { if (k !== kind) return; v = 0.45 + Math.min(3, d[i]) * 0.17 + w * 0.12; }
+    const x = (Math.min(1, v) - FERTILE.min) / (1 - FERTILE.min); if (x > 0) out[i] = FERTILE.low + span * x;
+  });
+  fields.set(id, out); return out;
+}
+/** Sol dont dépend un bâtiment, ou '' s'il se pose partout de la même façon. */
+export const soilOf = (type) => BUILDINGS[type].terrain || BUILDINGS[type].field || '';
+/** Rendement d'un bâtiment à cet endroit, entre 0.7 et 1.3. Une case hors du gisement compte comme la plus pauvre. */
+export const richAt = (seed, type, c, r) => { const k = soilOf(type); if (!k) return 1; const f = field(seed, k); return footprint(c, r).reduce((n, [x, y]) => n + ((inside(x, y) && f[key(x, y)]) || FERTILE.low), 0) / (SIZE * SIZE); };
+
 /** Route qui fait le tour du chantier, tracée pendant sa préparation. */
 export function ringRoads() { const s = []; const a = SITE.c - 1; const b = SITE.c + SITE.size; for (let k = a; k <= b; k += 1) s.push(key(k, a), key(k, b), key(a, k), key(b, k)); return s; }
 /** Routes du départ : celle du pont, seule sur un terrain vague. */
@@ -100,7 +121,7 @@ function groundError(S, type, c, r, occ) {
     if (t[k] === 'eau') return 'eau';
     if (roads.has(k)) return 'route';
     if (occ.has(k)) return 'occupe';
-    if (t[k] === kind) good += 1;
+    if (BUILDINGS[type].field && !field(S.seed, BUILDINGS[type].field)[k]) return `sol:${BUILDINGS[type].field}`; if (t[k] === kind) good += 1;
   }
   return kind && good < 2 ? `terrain:${kind}` : null;
 }
@@ -138,10 +159,10 @@ function reach(S, occ) {
 }
 /** Emplacement valide le plus proche d'un point, pour proposer une pose correcte d'emblée. */
 export function suggest(S, type, c0 = OFF + 11, r0 = OFF + 17, ignoreId = 0) {
-  const occ = occupancy(S, ignoreId); const far = reach(S, occ); const list = []; const t = terrain(S.seed); const kind = BUILDINGS[type].terrain;
+  const occ = occupancy(S, ignoreId); const far = reach(S, occ); const list = []; const t = terrain(S.seed); const kind = BUILDINGS[type].terrain; const rich = soilOf(type);
   for (let r = 0; r < N - 1; r += 1) for (let c = 0; c < N - 1; c += 1) {
     if (groundError(S, type, c, r, occ)) continue; let way = Infinity; for (const [x, y] of around(c, r)) { const d = far[key(x, y)]; if (d >= 0 && d < way) way = d; }
-    let waste = 0; for (const [x, y] of footprint(c, r)) { const k = t[key(x, y)]; if (k !== 'herbe' && k !== kind) waste += 1; } // ne recouvre pas un gisement utile sans raison
+    let waste = 0; for (const [x, y] of footprint(c, r)) { const k = t[key(x, y)]; if (k !== 'herbe' && k !== kind && BUILDINGS[type].field !== 'champ') waste += 1; } if (rich) waste += (FERTILE.high - richAt(S.seed, type, c, r)) * 4; // ne recouvre pas un gisement utile sans raison
     if (way < Infinity) list.push([(c - c0) ** 2 + (r - r0) ** 2 + way * 6 + waste * 60, c, r]);
   }
   list.sort((a, b) => a[0] - b[0]); for (const [, c, r] of list.slice(0, 40)) if (connection(S, c, r, occ)) return { c, r };

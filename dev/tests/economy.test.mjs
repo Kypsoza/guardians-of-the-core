@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as C from '../src/core/commands.js';
 import * as E from '../src/core/economy.js';
-import { BUILDINGS, RES_KEYS, MODES, N } from '../src/core/data.js';
+import { BUILDINGS, RES, RES_KEYS, MODES, N } from '../src/core/data.js';
 import { terrain, suggest, placeError, connection } from '../src/core/world.js';
 import { TRIALS } from '../src/core/trials.js';
 
@@ -10,17 +10,15 @@ const BASE = ['ble', 'pierre', 'bois', 'fer', 'repas', 'mobilier', 'beton', 'aci
 const run = (S, n) => { const ev = []; for (let i = 0; i < n; i += 1) ev.push(...E.step(S, 1)); return ev; };
 const rich = (seed = 7) => { const S = C.newGame({ village: true, seed }); S.relief = 1e9; S.credits = 1e5; for (const r of BASE) S.stock[r] = 15; return S; };
 const add = (S, type, extra = {}) => { S.stock.pierre = Math.max(20, S.stock.pierre); S.stock.beton = Math.max(15, S.stock.beton); const p = suggest(S, type); const x = C.build(S, type, p.c, p.r); assert.ok(x.ok, `${type} ${JSON.stringify(x)}`); C.pave(S, x.b); Object.assign(x.b, extra); return x.b; };
-const total = (S) => E.stockTotal(S);
 
-test('Production : capacité 80, demande 70, 6 techniciens sur 8 donnent 60', () => {
+test('Production : à fond même sans demande, 6 techniciens sur 8 donnent 60 sur 80', () => {
   const old = BUILDINGS.acierie; const S = rich();
   try {
     BUILDINGS.acierie = { ...old, in: {}, out: { acier: 80 }, jobs: { t: 8 } };
-    const b = add(S, 'acierie'); S.buildings.filter((x) => x.type === 'residence')[0].act = 2; S.buildings.filter((x) => x.type === 'residence')[0].lvl = 2; S.occ = 0.8; // 12 habitants N2, 6 techniciens
-    S.feedSite = false; S.reserve.acier = 15; S.stock.acier = 15; S.orders = [{ id: 9, res: 'acier', qty: 1e6, got: 0, credits: 0, on: true }];
-    for (const r of RES_KEYS) S.reserve[r] = 0; S.reserve.acier = 115; S.stock.repas = 50; // commande plafonnée à 20/min + écart de réserve 100/2 = 70
+    const b = add(S, 'acierie'); S.buildings.filter((x) => x.type === 'residence')[0].act = 2; S.buildings.filter((x) => x.type === 'residence')[0].lvl = 2; S.buildings.filter((x) => x.type === 'residence')[0].size = 2; S.occ = 0.6; // 12 habitants N2, 6 techniciens
+    S.feedSite = false; S.reserve.acier = 15; S.stock.acier = 15; S.stock.repas = 50;
     const F = E.compute(S); const f = F.b.get(b.id);
-    assert.equal(F.jobs.t.have, 6); assert.ok(Math.abs(F.r.acier.want - 70) < 1e-6, `demande ${F.r.acier.want}`);
+    assert.equal(F.jobs.t.have, 6); assert.equal(F.r.acier.demand, 0);
     assert.ok(Math.abs(f.rate - 60) < 1e-6, `débit ${f.rate}`); assert.equal(f.causes[0].k, 'travail');
   } finally { BUILDINGS.acierie = old; }
 });
@@ -33,8 +31,17 @@ test('Conservation : chaque unité produite se retrouve en stock, livrée ou con
 });
 
 test('Stocks : la capacité n’est jamais dépassée et rien ne devient négatif', () => {
-  const S = rich(); for (const t of ['ferme', 'scierie', 'mine_fer', 'cimenterie']) add(S, t); for (const r of RES_KEYS) S.reserve[r] = 200;
-  for (let i = 0; i < 4000; i += 1) { E.step(S, 1); assert.ok(total(S) <= E.storeCap(S) + 1e-6); for (const r of RES_KEYS) assert.ok(S.stock[r] >= 0); }
+  const S = rich(); for (const t of ['ferme', 'scierie', 'mine_fer', 'cimenterie']) add(S, t); S.feedSite = false; for (const r of RES_KEYS) S.stock[r] = Math.min(S.stock[r], 20);
+  for (let i = 0; i < 2400; i += 1) { E.step(S, 1); for (const r of RES_KEYS) assert.ok(S.stock[r] >= 0 && (RES[r].part || S.stock[r] <= E.storeCap(S) + 0.5), `${r} ${S.stock[r]}`); }
+  assert.ok(S.stock.bois > 19.5); const cut = S.buildings.find((b) => b.type === 'scierie'); assert.equal(S.flow.b.get(cut.id).causes.at(-1).k, 'place'); const n = E.storeCap(S); add(S, 'entrepot'); assert.equal(E.storeCap(S), n + 50); run(S, 1000); assert.ok(S.stock.bois > 60, `surplus ${S.stock.bois}`);
+});
+
+test('Amélioration : un bâtiment amélioré produit plus, même si la demande est déjà couverte', () => {
+  const S = rich(); const b = add(S, 'scierie'); S.feedSite = false; S.stock.bois = 0; S.flow = E.compute(S); const before = S.flow.b.get(b.id).rate; assert.ok(C.upgrade(S, b.id).ok); S.stock.bois = 0; S.flow = E.compute(S); assert.ok(Math.abs(S.flow.b.get(b.id).rate / before - 1.25) < 1e-6);
+});
+
+test('Comptoir : fermé sans entrepôt, ouvert avec, et les achats restent dans la place disponible', () => {
+  const S = rich(); assert.equal(C.buy(S, 'fer', 5).error, 'comptoir'); assert.equal(C.setAutosell(S, 'bois', true).error, 'comptoir'); add(S, 'entrepot'); S.stock.fer = 0; assert.equal(C.buy(S, 'fer', 500).q, 70); assert.equal(C.buy(S, 'fer', 1).error, 'entrepot'); assert.ok(C.setAutosell(S, 'bois', true).ok);
 });
 
 test('Temps : ×1, ×3 et avance donnent exactement la même partie', () => {

@@ -6,7 +6,7 @@ import { BUILDINGS, RES, RES_KEYS, TECHS, JOBS, STAGES, LAND_KEYS, PROGRAMS, SER
 import { suggest, terrain, footprint, key, zoneOpen, zoneContent, ZONES } from '../src/core/world.js';
 import { PROJECTS, PROJECT_KEYS, SITES, SITE_KEYS, CREW, CREW_KEYS } from '../src/core/chapters.js';
 import { editLots, setTax, nextLot } from '../src/core/town.js';
-import { currentGoal, bottleneck, makerOf, hasLand, serviceFix } from '../src/core/goals.js';
+import { fullOf, groundOf, currentGoal, bottleneck, makerOf, hasLand, serviceFix } from '../src/core/goals.js';
 
 const alive = (S, type) => S.buildings.filter((b) => b.type === type && E.running(b));
 function buyLand(S, kind) {
@@ -16,11 +16,12 @@ function buyLand(S, kind) {
 /** Achète une matière manquante plutôt que d'attendre sans fin. */
 const afford = (S, r, again) => { if (r?.error !== 'matiere') return r; const q = Math.min(20, r.lack); if (S.credits > E.buyPrice(S, r.res) * q * 3 && !RES[r.res].part) { C.buy(S, r.res, q); if (!C.canPay(S, 0, { [r.res]: r.need || q }).error && again) return again(); } return r; };
 function place(S, type) {
-  if (!C.available(S, type)) return { error: 'plus_tard' }; const kind = BUILDINGS[type].terrain; if (kind && !hasLand(S, kind)) return buyLand(S, kind);
+  if (!C.available(S, type)) return { error: 'plus_tard' }; const kind = groundOf(type); if (kind && !hasLand(S, kind)) return buyLand(S, kind);
+  if (type !== 'entrepot' && Object.values(BUILDINGS[type].mats || {}).some((q) => q > E.storeCap(S))) { const q = grow(S, 'entrepot'); if (q.ok) return q; }
   const can = C.canPay(S, BUILDINGS[type].cost, BUILDINGS[type].mats); if (can.error) { afford(S, can); if (can.error === 'matiere' && S.flow.r[can.res].made < 0.5 && makerOf(S, can.res) !== type && !RES[can.res].part) { const f = bottleneck(S, can.res); if (f.build) { const q = grow(S, f.build); if (q.ok) return q; } } if (C.canPay(S, BUILDINGS[type].cost, BUILDINGS[type].mats).error) return can; }
   let p = suggest(S, type); if (!p && kind) { const t = terrain(S.seed); const on = (b) => footprint(b.c, b.r).filter(([c, r]) => t[key(c, r)] === kind).length; const sq = S.buildings.filter((b) => b.type !== type && !BUILDINGS[b.type].fixed && on(b) > 1).sort((a, b) => on(b) - on(a) || C.levelOf(a) - C.levelOf(b))[0]; if (sq) { C.demolish(S, sq.id); p = suggest(S, type); } } // un gisement occupé : on libère la place
   if (!p) { const z = buyLand(S, kind); if (z.ok || kind) return z; const many = (b) => S.buildings.filter((x) => x.type === b.type).length > 2; const load = (b) => S.flow.b.get(b.id)?.x ?? 1; // carte pleine : on libère la place la moins utile
-    const old = S.stage < STAGES.length ? S.buildings.find((b) => b.type === 'residence' && b.lvl === 1 && (b.ext || 1) < 3) : alive(S, type).length < 2 ? S.buildings.filter((b) => BUILDINGS[b.type].out && many(b) && load(b) < 0.5).sort((a, b) => load(a) - load(b))[0] : null; if (!old || type === 'residence') return z; p = { c: old.c, r: old.r }; C.demolish(S, old.id); } const r = C.build(S, type, p.c, p.r); if (r.ok) C.pave(S, r.b); return r;
+    const old = S.stage < STAGES.length ? S.buildings.find((b) => b.type === 'residence' && b.lvl === 1) : alive(S, type).length < 2 ? S.buildings.filter((b) => BUILDINGS[b.type].out && many(b) && load(b) < 0.5).sort((a, b) => load(a) - load(b))[0] : null; if (!old || type === 'residence') return z; p = { c: old.c, r: old.r }; C.demolish(S, old.id); } const r = C.build(S, type, p.c, p.r); if (r.ok) C.pave(S, r.b); return r;
 }
 /** Dessine de quoi loger quelques maisons de plus, au bord des routes. */
 function quarter(S, n = 6) {
@@ -30,6 +31,7 @@ function quarter(S, n = 6) {
 function grow(S, type) {
   if (type === 'residence') return nextLot(S) ? { error: 'x' } : quarter(S); if (!type) return { error: 'type' }; const list = alive(S, type).filter((b) => !C.canUpgrade(S, b).error || C.canUpgrade(S, b).error !== 'max').sort((a, b) => C.levelOf(a) - C.levelOf(b));
   const b = list[0]; if (!b || C.canUpgrade(S, b).error === 'recherche' || C.upgradePrice(b) > BUILDINGS[type].cost * 2.2) { const r = place(S, type); if (r.ok || !b) return r; }
+  if (type !== 'entrepot' && Object.values(C.upgradeMats(b)).some((q) => q > E.storeCap(S))) { const q = grow(S, 'entrepot'); if (q.ok) return q; }
   const u = afford(S, C.upgrade(S, b.id)); if (u.error === 'matiere' && !Object.keys(S.aside || {}).length) for (const [r, q] of Object.entries(C.upgradeMats(b))) C.setAside(S, r, q); return u.error === 'matiere' ? place(S, type) : u;
 }
 /** Apporte ce qui empêche les maisons d'évoluer. */
@@ -70,6 +72,7 @@ function decide(S) {
   if (S.grow && S.time % 60 === 0) { const w = S.grow.why; const q = w === 'repas' ? grow(S, bottleneck(S, 'repas').build || 'cuisine') : w === 'eau' ? grow(S, 'pompe') : w === 'courant' ? grow(S, 'centrale') : w === 'commerce' ? grow(S, 'marche') : w === 'place' ? quarter(S) : null; if (q?.ok) return q; }
   if (S.prep != null && C.startPrep(S).ok) return { ok: true };
   // 2. l'objectif affiché
+  if (S.prep == null && !alive(S, 'entrepot').length || S.flow.pop > 60 && !alive(S, 'entrepot').length) { const q = place(S, 'entrepot'); if (q.ok) return q; }
   const g = currentGoal(S); let r = null;
   if (g?.id === 'b_residence') r = nextLot(S) ? null : quarter(S); else if (g?.build) r = place(S, g.build); else if (g?.zone) r = buyLand(S, g.zone === true ? 'cuivre' : g.zone); else if (g?.land) r = C.sign(S, g.land); else if (g?.id === 'vente') { const k = ['mobilier', 'poutre', 'beton'].find((x) => F.r[x].made > 0); if (k) C.setAutosell(S, k, true); } else if (g?.id === 'navire') { r = C.buyShip(S); if (r.ok) C.loadShip(S, 0, 'mobilier'); } else if (g?.id === 'voir') S.flags.carriere = true; else if (g?.id === 'niveau') r = grow(S, 'acierie');
   if (r?.ok) return r; const saving = r && r.error === 'credits' && r.lack < F.net * 12;
@@ -80,7 +83,7 @@ function decide(S) {
   // 4. le maillon faible de l'étape, puis ce qui servira ensuite
   const st = E.stageOf(S); if (!st) return null; const left = Object.keys(st.need).filter((k) => E.stageLeft(S, k) > 0).map((k) => [k, E.stageLeft(S, k) / Math.max(0.01, F.r[k].made + S.stock[k] / 10)]).sort((a, b) => b[1] - a[1]);
   for (const [k] of left) { const f = bottleneck(S, k); if (f.open === 'pays') { const P = S.partners[f.land]; if (!P) continue; const b = E.partnersOf(S).find((x) => x.type === `p_${k}`); const c = b && F.b.get(b.id)?.causes.find((x) => x.k === 'intrant'); if (c) { const w = bottleneck(S, c.res); const q = w.open === 'habitants' ? climb(S) : w.open ? C.raiseDirector(S, w.land) : w.zone ? buyLand(S, w.zone) : w.build ? grow(S, w.build) : null; if (q?.ok) return q; } else { const q = afford(S, C.raiseDirector(S, f.land)); if (q.ok) return q; } continue; } if (f.zone) { const q = buyLand(S, f.zone); if (q.ok) return q; } if (f.open === 'habitants') { const q = climb(S); if (q) return q; if (S.time % 240) continue; f.build = makerOf(S, f.res); } if (f.build) { const q = grow(S, f.build); if (q.ok) return q; } }
-  if (E.stockTotal(S) > E.storeCap(S) * 0.85) { const q = grow(S, 'entrepot'); if (q.ok) return q; }
+  if (fullOf(S).length > 2 && S.time % 120 === 0 && E.storeCap(S) < 60 + S.stage * 40) { const q = grow(S, 'entrepot'); if (q.ok) return q; }
   for (const id of LAND_KEYS) if (C.landState(S, id) === 'pret') { const q = C.sign(S, id); if (q.ok) return q; }
   if (S.credits > 1500 + F.net * 10 && spare < 120) { const q = grow(S, 'residence'); if (q.ok) return q; }
   if (RES_KEYS.some((k) => S.stock[k] > 12 && RES[k].rank && !RES[k].part && !S.autosell[k])) for (const k of ['mobilier', 'poutre', 'vetements', 'outils', 'acier', 'electronique', 'pieces']) if (!S.autosell[k] && F.r[k].made > 0) { C.setAutosell(S, k, true); break; }
