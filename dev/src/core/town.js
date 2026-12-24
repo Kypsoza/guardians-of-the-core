@@ -1,11 +1,11 @@
 // La ville vit toute seule : le joueur dessine des quartiers, les habitants y bâtissent leurs maisons,
 // les agrandissent et changent de métier quand les biens et les services suivent. Aucun rendu ici.
-import { NEEDS, SIZE, N, MAX_LEVEL, TAX, levelMats } from './data.js';
+import { NEEDS, SIZE, N, MAX_LEVEL, TAX, CAMP, levelMats } from './data.js';
 import { terrain, key, inside, mine, network, linked, occupancy, placeError, roadError, footprint } from './world.js';
 import { relink } from './commands.js';
 import { compute, fork, homesOf, reserveOf } from './economy.js';
 
-export const GROW = { every: 18, idle: 24, share: 0.3, pioneers: 40, soon: 6 }; // secondes entre deux maisons ; au-delà de ces chômeurs, plus personne n'arrive
+export const GROW = { every: 18, idle: 24, share: 0.3, pioneers: CAMP.people, soon: 6 }; // secondes entre deux maisons ; au-delà de ces chômeurs, plus personne n'arrive
 const homes = (S) => S.buildings.filter((b) => b.type === 'residence');
 
 /** Peint (on) ou efface des cases de quartier. Les maisons déjà bâties restent : on les démolit à part. */
@@ -87,7 +87,7 @@ function nextGrow(S) {
   const mats = levelMats((b.ext || 1) + 1, true); for (const [r, q] of Object.entries(mats)) if (S.stock[r] < q + reserveOf(S, r) * 0.5) return { why: 'matiere', res: r }; return { b, mats };
 }
 /** Les premiers habitants viennent sans rien attendre : sans eux, personne ne pourrait tenir la première cuisine. */
-export const isNew = (S) => { const n = S.flow.popMax; return n === 0 || (n < GROW.pioneers && S.occ >= 0.98 && S.stock.repas >= 1); };
+export const isNew = (S) => { const n = S.flow.popMax; return n === 0 || (n < GROW.pioneers && S.occ >= 0.98 && (S.camp > 0 || S.stock.repas >= 1)); };
 /** Pourquoi personne ne s'installe en ce moment. null : une maison arrive bientôt. */
 export function growthBlock(S) {
   if (!S.flow) return null; if (S.tax.h >= TAX.stop) return { why: 'impots' };

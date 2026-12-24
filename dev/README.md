@@ -61,7 +61,9 @@ Les données du joueur utilisent leurs propres noms (`gotc5_`, base `gotc-v5`). 
 - Carte du monde : contours Natural Earth (domaine public), préparés par `tools/make-worldmap.mjs`.
 - Three.js 0.170 : MIT, voir `vendor/LICENSE-three`.
 
-Départ (version 9.1) : une campagne commence sur un terrain vide, avec la route du chantier, de l'argent et des vivres (`EMPTY`). Les 40 premiers habitants viennent dès qu'un quartier touche une route (`isNew()` dans `town.js`), sinon personne ne pourrait tenir la première cuisine. `newGame({ village: true })` garde l'ancienne petite ville pour les pays, les essais, le bac à sable et les tests.
+Départ (version 0.6.1) : une campagne commence sur un terrain vague, avec la seule route du pont, de l'argent (`EMPTY`) et aucune matière. Les 40 premiers habitants viennent dès qu'un quartier touche une route (`isNew()` dans `town.js`) et apportent leurs repas pour 15 minutes (`CAMP`, `S.camp`). `newGame({ village: true })` garde une petite ville avec son chantier pour les pays, les essais, le bac à sable et les tests.
+
+Avant le chantier (`PREP` dans `data.js`) : le joueur achète le terrain quand la ville compte 100 habitants, puis lance quatre travaux (dégager, route, base, grue). `S.prep` donne le rang en cours, `S.paid` dit si le travail est lancé ; `S.prep` disparaît à l'ouverture, donc une partie plus ancienne a déjà son chantier. Le tour du terrain reste réservé tant que sa route n'existe pas.
 
 Sauvegarde en ligne (version 9.2) : `src/cloud.js` garde une copie de chaque partie (trois au plus) dans le dossier privé du jeu sur le Google Drive du joueur. `decide()` compare avec la dernière synchronisation ; si deux appareils ont avancé, le joueur choisit. `server/sauvegarde.js` est le petit serveur Cloudflare qui renouvelle la connexion : son secret ne va jamais dans le dépôt. Sans lui, le jeu demande de reprendre la connexion environ chaque heure. `infos/` contient les pages publiques demandées par Google.
 

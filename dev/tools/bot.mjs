@@ -68,6 +68,7 @@ function decide(S) {
   for (const k of SERVICE_KEYS) if (F.serv[k].need > F.serv[k].cap * 0.95 && S.stage >= (k === 'eau' ? 0 : 1)) { const r = grow(S, SERVICES[k].maker); if (r.ok) return r; }
   for (const [k, type] of [['commerce', 'marche'], ['sante', 'clinique'], ['savoirs', 'ecole']]) if (F.care[k].need > F.care[k].cap * 0.95) { const r = grow(S, type); if (r.ok) return r; }
   if (S.grow && S.time % 60 === 0) { const w = S.grow.why; const q = w === 'repas' ? grow(S, bottleneck(S, 'repas').build || 'cuisine') : w === 'eau' ? grow(S, 'pompe') : w === 'courant' ? grow(S, 'centrale') : w === 'commerce' ? grow(S, 'marche') : w === 'place' ? quarter(S) : null; if (q?.ok) return q; }
+  if (S.prep != null && C.startPrep(S).ok) return { ok: true };
   // 2. l'objectif affiché
   const g = currentGoal(S); let r = null;
   if (g?.id === 'b_residence') r = nextLot(S) ? null : quarter(S); else if (g?.build) r = place(S, g.build); else if (g?.zone) r = buyLand(S, g.zone === true ? 'cuivre' : g.zone); else if (g?.land) r = C.sign(S, g.land); else if (g?.id === 'vente') { const k = ['mobilier', 'poutre', 'beton'].find((x) => F.r[x].made > 0); if (k) C.setAutosell(S, k, true); } else if (g?.id === 'navire') { r = C.buyShip(S); if (r.ok) C.loadShip(S, 0, 'mobilier'); } else if (g?.id === 'voir') S.flags.carriere = true; else if (g?.id === 'niveau') r = grow(S, 'acierie');

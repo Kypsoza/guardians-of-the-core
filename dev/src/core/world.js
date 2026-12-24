@@ -53,12 +53,13 @@ export function terrain(seed) {
   return t;
 }
 
+/** Route qui fait le tour du chantier, tracée pendant sa préparation. */
+export function ringRoads() { const s = []; const a = SITE.c - 1; const b = SITE.c + SITE.size; for (let k = a; k <= b; k += 1) s.push(key(k, a), key(k, b), key(a, k), key(b, k)); return s; }
+/** Routes du départ : celle du pont, seule sur un terrain vague. */
 export function startRoads(village = false) {
-  const s = new Set();
-  const a = SITE.c - 1; const b = SITE.c + SITE.size;
-  for (let k = a; k <= b; k += 1) { s.add(key(k, a)); s.add(key(k, b)); s.add(key(a, k)); s.add(key(b, k)); }
+  const a = SITE.c - 1; const b = SITE.c + SITE.size; const s = new Set(village ? ringRoads() : []);
   if (village) for (let r = b; r < OFF + 20; r += 1) s.add(key(OFF + 11, r)); // rue du village
-  for (let c = b; c < N; c += 1) s.add(key(c, a)); // route du pont
+  for (let c = a; c < N; c += 1) s.add(key(c, a)); // route du pont
   return [...s];
 }
 
@@ -76,10 +77,11 @@ export function network(roads) {
 export const around = (c, r) => { const out = []; for (let k = 0; k < SIZE; k += 1) out.push([c + k, r + SIZE], [c + SIZE, r + k], [c + k, r - 1], [c - 1, r + k]); return out.filter(([x, y]) => inside(x, y)); };
 export const linked = (net, c, r) => around(c, r).some(([x, y]) => net.has(key(x, y)));
 /** Peut-on poser une route ici ? */
-export function roadError(S, c, r, occ = occupancy(S)) { if (!inside(c, r)) return 'hors'; if (!mine(S, c, r)) return 'zone'; if (inSite(c, r)) return 'chantier'; if (terrain(S.seed)[key(c, r)] === 'eau') return 'eau'; if (occ.has(key(c, r))) return 'occupe'; return null; }
+export function roadError(S, c, r, occ = occupancy(S)) { if (!inside(c, r)) return 'hors'; if (!mine(S, c, r)) return 'zone'; if (inSite(S, c, r)) return 'chantier'; if (terrain(S.seed)[key(c, r)] === 'eau') return 'eau'; if (occ.has(key(c, r))) return 'occupe'; return null; }
 
 export const footprint = (c, r) => { const out = []; for (let y = 0; y < SIZE; y += 1) for (let x = 0; x < SIZE; x += 1) out.push([c + x, r + y]); return out; };
-const inSite = (c, r) => c >= SITE.c && r >= SITE.r && c < SITE.c + SITE.size && r < SITE.r + SITE.size;
+/** Terrain réservé à ITER. Tant que sa route n'existe pas, le tour est réservé aussi. */
+const inSite = (S, c, r) => { const e = S.prep <= 2 ? 1 : 0; return c >= SITE.c - e && r >= SITE.r - e && c < SITE.c + SITE.size + e && r < SITE.r + SITE.size + e; };
 
 export function occupancy(S, ignoreId = 0) {
   const o = new Map();
@@ -94,7 +96,7 @@ function groundError(S, type, c, r, occ) {
   const t = terrain(S.seed); const roads = roadCells(S.roads); const kind = BUILDINGS[type].terrain; let good = 0;
   for (let y = r; y < r + SIZE; y += 1) for (let x = c; x < c + SIZE; x += 1) {
     if (!inside(x, y)) return 'hors'; if (!mine(S, x, y)) return 'zone';
-    if (inSite(x, y)) return 'chantier'; const k = key(x, y);
+    if (inSite(S, x, y)) return 'chantier'; const k = key(x, y);
     if (t[k] === 'eau') return 'eau';
     if (roads.has(k)) return 'route';
     if (occ.has(k)) return 'occupe';
@@ -114,14 +116,14 @@ export function connection(S, c, r, occ = occupancy(S)) {
   for (const [x, y] of ring) {
     if (!inside(x, y)) continue; const k = key(x, y);
     if (roads.has(k)) return [];
-    if (!own.has(k) && !occ.has(k) && !inSite(x, y) && mine(S, x, y) && t[k] !== 'eau' && !from.has(k)) { from.set(k, -1); queue.push(k); }
+    if (!own.has(k) && !occ.has(k) && !inSite(S, x, y) && mine(S, x, y) && t[k] !== 'eau' && !from.has(k)) { from.set(k, -1); queue.push(k); }
   }
   while (queue.length) {
     const k = queue.shift(); const x = k % N; const y = (k - x) / N;
     for (const [dx, dy] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) {
       const nx = x + dx; const ny = y + dy; if (!inside(nx, ny)) continue; const nk = key(nx, ny);
       if (roads.has(nk)) { const path = []; let p = k; while (p !== -1) { path.push(p); p = from.get(p); } return path; }
-      if (from.has(nk) || own.has(nk) || occ.has(nk) || inSite(nx, ny) || !mine(S, nx, ny) || t[nk] === 'eau') continue;
+      if (from.has(nk) || own.has(nk) || occ.has(nk) || inSite(S, nx, ny) || !mine(S, nx, ny) || t[nk] === 'eau') continue;
       from.set(nk, k); queue.push(nk);
     }
   }
@@ -131,7 +133,7 @@ export function connection(S, c, r, occ = occupancy(S)) {
 /** Distance de chaque case libre à la route la plus proche, calculée d'un seul coup pour toute la carte. */
 function reach(S, occ) {
   const d = new Int16Array(N * N).fill(-1); const t = terrain(S.seed); let edge = [...network(S.roads)]; for (const k of edge) d[k] = 0;
-  while (edge.length) { const next = []; for (const k of edge) { const x = k % N; const y = (k - x) / N; for (const [dx, dy] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) { const nx = x + dx; const ny = y + dy; const nk = key(nx, ny); if (!inside(nx, ny) || d[nk] >= 0 || occ.has(nk) || t[nk] === 'eau' || inSite(nx, ny) || !mine(S, nx, ny)) continue; d[nk] = d[k] + 1; next.push(nk); } } edge = next; }
+  while (edge.length) { const next = []; for (const k of edge) { const x = k % N; const y = (k - x) / N; for (const [dx, dy] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) { const nx = x + dx; const ny = y + dy; const nk = key(nx, ny); if (!inside(nx, ny) || d[nk] >= 0 || occ.has(nk) || t[nk] === 'eau' || inSite(S, nx, ny) || !mine(S, nx, ny)) continue; d[nk] = d[k] + 1; next.push(nk); } } edge = next; }
   return d;
 }
 /** Emplacement valide le plus proche d'un point, pour proposer une pose correcte d'emblée. */

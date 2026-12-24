@@ -19,7 +19,7 @@ export function cheat(S, k) {
   if (S.slot !== 'test') return { error: 'type' };
   if (k === 'cash') S.credits += 50000; if (k === 'pr') S.pr += 1000;
   if (k === 'mats') { const list = RES_KEYS.filter((r) => !RES[r].part && (S.flow.r[r].made > 0 || S.stock[r] > 0)); const room = Math.max(0, E.storeCap(S) - E.stockTotal(S)); for (const r of list) S.stock[r] += room / list.length; }
-  if (k === 'stage') { const st = E.stageOf(S); if (!st) return { error: 'type' }; for (const [r, q] of Object.entries(st.need)) S.site[r] = q; if (st.ch) S.hold = st.hold; else if (!E.serviceReady(S, st)) S.waive = S.stage; }
+  if (k === 'stage') { if (S.prep != null) { S.prep = Math.max(1, S.prep); S.paid = true; } const st = E.stageOf(S); if (!st) return { error: 'type' }; for (const [r, q] of Object.entries(st.need)) S.site[r] = q; if (st.ch) S.hold = st.hold; else if (!E.serviceReady(S, st)) S.waive = S.stage; }
   if (k === 'event') { S.event = null; S.nextEv = S.time; }
   if (k === 'season') { S.time = (Math.floor(S.time / SEASON_LENGTH) + 1) * SEASON_LENGTH + 1; return { ok: true, season: SEASONS[seasonOf(S)] }; }
   S.flow = E.compute(S); return { ok: true };
