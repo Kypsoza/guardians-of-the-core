@@ -23,13 +23,14 @@ import { createGuide, introPage } from './ui/guide.js';
 import { signals, hint, homeLack, needIcon } from './ui/advice.js';
 import { music } from './ui/music.js';
 import * as Update from './update.js';
+import { createCloud } from './cloud.js';
 
 const $ = (id) => document.getElementById(id);
 const DEFAULTS = { drop: '', mus: 70, sfx: 70, vib: true, quality: 'auto', still: false, saver: false, calm: false, awake: false, decor: true, scenes: true };
 const prefs = { ...DEFAULTS, lang: (navigator.language || 'fr').toLowerCase().startsWith('fr') ? 'fr' : 'en', ...(Store.prefs.get('prefs') || {}) };
 if ('sound' in prefs) { if (!prefs.sound) prefs.sfx = 0; if (!prefs.music) prefs.mus = 0; delete prefs.sound; delete prefs.music; } // anciens interrupteurs
 const root = document.documentElement; const alone = () => matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone === true;
-const ui = { panel: null, cat: 'produits', prod: '', page: 'bilan', site: 'etape', set: 'reglages', can: { vib: !!navigator.vibrate && matchMedia('(pointer: coarse)').matches, full: !!root.requestFullscreen && document.fullscreenEnabled && !alone(), awake: 'wakeLock' in navigator, install: false, update: !/claude/.test(location.hostname) }, full: false, update: { state: 'idle', found: '' }, hint: '', sure: '', prefs, saveText: '', quality: null, place: null, road: null, need: '', drop: prefs.drop, sign: '' };
+const ui = { panel: null, cat: 'produits', prod: '', page: 'bilan', site: 'etape', set: 'reglages', can: { vib: !!navigator.vibrate && matchMedia('(pointer: coarse)').matches, full: !!root.requestFullscreen && document.fullscreenEnabled && !alone(), awake: 'wakeLock' in navigator, install: false, update: !/claude/.test(location.hostname), google: /^(kypsoza\.github\.io|localhost)$/.test(location.hostname) }, places: [], full: false, update: { state: 'idle', found: '' }, hint: '', sure: '', prefs, saveText: '', quality: null, place: null, road: null, need: '', drop: prefs.drop, sign: '' };
 let S = null; let R = null; // S : territoire affiché ; R : partie de Cadarache, celle qui avance et s'enregistre
 let view = null; let thumb = () => ''; let device = Store.deviceId(); let meta = {}; let frozen = false; let dirty = false; let modalOpen = false; let guide = null; let started = false;
 setLang(prefs.lang); const whole = (s) => s.slot === 'campagne' || s.slot === 'test'; // partie complète : objectifs, pays et scène de fin
@@ -50,13 +51,35 @@ const fail = (r) => {
 
 // --- Sauvegarde ---------------------------------------------------------------------------------------------
 async function save() {
-  if (!R || frozen) return; dirty = false; const env = Store.pack(R, device, meta.seen); const r = await Store.write(R.slot, env, meta.sum || null);
-  if (r.conflict) { frozen = true; toast(t('tab_conflict'), 'bad'); } else if (r.error) ui.saveText = t('savefail'); else { meta = { seen: env.seen, sum: env.sum }; if (R.mode === 'expert' && R.slot === 'campagne' && R.credits > 400 && R.flow.net > 0 && !R.broke) Store.write('campagne:sain', env); ui.saveText = t('saved', { t: new Date(env.savedAt).toLocaleTimeString(getLang() === 'fr' ? 'fr-FR' : 'en-GB', { hour: '2-digit', minute: '2-digit' }) }); }
+  if (!R || frozen || holding) return; dirty = false; const env = Store.pack(R, device, meta.seen); const r = await Store.write(keyOf(), env, meta.sum || null);
+  if (r.conflict) { frozen = true; toast(t('tab_conflict'), 'bad'); } else if (r.error) ui.saveText = t('savefail'); else { meta = { seen: env.seen, sum: env.sum }; if (R.mode === 'expert' && R.slot === 'campagne' && R.credits > 400 && R.flow.net > 0 && !R.broke) Store.write(`${keyOf()}:sain`, env); ui.saveText = t('saved', { t: new Date(env.savedAt).toLocaleTimeString(getLang() === 'fr' ? 'fr-FR' : 'en-GB', { hour: '2-digit', minute: '2-digit' }) }); }
 }
 let chainSave = Promise.resolve(); const queueSave = () => (chainSave = chainSave.then(save, save));
 function use(state, m = {}) {
   S = R = state; meta = m; frozen = false; later = null; Store.prefs.set('slot', /^essai-/.test(S.slot) ? 'campagne' : S.slot); S.flow = E.compute(S); C.refreshOrders(S); C.relink(S); if (S.slot !== 'campagne' || S.time > 60) S.flags.tuto = 99; music.era(S.stage); S.flow = E.compute(S); Object.assign(ui, { panel: null, place: null, road: null, sure: '', hint: '', importing: false }); view.setState(S); for (const L of Object.values(S.lands || {})) L.flow = E.compute(L); if (S.buildings.length) view.look(1, 7, innerWidth < innerHeight ? 62 : 56); else view.lookSite(innerWidth < innerHeight ? 78 : 60); closePanel(); placeBar(); hud(true);
 }
+/** Trois parties au choix. La première garde le nom d'origine, pour les sauvegardes d'avant. */
+const placeKey = (n) => (n === 1 ? 'campagne' : `campagne-${n}`); const KEYS = [1, 2, 3].map(placeKey); let place = Store.prefs.get('place') || 1; let nextPlace = 0; const keyOf = () => (R.slot === 'campagne' ? placeKey(place) : R.slot);
+const goPlace = (n) => { place = n; nextPlace = 0; Store.prefs.set('place', n); };
+async function readPlaces() { const all = await Promise.all(KEYS.map((k) => Store.read(k).catch(() => null))); ui.places = all.map((e, i) => ({ n: i + 1, on: R?.slot === 'campagne' && place === i + 1, sum: R?.slot === 'campagne' && place === i + 1 ? { stage: R.stage, pop: R.flow.pop, time: R.time } : e?.summary || null })); draw(); }
+
+// --- Copie en ligne (Google Drive) ---------------------------------------------------------------------------
+const cloud = createCloud({ onChange: () => { if (ui.panel?.k === 'settings') draw(true); }, beforePull: () => { holding = true; } }); ui.google = cloud.state; let holding = false; let cloudAt = 0; let warned = false;
+/** Synchronise, au plus `ms` millisecondes si le joueur attend, puis charge la partie affichée si l'autre appareil a avancé. */
+async function sync(keys, ms = 0) {
+  if (!ui.can.google || !cloud.state.on) return []; const stop = new AbortController(); const timer = ms ? setTimeout(() => stop.abort(), ms) : 0; cloudAt = performance.now();
+  const out = await cloud.sync(keys, stop.signal); clearTimeout(timer); if (!out.some((x) => x.did === 'pull')) holding = false; if (cloud.state.paused && !warned && R) { warned = true; cloud.prepare(); toast(t('google_toast'), '', [t('google_back'), () => act('g-in')]); } return out;
+}
+async function settleCloud(out) {
+  try {  if (R?.slot === 'campagne' && out.some((x) => x.did === 'pull' && x.key === keyOf())) { const r = await openSlot(keyOf()); if (r) { use(r.st, { seen: r.env.seen, sum: r.env.sum }); toast(t('google_new'), 'good'); if (modalOpen) closeModal(); if (R.flags.tuto !== 99) intro(0); } }
+  } finally { holding = false; }
+  const ask = out.find((x) => x.did === 'ask'); if (!ask) return; ui.ask = ask; const card = (side, e) => `<button type="button" class="card row" data-a="g-keep" data-v="${side}"><span class="ct"><b>${t(side === 'local' ? 'two_here' : 'two_there')}</b><small>${P.sumText(e.summary)}</small><small>${new Date(e.savedAt).toLocaleString(getLang() === 'fr' ? 'fr-FR' : 'en-GB', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}</small></span>${ic('chevron')}</button>`;
+  modal(`<h2>${t('two_t')}</h2><p>${t('two_d', { x: t('place_n', { n: KEYS.indexOf(ask.key) + 1 }) })}</p><div class="modes">${card('local', ask.local)}${card('remote', ask.remote)}</div>`);
+}
+/** Le jeu se tait pendant la recherche : sinon une sauvegarde locale passerait devant la partie de l'autre appareil. */
+async function pullFirst(ms) { if (!ui.can.google || !cloud.state.on) return []; holding = true; try { return await sync(KEYS, ms); } finally { holding = false; } }
+const syncNow = () => queueSave().then(() => sync(KEYS)).then(settleCloud).then(readPlaces);
+
 async function openSlot(slot) {
   const env = await Store.read(slot); if (!env) return null;
   try { const st = Store.open(env); ui.hasPrev = !!(await Store.read(`${slot}:avant`)); return { st, env }; } catch { const prev = await Store.read(`${slot}:avant`); try { return { st: Store.open(prev), env: prev }; } catch { return null; } }
@@ -207,7 +230,7 @@ function act(a, v, w, el) {
   switch (a) {
     case 'tab': ui.hint = ''; if (ui.panel?.k === v || (v === 'manage' && ui.panel?.k === 'manage')) { closePanel(); break; } if (v === 'site') ui.site = 'etape'; openPanel({ k: v }); if (v === 'site') view.lookSite(44); play('click', 0.3); break;
     case 'open': if (v === 'commandes') v = 'commerce'; if (v === 'chantier') return act('tab', 'site'); if (v === 'pays') return act('pays'); if (v === 'recherche') return act('tab', 'research'); ui.page = v; openPanel({ k: 'manage' }); break;
-    case 'settings': if (ui.panel?.k === 'settings' && !v) { closePanel(); break; } ui.set = v || 'reglages'; openPanel({ k: 'settings' }); play('click', 0.3); if (ui.set === 'reglages') checkUpdate(); break; case 'set': ui.set = v; ui.importing = false; draw(true); $('pbody').scrollTop = 0; break;
+    case 'settings': if (ui.panel?.k === 'settings' && !v) { closePanel(); break; } ui.set = v || 'reglages'; readPlaces(); if (ui.can.google) cloud.prepare(); openPanel({ k: 'settings' }); play('click', 0.3); if (ui.set === 'reglages') checkUpdate(); break; case 'set': ui.set = v; ui.importing = false; draw(true); $('pbody').scrollTop = 0; break;
     case 'close': closePanel(); break; case 'back': { const f = ui.panel.from; openPanel(f); break; }
     case 'prod': ui.prod = v; prepare(); draw(true); $('pbody').scrollTop = 0; play('click', 0.3); break; case 'tip': P.tip.on = v; play('click', 0.3); draw(true); hud(); break;
     case 'sign': ui.sign = ui.sign === v ? '' : v; P.tip.on = ''; play('click', 0.3); hud(); break; case 'see': { const b = C.find(S, +v); if (!b) break; if (!wide()) closePanel(); view.lookAt(b, Math.min(view.cam.td, 46)); view.pop(b.id); play('click', 0.3); hud(); break; }
@@ -253,14 +276,17 @@ function act(a, v, w, el) {
     case 'deal': { const r = C.deal(R, +v); if (after(r, 'coin')) toast(t(r.later ? 'm_deal2' : 'm_deal'), 'good'); break; }
     case 'buyship': after(C.buyShip(R), 'done'); break; case 'load': after(C.loadShip(R, +v, w), 'click'); break; case 'sellship': if (ui.sure !== `n${v}`) { ui.sure = `n${v}`; draw(true); break; } ui.sure = ''; after(C.sellShip(R, +v), 'coin'); break;
     case 'stay': after(Town.setStay(S, v, !S.stay[v]), 'click'); break;
-    case 'koback': Store.read('campagne:sain').then((env) => { closeModal(); if (!env) return hello(); const st = Store.open(env); st.broke = 0; use(st, { seen: meta.seen, sum: meta.sum }); dirty = true; return null; }); break;
+    case 'koback': Store.read(`${keyOf()}:sain`).then((env) => { closeModal(); if (!env) return hello(); const st = Store.open(env); st.broke = 0; use(st, { seen: meta.seen, sum: meta.sum }); dirty = true; return null; }); break;
     case 'more': ui.more = !ui.more; play('click', 0.3); draw(true); break;
     case 'bookclear': if (ui.sure !== 'book') { ui.sure = 'book'; draw(true); break; } ui.sure = ''; for (const k of Object.keys(answers)) delete answers[k]; Store.prefs.set('carnet', answers); draw(true); break;
     case 'town': change(async () => { try { use(await townOf(v)); ui.hasTest = true; dirty = true; play('done', 0.4); toast(`${t('test_load')} : ${t(`tw_${v}`)}`, 'good'); } catch { toast(t('test_bad'), 'bad'); } }); break; case 'testresume': change(async () => { const r = await openSlot('test'); if (r) use(r.st, { seen: r.env.seen, sum: r.env.sum }); }); break;
     case 'cheat': { const r = cheat(R, v); if (r.error) { toast(t('test_stage_no'), 'bad'); break; } after({ ok: true }, 'coin'); if (v === 'season') toast(t(`sn_${r.season}`)); if (v === 'mats') toast(t('test_full'), 'good'); if (v === 'stage') closePanel(); break; }
     case 'libre': closeModal(); change(async () => { const r = await openSlot('libre'); use(r ? r.st : SANDBOX(), r ? { seen: r.env.seen, sum: r.env.sum } : {}); }); break;
     case 'trial': change(() => use(TRIALS[v].make())); break; case 'campaign': closeModal(); change(campaign); break;
-    case 'kohello': hello(); break; case 'newgame': if (ui.sure !== 'new') { ui.sure = 'new'; draw(true); break; } hello(); break; case 'begin': closeModal(); use(C.newGame({ mode: el?.dataset.m || 'normal' })); queueSave(); intro(0); break; case 'gift': closeModal(); hud(); break; case 'seenews': closeModal(); act('open', 'services'); break; case 'closemodal': closeModal(); break; default:
+    case 'kohello': hello(); break; case 'newgame': if (ui.sure !== 'new') { ui.sure = 'new'; draw(true); break; } hello(); break; case 'begin': closeModal(); if (nextPlace) goPlace(nextPlace); use(C.newGame({ mode: el?.dataset.m || 'normal' })); queueSave(); intro(0); break; case 'gift': closeModal(); hud(); break; case 'seenews': closeModal(); act('open', 'services'); break; case 'closemodal': nextPlace = 0; closeModal(); break;
+    case 'myplace': { const n = +v; if (R.slot === 'campagne' && n === place) break; play('click', 0.3); change(async () => { const r = await openSlot(placeKey(n)); if (r) { goPlace(n); use(r.st, { seen: r.env.seen, sum: r.env.sum }); if (R.flags.tuto !== 99) intro(0); } else { nextPlace = n; hello(); } }); break; }
+    case 'g-in': cloud.connect().then((ok) => { if (ok) { warned = false; play('done', 0.4); const before = R; syncNow().then(() => { if (modalOpen && R === before && R.time < 60) toast(t('google_none')); }); } else if (cloud.state.err && ui.panel?.k !== 'settings') toast(t(`gx_${cloud.state.err}`), 'bad'); }); break; case 'g-sync': syncNow(); break; case 'g-out': if (ui.sure !== 'gout') { ui.sure = 'gout'; draw(true); break; } ui.sure = ''; cloud.disconnect(); break;
+    case 'g-keep': { const ask = ui.ask; ui.ask = null; closeModal(); if (ask) cloud.resolve(ask, v).then(async (ok) => { if (ok && v === 'remote') await settleCloud([{ ...ask, did: 'pull' }]); else if (ok) meta.seen = { ...ask.remote.seen, ...meta.seen }; readPlaces(); }); break; } default:
   }
 }
 document.addEventListener('click', (e) => { const el = e.target.closest('[data-a]'); if (!el) return; if (el.getAttribute('aria-disabled') === 'true') { if (el.dataset.a === 'upgrade') fail(C.canUpgrade(S, C.find(S, +el.dataset.v))); else if (el.dataset.a === 'promote') { const b = C.find(S, +el.dataset.v); toast(t(`w_${E.promotionBlock(S, { ...b, lock: false }, S.flow, true) || 'pret'}`), 'bad'); } return; } act(el.dataset.a, el.dataset.v, el.dataset.w, el); });
@@ -292,13 +318,13 @@ async function update() {
 // --- Parties ------------------------------------------------------------------------------------------------------
 async function change(fn) { if (S && !frozen) await queueSave(); await fn(); }
 async function campaign() {
-  const r = await openSlot('campagne');
+  const r = await openSlot(placeKey(place));
   if (r?.st.flags.old8 && r.st.time > 60 && !(await Store.write('ancienne-v7', r.env)).error) { use(C.newGame({ mode: r.st.mode })); frozen = true; hello('v8'); return r; }
   if (r) { use(r.st, { seen: r.env.seen, sum: r.env.sum }); if (R.flags.tuto !== 99) intro(0); } else hello(); return r;
 }
 /** Faillite, en mode Exigeant seulement : on reprend la dernière sauvegarde solide ou une partie neuve. */
-async function bankrupt() { const ok = await Store.read('campagne:sain'); play('error', 0.5); modal(`<h2>${t('ko_t')}</h2><p>${t('ko_d')}</p><div class="acts">${ok ? P.btn('koback', t('ko_back'), { cls: 'main', icon: 'undo' }) : ''}${P.btn('kohello', t('ko_new'), { cls: 'soft' })}</div>`); }
-function hello(why = '') { modal(`<h2>${t(why ? 'v8_t' : 'hello')}</h2><p>${t(why ? 'v8_d' : 'hello_d')}</p><div class="modes">${['detente', 'normal', 'expert'].map((m) => `<button type="button" class="card row ${m === 'normal' ? 'hint' : ''}" data-a="begin" data-m="${m}"><span class="ct"><b>${t(m)}</b><small>${t(`mode_d_${m}`)}</small></span>${ic('chevron')}</button>`).join('')}</div>${!why && S && S.slot === 'campagne' && S.time > 0 ? `<button type="button" class="btn soft wide" data-a="closemodal">${t('cancel')}</button>` : ''}`); }
+async function bankrupt() { const ok = await Store.read(`${keyOf()}:sain`); play('error', 0.5); modal(`<h2>${t('ko_t')}</h2><p>${t('ko_d')}</p><div class="acts">${ok ? P.btn('koback', t('ko_back'), { cls: 'main', icon: 'undo' }) : ''}${P.btn('kohello', t('ko_new'), { cls: 'soft' })}</div>`); }
+function hello(why = '') { const ask = !why && ui.can.google && !cloud.state.on; if (ask) cloud.prepare(); modal(`<h2>${t(why ? 'v8_t' : 'hello')}</h2><p>${t(why ? 'v8_d' : 'hello_d')}</p><div class="modes">${['detente', 'normal', 'expert'].map((m) => `<button type="button" class="card row ${m === 'normal' ? 'hint' : ''}" data-a="begin" data-m="${m}"><span class="ct"><b>${t(m)}</b><small>${t(`mode_d_${m}`)}</small></span>${ic('chevron')}</button>`).join('')}</div>${ask ? `<button type="button" class="btn soft wide" data-a="g-in">${t('google_have')}</button>` : ''}${!why && S && S.slot === 'campagne' && S.time > 0 ? `<button type="button" class="btn soft wide" data-a="closemodal">${t('cancel')}</button>` : ''}`); }
 /** Les joueurs de l'ancienne version reçoivent un cadeau. On regarde seulement si leur sauvegarde existe, sans l'ouvrir. */
 function offer() {
   let old = false; try { old = localStorage.getItem('gotc_local_save_v1') !== null; } catch { /* stockage indisponible */ } if (!old || S.slot !== 'campagne' || S.flags.gift) return; S.flags.gift = true; const g = { pierre: 40, bois: 30, repas: 30 }; S.credits += 2000; S.pr += 30; const room = Math.max(0, E.storeCap(S) - E.stockTotal(S)); const k = Math.min(1, room / 100); for (const r of Object.keys(g)) S.stock[r] += Math.floor(g[r] * k); S.flow = E.compute(S); dirty = true; play('done', 0.6);
@@ -310,17 +336,18 @@ function news() { if (!S.flags.news) return; const old = S.flags.news === 'servi
   modal(`<h2>${t('news')}</h2><p>${t('news_d', { n: Math.ceil(S.relief / 60) })}</p><div class="gains">${SERVICE_KEYS.map((k) => `<span>${ic(k)}${t(`v_${k}`)}</span>`).join('')}</div><button type="button" class="btn main wide" data-a="seenews">${t('x_open')}</button>`); }
 async function exportGame() { const text = JSON.stringify(Store.pack(R, device, meta.seen)); let ok = false; try { await navigator.clipboard.writeText(text); ok = true; } catch { /* presse-papiers refusé */ } try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' })); a.download = `guardians-${new Date().toISOString().slice(0, 10)}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); } catch { /* téléchargement refusé */ } if (ok) toast(t('copied'), 'good'); }
 async function importGame(text) { try { const env = JSON.parse(text); const st = Store.open(env); await queueSave(); use(st, { seen: env.seen }); await queueSave(); toast(t('import_ok'), 'good'); } catch { toast(t('import_bad'), 'bad'); } }
-async function restore() { const prev = await Store.read(`${R.slot}:avant`); if (!prev) return; try { use(Store.open(prev), { seen: meta.seen, sum: meta.sum }); toast(t('import_ok'), 'good'); dirty = true; } catch { toast(t('import_bad'), 'bad'); } }
+async function restore() { const prev = await Store.read(`${keyOf()}:avant`); if (!prev) return; try { use(Store.open(prev), { seen: meta.seen, sum: meta.sum }); toast(t('import_ok'), 'good'); dirty = true; } catch { toast(t('import_bad'), 'bad'); } }
 
 // --- Boucle ---------------------------------------------------------------------------------------------------------
 let prevT = 0; let acc = 0; let uiClock = 0; let saveClock = 0; let hiddenAt = 0;
 function loop(now) {
-  requestAnimationFrame(loop); if (document.hidden || !S) return; if (prefs.saver && now - prevT < 31) return; const dt = Math.min(0.1, (now - prevT) / 1000 || 0); prevT = now; const live = R.speed > 0 && !modalOpen;
+  requestAnimationFrame(loop); if (document.hidden || !S) return; if (prefs.saver && now - prevT < 31) return; const dt = Math.min(0.1, (now - prevT) / 1000 || 0); prevT = now; const live = R.speed > 0 && !modalOpen && !holding;
   if (live) { acc += dt * R.speed; let n = 0; while (acc >= 1 && n < 12) { acc -= 1; n += 1; focus(); const ev = E.step(R, 1); if (ev.length) tell(ev); } if (n) view.sync(); }
   uiClock += dt; if (uiClock >= 0.5) { uiClock = 0; hud(); draw(); if (ui.place || ui.road) placeBar(); if (live) checkTrial(); checkMoment(); checkFinale(); } saveClock += dt; if (saveClock > (dirty ? 3 : 15)) { saveClock = 0; queueSave(); }
+  if (cloud.state.on && !cloud.state.paused && !cloud.state.busy && !modalOpen && now - cloudAt > 120000) { cloudAt = now; queueSave().then(() => sync([keyOf()].filter((k) => KEYS.includes(k)))).then(settleCloud); }
   if (show) show.tick(dt); view.frame(dt, now, live || !!show); guide.frame();
 }
-function onHide() { if (ui.can.awake) stayAwake(); if (document.hidden) { hiddenAt = Date.now(); queueSave(); } else if (hiddenAt) { prevT = performance.now(); const s = (Date.now() - hiddenAt) / 1000; hiddenAt = 0; if (s > 60 && R?.speed > 0 && !modalOpen && !frozen) report(s); } }
+function onHide() { if (ui.can.awake) stayAwake(); if (document.hidden) { hiddenAt = Date.now(); queueSave().then(() => { if (cloud.state.on && !cloud.state.paused) sync([keyOf()].filter((k) => KEYS.includes(k))).then(settleCloud); }); } else if (hiddenAt) { prevT = performance.now(); const s = (Date.now() - hiddenAt) / 1000; hiddenAt = 0; if (s > 60) pullFirst(4000).then(async (out) => { const mine = out.some((x) => x.did === 'pull' && x.key === keyOf()); if (!mine && R?.speed > 0 && !modalOpen && !frozen) report(s); await settleCloud(out); }); } }
 document.addEventListener('visibilitychange', onHide); addEventListener('pagehide', () => queueSave());
 function report(seconds) {
   if (R.slot !== 'campagne' || R.speed === 0 || seconds < 60) return; const r = E.catchUp(R, seconds); view.sync(); hud(); dirty = true; if (seconds < 300) return;
@@ -343,10 +370,10 @@ async function boot() {
   $('loadt').textContent = t('loading');
   try {
     const models = await loadModels((p) => { $('loadbar').style.width = `${Math.round(p * 100)}%`; }); view = createScene($('stage'), models, hooks); ui.quality = view.quality; applyPrefs(); guide = createGuide({ get: () => ({ S, ui, modal: modalOpen }), box: $('guide') }); thumb = makeThumbs(models); const slot = Store.prefs.get('slot') || 'campagne'; ui.hasTest = !!(await Store.read('test').catch(() => null));
-    const r = await openSlot(slot).catch(() => null);
+    if (ui.can.google && cloud.state.on) $('loadt').textContent = t('google_find'); const found = await pullFirst(6000); const r = await openSlot(slot === 'campagne' ? placeKey(place) : slot).catch(() => null);
     if (r?.st.flags.old8 && slot === 'campagne') await campaign(); // partie d'avant la version 8 : rangée à part
     else if (r) { use(r.st, { seen: r.env.seen, sum: r.env.sum }); ui.saveText = t('saved', { t: '' }); report((Date.now() - new Date(r.env.savedAt)) / 1000); if (!modalOpen && R.flags.tuto !== 99) intro(0); if (!modalOpen) offer(); if (!modalOpen) news(); } else { use(C.newGame({ seed: 7 })); S.speed = 1; frozen = true; hello(); }
-    $('loading').classList.add('out'); setTimeout(() => $('loading').remove(), 500); prevT = performance.now(); requestAnimationFrame(loop); addEventListener('resize', inset);
+    $('loading').classList.add('out'); setTimeout(() => $('loading').remove(), 500); prevT = performance.now(); requestAnimationFrame(loop); addEventListener('resize', inset); if (!modalOpen) settleCloud(found.filter((x) => x.did === 'ask')); if (cloud.state.paused && !warned) { warned = true; cloud.prepare(); toast(t('google_toast'), '', [t('google_back'), () => act('g-in')]); }
     if (location.search.includes('debug')) window.game = { get S() { return S; }, get R() { return R; }, visit, view, act, E, C, ui, hooks, use, loop };
     if ('serviceWorker' in navigator && location.protocol === 'https:' && !/claude/.test(location.hostname)) navigator.serviceWorker.register('sw.js').catch(() => {});
     if (location.search.includes('maj')) { history.replaceState(null, '', location.pathname); toast(t('up_done', { x: VERSION }), 'good'); } else setTimeout(() => checkUpdate(true), 4000);

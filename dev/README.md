@@ -62,3 +62,5 @@ Les données du joueur utilisent leurs propres noms (`gotc5_`, base `gotc-v5`). 
 - Three.js 0.170 : MIT, voir `vendor/LICENSE-three`.
 
 Départ (version 9.1) : une campagne commence sur un terrain vide, avec la route du chantier, de l'argent et des vivres (`EMPTY`). Les 40 premiers habitants viennent dès qu'un quartier touche une route (`isNew()` dans `town.js`), sinon personne ne pourrait tenir la première cuisine. `newGame({ village: true })` garde l'ancienne petite ville pour les pays, les essais, le bac à sable et les tests.
+
+Sauvegarde en ligne (version 9.2) : `src/cloud.js` garde une copie de chaque partie (trois au plus) dans le dossier privé du jeu sur le Google Drive du joueur. `decide()` compare avec la dernière synchronisation ; si deux appareils ont avancé, le joueur choisit. `server/sauvegarde.js` est le petit serveur Cloudflare qui renouvelle la connexion : son secret ne va jamais dans le dépôt. Sans lui, le jeu demande de reprendre la connexion environ chaque heure. `infos/` contient les pages publiques demandées par Google.
