@@ -3,7 +3,7 @@
 
 import { MONUMENTS } from './chapters.js';
 
-export const VERSION = '0.6.1';
+export const VERSION = '0.6.2';
 // La carte fait 4 × 4 zones de 12 cases. Les quatre du centre sont offertes, les douze autour s'achètent.
 export const N = 48; export const ZONE = 12; export const OFF = 12; // OFF : décalage de l'ancienne carte de 24 cases
 export const SITE = { c: 21, r: 21, size: 6 }; // chantier central

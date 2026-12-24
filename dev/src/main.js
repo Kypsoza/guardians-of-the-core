@@ -20,6 +20,7 @@ import { ic } from './ui/icons.js';
 import * as P from './ui/panels.js';
 import { createFinale, createMoment } from './ui/finale.js';
 import { createGuide, introPage } from './ui/guide.js';
+import { createTour, middle } from './ui/tour.js';
 import { signals, hint, homeLack, needIcon } from './ui/advice.js';
 import { music } from './ui/music.js';
 import * as Update from './update.js';
@@ -32,7 +33,7 @@ if ('sound' in prefs) { if (!prefs.sound) prefs.sfx = 0; if (!prefs.music) prefs
 const root = document.documentElement; const alone = () => matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone === true;
 const ui = { panel: null, cat: 'produits', prod: '', page: 'bilan', site: 'etape', set: 'reglages', can: { vib: !!navigator.vibrate && matchMedia('(pointer: coarse)').matches, full: !!root.requestFullscreen && document.fullscreenEnabled && !alone(), awake: 'wakeLock' in navigator, install: false, update: !/claude/.test(location.hostname), google: /^(kypsoza\.github\.io|localhost)$/.test(location.hostname) }, places: [], full: false, update: { state: 'idle', found: '' }, hint: '', sure: '', prefs, saveText: '', quality: null, place: null, road: null, need: '', drop: prefs.drop, sign: '' };
 let S = null; let R = null; // S : territoire affiché ; R : partie de Cadarache, celle qui avance et s'enregistre
-let view = null; let thumb = () => ''; let device = Store.deviceId(); let meta = {}; let frozen = false; let dirty = false; let modalOpen = false; let guide = null; let started = false;
+let view = null; let thumb = () => ''; let device = Store.deviceId(); let meta = {}; let frozen = false; let dirty = false; let modalOpen = false; let guide = null; let tour = null; let started = false;
 setLang(prefs.lang); const whole = (s) => s.slot === 'campagne' || s.slot === 'test'; // partie complète : objectifs, pays et scène de fin
 
 // --- Sons et messages ---------------------------------------------------------------------------------------
@@ -148,7 +149,7 @@ function drawSigns() {
 
 // --- Pose d'un bâtiment --------------------------------------------------------------------------------------
 function startPlace(type, id = 0) {
-  const sick = type === 'parc' && S.buildings.filter((b) => E.def(b).homes).sort((a, b) => E.airAt(E.airOf(S), b) - E.airAt(E.airOf(S), a))[0]; const [c0, r0] = id ? [C.find(S, id).c, C.find(S, id).r] : sick ? [sick.c, sick.r] : [OFF + 11, OFF + 17]; const kind = BUILDINGS[type].terrain; if (!id && kind && !hasLand(S, kind)) return act('zones', kind); const at = id ? { c: c0, r: r0 } : suggest(S, type, c0, r0); if (!at) return toast(t('zone_grow'), 'bad', [t('zones'), () => act('zones', kind || '')]);
+  const sick = type === 'parc' && S.buildings.filter((b) => E.def(b).homes).sort((a, b) => E.airAt(E.airOf(S), b) - E.airAt(E.airOf(S), a))[0]; const [c0, r0] = id ? [C.find(S, id).c, C.find(S, id).r] : sick ? [sick.c, sick.r] : tour.near(type) || [OFF + 11, OFF + 17]; const kind = BUILDINGS[type].terrain; if (!id && kind && !hasLand(S, kind)) return act('zones', kind); const at = id ? { c: c0, r: r0 } : suggest(S, type, c0, r0); if (!at) return toast(t('zone_grow'), 'bad', [t('zones'), () => act('zones', kind || '')]);
   closePanel(); ui.place = { type, id, ...at }; view.look((at.c + 1 - N / 2) * 2, (at.r + 1 - N / 2) * 2, Math.min(view.cam.td, 46)); view.setGhost(ui.place); placeBar(); hud(); inset();
 }
 /** Effet de l'emplacement choisi sur l'air des résidences. */
@@ -161,9 +162,9 @@ function placeBar() {
   put('placebar', `<div class="pinfo"><b>${t(p.type)}</b><p class="${why || pay.error ? 'neg' : ''}">${why ? P.whyText(why) : pay.error ? P.failText(pay) : [p.id ? '' : A.nearHint(S, p), airHint(p), far ? t('place_far') : t('place_hint')].filter(Boolean).join('. ')}</p></div><button type="button" class="btn soft" data-a="noplace">${ic('close')}<span>${t('cancel')}</span></button><button type="button" class="btn main" data-a="place" ${why || pay.error ? 'aria-disabled="true"' : ''}>${ic('check')}<span>${p.id ? t('confirm_move') : `${t('build')} · ${num(d.cost)}`}</span></button>`);
 }
 // --- Tracé des routes : gratuit, à la main, avec retour arrière --------------------------------------------------
-function startRoad(id = 0) { ui.place = null; view.setGhost(null); closePanel(); ui.road = { erase: false }; view.setPen(true); const b = C.find(S, id); if (b) view.lookAt(b, Math.min(view.cam.td, 44)); placeBar(); hud(); inset(); }
+function startRoad(id = 0) { ui.place = null; view.setGhost(null); closePanel(); ui.road = { erase: false }; view.setPen(true); const b = C.find(S, id) || (tour.on && S.buildings.find((x) => x.far)); const w = tour.way(b); if (w) view.lookAt(w, w.d); else if (b) view.lookAt(b, Math.min(view.cam.td, 44)); placeBar(); hud(); inset(); }
 /** Dessin d'un quartier : même geste que les routes, avec un pinceau de deux cases. */
-function startLots() { ui.place = null; view.setGhost(null); closePanel(); ui.road = { erase: false, lots: true }; view.setPen('lots'); const b = suggest(S, 'residence', OFF + 9, OFF + 18) || S.buildings.find((x) => x.type === 'residence'); if (b) view.lookAt(b, Math.max(46, Math.min(view.cam.td, 60))); placeBar(); hud(); inset(); }
+function startLots() { ui.place = null; view.setGhost(null); closePanel(); ui.road = { erase: false, lots: true }; view.setPen('lots'); const b = (tour.spot && middle(tour.spot)) || suggest(S, 'residence', OFF + 9, OFF + 18) || S.buildings.find((x) => x.type === 'residence'); if (b) view.lookAt(b, tour.spot ? 60 : Math.max(46, Math.min(view.cam.td, 60))); placeBar(); hud(); inset(); }
 /** Du coin touché au doigt : toute la zone, avec au moins la place d'une maison. */
 const boxOf = ([[a, b], [c, r]]) => [Math.min(a, c), Math.min(b, r), Math.max(a, c, Math.min(a, c) + 1), Math.max(b, r, Math.min(b, r) + 1)];
 function drawLots(cells, first, last) {
@@ -228,7 +229,7 @@ function skip() {
   dirty = true; view.sync(); hud(); draw(); checkTrial();
 }
 /** Présentation : trois écrans, puis la partie commence. */
-function intro(n) { if (n > 2) { S.flags.tuto = 99; dirty = true; closeModal(); offer(); hud(); return; } modal(introPage(n)); }
+function intro(n) { if (n > 1) { S.flags.tuto = 99; if (S.slot === 'campagne') S.flags.tour ??= 0; dirty = true; closeModal(); offer(); hud(); return; } modal(introPage(n)); }
 function modal(html) { modalOpen = true; $('modal').hidden = false; $('mbox').innerHTML = html; ($('mbox').querySelector('.hint') || $('mbox').querySelector('button'))?.focus({ preventScroll: true }); }
 function closeModal() { modalOpen = false; $('modal').hidden = true; }
 /** Ce qui freine un bâtiment, montré à côté de son icône. */
@@ -238,7 +239,7 @@ function select(id) { const b = C.find(S, id); if (!b) return; const from = ui.p
 
 const after = (r, sound = 'ok') => { if (r.error) return fail(r); play(sound); dirty = true; settle(); view.sync(); prepare(); hud(); draw(true); return true; };
 function act(a, v, w, el) {
-  if (!['tip', 'sign', 'guide-ok'].includes(a)) P.tip.on = ''; if (a !== 'demolish' && !['newgame', 'restore', 'convert', 'bookclear', 'sellship'].includes(a)) ui.sure = ''; if (ui.road && !['pen', 'undo', 'endroad', 'roads', 'quarter', 'drop', 'speed', 'turn', 'guide-ok', 'sign', 'tip', 'see'].includes(a)) endRoad();
+  if (!['tip', 'sign', 'guide-ok', 'tour-skip'].includes(a)) P.tip.on = ''; if (a !== 'demolish' && !['newgame', 'restore', 'convert', 'bookclear', 'sellship'].includes(a)) ui.sure = ''; if (ui.road && !['pen', 'undo', 'endroad', 'roads', 'quarter', 'drop', 'speed', 'turn', 'guide-ok', 'tour-skip', 'sign', 'tip', 'see'].includes(a)) endRoad();
   switch (a) {
     case 'tab': ui.hint = ''; if (ui.panel?.k === v || (v === 'manage' && ui.panel?.k === 'manage')) { closePanel(); break; } if (v === 'site') ui.site = 'etape'; openPanel({ k: v }); if (v === 'site') view.lookSite(44); play('click', 0.3); break;
     case 'open': if (v === 'commandes') v = 'commerce'; if (v === 'chantier') return act('tab', 'site'); if (v === 'pays') return act('pays'); if (v === 'recherche') return act('tab', 'research'); ui.page = v; openPanel({ k: 'manage' }); break;
@@ -261,7 +262,7 @@ function act(a, v, w, el) {
     case 'build': if (v === 'residence') { startLots(); break; } startPlace(v); break; case 'move': startPlace(C.find(S, +v).type, +v); break; case 'noplace': endPlace(); break;
     case 'place': { const p = ui.place; if (!p) break; const r = p.id ? C.move(S, p.id, p.c, p.r) : C.build(S, p.type, p.c, p.r); if (r.error) return fail(r); endPlace(); settle(); view.sync(); play('build', 0.35); dirty = true; hud(); const b = p.id ? C.find(S, p.id) : r.b; if (b.far) { startRoad(b.id); break; } if (!p.id ) toast(t(p.type), 'good', [t('undo'), () => act('undo')]); break; }
     case 'quarter': startLots(); break; case 'roads': startRoad(+v || 0); break; case 'endroad': endRoad(); break; case 'pen': ui.road.erase = v === '1'; placeBar(); break; case 'undo': { const u = C.undo(S); if (!u.error) { view.sync(); view.drawLots(); play('click'); dirty = true; if (ui.road) placeBar(); hud(); } break; }
-    case 'guide-ok': guide.ok(); play('click', 0.3); hud(); break; case 'replay': closePanel(); intro(0); break; case 'intro': play('click', 0.3); intro(+v); break;
+    case 'guide-ok': guide.ok(); play('click', 0.3); hud(); break; case 'tour-skip': tour.skip(); play('click', 0.3); hud(); break; case 'replay': closePanel(); delete S.flags.tour; intro(0); break; case 'intro': play('click', 0.3); intro(+v); break;
     case 'drop': if (ui.panel && !wide()) { closePanel(); ui.drop = v; } else ui.drop = ui.drop === v ? '' : v; prefs.drop = ui.drop === 'time' ? '' : ui.drop; Store.prefs.set('prefs', prefs); play('click', 0.3); hud(); break;
     case 'select': select(+v); break; case 'res': openPanel({ k: 'res', r: v, from: ui.panel && ui.panel.k !== 'res' ? ui.panel : ui.panel?.from }); break;
     case 'upgrade': { const r = C.upgrade(S, +v); if (r.error === 'matiere') r.aside = +v; after(r); } view.select(+v); break; case 'pause': after(C.setPaused(S, +v, E.running(C.find(S, +v))), 'click'); break; case 'lock': after(C.setLock(S, +v, !C.find(S, +v).lock), 'click'); break;
@@ -358,7 +359,7 @@ function loop(now) {
   if (live) { acc += dt * R.speed; let n = 0; while (acc >= 1 && n < 12) { acc -= 1; n += 1; focus(); const ev = E.step(R, 1); if (ev.length) tell(ev); } if (n) view.sync(); }
   uiClock += dt; if (uiClock >= 0.5) { uiClock = 0; hud(); draw(); if (ui.place || ui.road) placeBar(); if (live) checkTrial(); checkMoment(); checkFinale(); } saveClock += dt; if (saveClock > (dirty ? 3 : 15)) { saveClock = 0; queueSave(); }
   if (cloud.state.on && !cloud.state.paused && !cloud.state.busy && !modalOpen && now - cloudAt > 120000) { cloudAt = now; queueSave().then(() => sync([keyOf()].filter((k) => KEYS.includes(k)))).then(settleCloud); }
-  if (show) show.tick(dt); view.frame(dt, now, live || !!show); guide.frame();
+  if (show) show.tick(dt); view.frame(dt, now, live || !!show); guide.frame(); tour.frame(now);
 }
 function onHide() { if (ui.can.awake) stayAwake(); if (document.hidden) { hiddenAt = Date.now(); queueSave().then(() => { if (cloud.state.on && !cloud.state.paused) sync([keyOf()].filter((k) => KEYS.includes(k))).then(settleCloud); }); } else if (hiddenAt) { prevT = performance.now(); const s = (Date.now() - hiddenAt) / 1000; hiddenAt = 0; if (s > 60) pullFirst(4000).then(async (out) => { const mine = out.some((x) => x.did === 'pull' && x.key === keyOf()); if (!mine && R?.speed > 0 && !modalOpen && !frozen) report(s); await settleCloud(out); }); } }
 document.addEventListener('visibilitychange', onHide); addEventListener('pagehide', () => queueSave());
@@ -384,7 +385,7 @@ const hooks = {
 async function boot() {
   $('loadt').textContent = t('loading');
   try {
-    const models = await loadModels((p) => { $('loadbar').style.width = `${Math.round(p * 100)}%`; }); view = createScene($('stage'), models, hooks); ui.quality = view.quality; applyPrefs(); guide = createGuide({ get: () => ({ S, ui, modal: modalOpen }), box: $('guide') }); thumb = makeThumbs(models); const slot = Store.prefs.get('slot') || 'campagne'; ui.hasTest = !!(await Store.read('test').catch(() => null));
+    const models = await loadModels((p) => { $('loadbar').style.width = `${Math.round(p * 100)}%`; }); view = createScene($('stage'), models, hooks); ui.quality = view.quality; applyPrefs(); const get = () => ({ S, ui, modal: modalOpen }); tour = createTour({ get, view }); guide = createGuide({ get, box: $('guide'), tour }); thumb = makeThumbs(models); const slot = Store.prefs.get('slot') || 'campagne'; ui.hasTest = !!(await Store.read('test').catch(() => null));
     if (ui.can.google && cloud.state.on) $('loadt').textContent = t('google_find'); const found = await pullFirst(6000); const r = await openSlot(slot === 'campagne' ? placeKey(place) : slot).catch(() => null);
     if (r?.st.flags.old8 && slot === 'campagne') await campaign(); // partie d'avant la version 8 : rangée à part
     else if (r) { use(r.st, { seen: r.env.seen, sum: r.env.sum }); ui.saveText = t('saved', { t: '' }); report((Date.now() - new Date(r.env.savedAt)) / 1000); if (!modalOpen && R.flags.tuto !== 99) intro(0); if (!modalOpen) offer(); if (!modalOpen) news(); } else { use(C.newGame({ seed: 7 })); S.speed = 1; frozen = true; hello(); }

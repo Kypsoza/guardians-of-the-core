@@ -67,6 +67,8 @@ Avant le chantier (`PREP` dans `data.js`) : le joueur achète le terrain quand l
 
 Sauvegarde en ligne (version 9.2) : `src/cloud.js` garde une copie de chaque partie (trois au plus) dans le dossier privé du jeu sur le Google Drive du joueur. `decide()` compare avec la dernière synchronisation ; si deux appareils ont avancé, le joueur choisit. `server/sauvegarde.js` est le petit serveur Cloudflare qui renouvelle la connexion : son secret ne va jamais dans le dépôt. Sans lui, le jeu demande de reprendre la connexion environ chaque heure. `infos/` contient les pages publiques demandées par Google.
 
+Premiers pas (version 0.6.2) : `src/ui/tour.js` montre avec un doigt où toucher, jusqu'à une petite ville qui tourne (quartier, ferme, cuisine, marché, routes), puis fait visiter les menus. Le joueur fait chaque geste lui-même. Pendant une étape, seul l'élément montré répond, avec le bouton « Passer ». `S.flags.tour` garde l'étape en cours, 99 quand c'est fini.
+
 ## Numéros de version
 
 Le jeu reste en 0.x tant qu'il est en développement. Les anciens numéros (5.1 à 9.2) étaient des numéros d'essai : la 9.2.0 devient la base de la 0.6.
