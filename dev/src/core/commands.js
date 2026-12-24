@@ -70,7 +70,7 @@ export function build(S, type, c, r) {
 }
 /** Annule la dernière pose : remboursement intégral, tant qu'aucune autre action ne l'a suivie. */
 export function undo(S) {
-  const u = S.undo; if (u?.lots) { S.lots = u.lots; S.undo = null; return { ok: true }; } if (u?.roads) { S.roads = u.roads; S.undo = null; relink(S); S.flow = compute(S); return { ok: true }; }
+  const u = S.undo; if (u?.lots) { S.lots = u.lots; if (u.roads) { S.roads = u.roads; relink(S); S.flow = compute(S); } S.undo = null; return { ok: true }; } if (u?.roads) { S.roads = u.roads; S.undo = null; relink(S); S.flow = compute(S); return { ok: true }; }
   const b = u && find(S, u.id); if (!b || b.lvl > 1 || b.ext > 1) return err('rien');
   const d = def(b); S.credits += d.cost; for (const [r, q] of Object.entries(d.mats || {})) S.stock[r] += q;
   S.buildings.splice(S.buildings.indexOf(b), 1); S.undo = null; relink(S); S.flow = compute(S);

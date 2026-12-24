@@ -163,17 +163,27 @@ function placeBar() {
 function startRoad(id = 0) { ui.place = null; view.setGhost(null); closePanel(); ui.road = { erase: false }; view.setPen(true); const b = C.find(S, id); if (b) view.lookAt(b, Math.min(view.cam.td, 44)); placeBar(); hud(); inset(); }
 /** Dessin d'un quartier : même geste que les routes, avec un pinceau de deux cases. */
 function startLots() { ui.place = null; view.setGhost(null); closePanel(); ui.road = { erase: false, lots: true }; view.setPen('lots'); const b = suggest(S, 'residence', OFF + 9, OFF + 18) || S.buildings.find((x) => x.type === 'residence'); if (b) view.lookAt(b, Math.max(46, Math.min(view.cam.td, 60))); placeBar(); hud(); inset(); }
-function drawLots(cells, first) {
-  if (first || !S.undo?.lots) S.undo = { lots: S.lots }; const wide2 = ui.road.erase ? cells : cells.flatMap(([c, r]) => [[c, r], [c + 1, r], [c, r + 1], [c + 1, r + 1]]); const r = Town.editLots(S, wide2, !ui.road.erase);
+/** Du coin touché au doigt : toute la zone, avec au moins la place d'une maison. */
+const boxOf = ([[a, b], [c, r]]) => [Math.min(a, c), Math.min(b, r), Math.max(a, c, Math.min(a, c) + 1), Math.max(b, r, Math.min(b, r) + 1)];
+function drawLots(cells, first, last) {
+  if (!ui.road.erase) {
+    if (first) ui.road.box = [cells[0], cells[0]]; if (!ui.road.box) return; if (cells.length) ui.road.box[1] = cells.at(-1); if (!last) return view.drawLots(boxOf(ui.road.box));
+    const r = Town.drawDistrict(S, boxOf(ui.road.box)); ui.road.box = null; view.drawLots(); if (r.error) fail(r); else { dirty = true; view.sync(); settle(); play('build', 0.35); toast(t(r.n > 1 ? 'quarter_ok' : 'quarter_ok1', { n: num(r.n) }), 'good', [t('road_undo'), () => act('undo')]); } placeBar(); hud(); return;
+  }
+  if (first || !S.undo?.lots) S.undo = { lots: S.lots }; const r = Town.editLots(S, cells, false);
   if (r.n) { dirty = true; ui.road.did = true; view.drawLots(); play('click', 0.2); } else if (r.error && first) fail(r); placeBar(); hud();
+}
+/** Ce que l'on trouve sur la case touchée, et les bâtiments qui s'en servent. */
+function tellLand(kind) {
+  const list = Object.keys(BUILDINGS).filter((k) => BUILDINGS[k].terrain === kind).map((k) => (C.available(S, k) ? t(k) : t('g_later', { x: t(k), n: BUILDINGS[k].from }))); toast(t('g_for', { x: t(`g_${kind}`), y: list.join(', ') })); play('click', 0.3);
 }
 function endRoad() { ui.road = null; view.setPen(false); placeBar(); hud(); inset(); }
 function roadBar() {
   const lots = ui.road.lots; const far = lots ? [] : S.buildings.filter((b) => b.far); const seg = (e, k) => `<button type="button" data-a="pen" data-v="${e}" aria-pressed="${ui.road.erase === !!e}">${ic(e ? 'erase' : lots ? 'home' : 'route')}<span>${t(k)}</span></button>`;
-  put('placebar', `<div class="pinfo"><b>${t(lots ? 'quarter_t' : 'road_t')}</b><p>${lots ? t('quarter_hint') : far.length ? t('road_need', { x: [...new Set(far.map((b) => t(b.type)))].slice(0, 2).join(', ') }) : t('road_hint')}</p></div><div class="seg pens">${seg(0, lots ? 'quarter_draw' : 'road_draw')}${seg(1, 'road_erase')}</div><button type="button" class="btn soft" data-a="undo" ${S.undo ? '' : 'aria-disabled="true"'}>${ic('undo')}<span>${t('road_undo')}</span></button><button type="button" class="btn main" data-a="endroad">${ic('check')}<span>${t('road_end')}</span></button>`);
+  put('placebar', `<div class="pinfo"><b>${t(lots ? 'quarter_t' : 'road_t')}</b><p>${lots ? t(ui.road.erase ? 'quarter_erase' : 'quarter_hint') : far.length ? t('road_need', { x: [...new Set(far.map((b) => t(b.type)))].slice(0, 2).join(', ') }) : t('road_hint')}</p></div><div class="seg pens">${seg(0, lots ? 'quarter_draw' : 'road_draw')}${seg(1, 'road_erase')}</div><button type="button" class="btn soft" data-a="undo" ${S.undo ? '' : 'aria-disabled="true"'}>${ic('undo')}<span>${t('road_undo')}</span></button><button type="button" class="btn main" data-a="endroad">${ic('check')}<span>${t('road_end')}</span></button>`);
 }
 function drawRoad(cells, first, last) {
-  if (!ui.road) return; if (ui.road.lots) return drawLots(cells, first); if (first) ui.road.bad = null; const far = S.buildings.filter((b) => b.far); if (cells.length) { const keep = !first && S.undo?.roads; const r = C.editRoads(S, cells, !ui.road.erase, !!keep); if (r.n) { dirty = true; ui.road.did = true; view.sync(); play('click', 0.25); } else if (r.error) ui.road.bad = r; }
+  if (!ui.road) return; if (ui.road.lots) return drawLots(cells, first, last); if (first) ui.road.bad = null; const far = S.buildings.filter((b) => b.far); if (cells.length) { const keep = !first && S.undo?.roads; const r = C.editRoads(S, cells, !ui.road.erase, !!keep); if (r.n) { dirty = true; ui.road.did = true; view.sync(); play('click', 0.25); } else if (r.error) ui.road.bad = r; }
   const cut = S.buildings.filter((b) => b.far && !far.includes(b)); if (cut.length) toast(t('road_cut', { x: t(cut[0].type) }), 'bad', [t('road_undo'), () => act('undo')]);
   const now = far.filter((b) => !b.far); if (now.length) { settle(); play('ok'); toast(t('road_ok', { x: t(now[0].type) }), 'good'); for (const b of now) view.pop(b.id); } if (last) { if (ui.road.bad && !ui.road.did) fail(ui.road.bad); ui.road.did = false; } placeBar(); hud();
 }
@@ -356,7 +366,9 @@ function report(seconds) {
 
 const hooks = {
   onRoad: drawRoad,
-  onTap(hit) { if (hit.id) select(hit.id); else if (hit.site) { if (ui.panel?.k !== 'site') act('tab', 'site'); } else if (hit.zone >= 0 && R.stage >= 1) act('zone', hit.zone); else closePanel(); },
+  onTap(hit) { if (hit.id) select(hit.id); else if (hit.site) { if (ui.panel?.k !== 'site') act('tab', 'site'); } else if (hit.zone >= 0 && R.stage >= 1) act('zone', hit.zone); else { closePanel(); if (hit.land) tellLand(hit.land); } },
+  /** Icône posée sur chaque gisement encore libre. */
+  landTag: (kind) => ic(P.LODE[kind] || kind),
   /** Prix affiché au milieu de chaque zone que l'on peut acheter. */
   zoneTag() { if (R.stage < 2 && !S.land) return null; const n = C.nextZonePrice(S); return { cls: `zone ${S.credits >= n ? 'ok' : ''}`, html: `${ic('plus')}<b>${short(n)}</b>` }; },
   onGhost(c, r) { if (!ui.place) return; ui.place.c = c; ui.place.r = r; view.setGhost(ui.place); placeBar(); }, fpsCap: () => (prefs.saver ? 30 : 60),

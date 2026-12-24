@@ -64,3 +64,21 @@ Les données du joueur utilisent leurs propres noms (`gotc5_`, base `gotc-v5`). 
 Départ (version 9.1) : une campagne commence sur un terrain vide, avec la route du chantier, de l'argent et des vivres (`EMPTY`). Les 40 premiers habitants viennent dès qu'un quartier touche une route (`isNew()` dans `town.js`), sinon personne ne pourrait tenir la première cuisine. `newGame({ village: true })` garde l'ancienne petite ville pour les pays, les essais, le bac à sable et les tests.
 
 Sauvegarde en ligne (version 9.2) : `src/cloud.js` garde une copie de chaque partie (trois au plus) dans le dossier privé du jeu sur le Google Drive du joueur. `decide()` compare avec la dernière synchronisation ; si deux appareils ont avancé, le joueur choisit. `server/sauvegarde.js` est le petit serveur Cloudflare qui renouvelle la connexion : son secret ne va jamais dans le dépôt. Sans lui, le jeu demande de reprendre la connexion environ chaque heure. `infos/` contient les pages publiques demandées par Google.
+
+## Numéros de version
+
+Le jeu reste en 0.x tant qu'il est en développement. Les anciens numéros (5.1 à 9.2) étaient des numéros d'essai : la 9.2.0 devient la base de la 0.6.
+
+| Version | Contenu |
+| --- | --- |
+| 0.6 | Jeu entier jouable, corrections d'après les tests de l'auteur |
+| 0.7 | Connexion Google confirmée avec de vrais comptes, petit serveur en place |
+| 0.8 | Équilibrage du rythme et de la difficulté, tests par d'autres joueurs |
+| 0.9 | Fluidité sur téléphone, application Android, archive de l'ancien jeu |
+| 1.0 | Sortie publique |
+
+Le dernier chiffre monte à chaque correction (0.6.1, 0.6.2…).
+
+À faire à la sortie : déplacer le jeu à son adresse finale, puis changer dans Google (Branding) la page d'accueil, les règles de confidentialité et les conditions d'utilisation, ainsi que les origines autorisées du client et `ORIGIN` du petit serveur si le domaine change.
+
+Quartiers : le joueur trace un rectangle, `planDistrict()` (`town.js`) choisit les rues qui logent le plus de maisons et les relie au chantier. Partout ailleurs, les routes restent tracées par le joueur.

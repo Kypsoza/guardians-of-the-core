@@ -147,3 +147,4 @@ button.ask { width: 44px; height: 44px; flex: none; border-radius: 50%; backgrou
 @media (orientation: landscape) and (max-height: 480px) { #ask { flex: none; width: min(400px, 48vw); padding: 9px 12px; } #signs { gap: 5px; } #signs button { width: 46px; height: 46px; } }
 
 .gbtn { background: #fff; border: 1.5px solid #747775; color: #1f1f1f; } .glogo { width: 20px; height: 20px; flex: none; } .box p.gerr { color: #a33327; font-weight: 700; } .box small a { color: inherit; } .trials .card[aria-pressed=true] { outline: 2.5px solid var(--amber); outline-offset: -2.5px; }
+.tag.land { width: 30px; height: 30px; border-radius: 9px; background: #ffffffd9; border: 0; box-shadow: 0 1px 4px #12284a45; } .tag.land > .ic { width: 21px; height: 21px; } .far .tag.land { width: 25px; height: 25px; border: 0; }
