@@ -49,8 +49,8 @@ test('Terrain vague : dans chaque difficulté, on peut acheter le terrain, même
 });
 
 test('Terrain vague : ni matière ni chantier au départ, puis achat, quatre travaux et ouverture', () => {
-  const S = C.newGame({ seed: 7 }); assert.ok(RES_KEYS.every((r) => S.stock[r] === 0)); assert.equal(E.stageOf(S), null); assert.equal(S.roads.length, 28); assert.equal(network(S.roads).size, 28);
-  assert.equal(C.startPrep(S).error, 'habitants'); assert.ok(C.build(S, 'marche', 20, 26).error, 'le tour du terrain est réservé'); draw(S, 10);
+  const S = C.newGame({ seed: 7 }); assert.ok(RES_KEYS.every((r) => S.stock[r] === 0)); assert.equal(E.stageOf(S), null); assert.equal(S.roads.length, 40); assert.equal(network(S.roads).size, 40);
+  assert.equal(C.startPrep(S).error, 'habitants'); assert.ok(C.build(S, 'marche', 32, 38).error, 'le tour du terrain est réservé'); draw(S, 10);
   for (let i = 0; i < 300; i += 1) E.step(S); assert.equal(S.flow.pop, 40); assert.equal(S.occ, 1, 'les premiers habitants ont leurs vivres'); assert.equal(S.stage, 0);
   S.flow.pop = 100; S.credits = 100; assert.equal(C.startPrep(S).error, 'credits'); S.credits = 5000; const seen = [];
   assert.ok(C.startPrep(S).ok); assert.equal(S.credits, 5000 - PREP[0].cost); assert.equal(S.prep, 1); assert.equal(E.stageOf(S), null, 'rien n’est livré avant de lancer un travail');

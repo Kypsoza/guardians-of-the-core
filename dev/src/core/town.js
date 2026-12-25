@@ -1,7 +1,7 @@
 // La ville vit toute seule : le joueur dessine des quartiers, les habitants y bâtissent leurs maisons,
 // et changent de métier quand les biens et les services suivent. Aucun rendu ici.
 import { NEEDS, SIZE, N, TAX, LEAVE, JOBS, PEOPLE, CAMP, HOME_MATS } from './data.js';
-import { terrain, key, inside, mine, network, linked, occupancy, placeError, roadError, footprint } from './world.js';
+import { terrain, key, wideOf, inside, mine, network, linked, occupancy, placeError, roadError, footprint } from './world.js';
 import { relink } from './commands.js';
 import { compute, fork, homesOf, keepOf, reserveOf } from './economy.js';
 
@@ -10,7 +10,7 @@ const homes = (S) => S.buildings.filter((b) => b.type === 'residence');
 
 /** Peint (on) ou efface des cases de quartier. Les maisons déjà bâties restent : on les démolit à part. */
 export function editLots(S, cells, on = true) {
-  const set = new Set(S.lots); const roads = new Set(S.roads); const busy = new Map(); for (const b of S.buildings) if (b.type !== 'residence') for (const [c, r] of footprint(b.c, b.r)) busy.set(key(c, r), b.id);
+  const set = new Set(S.lots); const roads = new Set(S.roads); const busy = new Map(); for (const b of S.buildings) if (b.type !== 'residence') for (const [c, r] of footprint(b.c, b.r, wideOf(b))) busy.set(key(c, r), b.id);
   let n = 0; let why = null;
   for (const [c, r] of cells) {
     const k = key(c, r); if (!on) { if (set.delete(k)) n += 1; continue; }
@@ -22,7 +22,7 @@ export function editLots(S, cells, on = true) {
 /** Trace les rues d'un quartier rectangulaire : deux rangées de maisons entre deux rues, le tout relié au chantier.
  *  On essaie chaque sens et chaque décalage, et on garde le plan qui loge le plus de maisons avec le moins de route. */
 export function planDistrict(S, [c0, r0, c1, r1]) {
-  const occ = new Map(); for (const b of S.buildings) for (const [c, r] of footprint(b.c, b.r)) occ.set(key(c, r), b.id);
+  const occ = new Map(); for (const b of S.buildings) for (const [c, r] of footprint(b.c, b.r, wideOf(b))) occ.set(key(c, r), b.id);
   const old = new Set(S.roads); const net = network(S.roads); const free = new Uint8Array(N * N); let why = null; // cases où l'on peut encore poser une route
   for (let r = 0; r < N; r += 1) for (let c = 0; c < N; c += 1) { const k = key(c, r); const e = old.has(k) ? 'route' : roadError(S, c, r, occ); if (!e) free[k] = 1; else if (c >= c0 && c <= c1 && r >= r0 && r <= r1) why ??= e; }
   const near = (k) => { const c = k % N; const r = (k - c) / N; const o = []; if (c) o.push(k - 1); if (c < N - 1) o.push(k + 1); if (r) o.push(k - N); if (r < N - 1) o.push(k + N); return o; };
@@ -94,7 +94,7 @@ export function nextLot(S) {
 function lacks(S, next, all = false) {
   const T = compute(fork(S, { occ: 1, buildings: next, stock: { ...S.stock, repas: Math.min(S.stock.repas, reserveOf(S, 'repas')) } }));
   const out = []; if (T.r.repas.made < T.r.repas.demand - 0.05) out.push('repas'); if (T.cov.eau < 0.99) out.push('eau');
-  if (T.care.commerce.cap < T.care.commerce.need - 1e-6) out.push('commerce'); if (T.serv.courant.cov < 0.99) out.push('courant'); return all ? out : out[0] || null;
+  if (T.care.commerce.cap < T.care.commerce.need - 1e-6) out.push('commerce'); if (T.power.mean + T.power.help < T.power.meanNeed) out.push('courant'); return all ? out : out[0] || null;
 }
 const tooIdle = (S) => S.flow.idle > LEAVE.idle + S.flow.hab.reduce((n, x) => n + x, 0) * PEOPLE.work * LEAVE.share;
 /** Travailleurs sans poste, quand ils sont trop nombreux pour que la ville grandisse encore. Sinon 0. */
@@ -112,7 +112,7 @@ const after = (S, p, b) => (p ? [...S.buildings, { id: -1, type: 'residence', c:
 /** Toutes les conditions pour qu'une maison de plus se construise, dans l'ordre où le jeu les regarde : [{ k, ok }]. */
 export function conditions(S) {
   if (!S.flow) return []; const p = nextLot(S); const first = isNew(S); const g = p ? null : nextSize(S); const out = [{ k: 'place', ok: !!p || !!g?.mats }, { k: 'impots', ok: S.tax.o < TAX.stop }]; if (first) return out;
-  const short = lacks(S, after(S, p, g?.b), true); const miss = (n) => (short || []).includes(n) || (n === 'courant' ? S.flow.serv.courant.cov < 0.99 : S.sat[n] < NEEDS.ok);
+  const short = lacks(S, after(S, p, g?.b), true); const miss = (n) => (short || []).includes(n) || (n === 'courant' ? S.flow.power.mean + S.flow.power.help < S.flow.power.meanNeed : S.sat[n] < NEEDS.ok);
   return [...out, ...['repas', 'eau', 'commerce', 'courant'].map((k) => ({ k, ok: !miss(k) && (k !== 'repas' || S.occ >= 0.98) })), { k: 'emploi', ok: !tooIdle(S) }];
 }
 /** Pourquoi personne ne s'installe en ce moment. { ok } : une maison arrive bientôt. */

@@ -66,6 +66,8 @@ export const ALTS = {
   verrerie: { tech: 'env2', in: { sable: 9 }, poll: 0.2, use: { entretien: 4, courant: 26, eau: 4, dechets: 2 } },
   fonderie: { tech: 'ind2', in: { fer: 4, cuivre: 3 }, poll: 0.5, use: { entretien: 5, courant: 22, eau: 4, dechets: 4 } },
   electronique: { tech: 'sci2', in: { cuivre: 3, silicium: 3 }, jobs: { i: 14 } },
+  gaz: { tech: 'env2', fuel: { hydrogene: 5 }, poll: 0 },
+  usine_comb: { tech: 'env3', in: { uranium: 2, usee: 0.4 } },
 };
 
 // Bonus de placement : fournisseur ou client de la même chaîne à deux cases ou moins, deux au plus.

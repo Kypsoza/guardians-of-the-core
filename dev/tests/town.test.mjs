@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as C from '../src/core/commands.js';
 import * as E from '../src/core/economy.js';
-import { TAX, QUALITY, RES, SHIP, MONEY, OFF } from '../src/core/data.js';
+import { TAX, QUALITY, RES, SHIP, MONEY, OFF, N } from '../src/core/data.js';
 import { suggest, footprint, key, network, field, richAt, placeError } from '../src/core/world.js';
 import { editLots, setTax, forecastTax, conditions, planDistrict, growthBlock, lotsFree, drawDistrict, nextLot } from '../src/core/town.js';
 import { migrate } from '../src/core/save.js';
@@ -23,8 +23,8 @@ test('Quartier : les maisons viennent seules, sur les parcelles dessinées, grat
   for (const e of ev.filter((x) => x.type === 'maison')) { const b = C.find(S, e.id); assert.ok(footprint(b.c, b.r).every(([x, y]) => lots.has(key(x, y)))); }
 });
 test('Quartier : effacer retire les cases, une route est refusée', () => {
-  const S = town(); draw(S, 1); const l = S.lots.map((k) => [k % 48, Math.floor(k / 48)]); assert.ok(editLots(S, l, false).n >= 4); assert.equal(S.lots.length, 0);
-  const k = S.roads[0]; editLots(S, [[k % 48, Math.floor(k / 48)]]); assert.equal(S.lots.length, 0);
+  const S = town(); draw(S, 1); const l = S.lots.map((k) => [k % N, Math.floor(k / N)]); assert.ok(editLots(S, l, false).n >= 4); assert.equal(S.lots.length, 0);
+  const k = S.roads[0]; editLots(S, [[k % N, Math.floor(k / N)]]); assert.equal(S.lots.length, 0);
 });
 test('Croissance : sans repas en plus, la ville attend et dit pourquoi', () => { const S = town(['marche', 'pompe']); draw(S, 3); run(S, 60); assert.equal(growthBlock(S).why, 'repas'); });
 test('Évolution : bloquée par le joueur, elle ne se fait pas', () => {

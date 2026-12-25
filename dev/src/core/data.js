@@ -3,12 +3,13 @@
 
 import { MONUMENTS } from './chapters.js';
 
-export const VERSION = '0.6.5';
-// La carte fait 4 × 4 zones de 12 cases. Les quatre du centre sont offertes, les douze autour s'achètent.
-export const N = 48; export const ZONE = 12; export const OFF = 12; // OFF : décalage de l'ancienne carte de 24 cases
-export const SITE = { c: 21, r: 21, size: 6 }; // chantier central
-export const HOME_ZONES = [5, 6, 9, 10];
-export const zonePrice = (n) => Math.round((1500 * 1.5 ** n) / 50) * 50; // n : zones déjà achetées
+export const VERSION = '0.6.6';
+// La carte fait 6 × 6 zones de 12 cases. Les quatre du centre sont offertes, les autres s'achètent de proche en proche.
+export const N = 72; export const ZONE = 12; export const OFF = 24; // OFF : décalage de l'ancienne carte de 24 cases
+export const RING = 12; // largeur de la couronne ajoutée autour de la carte de 48 cases (0.6.6)
+export const SITE = { c: 33, r: 33, size: 6 }; // chantier central
+export const HOME_ZONES = [14, 15, 20, 21];
+export const zonePrice = (n) => Math.round((1500 * 1.5 ** Math.min(n, 8) * (1 + 0.25 * Math.max(0, n - 8))) / 50) * 50; // n : zones déjà achetées
 
 // `rank` : ordre des chaînes, de la matière brute (0) au produit fini. `sale` : débouché maximal par minute.
 export const RES = {
@@ -20,6 +21,8 @@ export const RES = {
   sable: { rank: 0, price: 2.6, sale: 12, reserve: 15 },
   cuivre: { rank: 0, price: 6, sale: 10, reserve: 15 },
   charbon: { rank: 0, price: 4, sale: 10, reserve: 12 },
+  gaz: { rank: 1, price: 5, sale: 10, reserve: 15 },
+  uranium: { rank: 0, price: 14, sale: 3, reserve: 8 },
   repas: { rank: 1, price: 6, sale: 6, reserve: 25 },
   mobilier: { rank: 1, price: 16, sale: 5, reserve: 8 },
   beton: { rank: 1, price: 8, sale: 8, reserve: 15 },
@@ -35,8 +38,10 @@ export const RES = {
   // Pièces d'ITER, fabriquées par les pays partenaires. Elles ne servent qu'au chantier : ni réserve, ni vente.
   bobine: { rank: 3, price: 900, part: true }, ecran: { rank: 3, price: 90, part: true }, alim: { rank: 3, price: 350, part: true }, diverteur: { rank: 3, price: 260, part: true },
   secteur: { rank: 4, price: 2600, part: true }, paroi: { rank: 4, price: 420, part: true }, solenoide: { rank: 4, price: 2400, part: true },
+  combustible: { rank: 1, price: 95, sale: 0, reserve: 6 }, // uranium préparé pour un réacteur
+  hydrogene: { rank: 1, price: 9, sale: 6, reserve: 0 }, // du courant en trop, gardé sous forme de gaz
   // Matières dangereuses : elles ne vont que dans un dépôt sécurisé. Sans lui, leurs usines ne démarrent pas.
-  deuterium: { rank: 2, price: 60, reserve: 0, danger: true }, tritium: { rank: 3, price: 160, reserve: 0, danger: true },
+  deuterium: { rank: 2, price: 60, reserve: 0, danger: true }, tritium: { rank: 3, price: 160, reserve: 0, danger: true }, usee: { rank: 0, price: 0, reserve: 0, danger: true }, // usee : combustible sorti du réacteur
   module: { rank: 4, price: 700, reserve: 4 }, // module de fusion, pour les villes de l'énergie
 };
 for (const r of Object.values(RES)) { r.sale ??= 0; r.reserve ??= 0; }
@@ -45,9 +50,11 @@ export const BUY_FACTOR = 1.6; // achat extérieur : toujours plus cher que la m
 
 // Services globaux du territoire : ni tuyaux ni câbles à poser. Une petite base est fournie, sans personnel :
 // une ville sans rien d'autre peut donc toujours nourrir ses habitants et repartir.
+// Le courant suit sa propre règle (power.js) : `source` dit d'où il vient, `fuel` ce qui brûle à pleine puissance,
+// `cell` une réserve, `shore` un bâtiment du bord de l'eau, `gap` les cases à laisser avec un autre du même type.
 export const SERVICES = {
   eau: { base: 20, person: [0.2, 0.2, 0.2, 0.2], maker: 'pompe' },
-  courant: { base: 14, person: [0, 0.3, 0.45, 0.6], maker: 'centrale' }, // les foyers n'en ont besoin qu'au niveau 2
+  courant: { base: 14, person: [0, 0.3, 0.45, 0.6], maker: 'biomasse' }, // les foyers n'en ont besoin qu'au niveau 2
   dechets: { base: 16, person: [0.1, 0.1, 0.12, 0.14], maker: 'tri' },
   entretien: { base: 6, person: [0, 0, 0, 0], maker: 'maintenance' },
 };
@@ -79,6 +86,8 @@ export const BUILDINGS = {
   sabliere: { poll: 0.3, cat: 'extraction', from: 5, terrain: 'sable', out: { sable: 12 }, cost: 400, mats: { beton: 10 }, jobs: { o: 5 }, use: { entretien: 2, courant: 4, dechets: 2 }, upkeep: [4, 12] },
   mine_cuivre: { poll: 0.4, cat: 'extraction', from: 5, terrain: 'cuivre', out: { cuivre: 10 }, cost: 600, mats: { beton: 15, acier: 5 }, jobs: { o: 7 }, use: { entretien: 3, courant: 5, dechets: 2 }, upkeep: [8, 20] },
   mine_charbon: { poll: 0.6, cat: 'extraction', from: 5, terrain: 'charbon', out: { charbon: 10 }, cost: 500, mats: { beton: 15, poutre: 2 }, jobs: { o: 7 }, use: { entretien: 3, courant: 5, dechets: 3 }, upkeep: [8, 18] },
+  puits_gaz: { poll: 0.2, cat: 'extraction', from: 6, terrain: 'gaz', out: { gaz: 10 }, cost: 800, mats: { acier: 12, outils: 5 }, jobs: { t: 4 }, use: { entretien: 3, courant: 5 }, upkeep: [8, 14] },
+  mine_uranium: { poll: 0.5, cat: 'extraction', from: 6, terrain: 'uranium', out: { uranium: 4 }, cost: 2600, mats: { beton: 40, outils: 15 }, jobs: { t: 8 }, use: { entretien: 4, courant: 8, eau: 4, dechets: 3 }, upkeep: [14, 26] },
   menuiserie: { poll: 0.3, cat: 'industrie', in: { bois: 4 }, out: { mobilier: 4 }, cost: 180, mats: { pierre: 10 }, jobs: { o: 5 }, use: { entretien: 4, courant: 4, dechets: 2 }, upkeep: [4, 12] },
   cimenterie: { poll: 0.8, cat: 'industrie', in: { pierre: 8 }, out: { beton: 8 }, cost: 260, mats: { pierre: 20 }, jobs: { o: 6 }, use: { entretien: 4, eau: 4, courant: 6, dechets: 4 }, upkeep: [6, 16] },
   acierie: { poll: 1, cat: 'industrie', in: { fer: 12 }, out: { acier: 6 }, cost: 480, mats: { beton: 15 }, jobs: { t: 8 }, use: { entretien: 4, eau: 4, courant: 12, dechets: 6 }, upkeep: [20, 80] },
@@ -89,24 +98,36 @@ export const BUILDINGS = {
   verrerie: { poll: 0.6, cat: 'industrie', from: 5, in: { sable: 8, charbon: 2 }, out: { silicium: 4 }, cost: 900, mats: { beton: 20, acier: 10 }, jobs: { t: 6 }, use: { entretien: 4, courant: 14, eau: 4, dechets: 3 }, upkeep: [18, 44] },
   electronique: { cat: 'industrie', from: 5, in: { cuivre: 4, silicium: 4 }, out: { electronique: 4 }, cost: 1600, mats: { beton: 20, outils: 10 }, jobs: { i: 10 }, use: { entretien: 4, courant: 12, eau: 4, dechets: 3 }, upkeep: [30, 70] },
   fonderie: { poll: 0.9, cat: 'industrie', from: 5, in: { fer: 4, charbon: 4 }, out: { alliage: 4 }, cost: 1300, mats: { beton: 25, acier: 15 }, jobs: { t: 8 }, use: { entretien: 5, courant: 14, eau: 4, dechets: 5 }, upkeep: [24, 70] },
+  biogaz: { poll: 0.2, cat: 'industrie', from: 6, in: { ble: 5 }, out: { gaz: 4 }, cost: 700, mats: { beton: 20 }, jobs: { o: 4 }, use: { entretien: 3, courant: 3, eau: 3 }, upkeep: [6, 10] },
+  usine_comb: { cat: 'industrie', from: 6, in: { uranium: 4 }, out: { combustible: 1 }, cost: 7000, mats: { beton: 60, pieces: 15, electronique: 15 }, jobs: { i: 5 }, use: { entretien: 5, courant: 16, eau: 4, dechets: 1 }, upkeep: [26, 40] },
+  electrolyseur: { cat: 'industrie', from: 8, soft: true, out: { hydrogene: 3 }, cost: 3200, mats: { acier: 20, electronique: 20 }, jobs: { t: 2 }, use: { entretien: 3, courant: 60, eau: 8 }, upkeep: [10, 10] },
   usine_d: { cat: 'industrie', from: 9, out: { deuterium: 4 }, cost: 6000, mats: { beton: 60, pieces: 20 }, jobs: { i: 6 }, use: { entretien: 5, courant: 30, eau: 12, dechets: 1 }, upkeep: [30, 60] },
   usine_t: { cat: 'industrie', from: 10, in: { deuterium: 2 }, out: { tritium: 2 }, cost: 9000, mats: { beton: 80, pieces: 30, electronique: 20 }, jobs: { i: 4, s: 3 }, use: { entretien: 6, courant: 30, eau: 4, dechets: 2 }, upkeep: [50, 80] },
   pompe: { field: 'nappe', cat: 'services', essential: true, serv: { eau: 40 }, cost: 140, jobs: { o: 2 }, upkeep: [2, 5] },
-  centrale: { poll: 0.7, cat: 'services', essential: true, serv: { courant: 40 }, cost: 240, mats: { pierre: 15 }, jobs: { o: 3 }, upkeep: [5, 20] },
-  solaire: { cat: 'services', essential: true, serv: { courant: 14 }, cost: 320, mats: { beton: 8 }, jobs: {}, upkeep: [1, 0] },
+  biomasse: { poll: 0.4, cat: 'energie', essential: true, serv: { courant: 30 }, fuel: { bois: 2 }, cost: 220, mats: { pierre: 15 }, jobs: { o: 3 }, upkeep: [4, 10] },
+  centrale: { poll: 1, cat: 'energie', from: 5, essential: true, serv: { courant: 60 }, fuel: { charbon: 3 }, cost: 480, mats: { beton: 15 }, jobs: { o: 4 }, upkeep: [6, 20] },
+  gaz: { poll: 0.4, cat: 'energie', from: 6, essential: true, serv: { courant: 70 }, fuel: { gaz: 3 }, cost: 1300, mats: { beton: 20, acier: 10 }, jobs: { t: 2 }, upkeep: [10, 20] },
+  solaire: { cat: 'energie', from: 2, size: 4, essential: true, source: 'soleil', serv: { courant: 48 }, cost: 620, mats: { beton: 10 }, jobs: {}, upkeep: [2, 0] },
+  eolienne: { cat: 'energie', from: 4, gap: 2, essential: true, source: 'vent', serv: { courant: 30 }, cost: 650, mats: { beton: 10, acier: 5 }, jobs: {}, upkeep: [3, 0] },
+  hydrolienne: { cat: 'energie', from: 4, shore: true, gap: 1, essential: true, source: 'riviere', serv: { courant: 14 }, cost: 480, mats: { acier: 6 }, jobs: {}, upkeep: [2, 0] },
+  barrage: { cat: 'energie', from: 5, shore: true, gap: 8, essential: true, source: 'riviere', serv: { courant: 130 }, cost: 4500, mats: { beton: 120, acier: 30 }, jobs: { t: 3 }, upkeep: [20, 0] },
+  incinerateur: { poll: 0.6, cat: 'energie', from: 5, essential: true, source: 'dechets', serv: { courant: 20 }, cost: 800, mats: { beton: 20, acier: 5 }, jobs: { o: 3 }, upkeep: [6, 8] },
+  nucleaire: { cat: 'energie', from: 7, size: 4, essential: true, source: 'atome', serv: { courant: 420 }, fuel: { combustible: 0.4 }, waste: { usee: 0.2 }, cost: 24000, mats: { beton: 300, acier: 120, pieces: 40, electronique: 40 }, jobs: { t: 6, i: 6 }, use: { eau: 25, entretien: 8 }, upkeep: [90, 50] },
+  batterie: { cat: 'energie', from: 6, essential: true, cell: { size: 60, rate: 30 }, cost: 900, mats: { cuivre: 20, electronique: 8 }, jobs: {}, upkeep: [2, 0] },
+  bassin: { cat: 'energie', from: 7, size: 4, shore: true, essential: true, cell: { size: 420, rate: 90 }, cost: 8000, mats: { beton: 200, acier: 60 }, jobs: { t: 2 }, upkeep: [15, 0] },
   maintenance: { cat: 'services', essential: true, serv: { entretien: 20 }, cost: 200, mats: { pierre: 15 }, jobs: { o: 3 }, upkeep: [3, 7] },
   tri: { cat: 'services', essential: true, poll: 0.2, serv: { dechets: 40 }, cost: 180, mats: { bois: 10 }, jobs: { o: 3 }, upkeep: [3, 7] },
-  fusion: { cat: 'services', after: 'derniere', essential: true, serv: { courant: 260 }, cost: 14000, mats: { module: 6, beton: 100 }, jobs: { s: 3 }, upkeep: [40, 60] },
+  fusion: { cat: 'energie', after: 'derniere', size: 4, essential: true, source: 'fusion', serv: { courant: 600 }, cost: 14000, mats: { module: 6, beton: 100 }, jobs: { s: 3 }, upkeep: [40, 60] },
   assemblage: { cat: 'industrie', after: 'derniere', in: { conducteur: 1.5, alliage: 3, electronique: 2 }, out: { module: 1 }, cost: 12000, mats: { beton: 80, pieces: 30, electronique: 30 }, jobs: { i: 6, s: 3 }, use: { entretien: 6, courant: 20, eau: 4, dechets: 3 }, upkeep: [60, 120] },
   labo: { cat: 'savoir', pr: 2, cost: 280, mats: { pierre: 15 }, jobs: { t: 1 }, use: { courant: 3 }, upkeep: [6, 10] },
   institut: { cat: 'savoir', from: 7, pr: 9, cost: 3500, mats: { beton: 40, electronique: 15 }, jobs: { s: 10 }, use: { courant: 12 }, upkeep: [40, 60] },
   entrepot: { cat: 'savoir', store: 100, cost: 150, mats: { bois: 10 }, jobs: { o: 1 }, upkeep: [2, 2] },
-  depot: { cat: 'savoir', from: 9, safe: 100, cost: 4000, mats: { beton: 60, acier: 40 }, jobs: { t: 2 }, use: { courant: 6 }, upkeep: [20, 10] },
+  depot: { cat: 'savoir', from: 7, safe: 100, cost: 4000, mats: { beton: 60, acier: 40 }, jobs: { t: 2 }, use: { courant: 6 }, upkeep: [20, 10] },
   comptoir: { cat: 'savoir', trade: true, unique: true, cost: 150, mats: { bois: 10 }, jobs: { o: 1 }, upkeep: [2, 2] },
   ...MONUMENTS,
 };
-export const CATS = ['ville', 'vivres', 'services', 'extraction', 'industrie', 'savoir', 'monuments'];
-export const SIZE = 2; // tous les bâtiments occupent une parcelle de 2 × 2 cases
+export const CATS = ['ville', 'vivres', 'services', 'energie', 'extraction', 'industrie', 'savoir', 'monuments'];
+export const SIZE = 2; // parcelle ordinaire de 2 × 2 cases ; `size` dans une fiche en demande une plus grande
 export const BASE_STORE = 20; // place pour chaque matière avant le premier entrepôt
 /** Ce qu'il faut pour agrandir une maison à la taille 2, 3 ou 4. La taille règle le nombre d'habitants, le métier règle qui y vit. */
 export const HOME_MATS = { 2: { mobilier: 4, beton: 5 }, 3: { mobilier: 8, beton: 10 }, 4: { mobilier: 12, beton: 15, acier: 8 } };
@@ -118,7 +139,7 @@ export const storeOut = (l = 1) => l;
 export const LEVEL = { out: (l) => 1 + 0.25 * (l - 1), jobs: (l) => 1 + 0.125 * (l - 1), upkeep: (l) => 1 + 0.175 * (l - 1) };
 export const MAX_LEVEL = 10;
 export const LEVEL_CAP = [3, 5, 8, 10]; // niveau permis selon la recherche de la branche (aucune, I, II, III)
-/** Prix d'un niveau. `next` : niveau visé. Les matériaux suivent les progrès de la ville. */
+/** Prix d'un niveau de directeur, et ancien prix de tous les bâtiments avant la 0.6.6. Le nouveau est dans levels.js. */
 export const levelPrice = (base, next) => Math.round((base * 0.42 * 1.5 ** (next - 2)) / 5) * 5;
 export function levelMats(next) {
   if (next < 3) return {}; if (next <= 5) return { pierre: 8 * (next - 2), beton: 6 * (next - 2) };
@@ -227,7 +248,7 @@ export const ORDERS = [
 export const ORDER_RATE = 20;
 
 /** Branche de recherche qui ouvre les niveaux d'un bâtiment. */
-export const branchOf = (type) => { const c = BUILDINGS[type].cat; return c === 'services' || c === 'vivres' ? 'env' : c === 'savoir' || c === 'ville' ? 'sci' : 'ind'; };
+export const branchOf = (type) => { const c = BUILDINGS[type].cat; return c === 'services' || c === 'energie' || c === 'vivres' ? 'env' : c === 'savoir' || c === 'ville' ? 'sci' : 'ind'; };
 
 // Pays partenaires. `from` : étapes finies avant de pouvoir signer. `lines` : pièces fabriquées. `trait` : particularités du
 // territoire quand on le dirige soi-même (coefficients), sinon un directeur s'occupe de tout.

@@ -26,13 +26,13 @@ test('Eau : foyers et vivres d’abord, puis les usines, avec la bonne cause aff
 });
 
 test('Courant : une usine à moitié alimentée tourne à moitié, et la somme servie ne dépasse pas la capacité', () => {
-  const S = town(['ferme', 'cuisine', ...homes(7), 'mine_fer', 'scierie', 'menuiserie', 'cimenterie', 'pompe']); for (const r of BASE) { S.reserve[r] = 100; S.stock[r] = 5; } S.stock.pierre = 15; S.stock.bois = 15; S.flow = E.compute(S); const F = S.flow;
+  const S = town(['ferme', 'cuisine', ...homes(7), 'mine_fer', 'scierie', 'menuiserie', 'cimenterie', 'pompe']); S.grid.buy = false; for (const r of BASE) { S.reserve[r] = 100; S.stock[r] = 5; } S.stock.pierre = 15; S.stock.bois = 15; S.flow = E.compute(S); const F = S.flow;
   let used = F.serv.courant.home; for (const b of S.buildings) used += E.useOf(S, b, 'courant') * (F.b.get(b.id)?.x || 0);
   assert.ok(F.serv.courant.need > F.serv.courant.cap); assert.ok(used <= F.serv.courant.cap + 1e-6, `${used} / ${F.serv.courant.cap}`); assert.ok([...F.b.values()].some((f) => f.causes[0]?.k === 'courant'));
 });
 
 test('Déchets : jamais une usine freinée, seulement un revenu plus bas, puis tout revient', () => {
-  const S = town(['ferme', 'cuisine', 'cuisine', ...homes(8), 'marche', 'pompe', 'centrale', 'mine_fer', 'menuiserie', 'cimenterie', 'mine_fer', 'cimenterie']); for (const r of BASE) { S.reserve[r] = 100; S.stock[r] = 15; } run(S, 5);
+  const S = town(['ferme', 'cuisine', 'cuisine', ...homes(8), 'marche', 'pompe', 'biomasse', 'mine_fer', 'menuiserie', 'cimenterie', 'mine_fer', 'cimenterie']); for (const r of BASE) { S.reserve[r] = 100; S.stock[r] = 15; } run(S, 5);
   assert.ok(S.flow.serv.dechets.need > S.flow.serv.dechets.cap); assert.ok(![...S.flow.b.values()].some((f) => f.causes.some((c) => c.k === 'dechets')));
   for (const b of S.buildings) b.lock = true; S.sat.dechets = 1; S.flow = E.compute(S); const base = S.flow.money.homes; for (let i = 0; i < 24; i += 1) { run(S, 10); for (const r of ['fer', 'beton', 'mobilier']) S.stock[r] = 0; } assert.ok(S.flow.money.homes < base, 'revenu réduit'); assert.ok(S.flow.money.homes > base * 0.75, 'perte bornée');
   S.stock.bois = 20; const p = suggest(S, 'tri'); C.pave(S, C.build(S, 'tri', p.c, p.r).b); run(S, 400); assert.ok(S.sat.dechets > 0.99);
@@ -48,9 +48,9 @@ test('Aucune impasse : sans aucune installation, ruinée ou non, chaque ville pe
 });
 
 test('Recul par manque de courant : pas d’aller-retour entre deux niveaux', () => {
-  const S = town(['scierie', 'ferme', 'ferme', 'cuisine', 'cuisine', 'cuisine', 'cuisine', ...homes(12), 'marche', 'marche', 'marche', 'pompe', 'tri', 'menuiserie', 'menuiserie']); S.buildings.filter((b) => b.type === 'residence').forEach((b, i) => { if (i < 7) { b.lvl = 2; b.act = 2; } else b.lock = true; }); S.stock.repas = 100;
+  const S = town(['scierie', 'ferme', 'ferme', 'cuisine', 'cuisine', 'cuisine', 'cuisine', ...homes(12), 'marche', 'marche', 'marche', 'pompe', 'tri', 'menuiserie', 'menuiserie']); S.grid.buy = false; S.buildings.filter((b) => b.type === 'residence').forEach((b, i) => { if (i < 7) { b.lvl = 2; b.act = 2; } else b.lock = true; }); S.stock.repas = 100;
   const ev = run(S, 2400); const back = ev.filter((e) => e.type === 'retour').length; assert.equal(back, 0, `${back} retours`); assert.ok(ev.some((e) => e.type === 'recul'));
-  const c = suggest(S, 'centrale'); S.credits = 1e4; S.stock.pierre = 20; C.pave(S, C.build(S, 'centrale', c.c, c.r).b); run(S, 900); assert.ok(S.buildings.filter((b) => b.type === 'residence').every((b) => b.act === b.lvl), JSON.stringify(S.sat));
+  const c = suggest(S, 'biomasse'); S.credits = 1e4; S.stock.pierre = 20; C.pave(S, C.build(S, 'biomasse', c.c, c.r).b); run(S, 900); assert.ok(S.buildings.filter((b) => b.type === 'residence').every((b) => b.act === b.lvl), JSON.stringify(S.sat));
 });
 
 test('Fondations : une pompe en marche est demandée, et suffit', () => {
@@ -58,7 +58,7 @@ test('Fondations : une pompe en marche est demandée, et suffit', () => {
 });
 
 test('Centrale : elle coûte selon la demande, et n’est jamais mise en veille faute d’argent', () => {
-  const S = town(['centrale', ...homes(2)]); const a = S.flow.b.get(of(S, 'centrale').id); assert.ok(a.cost < a.costMax); S.credits = 0; run(S, 300); assert.ok(!of(S, 'centrale').susp);
+  const S = town(['biomasse', ...homes(2)]); const a = S.flow.b.get(of(S, 'biomasse').id); assert.ok(a.cost < a.costMax); S.credits = 0; run(S, 300); assert.ok(!of(S, 'biomasse').susp);
 });
 
 test('Ancienne sauvegarde : réseau provisoire, puis fin annoncée, sans rien perdre', () => {
@@ -68,7 +68,7 @@ test('Ancienne sauvegarde : réseau provisoire, puis fin annoncée, sans rien pe
 });
 
 test('Usure : sans atelier la cadence baisse sans jamais s’arrêter, avec un atelier tout revient', () => {
-  const S = town(['ferme', 'cuisine', ...homes(6), 'pompe', 'centrale', 'mine_fer', 'scierie', 'menuiserie', 'menuiserie']); for (const r of RES_KEYS) S.reserve[r] = 0; S.flags.comptoir = true; S.autosell = { bois: true, fer: true, mobilier: true }; S.feedSite = false;
+  const S = town(['ferme', 'cuisine', ...homes(6), 'pompe', 'biomasse', 'mine_fer', 'scierie', 'menuiserie', 'menuiserie']); for (const r of RES_KEYS) S.reserve[r] = 0; S.flags.comptoir = true; S.autosell = { bois: true, fer: true, mobilier: true }; S.feedSite = false;
   const mine = of(S, 'mine_fer'); run(S, 3 * 3600); const f = S.flow.b.get(mine.id);
   assert.ok(mine.hp < WEAR.ok, `état ${mine.hp}`); assert.ok(f.x < 1 && f.x >= WEAR.floor - 1e-6, `cadence ${f.x}`); assert.equal(f.causes[0].k, 'usure'); assert.ok(alerts(S).some((a) => a.id === 'entretien'));
   S.stock.pierre = 20; const p = suggest(S, 'maintenance'); C.pave(S, C.build(S, 'maintenance', p.c, p.r).b); run(S, 3600); assert.ok(mine.hp > 0.95, `réparé ${mine.hp}`); assert.ok(S.flow.b.get(mine.id).x > f.x);
