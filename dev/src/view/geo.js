@@ -117,3 +117,11 @@ export function unpack(m) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(bytes(m.n)), 3, true)); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(bytes(m.i)), 1)); g.computeBoundingSphere();
   return { g, s: m.s };
 }
+
+// --- Fenêtres et lampes : ces couleurs s'éclairent la nuit
+const PANES = [0x3c5a78, 0x5aa9d8, 0x7cc4e6, 0x8fd0e8, 0x3d8fd0, 0xc8c8dc, 0x9fdcf0, 0xff9d4a, 0xfff0b8, 0x7fc4e8, 0x35c08a, 0xfff3c4].map(rgb);
+/** Ajoute à une forme ce qui brille la nuit, sommet par sommet. */
+export function lights(g) {
+  const c = g.attributes.color; const out = new Float32Array(c.count); let n = 0; for (let i = 0; i < c.count; i += 1) { const r = c.getX(i); const v = c.getY(i); const b = c.getZ(i); for (const p of PANES) if (Math.abs(p[0] - r) < 0.004 && Math.abs(p[1] - v) < 0.004 && Math.abs(p[2] - b) < 0.004) { out[i] = 1; n += 1; break; } }
+  if (n) g.setAttribute('glow', new THREE.BufferAttribute(out, 1)); return g;
+}

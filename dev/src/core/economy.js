@@ -133,7 +133,7 @@ export const reserveOf = (S, r) => Math.min(S.reserve[r], capFor(S, r) * 0.9);
 
 export function compute(S, dt = 1, opts = {}) {
   if (!S.land) S.perk = perksOf(S);
-  const m = dt / 60; const ev = eventNow(S); const top1 = storeCap(S); const top2 = safeCap(S); const topOf = (r) => (RES[r].part ? Infinity : RES[r].danger ? top2 : top1); const open = tradeOpen(S); const set = S.aside || {}; const kept = (r) => Math.max(set[r] || 0, reserveOf(S, r)); /* `aside` : matières gardées pour une amélioration choisie par le joueur */ const paces = new Map(); const paceOf = (b) => { let v = paces.get(b.id); if (v === undefined) paces.set(b.id, v = pace(S, b)); return v; };
+  const m = dt / 60; const ev = eventNow(S); const top1 = storeCap(S); const top2 = safeCap(S); const topOf = (r) => (RES[r].part ? Infinity : RES[r].danger ? top2 : top1); const open = tradeOpen(S); const set = S.aside || {}; const kept = (r) => Math.max(set[r] || 0, Math.min(S.reserve[r], topOf(r) * 0.9)); /* `aside` : matières gardées pour une amélioration choisie par le joueur */ const paces = new Map(); const paceOf = (b) => { let v = paces.get(b.id); if (v === undefined) paces.set(b.id, v = pace(S, b)); return v; };
   const capOf = (_, b) => { for (const r in def(b).out) return def(b).out[r] * paceOf(b); return 0; }; // même valeur, gardée en mémoire pour ce calcul
   const F = { b: new Map(), r: {}, jobs: Object.fromEntries(JOBS.map((k) => [k, { have: 0, need: 0, used: 0 }])), pop: 0, popMax: 0, cov: {}, money: {} };
   const list = S.buildings.filter((b) => running(b) && !(opts.essentialOnly && !def(b).essential && !def(b).homes)).concat(partnersOf(S));

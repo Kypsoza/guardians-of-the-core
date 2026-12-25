@@ -154,3 +154,14 @@ button.ask { width: 44px; height: 44px; flex: none; border-radius: 50%; backgrou
 .tag.lots, .far .tag.lots { width: max-content; height: 36px; padding: 0 11px 0 7px; border-radius: 18px; display: flex; align-items: center; gap: 5px; white-space: nowrap; font-size: 14px; color: var(--navy); border-color: var(--amber); } .tag.lots > .ic { width: 20px; height: 20px; }
 .cond li { justify-content: flex-start; } .cond li > span { flex: 1; text-align: start; } .cond li.ok > .ic:last-child { color: var(--teal, #12806a); } .cond li.no > .ic:last-child { color: var(--red); }
 .range.tax span b { flex: 1; text-align: start; margin-inline-start: 8px; } .pay li { justify-content: flex-start; } .pay li > span { flex: 1; text-align: start; }
+
+/* Électricité, niveaux et spécialités (0.6.6) */
+#sky { display: grid; place-content: center; justify-items: center; gap: 1px; } #sky .ic { width: 24px; height: 24px; } #sky .ic + .ic { width: 22px; height: 15px; }
+.skyl { display: flex; gap: 8px; } .skyl span { flex: 1; display: flex; align-items: center; gap: 9px; background: var(--card); border-radius: 15px; padding: 9px 13px; min-height: 48px; } .skyl b { font-weight: 900; } .wind { color: #2678dc; }
+.day { width: 100%; height: auto; display: block; background: var(--card); border-radius: 15px; padding: 8px 8px 4px; }
+.plants .bar { display: block; margin-top: 4px; } .plants li.plain { padding: 0 2px; } .plants li.plain span { flex: 1; } .plants li button span { flex: 1; text-align: start; } .plants small { display: block; font-size: 14px; color: var(--mute); font-weight: 700; } .plants small.neg { color: var(--red); }
+.order4 li { min-height: 56px; } .order4 li > i { width: 26px; height: 26px; border-radius: 50%; background: var(--navy); color: #fff; font-style: normal; font-weight: 900; font-size: 14px; display: grid; place-items: center; flex: none; } .order4 li > span { flex: 1; } .order4 small { display: block; color: var(--mute); font-size: 14px; } .order4 small.neg { color: var(--red); } .order4 .round { flex: none !important; display: grid !important; place-content: center; width: 44px; min-height: 0; height: 44px; background: var(--soft); box-shadow: none; }
+.box.spec.new { outline: 2.5px solid var(--amber); } .box.spec .way p { margin: 0; } .box.spec .way > b { display: flex; align-items: center; gap: 7px; }
+.blist small.pick { display: block; color: #9a6200; font-weight: 800; font-size: 14px; } .each { display: flex; flex-wrap: wrap; gap: 7px; } .each button { display: flex; align-items: center; gap: 5px; min-width: 62px; min-height: 48px; justify-content: center; border-radius: 13px; background: var(--card); border: 2px solid var(--line); font-weight: 900; } .each button.pick { border-color: var(--amber); } .each button.bad { border-color: var(--red); }
+.blist li { display: block !important; } .blist li > button { width: 100%; }
+.blist li.open { padding: 4px 10px; }

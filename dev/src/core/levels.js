@@ -27,9 +27,15 @@ export const spec = (b, k) => { const s = b.spec; if (s && (s[3] === k || s[6] =
 export const pending = (b) => (b.lvl >= MAX_LEVEL ? [] : SPEC_AT.filter((at) => b.lvl >= at && !b.spec?.[at] && choices(b.type, at)));
 
 const NONE = { out: 1, jobs: 1, upkeep: 1, use: 1, poll: 1, fuel: 1 };
-/** Coefficients tirés des spécialités. */
+const memo = new WeakMap(); // le même calcul revient des centaines de fois par seconde
+/** Coefficients tirés des spécialités. À lire seulement : l’objet est partagé. */
 export function gains(b) {
-  if (!b.spec && b.lvl < MAX_LEVEL) return NONE; const g = { ...NONE }; const on = (k) => spec(b, k);
+  if (!b.spec && b.lvl < MAX_LEVEL) return NONE; const old = memo.get(b); const s3 = b.spec?.[3]; const s6 = b.spec?.[6];
+  if (old && old.lvl === b.lvl && old.type === b.type && old.s3 === s3 && old.s6 === s6) return old.g;
+  const g = gainsOf(b); memo.set(b, { lvl: b.lvl, type: b.type, s3, s6, g }); return g;
+}
+function gainsOf(b) {
+  const g = { ...NONE }; const on = (k) => spec(b, k);
   if (on('equipe')) g.jobs *= 0.7; if (on('cadence')) g.out *= 1.15; if (on('solide')) { g.upkeep *= 0.5; } if (on('econome')) { g.use *= 0.65; g.upkeep *= 0.75; }
   if (on('filtre') || on('propre')) g.poll *= 0.4; if (on('foyer')) g.out *= 1.2; if (on('pales') || on('suiveur') || on('chute')) g.out *= 1.25; if (on('longue')) g.fuel *= 0.6; if (on('fleurs')) g.poll *= 1.4;
   return g;
