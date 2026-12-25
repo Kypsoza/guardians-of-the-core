@@ -1,5 +1,5 @@
 // Contenu des fiches, en HTML. Aucune décision de jeu ici : on lit l'état et on propose des actions (data-a).
-import { BUILDINGS, CATS, RES, RES_KEYS, STAGES, TECHS, BRANCHES, MODES, MONEY, NEEDS, AIR, PEOPLE, SERVICES, SERVICE_KEYS, VERSION, TAX, QUALITY, JOBS, LEVEL, storeOut, BASE_STORE, MAX_LEVEL, SCIENTISTS, LANDS, LAND_KEYS, PROGRAMS, PROGRAMS_FROM, PREP, lookOf, EVENTS } from '../core/data.js';
+import { BUILDINGS, CATS, RES, RES_KEYS, STAGES, stageAt, TECHS, BRANCHES, MODES, MONEY, NEEDS, AIR, PEOPLE, SERVICES, SERVICE_KEYS, VERSION, TAX, QUALITY, JOBS, LEVEL, storeOut, BASE_STORE, MAX_LEVEL, SCIENTISTS, LANDS, LAND_KEYS, PROGRAMS, PROGRAMS_FROM, PREP, lookOf, EVENTS } from '../core/data.js';
 import { VIEW, REST, SHAPES } from './worldmap.js';
 import { soilOf, richAt, zoneContent, ZONES, zoneOpen } from '../core/world.js';
 import * as E from '../core/economy.js';
@@ -18,7 +18,8 @@ import { specBox, listPage } from './levels.js';
 import { storageOf } from '../core/power.js';
 import { choices } from '../core/levels.js';
 import { OLD_FUELS, REPAIR } from '../core/commands.js';
-import { housePanel, peoplePage, moneyPage, tradePage, counter } from './city.js';
+import { tradePage, dealsPage } from './market.js';
+import { housePanel, peoplePage, moneyPage, counter } from './city.js';
 
 export const fmtTime = (s) => { const m = Math.round(s / 60); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} ${t('h')} ${String(m % 60).padStart(2, '0')}`; };
 const GLOGO = '<svg class="glogo" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>';
@@ -73,7 +74,7 @@ function buildCard(S, ui, thumb, k, step = '') {
   if (!open) return `<div class="card shut">${name}${mark}<small>${A.laterText(S, k)}</small></div>`;
   return `<button type="button" class="card" data-a="${none ? 'zones' : 'build'}" data-v="${none ? groundOf(k) : k}"><img alt="" src="${thumb(k)}" width="96" height="84"><span class="ct">${name}${mark}<small>${none ? t('zone_need', { x: t(`z_${groundOf(k)}`) }) : t(`d_${k}`)}</small><span class="meta">${d.perk ? `<span class="pk">${A.perkText(d.perk)}</span>` : ''}${flowText(d)}${d.size ? `<span>${t('size_c', { n: d.size })}</span>` : ''}${d.shore ? `<span>${ic('riviere')}${t('shore_c')}</span>` : ''}${jobText(d.jobs)}${useText(d)}${d.poll > 0 ? `<span>${ic('air')}${t('pollutes')}</span>` : ''}${f != null ? `<span class="${tone(f)}">${ic('credits')}${signed(f)}${t('permin')}</span>` : ''}</span>${price(S, d)}</span></button>`;
 }
-const GOODS = { bp_goods: ['repas', 'mobilier', 'vetements', 'electronique'], bp_works: ['beton', 'acier', 'poutre', 'outils', 'pieces', 'silicium', 'alliage', 'module'], bp_power: ['gaz', 'uranium', 'combustible', 'hydrogene'], bp_danger: ['deuterium', 'tritium'], bp_raw: ['ble', 'pierre', 'bois', 'fer', 'fibres', 'sable', 'cuivre', 'charbon'] };
+const GOODS = { bp_goods: ['repas', 'mobilier', 'vetements', 'electronique'], bp_works: ['beton', 'acier', 'poutre', 'outils', 'pieces', 'silicium', 'alliage', 'aluminium', 'plastique', 'helium', 'module'], bp_power: ['gaz', 'uranium', 'combustible', 'hydrogene'], bp_danger: ['deuterium', 'tritium'], bp_raw: ['ble', 'pierre', 'bois', 'fer', 'fibres', 'sable', 'cuivre', 'charbon', 'bauxite', 'lithium', 'niobium', 'tungstene'] };
 /** Bâtiments montrés par un onglet de Construire, ou par la chaîne du produit choisi. */
 export function buildTypes(S, ui) {
   if (ui.cat === 'produits') return ui.prod ? chainOf(S, ui.prod).map((l) => l.type).filter((k) => !BUILDINGS[k].partner) : [];
@@ -171,7 +172,7 @@ export function resourcePanel(S, r) {
 }
 
 const PAGES = {
-  bilan: (S) => moneyPage(S), habitants: (S) => peoplePage(S), commerce: (S, ui) => tradePage(S, ui),
+  bilan: (S) => moneyPage(S), habitants: (S) => peoplePage(S), commerce: (S, ui) => tradePage(S, ui), contrats: (S, ui) => dealsPage(S, ui),
   stocks(S) {
     const cap = E.storeCap(S);
     return `<div class="storage"><span>${t('storage', { b: num(cap) })}</span></div>${E.storeCap(S) > BASE_STORE * (S.land ? 3 : 1) ? '' : `<p class="hintt">${t('store_no')}</p>`}<table class="grid"><thead><tr><th>${t('h_res')}</th><th>${t('h_stock')}</th><th>${t('h_gain')}</th></tr></thead><tbody>${knownRes(S).map((r) => { const g = gainOf(S, r); return `<tr data-a="res" data-v="${r}" tabindex="0"><td>${ic(r)}<b>${t(`r_${r}`)}</b></td><td>${num(Math.floor(S.stock[r]))}${RES[r].part ? '' : ` / ${num(E.capFor(S, r))}${bar(S.stock[r] / Math.max(1, E.capFor(S, r)), S.stock[r] >= E.capFor(S, r) - 0.5 ? 'warn' : '')}`}</td><td class="${g.cls}">${g.text}</td></tr>`; }).join('')}</tbody></table>`;
@@ -193,7 +194,7 @@ export const EVENT_ICON = { canicule: 'canicule', froid: 'froid', fete: 'fete', 
 /** Évènement annoncé ou en cours : son nom, son délai, ce qu'il demande. */
 export function eventText(S) { const e = S.event; if (!e) return null; const on = S.time >= e.at; const n = Math.max(1, Math.ceil(((on ? e.end : e.at) - S.time) / 60)); return { on, need: EVENTS[e.id].need, icon: EVENT_ICON[e.id], title: t(on ? 'ev_now' : 'ev_soon', { x: t(`ev_${e.id}`), n }), text: t(`ev_${e.id}_d`, { x: e.res ? t(`r_${e.res}`).toLowerCase() : '' }) }; }
 const eventCard = (S) => { const e = eventText(S); return e ? `<div class="box evt">${ic(e.icon)}<div><b>${e.title}</b><p>${e.text}</p></div></div>` : ''; };
-export const managePanel = (S, ui) => { const pages = ['bilan', 'habitants', 'batiments', 'courant', 'stocks', ...(S.land ? [] : ['defis', 'commerce']), 'services', ...(S.land ? [] : ['equipe'])]; const page = pages.includes(ui.page) ? ui.page : 'bilan'; return { title: t('manage'), sub: S.land ? t(S.land) : '', tabs: pages.map((k) => ['page', k, t(k === 'courant' ? 'page_courant' : k)]), tab: page, body: PAGES[page](S, ui) }; };
+export const managePanel = (S, ui) => { const pages = ['bilan', 'habitants', 'batiments', 'courant', 'stocks', ...(S.land ? [] : ['defis', 'commerce', ...(S.stage >= 2 ? ['contrats'] : [])]), 'services', ...(S.land ? [] : ['equipe'])]; const page = pages.includes(ui.page) ? ui.page : 'bilan'; return { title: t('manage'), sub: S.land ? t(S.land) : '', tabs: pages.map((k) => ['page', k, t(k === 'courant' ? 'page_courant' : k)]), tab: page, body: PAGES[page](S, ui) }; };
 
 // --- Paramètres --------------------------------------------------------------------------------------------------
 const seg = (a, list, cur) => `<div class="seg">${list.map(([v, n]) => `<button type="button" data-a="${a}" data-v="${v}" aria-pressed="${cur === v}">${n}</button>`).join('')}</div>`;
@@ -290,7 +291,7 @@ export function worldPanel(R, ui, here) {
   const shapes = Object.entries(SHAPES).map(([k, d]) => `<path class="${state(k)}${k === id ? ' on' : ''}" d="${d}" data-a="wpick" data-v="${k}"/>`).join('');
   const links = Object.entries(PINS).map(([k, [x, y, a, b]]) => (Math.hypot(x - a, y - b) > 60 ? `<path class="link" d="M${x} ${y}L${a} ${b}"/><circle cx="${a}" cy="${b}" r="6"/>` : '')).join('');
   const pins = Object.entries(PINS).map(([k, [x, y]]) => { const st = state(k); return `<button type="button" class="pin ${st}" style="left:${(x / VIEW[0]) * 100}%;top:${(y / VIEW[1]) * 100}%" data-a="wpick" data-v="${k}" aria-pressed="${k === id}" aria-label="${t(k)}"><i>${ic(k === 'cadarache' ? 'france' : k)}${st === 'off' ? `<em>${ic('cadenas')}</em>` : st === 'new' ? `<em>${ic('plus')}</em>` : k === (here || 'cadarache') ? `<em class="me">${ic('play')}</em>` : ''}</i><small>${t(k)}</small></button>`; }).join('');
-  const home = () => { const st = R.prep != null ? PREP[R.prep] : STAGES[R.stage]; const pj = !st && PROJECTS[R.project]; const need = st ? Object.values(st.need).reduce((a, b) => a + b, 0) || 1 : 1; const got = st ? Object.entries(st.need).reduce((a, [r, q]) => a + Math.min(q, R.site[r] || 0), 0) : 1; return `<div class="box land self"><div class="lhead">${ic('france')}<div><b>${t('cadarache')}</b><small>${R.prep != null ? t(`pp_${st.id}`) : st ? `${R.stage + 1} / ${STAGES.length} · ${t(`s_${st.id}`)}` : pj ? t(`x_${pj.id}`) : t('won_t')}</small></div></div>${bar(got / need)}<p class="meta"><span>${ic('pop')}${num(R.flow.pop)}</span><span>${ic('credits')}${signed(R.flow.net)} ${t('permin')}</span></p><div class="acts">${btn('visit', t('play_home'), { v: '', cls: 'main', icon: 'play' })}</div></div>`; };
+  const home = () => { const st = R.prep != null ? PREP[R.prep] : stageAt(R); const pj = !st && PROJECTS[R.project]; const need = st ? Object.values(st.need).reduce((a, b) => a + b, 0) || 1 : 1; const got = st ? Object.entries(st.need).reduce((a, [r, q]) => a + Math.min(q, R.site[r] || 0), 0) : 1; return `<div class="box land self"><div class="lhead">${ic('france')}<div><b>${t('cadarache')}</b><small>${R.prep != null ? t(`pp_${st.id}`) : st ? `${R.stage + 1} / ${STAGES.length} · ${t(`s_${st.id}`)}` : pj ? t(`x_${pj.id}`) : t('won_t')}</small></div></div>${bar(got / need)}<p class="meta"><span>${ic('pop')}${num(R.flow.pop)}</span><span>${ic('credits')}${signed(R.flow.net)} ${t('permin')}</span></p><div class="acts">${btn('visit', t('play_home'), { v: '', cls: 'main', icon: 'play' })}</div></div>`; };
   const card = id === (here || 'cadarache') ? `<p class="here">${ic('check')}${t('world_here')}</p>` : '';
   return { title: t('world_t'), icon: 'monde', body: `<div class="wmap"><svg viewBox="0 0 ${VIEW.join(' ')}" aria-hidden="true"><path class="rest" d="${REST}"/>${shapes}${links}</svg>${pins}</div><div class="wside">${card}${id === 'cadarache' ? home() : landCard(R, id, ui)}<p class="hintt">${t(ui.prefs?.still ? 'world_still' : 'world_d')}</p></div>` };
 }

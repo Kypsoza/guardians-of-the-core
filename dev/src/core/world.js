@@ -60,6 +60,9 @@ export function terrain(seed) {
   const Y = rng(seed + 104729); const field = (c0, r0, w, h) => { for (let r = r0; r < r0 + h; r += 1) for (let c = c0; c < c0 + w; c += 1) if (inside(c, r) && t[key(c, r)] === 'herbe') t[key(c, r)] = 'champ'; };
   field(OFF + 7, OFF + 19, 7, 5); for (const z of [1, 2, 4, 8, 13, 14, 0, 12]) if (Y() < 0.6) { const [c0, r0] = zoneBox(zoneOld(z)); field(c0 + 1, r0 + 7, 4, 4); }
   outer(seed, blob, mix);
+  // Matières de la 0.6.7 : sur l'herbe seulement, pour ne rien changer aux gisements déjà exploités.
+  const V = rng(seed + 60013); const rare = [...Array(6).fill('bauxite'), ...Array(5).fill('lithium'), ...Array(5).fill('niobium'), ...Array(4).fill('tungstene')]; for (let i = rare.length - 1; i > 0; i -= 1) { const j = Math.floor(V() * (i + 1)); [rare[i], rare[j]] = [rare[j], rare[i]]; }
+  OUTER.forEach((z, i) => { const [c0, r0] = zoneBox(z); const top = V() < 0.5 ? 0 : 5; for (let r = r0 + top; r < r0 + top + 7; r += 1) for (let c = c0 + 7; c < c0 + 12; c += 1) if (t[key(c, r)] === 'herbe') t[key(c, r)] = rare[i]; });
   cache.set(seed, t);
   return t;
 }
@@ -132,14 +135,15 @@ const roadCells = (roads) => { const hit = sets.get(roads); if (hit && hit.n ===
 export function shoreOf(seed, c, r, w = SIZE) { const t = terrain(seed); const wet = (x) => { let n = 0; for (let y = r; y < r + w; y += 1) if (inside(x, y) && t[key(x, y)] === 'eau') n += 1; return n * 2 >= w; }; return wet(c + w) ? 1 : wet(c - 1) ? -1 : 0; }
 /** La parcelle est-elle libre et sur le bon terrain ? Ne vérifie pas l'accès. */
 function groundError(S, type, c, r, occ, w = sizeOf(type), ignoreId = 0) {
-  const t = terrain(S.seed); const roads = roadCells(S.roads); const kind = BUILDINGS[type].terrain; let good = 0;
+  const t = terrain(S.seed); const roads = roadCells(S.roads); const kind = BUILDINGS[type].terrain; let good = 0; let dry = 0;
+  const soil = BUILDINGS[type].field ? field(S.seed, BUILDINGS[type].field) : null; const spare = w > SIZE ? Math.floor(w * w * 0.6) : 0; // la maison et la cour d'une grande ferme se passent de bonne terre
   for (let y = r; y < r + w; y += 1) for (let x = c; x < c + w; x += 1) {
     if (!inside(x, y)) return 'hors'; if (!mine(S, x, y)) return 'zone';
     if (inSite(S, x, y)) return 'chantier'; const k = key(x, y);
     if (t[k] === 'eau') return 'eau';
     if (roads.has(k)) return 'route';
     if (occ.has(k)) return 'occupe';
-    if (BUILDINGS[type].field && !field(S.seed, BUILDINGS[type].field)[k]) return `sol:${BUILDINGS[type].field}`; if (t[k] === kind) good += 1;
+    if (soil && !soil[k]) { dry += 1; if (dry > spare) return `sol:${BUILDINGS[type].field}`; } if (t[k] === kind) good += 1;
   }
   if (kind && good < 2) return `terrain:${kind}`; const d = BUILDINGS[type];
   if (d.shore && !shoreOf(S.seed, c, r, w)) return 'rive';
@@ -189,5 +193,16 @@ export function suggest(S, type, c0 = OFF + 11, r0 = OFF + 17, ignoreId = 0) {
     if (way < Infinity) list.push([(c - c0) ** 2 + (r - r0) ** 2 + way * 6 + waste * 60, c, r]);
   }
   list.sort((a, b) => a[0] - b[0]); for (const [, c, r] of list.slice(0, 40)) if (connection(S, c, r, occ, w)) return { c, r };
+  return null;
+}
+
+/** La place existe, mais des bâtiments ferment le passage. Renvoie ceux qu'il faut bouger pour poser ce modèle, ou null si aucune place n'existe. */
+export function walled(S, type) {
+  const occ = occupancy(S); const t = terrain(S.seed); const w = sizeOf(type); const spots = new Map(); const kept = new Set(S.buildings.filter((b) => BUILDINGS[b.type].fixed || BUILDINGS[b.type].monument).map((b) => b.id));
+  for (let r = 0; r < N - 1; r += 1) for (let c = 0; c < N - 1; c += 1) if (!groundError(S, type, c, r, occ, w)) for (const [x, y] of around(c, r, w)) if (inside(x, y)) spots.set(key(x, y), [c, r]);
+  if (!spots.size) return null; const roads = network(S.roads); const best = new Map([...roads].map((k) => [k, 0])); const from = new Map(); const queue = [[...roads], []]; // un bâtiment à traverser compte pour 1, le terrain libre pour 0
+  for (let n = 0; n < queue.length && n < 12; n += 1) for (const k of queue[n]) { if (best.get(k) !== n) continue;
+    if (spots.has(k)) { const ids = new Set(); for (let p = k; p !== undefined; p = from.get(p)) if (occ.has(p) && !roads.has(p)) ids.add(occ.get(p)); const [c, r] = spots.get(k); return { c, r, ids: [...ids] }; }
+    const x = k % N; const y = (k - x) / N; for (const [dx, dy] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) { const nx = x + dx; const ny = y + dy; const nk = key(nx, ny); if (!inside(nx, ny) || t[nk] === 'eau' || inSite(S, nx, ny) || !mine(S, nx, ny)) continue; const o = occ.get(nk); if (o && kept.has(o)) continue; const v = n + (o && o !== occ.get(k) ? 1 : 0); if (v < (best.get(nk) ?? Infinity)) { best.set(nk, v); from.set(nk, k); (queue[v] ||= []).push(nk); } } }
   return null;
 }

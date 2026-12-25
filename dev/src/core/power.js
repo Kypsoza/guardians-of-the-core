@@ -54,8 +54,8 @@ const MERIT = { biomasse: 1, centrale: 2, gaz: 3 };
  * `plants` : [{ b, q }] avec q la puissance prête, combustible compris. `asks` : besoin de chaque groupe, [sûr, surplus].
  * `soft` : besoin des machines qui n'utilisent que le courant en trop. Renvoie ce que chacun donne et reçoit.
  */
-export function dispatch(S, { plants, asks, soft, base, m, cells }) {
-  const need = GROUPS.reduce((n, g) => n + asks[g][0] + asks[g][1], 0); const load = new Map(); let left = Math.max(0, need - base); let spare = Math.max(0, base - need); let freeSpare = 0; const burn = [];
+export function dispatch(S, { plants, asks, first = 0, soft, base, m, cells }) {
+  const need = GROUPS.reduce((n, g) => n + asks[g][0] + asks[g][1], first); const load = new Map(); let left = Math.max(0, need - base); let spare = Math.max(0, base - need); let freeSpare = 0; const burn = [];
   const free = plants.filter((p) => !MERIT[p.b.type]); const total = free.reduce((n, p) => n + p.q, 0); const k = total > 0 ? Math.min(1, left / total) : 0;
   for (const p of free) load.set(p.b.id, k); left -= total * k; freeSpare = total * (1 - k);
   for (const rank of [1, 2, 3]) { const g = plants.filter((p) => MERIT[p.b.type] === rank); const sum = g.reduce((n, p) => n + p.q, 0); if (!sum) continue; const x = Math.min(1, left / sum); left -= sum * x; for (const p of g) { load.set(p.b.id, x); burn.push([p, p.q * (1 - x)]); } }
@@ -68,8 +68,8 @@ export function dispatch(S, { plants, asks, soft, base, m, cells }) {
   const softGot = Math.min(soft, over); over -= softGot; const sold = S.grid?.sell === false ? 0 : Math.min(over, lineCap(S)); over -= sold;
   const used = freeSpare - over; if (total > 0) for (const p of free) load.set(p.b.id, load.get(p.b.id) + used / total);
   // Qui est servi quand il en manque : les besoins sûrs d'abord, dans l'ordre choisi par le joueur, puis le surplus des usines.
-  let have = need - Math.max(0, left); const got = {}; for (const g of GROUPS) got[g] = [0, 0];
+  let have = need - Math.max(0, left); const firstGot = first > 0 ? Math.min(1, have / first) : 1; have -= first * firstGot; const got = {}; for (const g of GROUPS) got[g] = [0, 0];
   for (const i of [0, 1]) for (const g of S.order || GROUPS) { const x = Math.min(asks[g][i], have); got[g][i] = x; have -= x; }
   const ready = base + plants.reduce((n, p) => n + p.q, 0) + Math.min(rate, held / m) + (S.grid?.buy !== false ? lineCap(S) : 0);
-  return { need, load, short: Math.max(0, left), batt, held, size, rate, bought, sold, got, ready, soft, softGot, waste: over, spare };
+  return { need, load, short: Math.max(0, left), batt, held, size, rate, bought, sold, got, firstGot, ready, soft, softGot, waste: over, spare };
 }

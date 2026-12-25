@@ -1,5 +1,6 @@
 // Sauvegarde locale transactionnelle (IndexedDB) et format commun avec la future copie Google Drive.
 // Enveloppe : identifiant de partie, révisions par appareil, date, résumé lisible, somme de contrôle, état complet.
+import { newMarket } from './market.js';
 import { levelPrice, levelMats, MAX_LEVEL, RING, STAGES, RES, RES_KEYS, SERVICE_KEYS, RELIEF, OFF, N, SITE, BUILDINGS, TAX, newTax, JOBS } from './data.js';
 import { attachAll } from './economy.js';
 import { lotsOf } from './commands.js';
@@ -51,6 +52,8 @@ export function migrate(S) { // ajoute ici chaque évolution de format, sans jam
     for (const b of T.buildings) { const d = BUILDINGS[b.type]; if (!d.homes && b.lvl > 1) for (let l = 2; l <= Math.min(b.lvl, MAX_LEVEL); l += 1) { const now = levelCost(b.type, l); const sum = (c, m) => c + Object.entries(m).reduce((n, [r, q]) => n + q * RES[r].price, 0); back += Math.max(0, sum(levelPrice(d.cost, l), levelMats(l)) - sum(now.cost, now.mats)); } if (b.type === 'centrale') { b.old = true; b.free = 2400; } }
     back = Math.round(back / 10) * 10; S.credits += back; if (S.time > 60) { S.flags.refund = (S.flags.refund || 0) + back; S.flags.news = 'courant'; }
   }
+  // 0.6.7 : le marché, les grands contrats, et des matières nouvelles au chantier à partir de l'étape suivante
+  if (!S.market) { S.market = newMarket(); if (S.time > 60) { S.skip = S.stage; S.flags.news ??= 'marche'; } }
   return attachAll(S);
 }
 /** Compare deux révisions : 'same', 'left', 'right' (la plus récente contient l'autre) ou 'conflict' (les deux ont évolué). */

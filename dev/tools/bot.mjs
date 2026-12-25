@@ -3,16 +3,16 @@
 import * as C from '../src/core/commands.js';
 import * as E from '../src/core/economy.js';
 import { BUILDINGS, RES, RES_KEYS, TECHS, JOBS, STAGES, LAND_KEYS, PROGRAMS, SERVICES, SERVICE_KEYS } from '../src/core/data.js';
-import { suggest, terrain, footprint, key, zoneOpen, zoneContent, ZONES } from '../src/core/world.js';
+import { suggest, walled, terrain, footprint, key, zoneOpen, zoneContent, ZONES } from '../src/core/world.js';
 import { pending, choices } from '../src/core/levels.js';
 import { PROJECTS, PROJECT_KEYS, SITES, SITE_KEYS, CREW, CREW_KEYS } from '../src/core/chapters.js';
 import { editLots, setTax, nextLot } from '../src/core/town.js';
-import { fullOf, groundOf, currentGoal, bottleneck, makerOf, hasLand, serviceFix, plantFor } from '../src/core/goals.js';
+import * as X from '../src/core/exports.js';
+import { zoneFor, fullOf, groundOf, currentGoal, bottleneck, makerOf, hasLand, serviceFix, plantFor } from '../src/core/goals.js';
 
 const alive = (S, type) => S.buildings.filter((b) => b.type === type && E.running(b));
 function buyLand(S, kind) {
-  let best = null; for (let z = 0; z < ZONES; z += 1) { if (!zoneOpen(S, z)) continue; const n = zoneContent(S.seed, z); const v = kind ? n[kind] || 0 : Object.keys(n).length; if (v > (best?.v || 0)) best = { z, v }; }
-  if (!best) { for (let z = 0; z < ZONES && !best; z += 1) if (zoneOpen(S, z)) best = { z }; } return best ? C.buyZone(S, best.z) : { error: 'max' };
+  const z = zoneFor(S, kind || null); return z >= 0 ? C.buyZone(S, z) : { error: 'max' };
 }
 /** Achète une matière manquante plutôt que d'attendre sans fin. */
 const afford = (S, r, again) => { if (r?.error !== 'matiere') return r; const q = Math.min(20, r.lack); if (S.credits > E.buyPrice(S, r.res) * q * 3 && !RES[r.res].part) { C.buy(S, r.res, q); if (!C.canPay(S, 0, { [r.res]: r.need || q }).error && again) return again(); } return r; };
@@ -21,6 +21,7 @@ function place(S, type) {
   if (type !== 'entrepot' && Object.values(BUILDINGS[type].mats || {}).some((q) => q > E.storeCap(S))) { const q = grow(S, 'entrepot'); if (q.ok) return q; }
   const can = C.canPay(S, BUILDINGS[type].cost, BUILDINGS[type].mats); if (can.error) { afford(S, can); if (can.error === 'matiere' && S.flow.r[can.res].made < 0.5 && makerOf(S, can.res) !== type && !RES[can.res].part) { const f = bottleneck(S, can.res); if (f.build) { const q = grow(S, f.build); if (q.ok) return q; } } if (C.canPay(S, BUILDINGS[type].cost, BUILDINGS[type].mats).error) return can; }
   let p = suggest(S, type); if (!p && kind) { const t = terrain(S.seed); const on = (b) => footprint(b.c, b.r, b.w || 2).filter(([c, r]) => t[key(c, r)] === kind).length; const sq = S.buildings.filter((b) => b.type !== type && !BUILDINGS[b.type].fixed && on(b) > 1).sort((a, b) => on(b) - on(a) || C.levelOf(a) - C.levelOf(b))[0]; if (sq) { C.demolish(S, sq.id); p = suggest(S, type); } } // un gisement occupé : on libère la place
+  if (!p) for (const id of walled(S, type)?.ids || []) { const b = S.buildings.find((x) => x.id === id); const q = b && suggest(S, b.type, b.c, b.r, id); if (q && C.move(S, id, q.c, q.r).ok) C.pave(S, b); else if (b) C.demolish(S, id); p = suggest(S, type); if (p) break; } // la ville a fermé son propre passage
   if (!p) { const z = buyLand(S, kind); if (z.ok || kind) return z; const many = (b) => S.buildings.filter((x) => x.type === b.type).length > 2; const load = (b) => S.flow.b.get(b.id)?.x ?? 1; // carte pleine : on libère la place la moins utile
     const old = S.stage < STAGES.length ? S.buildings.find((b) => b.type === 'residence' && b.lvl === 1) : alive(S, type).length < 2 ? S.buildings.filter((b) => BUILDINGS[b.type].out && many(b) && load(b) < 0.5).sort((a, b) => load(a) - load(b))[0] : null; if (!old || type === 'residence') return z; p = { c: old.c, r: old.r }; C.demolish(S, old.id); } const r = C.build(S, type, p.c, p.r); if (r.ok) C.pave(S, r.b); return r;
 }
@@ -63,6 +64,7 @@ function decide(S) {
   const F = S.flow; for (const b of S.buildings) if (b.susp && S.credits > 300) C.setPaused(S, b.id, false);
   if (C.redressReady(S)) C.startRedress(S); for (const c of C.challenges(S)) if (c.ready) C.claim(S, c.k);
   for (const o of S.orders) if (!o.on && RES[o.res].rank > 0 && F.r[o.res].made > 3 && S.stage !== 3) { C.acceptOrder(S, o.id); break; } C.refreshOrders(S);
+  if (!S.deals?.run && S.stage !== 3) { const k = X.CLIENT_KEYS.find((x) => X.clientState(S, x) === 'pret' && !X.missing(S, x).length); if (k) X.startDeal(S, k); }
   for (const t of Object.keys(TECHS)) if (C.techState(S, t) === 'prete') return C.research(S, t);
   if (S.techs.length === 12) for (const k of Object.keys(PROGRAMS)) if (S.pr > C.programCost(S, k)) return C.advanceProgram(S, k);
   // 1. ce qui manque aux habitants et aux services
@@ -102,6 +104,7 @@ export function play(seed, mode = 'normal', { hours = 40, log = false, dt = 3, f
   while ((S.stage < STAGES.length || (full && !S.done.includes('releve'))) && S.time < hours * 3600) {
     for (const e of E.step(S, dt)) { if (e.type === 'jalon' || e.type === 'projet') onStep?.(S, e.id); if (e.type === 'projet') marks[e.id] = +(S.time / 3600).toFixed(2); if (e.type === 'jalon') { marks[e.id] = +(S.time / 3600).toFixed(2); if (log) console.log(`${marks[e.id]} h  ${e.id}  hab ${S.flow.pop} ${JOBS.map((k) => `${k}${S.flow.jobs[k].need.toFixed(0)}/${S.flow.jobs[k].have}`).join(' ')}  crédits ${S.credits | 0}  solde ${S.flow.net | 0}  bât ${S.buildings.length}  zones ${S.zones.length}  pays ${Object.entries(S.partners).map(([k, p]) => k.slice(0, 2) + p.lvl).join(' ')}  rech ${S.techs.length}`); } if (e.type === 'veille') susp += 1; }
     minNet = Math.min(minNet, S.flow.net); if (S.time % 15) continue; n += 1; const r = decide(S); if (!r?.ok) idle += 1;
+    if (S.time % 1800 === 0) onStep?.(S, "");
     if (log && S.time % 1800 === 0) { const g = currentGoal(S); console.log(`   ${(S.time / 3600).toFixed(1)}  ${g?.id}  ¢${S.credits | 0} ${S.flow.net | 0}/min  pr ${S.pr | 0}  ${JOBS.map((k) => `${k}${S.flow.jobs[k].need.toFixed(0)}/${S.flow.jobs[k].have}`).join(' ')}  ${Object.entries(E.stageOf(S)?.need || {}).map(([k, q]) => `${k} ${(S.site[k] || 0).toFixed(0)}/${q}@${S.flow.r[k].made.toFixed(2)}`).join(' ')}  sat ${Object.entries(S.sat).filter(([, v]) => v < 0.95).map(([k, v]) => k + v.toFixed(2)).join(' ')} ${Object.entries(S.flow.serv).filter(([, v]) => v.need > v.cap).map(([k]) => k).join(' ')} ${r?.error || ''} ${r?.res || r?.tech || ''}`); }
   }
   const out = { seed, mode, hours: +(S.time / 3600).toFixed(1), stage: S.stage, marks, credits: Math.round(S.credits), net: Math.round(S.flow.net), minNet: Math.round(minNet), susp, idle: `${Math.round((idle / n) * 100)} %`, pop: S.flow.pop, bat: S.buildings.length, zones: S.zones.length, techs: S.techs.length }; Object.defineProperty(out, 'S', { value: S }); return out;

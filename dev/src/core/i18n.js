@@ -3,6 +3,7 @@ import { MORE8 } from './texts8.js';
 import { MORE9 } from './texts9.js';
 import { MORE10 } from './texts10.js';
 import { MORE11 } from './texts11.js';
+import { MORE12 } from './texts12.js';
 // Textes du jeu : [français, anglais]. {x} est remplacé par une valeur.
 const T = {
   build: ['Construire', 'Build'], manage: ['Gestion', 'Manage'], research: ['Recherche', 'Research'], site: ['Chantier', 'Site'], close: ['Fermer', 'Close'], back: ['Retour', 'Back'], cancel: ['Annuler', 'Cancel'], ok: ['Compris', 'Got it'], show: ['Montrer', 'Show me'], undo: ['Annuler la pose', 'Undo placement'],
@@ -153,10 +154,11 @@ const T = {
   err_load: ['Le jeu n’a pas pu démarrer. Vérifie ta connexion puis recharge la page.', 'The game could not start. Check your connection, then reload.'],
 };
 for (const r of ['paroi', 'conducteur', 'secteur', 'ecran', 'bobine', 'solenoide', 'alim', 'diverteur']) { T[`p_${r}`] = T[`u_${r}`]; T[`d_p_${r}`] = T[`d_u_${r}`] = ['Fabrique une pièce d’ITER pour Cadarache.', 'Makes an ITER part for Cadarache.']; }
-Object.assign(T, MORE, MORE8, MORE9, MORE10, MORE11);
+Object.assign(T, MORE, MORE8, MORE9, MORE10, MORE11, MORE12);
 let lang = 0;
 export const setLang = (l) => { lang = l === 'en' ? 1 : 0; if (typeof document !== 'undefined') document.documentElement.lang = l === 'en' ? 'en' : 'fr'; };
 export const getLang = () => (lang ? 'en' : 'fr');
+for (const v of Object.values(T)) if (/ [:?!;%]/.test(v?.[0] || '')) v[0] = v[0].replace(/ (?=[:?!;%])/g, '\u00a0'); // la ponctuation française ne part jamais seule à la ligne
 export const t = (k, v) => { const s = T[k]?.[lang] ?? k; return v ? s.replace(/\{(\w+)\}/g, (_, x) => v[x] ?? '') : s; };
 export const num = (n, d = 0) => { const v = Math.abs(n) < 0.5 / 10 ** d ? 0 : n; return v.toLocaleString(lang ? 'en-GB' : 'fr-FR', { maximumFractionDigits: d }); };
 export const short = (n) => (Math.abs(n) >= 1e7 ? `${num(n / 1e6)} M` : Math.abs(n) >= 1e5 ? `${num(n / 1e3)} k` : num(Math.floor(n)));
