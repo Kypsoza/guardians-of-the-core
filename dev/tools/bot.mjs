@@ -1,5 +1,8 @@
 // Joueur automatique : vérifie le rythme de la campagne (temps simulé à chaque étape), une décision toutes les 15 secondes.
 // Il ne suit que ce que le jeu affiche : objectifs, alertes et maillon faible de l'étape. Usage : npm run bot [heures] [log]
+import { ASKS, canPick } from '../src/core/choices.js';
+import { lawState, wins } from '../src/core/laws.js';
+import { causesOf } from '../src/core/mood.js';
 import * as C from '../src/core/commands.js';
 import * as E from '../src/core/economy.js';
 import { BUILDINGS, RES, RES_KEYS, TECHS, JOBS, STAGES, LAND_KEYS, PROGRAMS, SERVICES, SERVICE_KEYS } from '../src/core/data.js';
@@ -66,7 +69,10 @@ function decide(S) {
   for (const o of S.orders) if (!o.on && RES[o.res].rank > 0 && F.r[o.res].made > 3 && S.stage !== 3) { C.acceptOrder(S, o.id); break; } C.refreshOrders(S);
   if (!S.deals?.run && S.stage !== 3) { const k = X.CLIENT_KEYS.find((x) => X.clientState(S, x) === 'pret' && !X.missing(S, x).length); if (k) X.startDeal(S, k); }
   for (const t of Object.keys(TECHS)) if (C.techState(S, t) === 'prete') return C.research(S, t);
-  if (S.techs.length === 12) for (const k of Object.keys(PROGRAMS)) if (S.pr > C.programCost(S, k)) return C.advanceProgram(S, k);
+  if (S.ask && S.time > S.ask.at + 20) { const o = ASKS[S.ask.id].opts; const n = [ASKS[S.ask.id].safe, ...o.keys()].find((i) => !o[i].risk && !canPick(S, o[i]).error); if (n != null) return C.reply(S, n); }
+  if (S.time % 60 === 0) { if (S.joy < 72 && C.feast(S).ok) return { ok: true }; for (const k of ['repas_ecole', 'apprentis', 'portes_ouvertes']) if (F.net > 100 && lawState(S, k) === 'pret' && wins(S, k)) return C.pass(S, k); }
+  if (S.credits > 1500) for (const [k, why] of [['musee', 'loisirs'], ['caserne', 'securite']]) if (C.available(S, k) && causesOf(S)[why] < 0) { const r = place(S, k); if (r.ok) return r; }
+  if (!Object.keys(TECHS).some((t) => !['faite', 'fermee'].includes(C.techState(S, t)))) for (const k of Object.keys(PROGRAMS)) if (S.pr > C.programCost(S, k)) return C.advanceProgram(S, k);
   // 1. ce qui manque aux habitants et aux services
   if (F.r.repas.made < F.r.repas.demand - 0.05 || S.sat.repas < 0.9) { const f = bottleneck(S, 'repas'); const r = f.build ? grow(S, f.build) : { error: 'x' }; if (r.ok) return r; }
   for (const k of ['mobilier', 'vetements', 'electronique']) if (F.r[k].demand > 0.05 && (S.sat[k] < 0.97 || (S.stock[k] < 4 && F.r[k].cap < F.r[k].demand))) { const f = bottleneck(S, k); const r = f.build ? grow(S, f.build) : f.zone ? buyLand(S, f.zone) : { error: 'x' }; if (r.ok) return r; }

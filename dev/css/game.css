@@ -194,3 +194,4 @@ button.ask { width: 44px; height: 44px; flex: none; border-radius: 50%; backgrou
 @media (orientation: landscape) and (max-height: 480px) { .ghead { padding: 5px 12px 2px 16px; } .ghead b { font-size: 16px; } .ghead p { font-size: 14px; } .gtime { margin: 2px 0 5px; } }
 .tall #panel { max-height: min(72dvh, 680px); } .tcard { position: sticky; bottom: -10px; z-index: 2; box-shadow: 0 -6px 18px #12284a26; }
 #arcade:not([hidden]) ~ #finger { display: none; }
+@media (orientation: portrait) and (max-width: 899px) { .tall #toasts { top: calc(62px + var(--sat)); } }

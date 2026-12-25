@@ -315,7 +315,7 @@ const GROW = { 3: 1.34, 4: 1.8 }; const VEHICLE = /^car\//;
 // Ce qui remplit la cour d'un grand bâtiment, selon son métier.
 const YARD = {
   vivres: ['res/Pallet_Wood_Covered_A', 'p/olive', 'fac/box-large'], extraction: ['ind/shipping-container-b', 'fac/hopper-high-square', 'fac/box-large'], industrie: ['ind/shipping-container-a', 'res/Pallet_Wood_Covered_A', 'ind/detail-tank-large'], energie: ['ind/detail-tank-large', 'p/pylon', 'fac/box-large'],
-  savoir: ['ind/shipping-container-c', 'p/plane', 'res/Pallet_Wood_Covered_A'], ville: ['p/plane', 'p/lavender', 'p/olive'], pays: ['ind/shipping-container-a', 'fac/crane', 'ind/detail-tank-large'],
+  savoir: ['p/olive', 'p/plane', 'p/lavender'], ville: ['p/plane', 'p/lavender', 'p/olive'], pays: ['ind/shipping-container-a', 'fac/crane', 'ind/detail-tank-large'],
 };
 const PROP = { 'ind/detail-tank-large': { h: 1.1 }, 'fac/hopper-high-square': { h: 1.5 }, 'fac/crane': { h: 2.2 }, 'fac/box-large': { w: 0.6 }, 'p/olive': { s: 0.9 }, 'p/plane': { s: 0.9 }, 'p/lavender': { s: 0.45 }, 'p/pylon': { s: 0.8 } };
 /** Un bâtiment dessiné pour 2 cases en occupe 3 ou 4 : il grandit, et sa cour se remplit. Les véhicules gardent leur taille. */
