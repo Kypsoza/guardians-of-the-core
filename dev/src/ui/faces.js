@@ -20,3 +20,12 @@ const CREW_FACES = {
   mei: face({ bg: '#ffd0dc', skin: '#f2c79c', suit: '#33415c', back: '<path d="M16 30c-1 14 0 20 3 24h34c3-4 4-10 3-24z" fill="#17141f"/>', hair: '<path d="M20 33c-2-26 34-26 32 0l-3-8H23z" fill="#17141f"/>', extra: '<path d="M50 34v8l-6 4" fill="none" stroke-width="3"/>' }),
 };
 export const crewFace = (k) => CREW_FACES[k] || '';
+// Conseil : cinq habitants, un trait marquant chacun.
+const COUNCIL_FACES = {
+  odile: face({ bg: '#ffe3b8', skin: '#f3c19a', suit: '#fff', back: '<circle cx="36" cy="16" r="11" fill="#b5482f"/>', hair: '<path d="M20 31c0-24 32-24 32 0-3-7-9-10-16-10s-13 3-16 10z" fill="#b5482f"/>', extra: '<path d="M24 54v18h24V54" fill="#ffb61b"/><circle cx="21" cy="42" r="2" fill="#ffd23f"/><circle cx="51" cy="42" r="2" fill="#ffd23f"/>' }),
+  yanis: face({ bg: '#bcd8ef', skin: '#c98d62', suit: '#3f6b4f', hair: `${mop('#1d1a26')}<path d="M19 26c2-14 32-14 34 0z" fill="#58677c"/><path d="M50 26h9" stroke-width="5"/>`, extra: '<path d="M27 56l9 7 9-7" fill="none"/>' }),
+  solange: face({ bg: '#e2d4ee', skin: '#f6d3b3', suit: '#5b3f7a', hair: '<path d="M19 33c-4-26 38-26 34 0-2-6-5-10-9-11-6 3-12 3-17 0-4 2-6 5-8 11z" fill="#dfe4ea"/>', extra: '<path d="M24 32h9v6h-9zM39 32h9v6h-9zM33 34h6" fill="none"/><path d="M29 57c4 4 10 4 14 0" fill="none" stroke="#fff" stroke-width="3" stroke-dasharray="1 5"/>' }),
+  lila: face({ bg: '#c8ecc0', skin: '#e9b083', suit: '#2aa58c', back: long('#3a2a6b'), hair: `${mop('#3a2a6b')}<path d="M46 15c4-7 12-4 9 2-2 4-6 4-9-2z" fill="#6cc24a"/>`, extra: '<path d="M31 45q5 3 10 0" fill="none"/>' }),
+  amar: face({ bg: '#bfe8df', skin: '#7a4a2e', suit: '#fff', hair: '<path d="M21 30c-2-22 32-22 30 0-3-6-8-8-15-8s-12 2-15 8z" fill="#2a2230"/>', extra: '<path d="M24 40c1 15 23 15 24 0-3 4-8 3-12 3s-9 1-12-3z" fill="#2a2230"/><path d="M32 45q4 2 8 0" fill="none" stroke="#e8a98a"/><path d="M27 55c0 9 6 12 9 12s9-3 9-12" fill="none" stroke="#2678dc" stroke-width="3"/>' }),
+};
+export const councilFace = (k) => COUNCIL_FACES[k] || '';

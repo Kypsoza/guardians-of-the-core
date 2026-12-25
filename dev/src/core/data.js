@@ -81,6 +81,8 @@ export const BUILDINGS = {
   mairie: { cat: 'ville', fixed: true, homes: [10, 10, 10, 10], cost: 0, jobs: {}, upkeep: [0, 0] },
   residence: { cat: 'ville', homes: [10, 20, 30, 40], cost: 120, jobs: {}, upkeep: [0, 0] },
   parc: { cat: 'ville', poll: -0.8, cost: 90, jobs: {}, upkeep: [2, 0] },
+  musee: { size: 3, cat: 'ville', from: 3, fun: 250, cost: 900, mats: { beton: 25, mobilier: 15 }, jobs: { o: 4 }, use: { courant: 5 }, upkeep: [10, 8] },
+  caserne: { size: 3, cat: 'ville', from: 4, essential: true, guard: 450, cost: 800, mats: { beton: 25, acier: 8 }, jobs: { o: 4 }, use: { eau: 4, courant: 3 }, upkeep: [9, 8] },
   marche: { cat: 'ville', essential: true, service: { commerce: 60 }, cost: 160, jobs: { o: 3 }, upkeep: [4, 6] },
   clinique: { size: 3, cat: 'ville', from: 4, essential: true, service: { sante: 60 }, cost: 600, mats: { beton: 15, acier: 5 }, jobs: { t: 4 }, use: { courant: 5, eau: 3 }, upkeep: [10, 14] },
   ecole: { size: 3, cat: 'ville', from: 6, essential: true, service: { savoirs: 50 }, cost: 1400, mats: { beton: 30, mobilier: 20 }, jobs: { i: 3 }, use: { courant: 5 }, upkeep: [16, 24] },
@@ -137,6 +139,7 @@ export const BUILDINGS = {
   assemblage: { size: 4, cat: 'industrie', after: 'derniere', in: { conducteur: 1.5, alliage: 3, electronique: 2 }, out: { module: 1 }, cost: 12000, mats: { beton: 80, pieces: 30, electronique: 30 }, jobs: { i: 6, s: 3 }, use: { entretien: 6, courant: 20, eau: 4, dechets: 3 }, upkeep: [60, 120] },
   labo: { cat: 'savoir', pr: 2, cost: 280, mats: { pierre: 15 }, jobs: { t: 1 }, use: { courant: 3 }, upkeep: [6, 10] },
   institut: { size: 3, cat: 'savoir', from: 7, pr: 9, cost: 3500, mats: { beton: 40, electronique: 15 }, jobs: { s: 10 }, use: { courant: 12 }, upkeep: [40, 60] },
+  quantique: { size: 3, cat: 'savoir', from: 6, tech: 'quantique1', unique: true, study: 1, cost: 9000, mats: { electronique: 60, helium: 40, beton: 40 }, jobs: { i: 4 }, use: { courant: 40 }, upkeep: [60, 20] },
   entrepot: { size: 3, cat: 'savoir', store: 100, cost: 150, mats: { bois: 10 }, jobs: { o: 1 }, upkeep: [2, 2] },
   depot: { size: 3, cat: 'savoir', from: 7, safe: 100, cost: 4000, mats: { beton: 60, acier: 40 }, jobs: { t: 2 }, use: { courant: 6 }, upkeep: [20, 10] },
   comptoir: { cat: 'savoir', trade: true, unique: true, cost: 150, mats: { bois: 10 }, jobs: { o: 1 }, upkeep: [2, 2] },
@@ -238,24 +241,54 @@ export const SCIENTISTS = 30; // équipe demandée pour le premier plasma
 export const SITE_RATE = 40; // unités par minute que le chantier peut recevoir
 
 const anyClass = (n) => (S) => S.buildings.some((b) => b.type === 'residence' && b.lvl >= n);
+// Chaque condition garde ce qu'elle attend (`stage` ou `types`), pour que la page de recherche l'écrive.
+const built = (...types) => Object.assign((S) => types.some((t) => S.buildings.some((b) => b.type === t)), { types }); const later = (stage) => Object.assign((S) => S.stage >= stage, { stage });
+// `min` : durée d'étude en minutes. `after` : ce qu'il faut avoir trouvé avant. `x` : voie que celle-ci ferme. `risk` : chance de réussir. `at` : colonne dans l'arbre.
 export const TECHS = {
-  ind1: { branch: 'industrie', pr: 10, if: (S) => S.stage >= 1 },
-  ind2: { branch: 'industrie', pr: 60, after: 'ind1', if: (S) => S.stage >= 4 },
-  ind3: { branch: 'industrie', pr: 700, after: 'ind2', if: (S) => S.stage >= 7 },
-  aut1: { branch: 'automatisation', pr: 10, if: (S) => S.buildings.some((b) => BUILDINGS[b.type].cat === 'industrie') },
-  aut2: { branch: 'automatisation', pr: 60, after: 'aut1', if: (S) => S.buildings.some((b) => b.type === 'acierie') },
-  aut3: { branch: 'automatisation', pr: 600, after: 'aut2', if: (S) => S.stage >= 6 },
-  env1: { branch: 'environnement', pr: 10, if: (S) => S.buildings.some((b) => BUILDINGS[b.type].serv?.courant) },
-  env2: { branch: 'environnement', pr: 60, after: 'env1', if: (S) => S.buildings.some((b) => b.type === 'pompe') },
-  env3: { branch: 'environnement', pr: 600, after: 'env2', if: (S) => S.stage >= 6 },
-  sci1: { branch: 'sciences', pr: 10, if: anyClass(2) },
-  sci2: { branch: 'sciences', pr: 120, after: 'sci1', if: anyClass(3) },
-  sci3: { branch: 'sciences', pr: 700, after: 'sci2', if: anyClass(4) },
+  ind1: { branch: 'industrie', at: 0, pr: 10, min: 1, if: later(1) },
+  ind2: { branch: 'industrie', at: 0, pr: 60, min: 3, after: 'ind1', if: later(4) },
+  ind3: { branch: 'industrie', at: 0, pr: 700, min: 9, after: 'ind2', if: later(7) },
+  aut1: { branch: 'industrie', at: 1, pr: 10, min: 1, if: (S) => S.buildings.some((b) => BUILDINGS[b.type].cat === 'industrie') },
+  aut2: { branch: 'industrie', at: 1, pr: 60, min: 3, after: 'aut1', if: built('acierie') },
+  robots: { branch: 'industrie', at: 1, pr: 260, min: 6, after: 'aut2', x: 'compagnons', if: later(5), perk: { equipe: 0.15, usure: 0.25 } },
+  compagnons: { branch: 'industrie', at: 2, pr: 260, min: 6, after: 'aut2', x: 'robots', if: later(5), perk: { usines: 0.08, joie: 4 } },
+  aut3: { branch: 'industrie', at: 1, pr: 600, min: 9, after: 'aut2', if: later(6) },
+  alliages: { branch: 'industrie', at: 0, pr: 420, min: 7, after: 'ind2', risk: 0.55, if: later(6), perk: { usines: 0.07, chantier: 0.05 } },
+  en1: { branch: 'energie', at: 1, pr: 25, min: 2, if: later(2), perk: { conso: 0.05 } },
+  en2: { branch: 'energie', at: 0, pr: 120, min: 4, after: 'en1', if: later(4), perk: { courant: 0.06 } },
+  en3: { branch: 'energie', at: 2, pr: 120, min: 4, after: 'en1', if: later(4), perk: { conso: 0.06 } },
+  turbines: { branch: 'energie', at: 0, pr: 380, min: 7, after: 'en2', x: 'sobriete', if: later(6), perk: { courant: 0.12, air: -0.08 } },
+  sobriete: { branch: 'energie', at: 2, pr: 380, min: 7, after: 'en3', x: 'turbines', if: later(6), perk: { conso: 0.12, joie: -2 } },
+  supra: { branch: 'energie', at: 1, pr: 800, min: 10, after: ['en2', 'en3'], risk: 0.4, if: later(8), perk: { courant: 0.1, conso: 0.06 } },
+  env1: { branch: 'environnement', at: 1, pr: 10, min: 1, if: (S) => S.buildings.some((b) => BUILDINGS[b.type].serv?.courant) },
+  env2: { branch: 'environnement', at: 1, pr: 60, min: 3, after: 'env1', if: built('pompe') },
+  env3: { branch: 'environnement', at: 1, pr: 600, min: 9, after: 'env2', if: later(6) },
+  filtres: { branch: 'environnement', at: 0, pr: 90, min: 4, after: 'env1', if: later(3), perk: { air: 0.15 } },
+  tri2: { branch: 'environnement', at: 2, pr: 90, min: 4, after: 'env1', if: built('tri'), perk: { dechets: 0.15 } },
+  foret2: { branch: 'environnement', at: 0, pr: 320, min: 6, after: 'filtres', if: later(5), perk: { joie: 5, air: 0.1 } },
+  pluie: { branch: 'environnement', at: 2, pr: 320, min: 6, after: 'tri2', risk: 0.75, if: later(5), perk: { eau: 0.15 } },
+  hab1: { branch: 'habitants', at: 1, pr: 20, min: 2, if: later(2), perk: { joie: 3 } },
+  hab2: { branch: 'habitants', at: 0, pr: 90, min: 4, after: 'hab1', if: later(3), perk: { table: -0.08 } },
+  hab3: { branch: 'habitants', at: 2, pr: 90, min: 4, after: 'hab1', if: later(4), perk: { foyers: 0.05 } },
+  familles: { branch: 'habitants', at: 0, pr: 340, min: 7, after: 'hab2', x: 'affaires', if: later(5), perk: { joie: 9 } },
+  affaires: { branch: 'habitants', at: 2, pr: 340, min: 7, after: 'hab3', x: 'familles', if: later(5), perk: { foyers: 0.12, joie: -2 } },
+  hab4: { branch: 'habitants', at: 1, pr: 650, min: 9, after: ['hab2', 'hab3'], if: later(7), perk: { foyers: 0.05, joie: 4 } },
+  sci1: { branch: 'sciences', at: 1, pr: 10, min: 1, if: anyClass(2) },
+  sci2: { branch: 'sciences', at: 1, pr: 120, min: 4, after: 'sci1', if: anyClass(3) },
+  sci3: { branch: 'sciences', at: 1, pr: 700, min: 9, after: 'sci2', if: anyClass(4) },
+  methode: { branch: 'sciences', at: 0, pr: 50, min: 3, after: 'sci1', if: later(3), perk: { etude: 0.2 } },
+  quantique1: { branch: 'sciences', at: 2, pr: 450, min: 8, after: 'sci2', risk: 0.7, if: later(6) },
+  ouverte: { branch: 'sciences', at: 0, pr: 420, min: 7, after: 'methode', if: later(6), perk: { savoir: 0.12, joie: 2 } },
+  com1: { branch: 'commerce', at: 1, pr: 30, min: 2, if: later(2), perk: { ventes: 0.04 } },
+  com2: { branch: 'commerce', at: 0, pr: 110, min: 4, after: 'com1', if: later(3), perk: { ventes: 0.05 } },
+  com3: { branch: 'commerce', at: 2, pr: 110, min: 4, after: 'com1', if: later(4), perk: { charges: 0.05 } },
+  luxe: { branch: 'commerce', at: 0, pr: 360, min: 7, after: 'com2', x: 'volume', if: later(6), perk: { ventes: 0.12 } },
+  volume: { branch: 'commerce', at: 2, pr: 360, min: 7, after: 'com3', x: 'luxe', if: later(6), perk: { usines: 0.05, extraction: 0.08 } },
 };
 // Programmes sans fin : chaque palier ajoute `gain`, et coûte plus cher que le précédent.
 export const PROGRAMS = { extraction: 0.03, usines: 0.03, foyers: 0.02, savoir: 0.04 };
 export const programPrice = (n) => Math.round(150 * 1.3 ** n); export const PROGRAMS_FROM = 5;
-export const BRANCHES = ['industrie', 'automatisation', 'environnement', 'sciences'];
+export const BRANCHES = ['industrie', 'energie', 'environnement', 'habitants', 'sciences', 'commerce'];
 
 // Commandes facultatives : jamais de date limite.
 export const ORDERS = [

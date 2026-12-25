@@ -12,6 +12,10 @@ import { gains, outOf, spec, EXTRA, EXTRA_RATE } from './levels.js';
 import { dispatch, storageOf, sourceNow, sourceMean, homeCurve, hourOf, windOf, sunAt, powerPrice, lineCap, groupOf, newGrid, GROUPS, SELL_PART, LOSS } from './power.js';
 import { relink } from './commands.js';
 import { levelOf, fameGain, market } from './market.js';
+import { joyPerk, mood } from './mood.js';
+import { lawPerks, lawMoney, lawStops } from './laws.js';
+import { study, techPerks } from './research.js';
+import { boostPerks, moments, solarCut } from './choices.js';
 import { CLIENTS, legNow, leftOf, deliver } from './exports.js';
 import { rng } from './world.js';
 import { PROJECTS, SITES, ALTS, NEAR, crewGain, seasonOf } from './chapters.js';
@@ -32,6 +36,7 @@ export const perkOf = (S, id) => { const d = PROJECTS[id]; return d.ways ? d.way
 export function perksOf(S) {
   const p = {}; const add = (o, k = 1) => { for (const [n, v] of Object.entries(o || {})) p[n] = (p[n] || 0) + v * k; };
   for (const id of S.done || []) add(perkOf(S, id)); for (const [k, u] of Object.entries(S.sites || {})) add(SITES[k][u]); for (const b of S.buildings) if (BUILDINGS[b.type].monument && !b.far) add(BUILDINGS[b.type].perk); for (const k of S.deals?.gifts || []) add(CLIENTS[k].gift);
+  for (const o of [...techPerks(S), ...lawPerks(S), ...boostPerks(S), joyPerk(S)]) add(o);
   return p;
 }
 export const perk = (S, k) => (S.root || S).perk?.[k] || 0;
@@ -75,7 +80,7 @@ export function upkeepOf(S, b) {
   const [fix, vari] = def(b).upkeep; return [fix * m * trait(S, 'fixe'), vari * m];
 }
 /** Consommation d'un service à plein régime. La recherche réduit celle du courant puis celle de l'eau. */
-export const useOf = (S, b, k) => (def(b).use?.[k] || 0) * LEVEL.out(b.lvl) * gains(b).use * (k === 'courant' || k === 'entretien' ? trait(S, k) : 1) * (k === 'courant' && has(S, 'env1') ? 0.85 : 1) * (k === 'eau' && has(S, 'env2') ? 0.7 : 1);
+export const useOf = (S, b, k) => (def(b).use?.[k] || 0) * LEVEL.out(b.lvl) * gains(b).use * (k === 'courant' || k === 'entretien' ? trait(S, k) : 1) * (k === 'courant' ? (has(S, 'env1') ? 0.85 : 1) * (1 - perk(S, 'conso')) : k === 'entretien' ? 1 + perk(S, 'usure') : 1) * (k === 'eau' && has(S, 'env2') ? 0.7 : 1);
 export const servOf = (S, b) => { const [k, q] = Object.entries(def(b).serv || {})[0] || []; return k ? { k, q: q * outOf(b) * richOf(S, b) * localGain(S, b) * (1 + perk(S, k)) * best(S, 'services') * (k === 'eau' ? trait(S, k) : 1) } : null; };
 /** Combustible brûlé par minute à pleine puissance : { r, q }, ou null. Une ancienne centrale tourne sans rien pendant `free` secondes. */
 export const fuelOf = (S, b) => { const [r, q] = Object.entries(def(b).fuel || {})[0] || []; return r && !(b.free > 0) ? { r, q: q * LEVEL.out(b.lvl) * gains(b).fuel } : null; };
@@ -86,7 +91,7 @@ export const wearOf = (b) => { const hp = b.hp ?? 1; return hp >= WEAR.ok ? 1 : 
 export const reachOf = (b) => (def(b).poll < 0 ? AIR.reach + Math.floor((b.lvl || 1) / 3) + (spec(b, 'allees') ? 2 : 0) : AIR.reach);
 let airKey = ''; let airMap = null;
 export function airOf(S, extra = null) {
-  const list = S.buildings.filter((b) => def(b).poll && !b.far && (!extra?.id || b.id !== extra.id)); if (extra && BUILDINGS[extra.type].poll) list.push(extra); const calm = has(S, 'env3') ? 0.6 : 1;
+  const list = S.buildings.filter((b) => def(b).poll && !b.far && (!extra?.id || b.id !== extra.id)); if (extra && BUILDINGS[extra.type].poll) list.push(extra); const calm = (has(S, 'env3') ? 0.6 : 1) * (1 - perk(S, 'air'));
   const k = calm + list.map((b) => `${b.type}${b.c},${b.r},${b.alt ? 1 : 0}${gains(b).poll}${def(b).poll < 0 ? b.lvl : ''}${b.paused || b.susp ? 'z' : ''}`).join('|'); if (k === airKey) return airMap; const m = new Float32Array(N * N);
   for (const b of list) { const park = def(b).poll < 0; const p = b.paused || b.susp ? 0 : def(b).poll * gains(b).poll * (park ? 1 + 0.12 * ((b.lvl || 1) - 1) : calm); const R = reachOf(b); const w = wideOf(b); if (p) for (let r = Math.max(0, b.r - R); r < Math.min(N, b.r + w + R); r += 1) for (let c = Math.max(0, b.c - R); c < Math.min(N, b.c + w + R); c += 1) { const d = Math.hypot(c + 0.5 - b.c - w / 2, r + 0.5 - b.r - w / 2); if (d < R) m[r * N + c] += p * (1 - d / R); } }
   for (let i = 0; i < m.length; i += 1) m[i] = Math.min(1, Math.max(0, m[i])); airKey = k; airMap = m; return m;
@@ -151,8 +156,8 @@ export function compute(S, dt = 1, opts = {}) {
   for (const r of RES_KEYS) F.r[r] = { want: 0, use: {}, made: 0, used: 0, cap: 0, demand: 0 };
   const direct = {};
   const ask = (r, who, rate, land) => { if (rate > EPS) { (direct[r] ||= []).push([who, rate, land]); } };
-  ask('repas', 'habitants', Math.max(0, folk - (S.camp > 0 ? CAMP.people : 0)) * PEOPLE.meals * (ev?.meals || 1)); ask('vetements', 'habitants', (hab[2] + hab[3]) * PEOPLE.clothes); ask('electronique', 'habitants', hab[3] * PEOPLE.devices);
-  if (S.feedSite && stageOf(S)) for (const r of Object.keys(stageOf(S).need)) ask(r, 'chantier', Math.min(SITE_RATE * (ev?.site || 1) * Math.max(0.1, S.siteCut ?? 1), stageLeft(S, r) / m));
+  ask('repas', 'habitants', Math.max(0, folk - (S.camp > 0 ? CAMP.people : 0)) * PEOPLE.meals * (ev?.meals || 1) * (1 + perk(S, 'table'))); ask('vetements', 'habitants', (hab[2] + hab[3]) * PEOPLE.clothes); ask('electronique', 'habitants', hab[3] * PEOPLE.devices);
+  if (S.feedSite && stageOf(S)) for (const r of Object.keys(stageOf(S).need)) ask(r, 'chantier', Math.min(SITE_RATE * (ev?.site || 1) * Math.max(0.2, 1 + perk(S, 'chantier')) * Math.max(0.1, S.siteCut ?? 1), stageLeft(S, r) / m));
   F.ship = {}; if (!S.land && S.focus !== '') for (const [land, P] of Object.entries(S.partners || {})) if (P.mode === 'self') for (const [r, q] of Object.entries(shortOf(S.lands[land]))) ask(r, 'pays', Math.min(ORDER_RATE, q / m), land);
   for (const o of S.orders) if (o.on) ask(o.res, 'commande', Math.min(ORDER_RATE, (o.qty - o.got) / m));
   if (!S.land && legNow(S)) for (const r of Object.keys(legNow(S))) ask(r, 'contrat', Math.min(Math.max(ORDER_RATE, legNow(S)[r] / (CLIENTS[S.deals.run.k].min * 0.4)), leftOf(S, r) / m));
@@ -264,7 +269,7 @@ export function compute(S, dt = 1, opts = {}) {
   const gross = hab.reduce((n, h, i) => n + h * pays[i], 0); F.taxes = hab.map((h, i) => (gross > EPS ? F.money.homes * h * pays[i] / gross : 0)); // part de chaque métier
   // Impôt sur les entreprises : une part de ce que chaque usine produit, au prix courant.
   let worth = 0; for (const b of list) { const d = def(b); const f = F.b.get(b.id); if (!d.out || d.partner || !f) continue; const [r] = Object.keys(d.out); worth += f.rate * RES[r].price * QUALITY[RES[r].rank] * (F.fine[r] || 1); }
-  F.money.firms = worth * (S.tax.e / 100) * (S.land ? LAND_TAX : 1);
+  F.money.firms = worth * (S.tax.e / 100) * (S.land ? LAND_TAX : 1) + (S.land ? 0 : lawMoney(S, BUILDINGS));
   F.money.sales = RES_KEYS.reduce((n, r) => n + (F.r[r].use.vente || 0) * priceOf(S, r), 0) * (1 + perk(S, 'ventes'));
   F.money.ships = 0; if (open && !S.land && S.ships?.length) { F.money.ships = RES_KEYS.reduce((n, r) => n + (F.r[r].use.navire || 0) * priceOf(S, r) * SHIP.gain, 0) - S.ships.length * SHIP.upkeep; }
   // Achats automatiques : on remonte au seuil choisi, tant qu'il reste de l'argent et de la place.
@@ -324,14 +329,14 @@ function feeding(rs) { const all = new Set(rs); for (const r of all) for (const 
 function current(S, F, list, folk, load, staff, serv, pass, must, m, free) {
   S.grid ??= newGrid(); const d = SERVICES.courant; const ev = eventNow(S); const hour = hourOf(S); const plants = []; const cells = []; const fuels = {}; let mean = d.base; let warm = 0;
   for (const b of list) {
-    const c = storageOf(b); if (c) { const w = staff.get(b.id) ?? 1; cells.push({ size: c.size, rate: c.rate * w }); } const s = servOf(S, b); if (s?.k !== 'courant') continue;
+    const c = storageOf(b); if (c) { const w = staff.get(b.id) ?? 1; cells.push({ size: c.size, rate: c.rate * w }); } const s = servOf(S, b); if (s?.k !== 'courant' || lawStops(S, b.type)) continue;
     let q = s.q * (staff.get(b.id) ?? 1) * Math.min(1, serv.get(b.id)?.v ?? 1) * (def(b).use?.entretien ? wearOf(b) : 1); if (def(b).source === 'dechets') q *= Math.min(1, F.serv.dechets ? F.serv.dechets.need / 20 : 1); if (def(b).waste && !(safeCap(S) - S.stock.usee > 0.01)) q = 0;
     const u = fuelOf(S, b); if (u) { u.q *= q / s.q; (fuels[u.r] ||= { q: 0, list: [] }).q += u.q; } if (spec(b, 'chaleur')) warm += 60 * outOf(b);
-    const p = { b, q: q * sourceNow(S, b), mean: q * sourceMean(b), u }; if (u) fuels[u.r].list.push(p); plants.push(p);
+    const p = { b, q: q * sourceNow(S, b) * (def(b).source === 'soleil' ? solarCut(S) : 1), mean: q * sourceMean(b), u }; if (u) fuels[u.r].list.push(p); plants.push(p);
   }
   const dry = {}; for (const [r, f] of Object.entries(fuels)) { const v = f.q > EPS ? Math.min(1, (S.stock[r] / m + F.r[r].cap * 0.95) / f.q) : 1; if (v < 0.999) { dry[r] = { v }; for (const p of f.list) { p.q *= v; p.mean *= v; } } }
   for (const p of plants) mean += p.mean;
-  const person = folk.reduce((n, h, i) => n + h * d.person[i], 0); const flat = Math.max(person * 0.4, person * trait(S, 'froid') * (ev?.power || 1) - warm); const home = flat * homeCurve(hour); const users = list.filter((b) => def(b).use?.courant && !def(b).soft); const extra = list.filter((b) => def(b).soft);
+  const person = folk.reduce((n, h, i) => n + h * d.person[i], 0); const flat = Math.max(person * 0.4, person * (1 - perk(S, 'conso')) * trait(S, 'froid') * (ev?.power || 1) - warm); const home = flat * homeCurve(hour); const users = list.filter((b) => def(b).use?.courant && !def(b).soft); const extra = list.filter((b) => def(b).soft);
   const asks = Object.fromEntries(GROUPS.map((g) => [g, [0, 0]])); asks.maisons[0] = home; const sure = (b) => Math.min(load(b), must(b));
   // Une mine qui nourrit une centrale est servie avant tout le monde : sinon la panne s'entretient toute seule.
   const chain = feeding(Object.keys(fuels)); let first = 0; const feeds = new Set(users.filter((b) => Object.keys(def(b).out || {}).some((r) => chain.has(r)))); for (const b of feeds) first += useOf(S, b, 'courant') * load(b);
@@ -385,7 +390,7 @@ export function step(S, dt = 1, opts = {}) {
 
   // Chantier et commandes : ce qui a quitté le stock est reçu dans le même pas
   for (const r of RES_KEYS) {
-    const c = (F.r[r].use.chantier || 0) * m; if (c > 0) S.site[r] = (S.site[r] || 0) + c;
+    const c = (F.r[r].use.chantier || 0) * m; if (c > 0) S.site[r] = (S.site[r] || 0) + Math.min(c * (1 + Math.max(0, perk(S, 'chantier'))), Math.max(c, stageLeft(S, r)));
     let q = (F.r[r].use.commande || 0) * m;
     for (const o of S.orders) if (q > 0 && o.on && o.res === r) { const x = Math.min(q, o.qty - o.got); o.got += x; q -= x; }
     S.made[r] = (S.made[r] || 0) + F.r[r].made * m;
@@ -412,7 +417,8 @@ export function step(S, dt = 1, opts = {}) {
   if (!away) { leaving(S, F, dt, ev); recover(S, F, ev); }
   wear(S, F, m, away);
   if (!away) { people(S, F, dt, ev); S.flow = F; if (!S.slot?.startsWith('essai')) growTown(S, dt, (type, data) => push(ev, type, data)); }
-  if (!S.land) { if (!away) { seasons(S, F, ev); merchants(S, F, ev); } trade(S, F, dt, m, opts, ev); }
+  if (!S.land) { S.flow ??= F; const rand = () => { S.dice = (S.dice || 0) + 1; return rng(S.seed + 7919 * S.dice)(); }; study(S, dt, rand, ev); if (away) { if (S.ask) S.ask.at += dt; if (S.play) S.play.end += dt; } else { S.flow = F; mood(S, F, dt, ev); if (!S.slot?.startsWith('essai')) moments(S, st?.need, rand, ev); }
+    if (!away) { seasons(S, F, ev); merchants(S, F, ev); } trade(S, F, dt, m, opts, ev); }
 
   // Trésorerie vide et solde négatif : on met en veille l'activité non essentielle la plus coûteuse, une à la fois.
   if (!away && S.credits <= 0 && F.net < 0 && S.time - (S.lastSusp || 0) >= 3) {
@@ -424,7 +430,7 @@ export function step(S, dt = 1, opts = {}) {
     const before = S.broke || 0; S.broke = S.credits <= 0 && F.net < 0 ? before + dt : Math.max(0, before - dt * 3);
     for (const at of [MONEY.broke * 0.3, MONEY.broke * 0.7]) if (before < at && S.broke >= at) push(ev, 'alerte_faillite', { min: Math.ceil((MONEY.broke - S.broke) / 60) }); if (before < MONEY.broke && S.broke >= MONEY.broke) push(ev, 'faillite');
   }
-  for (const id of Object.keys(TECHS)) if (!S.seenTech.includes(id) && !has(S, id) && TECHS[id].if(S) && (!TECHS[id].after || has(S, TECHS[id].after)) && S.pr >= TECHS[id].pr) { S.seenTech.push(id); push(ev, 'recherche', { id }); }
+  if (!S.study) for (const id of Object.keys(TECHS)) if (!S.seenTech.includes(id) && !has(S, id) && TECHS[id].if(S) && !(TECHS[id].x && has(S, TECHS[id].x)) && [TECHS[id].after].flat().every((a) => !a || has(S, a)) && S.pr >= TECHS[id].pr) { S.seenTech.push(id); push(ev, 'recherche', { id }); }
   if (S.time - (S.lastHist ?? -60) >= 30) { S.lastHist = S.time; S.hist.push([Math.round(S.time), Math.round(S.credits), Math.round(F.net), F.pop]); if (S.hist.length > 120) S.hist.shift(); }
   S.flow = F;
   return ev;
@@ -497,7 +503,7 @@ function merchants(S, F, ev) {
 function seasons(S, F, ev) {
   if (S.stage < EVENT.from) return; S.nextEv ??= S.time + 900; const E = S.event;
   if (!E) {
-    if (S.time < S.nextEv) return; const R = rng(S.seed + 131 * ((S.evCount || 0) + 1)); const mild = seasonOf(S); const ids = Object.keys(EVENTS).filter((k) => k !== S.lastEv && !(k === 'canicule' && mild !== 1 && mild !== 0) && !(k === 'froid' && mild !== 3 && mild !== 2)); const id = ids[Math.floor(R() * ids.length)];
+    if (S.time < S.nextEv || S.ask || S.play) return; const R = rng(S.seed + 131 * ((S.evCount || 0) + 1)); const mild = seasonOf(S); const ids = Object.keys(EVENTS).filter((k) => k !== S.lastEv && !(k === 'canicule' && mild !== 1 && mild !== 0) && !(k === 'froid' && mild !== 3 && mild !== 2)); const id = ids[Math.floor(R() * ids.length)];
     S.evCount = (S.evCount || 0) + 1; S.lastEv = id; S.event = { id, at: S.time + EVENT.notice, end: S.time + EVENT.notice + EVENT.length, ok: true };
     if (id === 'marche') { const made = RES_KEYS.filter((r) => RES[r].sale && F.r[r].made > 0.5 && RES[r].rank > 0); S.event.res = made[Math.floor(R() * made.length)] || 'mobilier'; } push(ev, 'annonce', { id, res: S.event.res }); return;
   }
