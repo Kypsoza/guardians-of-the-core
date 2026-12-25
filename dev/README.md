@@ -75,6 +75,8 @@ Entrepôts, impôts et chômage (version 0.6.4) : l'entrepôt (`store`) donne de
 
 Chantier visible (version 0.6.5) : `drawSite` découpe chaque étape et chaque travail d'avant chantier en 20 paliers (`STEPS`), un tous les 5 %. `nth` et `span` donnent l'avancement de chaque pièce, et `Shape.rise` la coupe à la hauteur déjà montée.
 
+Niveaux et électricité (version 0.6.6) : `core/levels.js` donne le prix d'un niveau (80 % d'un bâtiment neuf à production égale), les spécialités des niveaux 3 et 6 (`choices`, `spec`, `pending`) et leurs effets (`gains`) ; le niveau 10 donne les deux spécialités refusées. `core/power.js` tient la journée de 8 minutes, le soleil, le vent, la rivière, les réserves, la ligne vers les voisins et le partage (`dispatch`) : sources gratuites, combustible, réserves, puis achat ; quand il en manque, l'ordre `S.order` décide. Tout le courant passe par la route. La carte fait 72 cases, avec une couronne de zones autour de l'ancienne ; `migrate` décale les anciennes parties, rend la différence de prix des niveaux et laisse chaque ancienne centrale choisir son combustible (`old`, `free`, `chooseFuel`). `gains` est gardé en mémoire : ne pas modifier l'objet rendu.
+
 ## Numéros de version
 
 Le jeu reste en 0.x tant qu'il est en développement. Les anciens numéros (5.1 à 9.2) étaient des numéros d'essai : la 9.2.0 devient la base de la 0.6.
