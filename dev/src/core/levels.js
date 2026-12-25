@@ -10,7 +10,7 @@ const PLANT = {
 /** Matière en plus donnée par la spécialité « Sous-produit ». */
 export const EXTRA = {
   carriere: 'sable', scierie: 'fibres', mine_fer: 'pierre', mine_cuivre: 'pierre', mine_charbon: 'pierre', mine_uranium: 'pierre', sabliere: 'pierre', ferme: 'fibres', ferme_fibres: 'ble', cuisine: 'ble', menuiserie: 'bois', cimenterie: 'sable', acierie: 'pierre',
-  atelier: 'fer', textile: 'fibres', outillage: 'fer', mecanique: 'fer', verrerie: 'sable', electronique: 'cuivre', fonderie: 'fer', usine_t: 'deuterium', puits_gaz: 'charbon', biogaz: 'ble',
+  atelier: 'fer', textile: 'fibres', outillage: 'fer', mecanique: 'fer', verrerie: 'sable', electronique: 'cuivre', fonderie: 'fer', usine_t: 'deuterium', puits_gaz: 'charbon', biogaz: 'ble', mine_bauxite: 'fer', mine_lithium: 'pierre', mine_niobium: 'pierre', mine_tungstene: 'cuivre', usine_alu: 'fer', plasturgie: 'fibres', usine_he: 'gaz', impression: 'plastique', serre: 'fibres',
 };
 export const EXTRA_RATE = 0.2;
 /** Les deux choix d'un bâtiment à ce palier, ou null s'il n'y en a pas. */

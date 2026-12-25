@@ -2,7 +2,7 @@
 import { BUILDINGS, SERVICE_KEYS } from '../core/data.js';
 import { t } from '../core/i18n.js';
 import { fullOf, alerts } from '../core/goals.js';
-import { def } from '../core/economy.js';
+import { def, tradeOpen } from '../core/economy.js';
 import { hourOf } from '../core/power.js';
 import { pending } from '../core/levels.js';
 import { ic } from './icons.js';
@@ -17,7 +17,7 @@ export function introPage(n) {
 }
 
 // Ordre du guide. `who` : personnage qui parle. Le moment où la leçon arrive est décidé plus bas.
-export const LESSONS = { terrain: 'marcel', chantier: 'marcel', construire: 'marcel', routes: 'marcel', quartier: 'camille', usine: 'marcel', alerte: 'camille', tech: 'camille', labo: 'ines', eau: 'marcel', courant: 'ines', dechets: 'marcel', entretien: 'marcel', air: 'ines', net: 'camille', vente: 'camille', store: 'camille', carte: 'camille', mission: 'camille', pays: 'marcel', event: 'ines', soir: 'ines', vent: 'marcel', coupure: 'ines', spec: 'marcel' };
+export const LESSONS = { terrain: 'marcel', chantier: 'marcel', construire: 'marcel', routes: 'marcel', quartier: 'camille', usine: 'marcel', alerte: 'camille', tech: 'camille', labo: 'ines', eau: 'marcel', courant: 'ines', dechets: 'marcel', entretien: 'marcel', air: 'ines', net: 'camille', vente: 'camille', store: 'camille', carte: 'camille', mission: 'camille', pays: 'marcel', event: 'ines', soir: 'ines', vent: 'marcel', coupure: 'ines', spec: 'marcel', prix: 'camille', contrat: 'camille' };
 export const LESSON_IDS = Object.keys(LESSONS);
 /** Page du guide, dans les paramètres : toutes les leçons, à relire quand on veut. */
 export const guidePage = () => `<p class="hintt">${t('guide_d')}</p><button type="button" class="btn soft wide" data-a="replay">${t('in_again')}</button>${LESSON_IDS.map((k) => `<div class="box less"><div class="face">${FACES[LESSONS[k]]}</div><div><b>${t(`lt_${k}`)}</b><p>${t(`le_${k}`)}</p></div></div>`).join('')}`;
@@ -34,6 +34,7 @@ export function createGuide({ get, box, tour }) {
     ...Object.fromEntries(SERVICE_KEYS.map((k) => [k, { when: () => { const v = S().flow.serv[k]; return free() && !(S().relief > 0) && v.need > v.cap * 0.85 && !S().buildings.some((b) => BUILDINGS[b.type].serv?.[k]); }, spot: () => q('#serv') }])),
     air: { when: () => free() && alerts(S()).some((a) => a.id === 'air') }, net: { when: () => free() && S().flow.net < -1, spot: () => q('#stats') }, vente: { when: () => free() && S().stage >= 3 }, store: { when: () => free() && fullOf(S()).length > 0 },
     carte: { when: () => free() && S().stage >= 4 }, mission: { when: () => free() && Object.values(S().mis || {}).includes(1) }, pays: { when: () => free() && S().stage >= 5 }, event: { when: () => free() && !!S().event && S().time < S().event.at },
+    prix: { when: () => panel('manage') && ui().page === 'commerce' && tradeOpen(S()) }, contrat: { when: () => free() && !S().land && S().stage >= 2 && tradeOpen(S()) && !S().deals?.run },
     soir: { when: () => free() && S().time > 300 && S().flow.power.need > 20 && hourOf(S()) > 19 && hourOf(S()) < 22 }, vent: { when: () => free() && has('eolienne'), spot: () => q('#sky') }, coupure: { when: () => free() && S().flow.power.short > 1 && S().time > 300 && !(S().relief > 0) }, spec: { when: () => panel('building') && S().buildings.some((b) => b.id === ui().panel.id && pending(b).length), spot: () => q('#pbody .spec.new') },
   };
   const spot = document.createElement('div'); spot.id = 'spot'; spot.hidden = true; document.body.append(spot);

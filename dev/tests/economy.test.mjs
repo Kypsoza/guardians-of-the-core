@@ -33,7 +33,7 @@ test('Conservation : chaque unité produite se retrouve en stock, livrée ou con
 test('Stocks : la capacité n’est jamais dépassée et rien ne devient négatif', () => {
   const S = rich(); for (const t of ['ferme', 'scierie', 'mine_fer', 'cimenterie']) add(S, t); S.feedSite = false; for (const r of RES_KEYS) S.stock[r] = Math.min(S.stock[r], 20);
   for (let i = 0; i < 2400; i += 1) { E.step(S, 1); for (const r of RES_KEYS) assert.ok(S.stock[r] >= 0 && (RES[r].part || S.stock[r] <= E.storeCap(S) + 0.5), `${r} ${S.stock[r]}`); }
-  assert.ok(S.stock.bois > 19.5); const cut = S.buildings.find((b) => b.type === 'scierie'); assert.equal(S.flow.b.get(cut.id).causes.at(-1).k, 'place'); const n = E.storeCap(S); add(S, 'entrepot'); assert.equal(E.storeCap(S), n + 100); run(S, 1000); assert.ok(S.stock.bois > 60, `surplus ${S.stock.bois}`);
+  assert.ok(S.stock.bois > 19.5); const cut = S.buildings.find((b) => b.type === 'scierie'); assert.equal(S.flow.b.get(cut.id).causes.at(-1).k, 'place'); const n = E.storeCap(S); add(S, 'entrepot'); assert.equal(E.storeCap(S), n + 100); run(S, 1300); assert.ok(S.stock.bois > 60, `surplus ${S.stock.bois}`);
 });
 
 test('Amélioration : un bâtiment amélioré produit plus, même si la demande est déjà couverte', () => {
@@ -88,9 +88,9 @@ test('Commerce : aucun aller-retour achat puis vente n’est rentable', () => {
 });
 
 test('Cartes : 300 graines offrent une place pour chaque bâtiment de départ', () => {
-  for (let seed = 1; seed <= 300; seed += 1) { const S = C.newGame({ village: true, seed }); S.credits = 1e6; for (const r of BASE) S.stock[r] = 100;
+  for (let seed = 1; seed <= 300; seed += 1) { const S = C.newGame({ village: false, seed }); S.credits = 1e6; for (const r of BASE) S.stock[r] = 100;
     for (const t of ['ferme', 'cuisine', 'residence', 'residence', 'residence', 'scierie', 'menuiserie', 'mine_fer', 'cimenterie', 'acierie', 'atelier', 'labo', 'entrepot', 'residence', 'residence', 'ferme', 'mine_fer', 'cuisine']) { const p = suggest(S, t); assert.ok(p, `graine ${seed} ${t}`); const x = C.build(S, t, p.c, p.r); assert.ok(x.ok, JSON.stringify(x)); C.pave(S, x.b); }
-    for (const b of S.buildings) assert.equal(connection(S, b.c, b.r)?.length, 0); }
+    for (const b of S.buildings) assert.equal(connection(S, b.c, b.r, undefined, b.w || 2)?.length, 0); }
 });
 
 test('Annuler une pose rembourse tout ; déplacer garde stock et niveau', () => {

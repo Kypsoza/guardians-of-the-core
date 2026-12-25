@@ -25,7 +25,7 @@ export const GOALS = [
   built('outillage'), built('ferme_fibres'), built('textile'), built('clinique'), stage(5), { id: 'navire', open: 'commerce', done: (S) => S.ships.length > 0 || S.stage >= 6 || Object.keys(S.partners).length > 0 },
   built('mecanique'), folk('inge', 3), signed('inde'), { id: 'cuivre', zone: 'cuivre', done: (S) => hasLand(S, 'cuivre') }, built('mine_cuivre'), { id: 'charbon', zone: 'charbon', done: (S) => hasLand(S, 'charbon') }, built('mine_charbon'), built('fonderie'), signed('russie'), stage(6),
   { id: 'sable', zone: 'sable', done: (S) => hasLand(S, 'sable') }, built('sabliere'), built('verrerie'), built('electronique'), signed('japon'), signed('coree'), stage(7),
-  signed('usa'), built('ecole'), built('institut'), folk('savant', 4), stage(8), signed('chine'), signed('allemagne'), stage(9), stage(10), stage(11), stage(12),
+  signed('usa'), built('ecole'), built('institut'), folk('savant', 4), stage(8), signed('chine'), signed('allemagne'), built('mine_niobium'), stage(9), built('mine_tungstene'), built('puits_gaz'), built('usine_he'), stage(10), stage(11), built('mine_lithium'), stage(12),
   aim('essais', (S) => ['continuite', 'matiere', 'coordination'].every((k) => S.done.includes(k))), aim('derniere', (S) => S.done.includes('derniere')), aim('sites', (S) => SITE_KEYS.every((k) => S.sites[k]), 'sites'),
   aim('projets', (S) => made(S, 'projets') >= MISSIONS_FOR_CITIES), built('assemblage'), built('fusion'), aim('villes', (S) => made(S, 'villes') >= CITIES_FOR_END), aim('releve', (S) => S.done.includes('releve')),
 ];

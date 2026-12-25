@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as C from '../src/core/commands.js';
 import * as E from '../src/core/economy.js';
 import { TAX, QUALITY, RES, SHIP, MONEY, OFF, N } from '../src/core/data.js';
-import { suggest, footprint, key, network, field, richAt, placeError } from '../src/core/world.js';
+import { suggest, zoneOpen, footprint, key, network, field, richAt, placeError } from '../src/core/world.js';
 import { editLots, setTax, forecastTax, conditions, planDistrict, growthBlock, lotsFree, drawDistrict, nextLot } from '../src/core/town.js';
 import { migrate } from '../src/core/save.js';
 
@@ -13,7 +13,7 @@ const town = (list = ['ferme', 'cuisine', 'cuisine', 'marche', 'pompe'], mode = 
   const S = C.newGame({ village: true, seed: 7, mode }); S.relief = 1e9; S.credits = 1e5;
   for (const t of list) { for (const r of ['pierre', 'bois', 'beton', 'mobilier', 'repas']) S.stock[r] = Math.max(20, S.stock[r]); const p = suggest(S, t); const x = C.build(S, t, p.c, p.r); assert.ok(x.ok, `${t} ${JSON.stringify(x)}`); C.pave(S, x.b); } return S;
 };
-const add = (S, type) => { for (const r of ['pierre', 'bois', 'beton']) S.stock[r] = Math.max(20, S.stock[r]); const p = suggest(S, type); const x = C.build(S, type, p.c, p.r); assert.ok(x.ok, `${type} ${JSON.stringify(x)}`); C.pave(S, x.b); return x.b; };
+const add = (S, type) => { for (const r of ['pierre', 'bois', 'beton']) S.stock[r] = Math.max(20, S.stock[r]); let p = suggest(S, type); for (let z = 0; !p && z < 36; z += 1) if (zoneOpen(S, z)) { S.zones.push(z); p = suggest(S, type); } const x = C.build(S, type, p.c, p.r); assert.ok(x.ok, `${type} ${JSON.stringify(x)}`); C.pave(S, x.b); return x.b; };
 /** Dessine `n` parcelles le long des routes. */
 const draw = (S, n) => { for (let i = 0; i < n; i += 1) { const p = suggest(S, 'residence'); const b = { ...p, id: -1 - i, type: 'residence' }; S.buildings.push(b); C.pave(S, b); } const l = S.buildings.filter((b) => b.id < 0); S.buildings = S.buildings.filter((b) => b.id > 0); for (const b of l) assert.ok(editLots(S, footprint(b.c, b.r)).ok); };
 

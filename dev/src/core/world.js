@@ -60,6 +60,9 @@ export function terrain(seed) {
   const Y = rng(seed + 104729); const field = (c0, r0, w, h) => { for (let r = r0; r < r0 + h; r += 1) for (let c = c0; c < c0 + w; c += 1) if (inside(c, r) && t[key(c, r)] === 'herbe') t[key(c, r)] = 'champ'; };
   field(OFF + 7, OFF + 19, 7, 5); for (const z of [1, 2, 4, 8, 13, 14, 0, 12]) if (Y() < 0.6) { const [c0, r0] = zoneBox(zoneOld(z)); field(c0 + 1, r0 + 7, 4, 4); }
   outer(seed, blob, mix);
+  // Matières de la 0.6.7 : sur l'herbe seulement, pour ne rien changer aux gisements déjà exploités.
+  const V = rng(seed + 60013); const rare = [...Array(6).fill('bauxite'), ...Array(5).fill('lithium'), ...Array(5).fill('niobium'), ...Array(4).fill('tungstene')]; for (let i = rare.length - 1; i > 0; i -= 1) { const j = Math.floor(V() * (i + 1)); [rare[i], rare[j]] = [rare[j], rare[i]]; }
+  OUTER.forEach((z, i) => { const [c0, r0] = zoneBox(z); const top = V() < 0.5 ? 0 : 5; for (let r = r0 + top; r < r0 + top + 7; r += 1) for (let c = c0 + 7; c < c0 + 12; c += 1) if (t[key(c, r)] === 'herbe') t[key(c, r)] = rare[i]; });
   cache.set(seed, t);
   return t;
 }
@@ -132,14 +135,15 @@ const roadCells = (roads) => { const hit = sets.get(roads); if (hit && hit.n ===
 export function shoreOf(seed, c, r, w = SIZE) { const t = terrain(seed); const wet = (x) => { let n = 0; for (let y = r; y < r + w; y += 1) if (inside(x, y) && t[key(x, y)] === 'eau') n += 1; return n * 2 >= w; }; return wet(c + w) ? 1 : wet(c - 1) ? -1 : 0; }
 /** La parcelle est-elle libre et sur le bon terrain ? Ne vérifie pas l'accès. */
 function groundError(S, type, c, r, occ, w = sizeOf(type), ignoreId = 0) {
-  const t = terrain(S.seed); const roads = roadCells(S.roads); const kind = BUILDINGS[type].terrain; let good = 0;
+  const t = terrain(S.seed); const roads = roadCells(S.roads); const kind = BUILDINGS[type].terrain; let good = 0; let dry = 0;
+  const soil = BUILDINGS[type].field ? field(S.seed, BUILDINGS[type].field) : null; const spare = w > SIZE ? Math.floor(w * w * 0.6) : 0; // la maison et la cour d'une grande ferme se passent de bonne terre
   for (let y = r; y < r + w; y += 1) for (let x = c; x < c + w; x += 1) {
     if (!inside(x, y)) return 'hors'; if (!mine(S, x, y)) return 'zone';
     if (inSite(S, x, y)) return 'chantier'; const k = key(x, y);
     if (t[k] === 'eau') return 'eau';
     if (roads.has(k)) return 'route';
     if (occ.has(k)) return 'occupe';
-    if (BUILDINGS[type].field && !field(S.seed, BUILDINGS[type].field)[k]) return `sol:${BUILDINGS[type].field}`; if (t[k] === kind) good += 1;
+    if (soil && !soil[k]) { dry += 1; if (dry > spare) return `sol:${BUILDINGS[type].field}`; } if (t[k] === kind) good += 1;
   }
   if (kind && good < 2) return `terrain:${kind}`; const d = BUILDINGS[type];
   if (d.shore && !shoreOf(S.seed, c, r, w)) return 'rive';

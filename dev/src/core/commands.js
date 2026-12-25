@@ -1,9 +1,11 @@
 // Ordres du joueur. Chacun vérifie, applique puis renvoie { ok } ou { error }. Aucun ne dépend du rendu.
-import { BUILDINGS, RES, RES_KEYS, MODES, MONEY, newTax, SHIP, TECHS, ORDERS, EMPTY, MAX_LEVEL, HOME_MATS, LEVEL_CAP, SCRAP, SIZE, OFF, N, LANDS, LAND_KEYS, PROGRAMS, PROGRAMS_FROM, CHALLENGES, CHALLENGE_PAY, PREP, levelPrice, levelMats, branchOf, programPrice, zonePrice } from './data.js';
+import * as X from './exports.js';
+import { moved, slide } from './market.js';
+import { BUILDINGS, BUY_FACTOR, RES, RES_KEYS, MODES, MONEY, newTax, SHIP, TECHS, ORDERS, EMPTY, MAX_LEVEL, HOME_MATS, LEVEL_CAP, SCRAP, SIZE, OFF, N, LANDS, LAND_KEYS, PROGRAMS, PROGRAMS_FROM, CHALLENGES, CHALLENGE_PAY, PREP, levelPrice, levelMats, branchOf, programPrice, zonePrice } from './data.js';
 import { rng, startRoads, placeError, connection, suggest, network, linked, fixedRoad, roadError, occupancy, footprint, key, zoneOpen, sizeOf, wideOf } from './world.js';
 import { levelCost, choices, worthOf, GROUP, SPEC_AT } from './levels.js';
 import { newGrid, linePrice, LINE, GROUPS } from './power.js';
-import { compute, has, priceOf, buyPrice, roomFor, capFor, tradeOpen, promotionBlock, running, def, attach, clone } from './economy.js';
+import { compute, has, saleGain, roomFor, capFor, tradeOpen, promotionBlock, running, def, attach, clone } from './economy.js';
 import { PROJECTS, PROJECT_KEYS, MISSIONS_FOR_CITIES, CITIES_FOR_END, SITES, SITE_KEYS, SITE_GAIN, ALTS, NEAR, CREW, CREW_MAX, crewPrice } from './chapters.js';
 
 const err = (error, data) => ({ error, ...data });
@@ -163,12 +165,15 @@ export function techState(S, id) {
 }
 export function research(S, id) { if (techState(S, id) !== 'prete') return err('recherche'); S.pr -= TECHS[id].pr; S.techs.push(id); S.flow = compute(S); return { ok: true }; }
 
-export function sell(S, r, q) { if (RES[r].danger) return err('danger'); if (!tradeOpen(S)) return err('comptoir'); const x = Math.min(q, Math.floor(S.stock[r])); if (x <= 0) return err('stock'); S.stock[r] -= x; const gain = x * priceOf(S, r); S.credits += gain; return { ok: true, q: x, gain }; }
+export function sell(S, r, q) { if (RES[r].danger) return err('danger'); if (!tradeOpen(S)) return err('comptoir'); const x = Math.min(q, Math.floor(S.stock[r])); if (x <= 0) return err('stock'); S.stock[r] -= x; const gain = x * saleGain(S, r) * slide(S, r, x); S.credits += gain; moved(S, r, x); return { ok: true, q: x, gain }; }
 export function buy(S, r, q) { if (RES[r].danger) return err('danger');
   if (!tradeOpen(S)) return err('comptoir'); const x = Math.min(q, Math.floor(roomFor(S, r))); if (x <= 0) return err('entrepot');
-  const cost = x * buyPrice(S, r); if (S.credits < cost) return err('credits', { lack: Math.ceil(cost - S.credits) });
-  S.credits -= cost; S.stock[r] += x; return { ok: true, q: x, cost };
+  const cost = x * RES[r].price * BUY_FACTOR * slide(S, r, -x); if (S.credits < cost) return err('credits', { lack: Math.ceil(cost - S.credits) });
+  S.credits -= cost; S.stock[r] += x; moved(S, r, -x); return { ok: true, q: x, cost };
 }
+/** Grands contrats : il faut un comptoir pour expédier. */
+export function startDeal(S, k) { if (!tradeOpen(S)) return err('comptoir'); const r = X.startDeal(S, k); if (r.ok) S.flow = compute(S); return r; }
+export function dropDeal(S) { const r = X.dropDeal(S); if (r.ok) S.flow = compute(S); return r; }
 export function setReserve(S, r, q) { S.reserve[r] = Math.max(0, Math.min(200, q)); S.flow = compute(S); return { ok: true }; }
 export function setAutosell(S, r, on) { if (on && !tradeOpen(S)) return err('comptoir'); if (on) S.autosell[r] = true; else delete S.autosell[r]; S.flow = compute(S); return { ok: true }; }
 export function setPriority(S, p) { S.priority = p; S.flow = compute(S); return { ok: true }; }
