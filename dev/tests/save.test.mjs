@@ -17,7 +17,7 @@ test('Conflit : deux appareils divergents ne sont jamais départagés en silence
 });
 test('Textes : tout existe en français et en anglais', () => {
   for (const [k, v] of Object.entries(TEXTS)) assert.ok(v.length === 2 && v[0] && v[1], k);
-  const need = [...Object.keys(BUILDINGS), ...Object.keys(BUILDINGS).filter((k) => k !== 'mairie').map((k) => `d_${k}`), ...Object.keys(RES).map((k) => `r_${k}`), ...Object.keys(TECHS).flatMap((k) => [k, `${k}_d`, `${k}_c`]), ...STAGES.flatMap((s) => [`s_${s.id}`, `sf_${s.id}`]), ...LAND_KEYS.flatMap((k) => [k, `tr_${k}`]), ...Object.keys(EVENTS).flatMap((k) => [`ev_${k}`, `ev_${k}_d`]), ...Object.keys(CHALLENGES).map((k) => `c_${k}`), ...Object.keys(PROGRAMS).map((k) => `g_${k}`), ...JOBS.flatMap((k) => [`jobs_${k}`, `home_${k}`]), ...WANTS.flat().flatMap((k) => [`n_${k}`, `w_${k}`])];
+  const need = [...Object.keys(BUILDINGS), ...Object.keys(BUILDINGS).filter((k) => k !== 'mairie').map((k) => `d_${k}`), ...Object.keys(RES).map((k) => `r_${k}`), ...Object.keys(TECHS).flatMap((k) => [k, `${k}_d`, ...(TECHS[k].if.stage || TECHS[k].if.types ? [] : [`${k}_c`])]), ...STAGES.flatMap((s) => [`s_${s.id}`, `sf_${s.id}`]), ...LAND_KEYS.flatMap((k) => [k, `tr_${k}`]), ...Object.keys(EVENTS).flatMap((k) => [`ev_${k}`, `ev_${k}_d`]), ...Object.keys(CHALLENGES).map((k) => `c_${k}`), ...Object.keys(PROGRAMS).map((k) => `g_${k}`), ...JOBS.flatMap((k) => [`jobs_${k}`, `home_${k}`]), ...WANTS.flat().flatMap((k) => [`n_${k}`, `w_${k}`])];
   for (const k of need) assert.ok(TEXTS[k], `texte manquant ${k}`);
 });
 

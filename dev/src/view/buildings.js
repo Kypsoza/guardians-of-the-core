@@ -51,6 +51,20 @@ function vault() { // dépôt sécurisé : bloc de béton, portes jaunes et noir
   const g = new Shape(); g.box(-0.35, 0, -0.45, 2.3, 1.15, 1.7, 0xd5dbe2, 0.12).box(-0.35, 1.15, -0.45, 2.4, 0.14, 1.8, 0x8c97a8, 0.05).box(-0.35, 0, 0.42, 1.1, 0.9, 0.08, 0x3b4a63); for (let i = 0; i < 5; i += 1) g.box(-0.79 + i * 0.22, 0.9, 0.44, 0.22, 0.16, 0.08, i % 2 ? 0x24324c : 0xffc21f);
   for (const z of [-0.95, 0.05]) g.cyl(1.3, 0, z, 0.4, 0.4, 1.0, 0xffc21f, 14).ball(1.3, 1.0, z, 0.4, 0xffd75a, 0.24, 10).cyl(1.3, 0.45, z, 0.415, 0.415, 0.14, 0x24324c, 14, false); return g;
 }
+function museum() { // musée d'ITER : socle, colonnes, anneau de tokamak au-dessus de l'entrée
+  const g = new Shape(); g.box(0, 0, -0.3, 3.0, 0.16, 2.1, 0xe9e2d2, 0.04).box(0, 0.16, -0.55, 2.6, 1.35, 1.4, 0xf7f1e3, 0.04).box(0, 1.51, -0.55, 2.76, 0.14, 1.56, 0xd9cdb5, 0.03); for (let i = 0; i < 6; i += 1) g.cyl(-1.15 + i * 0.46, 0.16, 0.42, 0.09, 0.08, 1.2, 0xffffff, 10); g.box(0, 1.36, 0.42, 2.6, 0.18, 0.36, 0xf7f1e3, 0.03);
+  g.box(-1.0, 0.45, 0.16, 0.34, 0.75, 0.03, 0x3d8fd0).box(1.0, 0.45, 0.16, 0.34, 0.75, 0.03, 0x3d8fd0).box(0, 0.16, 0.17, 0.52, 0.95, 0.04, 0x243b5e); g.cyl(0, 1.65, -0.5, 0.75, 0.75, 0.3, 0xffb61b, 20).cyl(0, 1.96, -0.5, 0.5, 0.5, 0.02, 0xe06ac8, 18).cyl(0, 1.65, -0.5, 0.24, 0.24, 0.55, 0x3a5a8c, 12); for (let i = 0; i < 8; i += 1) { const a = i * 0.785; g.box(Math.cos(a) * 0.75, 1.62, -0.5 + Math.sin(a) * 0.75, 0.14, 0.42, 0.14, 0x8fa3bd); }
+  for (const x of [-1.3, 1.3]) { g.cyl(x, 0, 0.95, 0.025, 0.025, 1.7, 0xdddddd, 5); g.box(x + 0.2, 1.3, 0.95, 0.36, 0.3, 0.02, x < 0 ? 0xffb61b : 0x2aa58c); } return g;
+}
+function firehouse() { // caserne : trois portes rouges et la tour à tuyaux
+  const g = new Shape(); g.box(-0.35, 0, -0.45, 2.3, 1.25, 1.7, WALL[1], 0.03).box(-0.35, 1.25, -0.45, 2.42, 0.16, 1.82, 0xc8321f, 0.03); for (let i = 0; i < 3; i += 1) { const x = -1.08 + i * 0.73; g.box(x, 0, 0.41, 0.58, 0.88, 0.05, 0xd8392b); for (const y of [0.22, 0.44, 0.66]) g.box(x, y, 0.44, 0.5, 0.03, 0.03, 0xffffff); }
+  g.box(1.15, 0, -0.75, 0.75, 2.9, 0.75, 0xe9d3b0, 0.03).hip(1.15, 2.9, -0.75, 0.75, 0.75, 0.42, TILE[0], 0.08); for (const y of [0.7, 1.4, 2.1]) g.box(1.15, y, -0.36, 0.26, 0.36, 0.03, 0x3d8fd0); g.box(-0.35, 1.0, 0.43, 0.9, 0.16, 0.04, 0xffffff); return g;
+}
+const firetruck = () => new Shape().box(-0.12, 0.12, 0, 0.85, 0.36, 0.36, 0xd8392b, 0.03).box(0.44, 0.12, 0, 0.28, 0.44, 0.36, 0xe8503f, 0.04).box(0.5, 0.34, 0, 0.18, 0.16, 0.38, 0x9fd6f0).box(-0.12, 0.5, 0, 0.8, 0.05, 0.14, 0xe9eef4).box(-0.12, 0.24, 0, 0.86, 0.06, 0.38, 0xffffff).box(0.42, 0.56, 0, 0.1, 0.06, 0.24, 0x3b8fe0).box(-0.36, 0, 0, 0.18, 0.2, 0.4, 0x24324c).box(0.34, 0, 0, 0.18, 0.2, 0.4, 0x24324c);
+function qlab() { // ordinateur quantique : salle vitrée, cryostat doré suspendu
+  const g = new Shape(); g.box(0, 0, -0.35, 2.9, 0.95, 1.9, 0xf4f8fb, 0.08).box(0, 0.3, -0.35, 2.94, 0.36, 1.94, 0x5b3f9b); g.box(-1.0, 0.95, -0.7, 0.7, 0.45, 0.9, 0xdfe7ee, 0.05); for (const [x, z] of [[-0.35, -1.0], [0.95, -1.0], [-0.35, 0.3], [0.95, 0.3]]) g.box(x, 0.95, z, 0.09, 1.75, 0.09, 0x8fa3bd); g.box(0.3, 2.66, -0.35, 1.55, 0.13, 1.55, 0x5b3f9b, 0.04);
+  for (const [y, r] of [[2.4, 0.52], [2.06, 0.44], [1.74, 0.35], [1.44, 0.26]]) g.cyl(0.3, y, -0.35, r, r, 0.07, 0xffc638, 18); for (let i = 0; i < 6; i += 1) { const a = i * 1.047; g.cyl(0.3 + Math.cos(a) * 0.22, 1.45, -0.35 + Math.sin(a) * 0.22, 0.025, 0.025, 1.2, 0xe89a2c, 5); } g.cyl(0.3, 1.08, -0.35, 0.16, 0.16, 0.38, 0xd9822b, 14); g.box(0, 0, 0.62, 0.6, 0.7, 0.05, 0x243b5e); return g;
+}
 function gasworks(hex) { // usine de gaz : bâtiment blanc à bandeau, colonnes et sphère
   const g = new Shape(); g.box(-0.5, 0, -0.5, 2.0, 1.25, 1.7, 0xf4f8fb, 0.06).box(-0.5, 0.75, -0.5, 2.04, 0.22, 1.74, hex); for (const x of [0.85, 1.3]) g.cyl(x, 0, -1.05, 0.17, 0.17, 2.1, 0xc3ced9, 10).cyl(x, 1.7, -1.05, 0.18, 0.18, 0.16, hex, 10, false);
   g.cyl(1.1, 0, 0.25, 0.1, 0.1, 0.4, 0x6b7b90, 8).ball(1.1, 0.85, 0.25, 0.52, hex, 0.52, 12).box(0.55, 0.5, 0.25, 0.7, 0.1, 0.1, 0x6b7b90); return g;
@@ -204,7 +218,7 @@ const ENERGY = { 'p/gasplant': gasPlant, 'p/mast': mast, 'p/dam': dam, 'p/damhou
 export const CUSTOM = {
   ...ENERGY, ...MADE,
   'p/fusion': fusionPlant, 'p/modhall': moduleHall, 'p/s_module': () => sample('module'), ...Object.fromEntries(Object.entries(LAND_MARKS).map(([k, f]) => [`p/m_${k}`, f])),
-  'p/vault': vault, 'p/gas_d': () => gasworks(0x56c4ee), 'p/gas_t': () => gasworks(0x6fd08c), 'p/trade': tradeHouse, 'p/garage': garage, 'p/tools': tools, 'p/park': parkGround,
+  'p/vault': vault, 'p/museum': museum, 'p/firehouse': firehouse, 'p/firetruck': firetruck, 'p/qlab': qlab, 'p/gas_d': () => gasworks(0x56c4ee), 'p/gas_t': () => gasworks(0x6fd08c), 'p/trade': tradeHouse, 'p/garage': garage, 'p/tools': tools, 'p/park': parkGround,
   ...Object.fromEntries([0, 1, 2, 3].flatMap((k) => [[`p/plot${k || ''}`, () => plot(k)], [`p/garden${k || ''}`, () => garden(k)]])),
   'p/orecu': () => new Shape().ball(0, 0.1, 0, 0.42, 0x3aa68f, 0.34, 6).ball(0.4, 0.05, 0.2, 0.26, 0x62c6ad, 0.22, 5).ball(-0.3, 0.05, 0.3, 0.2, 0xc67c48, 0.2, 5), 'p/orech': () => new Shape().ball(0, 0.1, 0, 0.42, 0x2f3138, 0.34, 6).ball(0.4, 0.05, 0.2, 0.26, 0x43464f, 0.22, 5).ball(-0.3, 0.05, 0.3, 0.2, 0x24262c, 0.2, 5), 'p/oreur': () => new Shape().ball(0, 0.1, 0, 0.42, 0x8d8468, 0.34, 6).ball(0.4, 0.05, 0.2, 0.26, 0x9ccf3a, 0.22, 5).ball(-0.3, 0.05, 0.3, 0.2, 0xb6dd5a, 0.2, 5), 'p/vent': () => new Shape().ball(0, 0, 0, 0.45, 0xb9a98a, 0.22, 7).ball(0.45, 0, 0.25, 0.25, 0xa49372, 0.16, 6).cyl(0, 0.12, 0, 0.12, 0.05, 0.4, 0x6fc3dc, 7).cyl(0.42, 0.08, 0.25, 0.08, 0.03, 0.28, 0x9fdcec, 6), 'p/dune': () => new Shape().cyl(0, 0, 0, 0.8, 0.1, 0.32, 0xfbe7ae, 10).cyl(0.5, 0, 0.3, 0.45, 0.06, 0.18, 0xf2d58a, 9),
   'p/cactus': () => new Shape().cyl(0, 0, 0, 0.16, 0.14, 1.25, 0x5b9a53, 8).box(0.28, 0.5, 0, 0.34, 0.14, 0.14, 0x5b9a53).box(0.4, 0.5, 0, 0.14, 0.45, 0.14, 0x68a95f).box(-0.26, 0.72, 0, 0.3, 0.13, 0.13, 0x5b9a53).box(-0.36, 0.72, 0, 0.13, 0.36, 0.13, 0x68a95f), 'p/cherry': () => new Shape().cyl(0, 0, 0, 0.11, 0.08, 0.9, 0x7a5442, 7).ball(0, 1.35, 0, 0.62, 0xf7a8c4, 0.46, 8).ball(0.36, 1.2, 0.2, 0.4, 0xfcc4d6, 0.32, 7).ball(-0.32, 1.22, -0.18, 0.42, 0xf28fb2, 0.32, 7),
@@ -264,6 +278,9 @@ export function parts(b) {
     case 'labo': add('p/garden', 0, 0); add('p/lab', 0, -0.2); add('p/solar', -1.2, 1.25); add('p/solar', -0.75, 1.25, { s: 0.9 }); add('p/cypress', 1.45, 1.3, { s: 0.75 }); if (up) add('p/solar', 1.2, 0.95); break;
     case 'entrepot': add('p/plot', 0, 0); add('p/depot', 0, -0.25); add('ind/shipping-container-a', -1.1, 1.3, { w: 1.0 }); add('fac/box-large', 0.1, 1.3, { w: 0.55 }); add('car/truck', 1.2, 1.2, { w: 0.62, rot: Math.PI }); if (up) { add('ind/shipping-container-c', -1.1, 1.3, { w: 1.0, y: 0.62 }); } break;
     case 'depot': add('p/plot', 0, 0); add('p/vault', 0, 0); add('ind/shipping-container-c', -1.0, 1.35, { w: 0.9 }); add('car/truck', 0.6, 1.3, { w: 0.6, rot: Math.PI }); break;
+    case 'musee': add('p/garden', 0, 0); add('p/museum', 0, 0); add('p/cypress', -1.55, 1.45, { s: 0.7 }); add('p/cypress', 1.55, 1.45, { s: 0.7 }); if (up) add('p/lavender', 0, 1.5, { s: 0.36 }); break;
+    case 'caserne': add('p/plot', 0, 0); add('p/firehouse', 0, 0); add('p/firetruck', -0.35, 1.3); add('p/olive', 1.4, 1.35, { s: 0.75 }); if (up) add('ind/detail-tank-large', 1.4, 0.4, { h: 0.9 }); break;
+    case 'quantique': add('p/garden', 0, 0); add('p/qlab', 0, 0); add('p/cypress', -1.5, 1.4, { s: 0.65 }); add('p/solar', 1.2, 1.35); break;
     case 'usine_d': case 'usine_t': add('p/plot', 0, 0); add(b.type === 'usine_d' ? 'p/gas_d' : 'p/gas_t', 0, 0); add('ind/detail-tank-large', -1.2, 1.15, { h: 0.9 }); add('car/truck', 0.3, 1.35, { w: 0.6, rot: Math.PI / 2 }); if (up) add('ind/detail-tank-large', -0.55, 1.15, { h: 0.9 }); break;
     case 'comptoir': add('p/plot', 0, 0); add('p/trade', 0, 0); add('fac/box-large', -1.2, 1.3, { w: 0.5 }); add('fac/box-large', -0.6, 1.4, { w: 0.4 }); add('car/van', 0.5, 1.35, { w: 0.6, rot: Math.PI / 2 }); break;
     case 'clinique': add('p/plot', 0, 0); add('p/clinic', 0, -0.1); add('car/van', 1.2, 1.25, { w: 0.6, rot: Math.PI / 2 }); add('p/olive', -1.35, 1.25, { s: 0.8 }); if (up) add('p/solar', -0.3, 1.4); break;
@@ -298,7 +315,7 @@ const GROW = { 3: 1.34, 4: 1.8 }; const VEHICLE = /^car\//;
 // Ce qui remplit la cour d'un grand bâtiment, selon son métier.
 const YARD = {
   vivres: ['res/Pallet_Wood_Covered_A', 'p/olive', 'fac/box-large'], extraction: ['ind/shipping-container-b', 'fac/hopper-high-square', 'fac/box-large'], industrie: ['ind/shipping-container-a', 'res/Pallet_Wood_Covered_A', 'ind/detail-tank-large'], energie: ['ind/detail-tank-large', 'p/pylon', 'fac/box-large'],
-  savoir: ['ind/shipping-container-c', 'p/plane', 'res/Pallet_Wood_Covered_A'], ville: ['p/plane', 'p/lavender', 'p/olive'], pays: ['ind/shipping-container-a', 'fac/crane', 'ind/detail-tank-large'],
+  savoir: ['p/olive', 'p/plane', 'p/lavender'], ville: ['p/plane', 'p/lavender', 'p/olive'], pays: ['ind/shipping-container-a', 'fac/crane', 'ind/detail-tank-large'],
 };
 const PROP = { 'ind/detail-tank-large': { h: 1.1 }, 'fac/hopper-high-square': { h: 1.5 }, 'fac/crane': { h: 2.2 }, 'fac/box-large': { w: 0.6 }, 'p/olive': { s: 0.9 }, 'p/plane': { s: 0.9 }, 'p/lavender': { s: 0.45 }, 'p/pylon': { s: 0.8 } };
 /** Un bâtiment dessiné pour 2 cases en occupe 3 ou 4 : il grandit, et sa cour se remplit. Les véhicules gardent leur taille. */

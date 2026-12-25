@@ -1,5 +1,6 @@
 // La ville vit toute seule : le joueur dessine des quartiers, les habitants y bâtissent leurs maisons,
 // et changent de métier quand les biens et les services suivent. Aucun rendu ici.
+import { joyWait } from './mood.js';
 import { NEEDS, SIZE, N, TAX, LEAVE, JOBS, PEOPLE, CAMP, HOME_MATS } from './data.js';
 import { terrain, key, wideOf, inside, mine, network, linked, occupancy, placeError, roadError, footprint } from './world.js';
 import { relink } from './commands.js';
@@ -123,7 +124,7 @@ export function growthBlock(S) {
   if (tooIdle(S)) return { why: 'emploi' };
   const g = p ? null : nextSize(S); if (g?.why) return { why: 'place', res: g.res }; const why = lacks(S, after(S, p, g?.b)); return why ? { why } : { ok: true, p, g };
 }
-const waitOf = (S) => (S.flow && isNew(S) ? GROW.soon : GROW.every) * (1 + Math.max(0, S.tax.o - TAX.base) / 5);
+const waitOf = (S) => (S.flow && isNew(S) ? GROW.soon : GROW.every) * (1 + Math.max(0, S.tax.o - TAX.base) / 5) * joyWait(S);
 /** Secondes avant la prochaine maison. */
 export const nextIn = (S) => Math.max(1, Math.ceil(waitOf(S) - (S.settle || 0)));
 /** Une maison de plus, ou une maison plus grande quand le quartier est plein. */

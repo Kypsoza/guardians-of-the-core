@@ -1,5 +1,8 @@
 // Joueur automatique : vérifie le rythme de la campagne (temps simulé à chaque étape), une décision toutes les 15 secondes.
 // Il ne suit que ce que le jeu affiche : objectifs, alertes et maillon faible de l'étape. Usage : npm run bot [heures] [log]
+import { ASKS, canPick } from '../src/core/choices.js';
+import { lawState, wins } from '../src/core/laws.js';
+import { causesOf } from '../src/core/mood.js';
 import * as C from '../src/core/commands.js';
 import * as E from '../src/core/economy.js';
 import { BUILDINGS, RES, RES_KEYS, TECHS, JOBS, STAGES, LAND_KEYS, PROGRAMS, SERVICES, SERVICE_KEYS } from '../src/core/data.js';
@@ -16,12 +19,13 @@ function buyLand(S, kind) {
 }
 /** Achète une matière manquante plutôt que d'attendre sans fin. */
 const afford = (S, r, again) => { if (r?.error !== 'matiere') return r; const q = Math.min(20, r.lack); if (S.credits > E.buyPrice(S, r.res) * q * 3 && !RES[r.res].part) { C.buy(S, r.res, q); if (!C.canPay(S, 0, { [r.res]: r.need || q }).error && again) return again(); } return r; };
+const tried = new Set(); // gisements déjà dégagés pour rien : inutile de recommencer avant d'acheter une zone
 function place(S, type) {
   if (!C.available(S, type)) return { error: 'plus_tard' }; const kind = groundOf(type); if (kind && !hasLand(S, kind)) return buyLand(S, kind);
   if (type !== 'entrepot' && Object.values(BUILDINGS[type].mats || {}).some((q) => q > E.storeCap(S))) { const q = grow(S, 'entrepot'); if (q.ok) return q; }
   const can = C.canPay(S, BUILDINGS[type].cost, BUILDINGS[type].mats); if (can.error) { afford(S, can); if (can.error === 'matiere' && S.flow.r[can.res].made < 0.5 && makerOf(S, can.res) !== type && !RES[can.res].part) { const f = bottleneck(S, can.res); if (f.build) { const q = grow(S, f.build); if (q.ok) return q; } } if (C.canPay(S, BUILDINGS[type].cost, BUILDINGS[type].mats).error) return can; }
-  let p = suggest(S, type); if (!p && kind) { const t = terrain(S.seed); const on = (b) => footprint(b.c, b.r, b.w || 2).filter(([c, r]) => t[key(c, r)] === kind).length; const sq = S.buildings.filter((b) => b.type !== type && !BUILDINGS[b.type].fixed && on(b) > 1).sort((a, b) => on(b) - on(a) || C.levelOf(a) - C.levelOf(b))[0]; if (sq) { C.demolish(S, sq.id); p = suggest(S, type); } } // un gisement occupé : on libère la place
-  if (!p) for (const id of walled(S, type)?.ids || []) { const b = S.buildings.find((x) => x.id === id); const q = b && suggest(S, b.type, b.c, b.r, id); if (q && C.move(S, id, q.c, q.r).ok) C.pave(S, b); else if (b) C.demolish(S, id); p = suggest(S, type); if (p) break; } // la ville a fermé son propre passage
+  let p = suggest(S, type); if (!p && kind) { const t = terrain(S.seed); const on = (b) => footprint(b.c, b.r, b.w || 2).filter(([c, r]) => t[key(c, r)] === kind).length; const sq = S.buildings.filter((b) => b.type !== type && !BUILDINGS[b.type].fixed && on(b) > 1).sort((a, b) => on(b) - on(a) || C.levelOf(a) - C.levelOf(b))[0]; if (sq && !tried.has(`${S.id}${kind}${S.zones.length}`)) { C.demolish(S, sq.id); p = suggest(S, type); if (!p) tried.add(`${S.id}${kind}${S.zones.length}`); } } // un gisement occupé : on libère la place
+  if (!p) for (const id of walled(S, type)?.ids || []) { const b = S.buildings.find((x) => x.id === id); const q = b && !tried.has(`${S.id}m${id}`) && suggest(S, b.type, b.c, b.r, id); tried.add(`${S.id}m${id}`); if (q && C.move(S, id, q.c, q.r).ok) C.pave(S, b); else if (b) C.demolish(S, id); p = suggest(S, type); if (p) break; } // la ville a fermé son propre passage
   if (!p) { const z = buyLand(S, kind); if (z.ok || kind) return z; const many = (b) => S.buildings.filter((x) => x.type === b.type).length > 2; const load = (b) => S.flow.b.get(b.id)?.x ?? 1; // carte pleine : on libère la place la moins utile
     const old = S.stage < STAGES.length ? S.buildings.find((b) => b.type === 'residence' && b.lvl === 1) : alive(S, type).length < 2 ? S.buildings.filter((b) => BUILDINGS[b.type].out && many(b) && load(b) < 0.5).sort((a, b) => load(a) - load(b))[0] : null; if (!old || type === 'residence') return z; p = { c: old.c, r: old.r }; C.demolish(S, old.id); } const r = C.build(S, type, p.c, p.r); if (r.ok) C.pave(S, r.b); return r;
 }
@@ -66,7 +70,10 @@ function decide(S) {
   for (const o of S.orders) if (!o.on && RES[o.res].rank > 0 && F.r[o.res].made > 3 && S.stage !== 3) { C.acceptOrder(S, o.id); break; } C.refreshOrders(S);
   if (!S.deals?.run && S.stage !== 3) { const k = X.CLIENT_KEYS.find((x) => X.clientState(S, x) === 'pret' && !X.missing(S, x).length); if (k) X.startDeal(S, k); }
   for (const t of Object.keys(TECHS)) if (C.techState(S, t) === 'prete') return C.research(S, t);
-  if (S.techs.length === 12) for (const k of Object.keys(PROGRAMS)) if (S.pr > C.programCost(S, k)) return C.advanceProgram(S, k);
+  if (S.ask && S.time > S.ask.at + 20) { const o = ASKS[S.ask.id].opts; const n = [ASKS[S.ask.id].safe, ...o.keys()].find((i) => !o[i].risk && !canPick(S, o[i]).error); if (n != null) return C.reply(S, n); }
+  if (S.time % 60 === 0) { if (S.joy < 72 && C.feast(S).ok) return { ok: true }; for (const k of ['repas_ecole', 'apprentis', 'portes_ouvertes']) if (F.net > 100 && lawState(S, k) === 'pret' && wins(S, k)) return C.pass(S, k); }
+  if (S.credits > 1500) for (const [k, why] of [['musee', 'loisirs'], ['caserne', 'securite']]) if (C.available(S, k) && causesOf(S)[why] < 0) { const r = place(S, k); if (r.ok) return r; }
+  if (!Object.keys(TECHS).some((t) => !['faite', 'fermee'].includes(C.techState(S, t)))) for (const k of Object.keys(PROGRAMS)) if (S.pr > C.programCost(S, k)) return C.advanceProgram(S, k);
   // 1. ce qui manque aux habitants et aux services
   if (F.r.repas.made < F.r.repas.demand - 0.05 || S.sat.repas < 0.9) { const f = bottleneck(S, 'repas'); const r = f.build ? grow(S, f.build) : { error: 'x' }; if (r.ok) return r; }
   for (const k of ['mobilier', 'vetements', 'electronique']) if (F.r[k].demand > 0.05 && (S.sat[k] < 0.97 || (S.stock[k] < 4 && F.r[k].cap < F.r[k].demand))) { const f = bottleneck(S, k); const r = f.build ? grow(S, f.build) : f.zone ? buyLand(S, f.zone) : { error: 'x' }; if (r.ok) return r; }

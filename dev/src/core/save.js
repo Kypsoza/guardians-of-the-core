@@ -54,6 +54,7 @@ export function migrate(S) { // ajoute ici chaque évolution de format, sans jam
   }
   // 0.6.7 : le marché, les grands contrats, et des matières nouvelles au chantier à partir de l'étape suivante
   if (!S.market) { S.market = newMarket(); if (S.time > 60) { S.skip = S.stage; S.flags.news ??= 'marche'; } }
+  if (!S.life) { S.life = 1; if (S.time > 60) S.flags.news ??= 'conseil'; } // bonheur, conseil, arbres de recherche
   return attachAll(S);
 }
 /** Compare deux révisions : 'same', 'left', 'right' (la plus récente contient l'autre) ou 'conflict' (les deux ont évolué). */
