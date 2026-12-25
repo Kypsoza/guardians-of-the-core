@@ -168,7 +168,7 @@ export function createScene(host, models, hooks = {}) {
     const put = (m, c, r, o, j = 0.45) => list.push([m, mid(c) + (hash(c, r, 1) - 0.5) * 2 * j, mid(r) + (hash(c, r, 2) - 0.5) * 2 * j, { rot: hash(c, r, 4) * 6.3, ...o }]);
     for (let r = 0; r < N; r += 1) for (let c = 0; c < N; c += 1) {
       if (busy(c, r)) continue; const h = hash(c, r, S.seed); const k = land[key(c, r)]; const own = mine(S, c, r); if (!own && hash(c, r, 77) > 0.55) continue; // les zones voisines restent légères
-      if (vague() && c >= SITE.c - 1 && r >= SITE.r && c <= SITE.c + SITE.size && r <= SITE.r + SITE.size && !(c > SITE.c && c < SITE.c + 4 && r === SITE.r)) { const w = hash(c, r, 21); if (w < 0.3) put('nat/Bush_1_A_Color1', c, r, { w: 0.6 + w * 2 }, 0.8); else if (w < 0.38) put('nat/Rock_1_J_Color1', c, r, { w: 0.7 }); else if (w < 0.44) put('nat/Tree_2_A_Color1', c, r, { h: 1.8 }); continue; }
+      if (vague() && c >= SITE.c - 1 && r >= SITE.r && c <= SITE.c + SITE.size && r <= SITE.r + SITE.size && !(c > SITE.c && c < SITE.c + 4 && r === SITE.r)) { if (S.prep === 1 && S.paid && (r - SITE.r) * 6 + c - SITE.c < Math.round(36 * siteStep)) continue; const w = hash(c, r, 21); if (w < 0.3) put('nat/Bush_1_A_Color1', c, r, { w: 0.6 + w * 2 }, 0.8); else if (w < 0.38) put('nat/Rock_1_J_Color1', c, r, { w: 0.7 }); else if (w < 0.44) put('nat/Tree_2_A_Color1', c, r, { h: 1.8 }); continue; }
       if (k === 'foret') { put(`nat/Tree_${1 + Math.floor(h * 3.99)}_A_Color1`, c, r, { h: 1.7 + h * 0.9 }); if (h > 0.6) put('nat/Bush_1_A_Color1', c, r, { w: 0.6, y: 0 }, 0.9); } else { if (h < 0.05) put('p/olive', c, r, { s: 1 }); else if (h < 0.09) put(TALL, c, r, { s: 0.85 }); else if (h < 0.115) put('p/plane', c, r, { s: 0.95 }); else if (h < 0.19) put('nat/Bush_3_A_Color1', c, r, { w: 0.5 }); else if (h < 0.215) put('nat/Rock_1_A_Color1', c, r, { w: 0.5 }); }
     }
     for (let r = -9; r < N + 9; r += 1) for (let c = -9; c < N + 9; c += 1) { if (inside(c, r) || kindAt(c, r) === 'eau' || kindAt(c - 1, r) === 'eau' || Math.abs(r - SITE.r + 1) < 2) continue; const h = hash(c, r, S.seed + 9); if (h > 0.16) continue; put(h < 0.08 ? TALL : h < 0.13 ? 'p/plane' : 'p/olive', c, r, { s: 0.9 + h * 2, y: hill(c + 0.5, r + 0.5) - 0.15 }); }
@@ -177,7 +177,7 @@ export function createScene(host, models, hooks = {}) {
   }
 
   // --- Chantier ITER ---------------------------------------------------------------------------------
-  let siteMesh = null; let siteKey = ''; const siteAt = [wx(SITE.c + SITE.size / 2), wx(SITE.r + SITE.size / 2)];
+  let siteMesh = null; let siteStep = 0; let siteKey = ''; const siteAt = [wx(SITE.c + SITE.size / 2), wx(SITE.r + SITE.size / 2)];
   const crane = new THREE.Group(); const jib = new THREE.Group(); const load = new THREE.Group(); let hookY = 0;
   { const g = new Shape(); g.box(0, 0, 0, 1.2, 0.35, 1.2, 0xd8d2c4, 0.05); for (let y = 0.35; y < 7; y += 0.7) { for (const [x, z] of [[-0.22, -0.22], [0.22, -0.22], [-0.22, 0.22], [0.22, 0.22]]) g.box(x, y, z, 0.09, 0.7, 0.09, 0xffb61b); g.box(0, y, 0, 0.5, 0.07, 0.5, 0xe89c10); }
     const m = new THREE.Mesh(g.geometry(), paint); m.castShadow = true; crane.add(m);
@@ -186,23 +186,32 @@ export function createScene(host, models, hooks = {}) {
     const l = new Shape(); l.box(0, 0, 0, 0.03, 1, 0.03, 0x33415c); const cable = new THREE.Mesh(l.geometry(), paint); const b = new Shape(); b.box(0, 0, 0, 1.3, 0.2, 0.26, 0xe8823a, 0.03).box(0, 0.2, 0, 0.12, 0.2, 0.12, 0x33415c); const beam = new THREE.Mesh(b.geometry(), paint); load.add(cable, beam); load.userData = { cable, beam }; load.position.set(4.6, 0.75, 0); jib.add(load); }
   crane.position.set(siteAt[0] + 5.0, 0.12, siteAt[1] - 5.0); scene.add(crane);
 
+  // Avancement visible : chaque étape se dessine en STEPS paliers, un tous les 5 %.
+  const STEPS = 20; const span = (f, a, b) => Math.min(1, Math.max(0, (f - a) / (b - a))); const nth = (f, n, i) => { const v = f * n - i; return v < 1e-6 ? 0 : v > 1 - 1e-6 ? 1 : v; }; // part de la i-ième pièce sur n
   /** Le tokamak, étape par étape : portique, cryostat, bobines et secteurs, solénoïde, équipements, coupole nervurée. */
   function machine(g, stage, part, y0) {
     const done = (k) => (stage > k ? 1 : stage === k ? part : 0); const hall = done(4); const cryo = done(5); const lid = done(10); const mid0 = 0.25; const PI2 = Math.PI * 2;
     if (hall) { // hall ouvert : façade bleue au fond et demi-portique roulant, pour ne jamais cacher la machine
-      const h = 5.6 * Math.min(1, hall * 2); for (const x of [-4.9, 0, 4.9]) g.box(x, 0.1, -4.9, 0.36, h, 0.36, 0xf4f6f8, 0.03); if (hall > 0.3) g.box(-4.6, 0.1, 4.0, 0.36, h, 0.6, 0xf4f6f8, 0.03).box(-4.6, 0.1, 4.0, 0.7, 0.3, 1.5, 0x33415c, 0.04);
-      if (hall > 0.5) g.box(0, h, -4.9, 10.4, 0.34, 0.4, 0x2678dc); if (hall >= 1) g.box(-4.6, h + 0.34, -0.4, 0.5, 0.4, 9.6, 0xffb61b).box(-4.6, h - 0.3, 0.6, 0.8, 0.7, 0.9, 0x33415c, 0.04).box(-4.6, h - 2.1, 0.6, 0.05, 1.9, 0.05, 0x33415c);
-      if (hall > 0.7) for (let i = 0; i < 9; i += 1) g.box(-4.4 + i * 1.1, 0.1, -5.0, 0.98, 2.4, 0.12, i % 2 ? 0x2f6bc9 : 0x4a8fdc);
+      const h = 5.6; const up = (t, o) => { if (t > 0) g.add(o.rise(t)); }; const legs = span(hall, 0, 0.35); const foot = span(hall, 0.2, 0.45); const beam = span(hall, 0.4, 0.65); const rail = span(hall, 0.75, 1);
+      for (const x of [-4.9, 0, 4.9]) up(legs, new Shape().box(x, 0.1, -4.9, 0.36, h, 0.36, 0xf4f6f8, 0.03)); up(foot, new Shape().box(-4.6, 0.1, 4.0, 0.36, h, 0.6, 0xf4f6f8, 0.03)); if (foot) g.box(-4.6, 0.1, 4.0, 0.7, 0.3, 1.5, 0x33415c, 0.04);
+      if (beam) g.box(-5.2 + 5.2 * beam, h, -4.9, 10.4 * beam, 0.34, 0.4, 0x2678dc); if (rail) g.box(-4.6, h + 0.34, -5.2 + 4.8 * rail, 0.5, 0.4, 9.6 * rail, 0xffb61b); if (hall >= 1) g.box(-4.6, h - 0.3, 0.6, 0.8, 0.7, 0.9, 0x33415c, 0.04).box(-4.6, h - 2.1, 0.6, 0.05, 1.9, 0.05, 0x33415c);
+      for (let i = 0; i < 9; i += 1) up(nth(span(hall, 0.5, 0.95), 9, i), new Shape().box(-4.4 + i * 1.1, 0.1, -5.0, 0.98, 2.4, 0.12, i % 2 ? 0x2f6bc9 : 0x4a8fdc));
     }
     if (cryo) { const to = PI2 * cryo; const n = Math.max(3, Math.round(54 * cryo)); g.ring(y0 + 0.5, 3.12, 3.3, 2.7, 0xc9d3dc, n, 0, to); for (let i = 0; i < n; i += 3) { const a = ((i + 0.5) / 54) * PI2; g.add(new Shape().box(0, 0, 0, 0.12, 2.8, 0.14, 0x9fb0c0), Math.cos(a) * 3.36, y0 + 0.5, Math.sin(a) * 3.36, -a); } if (cryo >= 1) g.ring(y0 + 3.2, 3.05, 3.45, 0.14, 0xe8eef3, 54); }
-    const seats = 18; const coils = Math.floor(2 * done(6) + 16 * done(7) + 1e-6); const sect = Math.floor(done(6) + 8 * done(7) + 1e-6); const D = coils ? coil(0xd98a3d) : null;
-    for (let i = 0; i < sect; i += 1) { const a = (i / 9) * PI2; g.torus(mid0, 1.95, 0.72, i % 2 ? 0xaebdca : 0xbfccd7, 5, 12, a + 0.015, a + PI2 / 9 - 0.015, 1.35); }
-    for (let i = 0; i < coils; i += 1) { const a = ((i + 0.5) / seats) * PI2; g.add(D, Math.cos(a) * 1.9, mid0, Math.sin(a) * 1.9, -a, 0.98); }
-    const sol = Math.floor(6 * done(8) + 1e-6); for (let i = 0; i < sol; i += 1) g.cyl(0, y0 + 0.75 + i * 0.68, 0, 0.62, 0.62, 0.62, i % 2 ? 0x3f86e0 : 0x2456b8, 20).cyl(0, y0 + 1.37 + i * 0.68, 0, 0.66, 0.66, 0.06, 0xffb61b, 20); if (sol >= 6) g.cyl(0, y0 + 4.85, 0, 0.75, 0.55, 0.22, 0xe8eef3, 20);
-    const eq = done(9); for (let i = 0; i < Math.floor(12 * eq + 1e-6); i += 1) { const a = ((i + 0.5) / 12) * PI2; const o = new Shape().box(0, 0, 0, 1.0, 0.42, 0.42, i % 3 ? 0x35a58f : 0xe8823a, 0.04).box(0.55, -0.05, 0, 0.12, 0.52, 0.52, 0xe8eef3); g.add(o, Math.cos(a) * 3.55, 0.3, Math.sin(a) * 3.55, -a); g.box(Math.cos(a) * 4.75, 0.1, Math.sin(a) * 4.75, 0.42, 0.62, 0.42, 0xf4f6f8, 0.03); }
-    if (lid) { const n = Math.round(18 * lid); const lvl = [[3.3, 0.95], [3.0, 1.75], [2.35, 2.4], [1.35, 2.85]]; for (let i = 0; i < n; i += 1) { const a = (i / 18) * PI2; for (let k = 0; k < 3; k += 1) { const [r1, h1] = lvl[k]; const [r2, h2] = lvl[k + 1]; const l = Math.hypot(r1 - r2, h2 - h1); const w = Math.atan2(r1 - r2, h2 - h1); const o = new Shape().box(0, 0, 0, 0.13, l, 0.16, 0xf4f6f8, 0.02); for (let j = 0; j < o.p.length; j += 3) { const x = o.p[j]; const y = o.p[j + 1]; o.p[j] = x * Math.cos(w) - y * Math.sin(w); o.p[j + 1] = x * Math.sin(w) + y * Math.cos(w); } g.add(o, Math.cos(a) * r1, h1, Math.sin(a) * r1, -a); } }
-      for (const [r1, h1] of lvl.slice(1)) g.ring(h1 - 0.06, r1 - 0.1, r1 + 0.06, 0.14, 0x2678dc, Math.max(3, n * 3), 0, PI2 * (n / 18)); if (lid >= 1) g.cyl(0, 2.8, 0, 1.4, 1.0, 0.25, 0xe8eef3, 24).cyl(0, 3.05, 0, 0.5, 0.42, 0.35, 0xffb61b, 18); }
-    if (stage > 11) for (let i = 0; i < 12; i += 1) { const a = (i / 12) * PI2; g.cyl(Math.cos(a) * 5.0, 0.1, Math.sin(a) * 5.0, 0.05, 0.05, 1.7, 0xffffff, 5).box(Math.cos(a) * 5.0 + 0.25, 1.45, Math.sin(a) * 5.0, 0.46, 0.3, 0.03, [0x2456b8, 0xffb61b, 0xd83a3a, 0x35a58f][i % 4]); }
+    const back = PI2 * (5 / 9); const seats = 18; const first = done(6); const ring = done(7); // on commence au fond, bien en vue ; module : un secteur puis deux bobines ; anneau : les huit autres secteurs et seize bobines
+    const sect = (i) => (i ? nth(ring, 8, i - 1) : span(first, 0, 0.4)); const coilAt = (i) => (i < 2 ? nth(span(first, 0.35, 1), 2, i) : nth(ring, 16, i - 2));
+    for (let i = 0; i < 9; i += 1) { const t = sect(i); const a = back + (i / 9) * PI2; if (t > 0) g.add(new Shape().torus(mid0, 1.95, 0.72, i % 2 ? 0xaebdca : 0xbfccd7, 5, 12, a + 0.015, a + PI2 / 9 - 0.015, 1.35).rise(t)); }
+    const D = first ? coil(0xd98a3d) : null; for (let i = 0; i < seats; i += 1) { const t = coilAt(i); const a = back + ((i + 0.5) / seats) * PI2; if (t > 0) g.add(t < 1 ? coil(0xd98a3d).rise(t) : D, Math.cos(a) * 1.9, mid0, Math.sin(a) * 1.9, -a, 0.98); }
+    for (let i = 0; i < 6; i += 1) { const t = nth(done(8), 6, i); if (t > 0) g.add(new Shape().cyl(0, y0 + 0.75 + i * 0.68, 0, 0.62, 0.62, 0.62, i % 2 ? 0x3f86e0 : 0x2456b8, 20).cyl(0, y0 + 1.37 + i * 0.68, 0, 0.66, 0.66, 0.06, 0xffb61b, 20).rise(t)); } if (done(8) >= 1) g.cyl(0, y0 + 4.85, 0, 0.75, 0.55, 0.22, 0xe8eef3, 20);
+    const eq = done(9); for (let i = 0; i < 12; i += 1) { // une armoire, puis l'appareil qu'elle commande
+      const a = ((i + 0.5) / 12) * PI2; const box = nth(eq, 24, i * 2); const port = nth(eq, 24, i * 2 + 1); if (box > 0) g.add(new Shape().box(Math.cos(a) * 4.75, 0.1, Math.sin(a) * 4.75, 0.42, 0.62, 0.42, 0xf4f6f8, 0.03).rise(box));
+      if (port > 0) g.add(new Shape().box(0, 0, 0, 1.0, 0.42, 0.42, i % 3 ? 0x35a58f : 0xe8823a, 0.04).box(0.55, -0.05, 0, 0.12, 0.52, 0.52, 0xe8eef3).box(0.85, 0.12, 0, 0.75, 0.2, 0.24, i % 3 ? 0x35a58f : 0xe8823a).rise(port), Math.cos(a) * 3.55, 0.3, Math.sin(a) * 3.55, -a); }
+    if (lid) { const f = span(lid, 0, 0.9); const lvl = [[3.3, 0.95], [3.0, 1.75], [2.35, 2.4], [1.35, 2.85]]; for (let i = 0; i < 18; i += 1) { const t = nth(f, 18, i); if (t <= 0) break; const a = (i / 18) * PI2; const rib = new Shape(); for (let k = 0; k < 3; k += 1) { const [r1, h1] = lvl[k]; const [r2, h2] = lvl[k + 1]; const l = Math.hypot(r1 - r2, h2 - h1); const w = Math.atan2(r1 - r2, h2 - h1); const o = new Shape().box(0, 0, 0, 0.13, l, 0.16, 0xf4f6f8, 0.02); for (let j = 0; j < o.p.length; j += 3) { const x = o.p[j]; const y = o.p[j + 1]; o.p[j] = x * Math.cos(w) - y * Math.sin(w); o.p[j + 1] = x * Math.sin(w) + y * Math.cos(w); } rib.add(o, r1, h1, 0); } g.add(rib.rise(t), 0, 0, 0, -a); }
+      for (const [r1, h1] of lvl.slice(1)) g.ring(h1 - 0.06, r1 - 0.1, r1 + 0.06, 0.14, 0x2678dc, Math.max(3, Math.round(54 * f)), 0, PI2 * f); const cap = span(lid, 0.85, 1); if (cap) g.add(new Shape().cyl(0, 2.8, 0, 1.4, 1.0, 0.25, 0xe8eef3, 24).cyl(0, 3.05, 0, 0.5, 0.42, 0.35, 0xffb61b, 18).rise(cap)); }
+    const end = done(11); if (end) { // dernière étape : conduite de courant, réservoirs de deutérium et de tritium, puis les drapeaux
+      const f = span(end, 0, 0.45); g.ring(0.1, 4.2, 4.42, 0.16, 0xffb61b, Math.max(3, Math.round(60 * f)), 0, PI2 * f); for (let i = 0; i < 4; i += 1) { const t = nth(span(end, 0.35, 0.7), 4, i); if (t > 0) g.add(new Shape().cyl(5.55, 0.1, -0.6 + i * 0.85, 0.3, 0.3, 1.0, 0xf4f8fb, 14).cyl(5.55, 0.6, -0.6 + i * 0.85, 0.31, 0.31, 0.2, i < 2 ? 0x2678dc : 0x35a58f, 14).ball(5.55, 1.1, -0.6 + i * 0.85, 0.3, 0xdfe9f1, 0.18, 10).rise(t)); }
+      for (let i = 0; i < 12; i += 1) { const t = nth(span(end, 0.6, 1), 12, i); if (t <= 0) break; const a = (i / 12) * PI2; const o = new Shape().cyl(0, 0.1, 0, 0.05, 0.05, 1.7, 0xffffff, 5); if (t >= 1) o.box(0.25, 1.45, 0, 0.46, 0.3, 0.03, [0x2456b8, 0xffb61b, 0xd83a3a, 0x35a58f][i % 4]); g.add(o.rise(t), Math.cos(a) * 5.0, 0, Math.sin(a) * 5.0); }
+    }
   }
   /** Au centre d'un territoire partenaire : la halle d'expédition et la pièce qu'on y fabrique. */
   function dockShape(land) {
@@ -217,35 +226,42 @@ export function createScene(host, models, hooks = {}) {
   const glow = new THREE.MeshBasicMaterial({ color: 0xff4fd0 });
   const plasma = new THREE.Mesh(new THREE.TorusGeometry(1.95, 0.42, 14, 60).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff7de0, transparent: true, opacity: 0.8, depthWrite: false, blending: THREE.AdditiveBlending })); plasma.visible = false; plasma.position.set(siteAt[0], 0.25, siteAt[1]); plasma.renderOrder = 3; scene.add(plasma); for (const [r, w, y] of [[2.95, 0.14, 1.95], [2.0, 0.11, 2.62]]) { const halo = new THREE.Mesh(new THREE.TorusGeometry(r, w, 8, 60).rotateX(Math.PI / 2), glow); halo.position.y = y; halo.renderOrder = 3; plasma.add(halo); }
   /** Terrain vague : un panneau au bord de la route. Une fois acheté, des piquets en marquent le tour. */
-  function lotShape(bought) {
+  function lotShape(bought, f = 0) {
     const g = new Shape(); const H = SITE.size; for (const s of [-1, 1]) g.box(-2 + s * 0.95, 0, -H + 0.9, 0.12, 1.5, 0.12, 0x8a5a36);
     g.box(-2, 0.75, -H + 0.9, 2.5, 1.1, 0.1, 0xf4f8fb, 0.03).box(-2, 1.52, -H + 0.96, 2.5, 0.33, 0.04, bought ? 0x35a58f : 0x2678dc).box(-2, 1.2, -H + 0.96, 1.9, 0.09, 0.03, 0x8b95a5).box(-2, 0.98, -H + 0.96, 1.4, 0.09, 0.03, 0x8b95a5);
+    if (bought) for (let k = 0; k < Math.round(36 * f); k += 1) g.box(-H + 1 + (k % 6) * 2, -0.1, -H + 1 + Math.floor(k / 6) * 2, 2, 0.17, 2, 0xc79f6c); // le terrain se dégage rangée par rangée
     if (bought) { const P = 8; for (let i = 0; i <= P; i += 1) { const v = -H + 0.3 + (i / P) * (H * 2 - 0.6); for (const [x, z] of [[v, -H + 0.3], [v, H - 0.3], [-H + 0.3, v], [H - 0.3, v]]) g.box(x, 0, z, 0.1, 0.65, 0.1, i % 2 ? 0xffffff : 0xe8823a); } for (const s of [-1, 1]) g.box(0, 0.5, s * (H - 0.3), H * 2 - 0.6, 0.05, 0.03, 0xe8823a).box(s * (H - 0.3), 0.5, 0, 0.03, 0.05, H * 2 - 0.6, 0xe8823a); }
     return g;
   }
-  function siteShape(stage, part) {
+  function siteShape(stage, part, early = 1) {
     const g = new Shape(); const H = SITE.size; const R = 4.35; const done = (k) => (stage > k ? 1 : stage === k ? part : 0); const flat = done(0); const dig = done(1); const slab = done(2); const frame = done(3);
-    const top = flat >= 1 ? 0xe8dcc0 : 0xc79f6c; const seg = 48; const depth = dig > 0 ? 0.25 + dig * 2.1 : 0;
+    const seg = 60; const topAt = (i) => (i < seg * flat - 1e-6 ? 0xe8dcc0 : 0xc79f6c); const bench = (i) => (dig >= 1 ? 4 : Math.floor((Math.round(dig * STEPS) + 4 - Math.floor(((i + seg) % seg) / 12)) / 5)); const deep = (i) => bench(i) * 0.5875; const depth = dig > 0 ? 0.25 + dig * 2.1 : 0;
     // Plateforme carrée percée d'un cercle
     const sq = (a) => { const c = Math.cos(a); const s = Math.sin(a); const k = H / Math.max(Math.abs(c), Math.abs(s)); return [c * k, 0.1, s * k]; }; const ci = (a, r, y) => [Math.cos(a) * r, y, Math.sin(a) * r];
-    for (let i = 0; i < seg; i += 1) { const a = (i / seg) * Math.PI * 2; const b = ((i + 1) / seg) * Math.PI * 2; g.quad(ci(a, R, 0.1), ci(b, R, 0.1), sq(b), sq(a), top); if (!dig) g.tri(ci(b, R, 0.1), ci(a, R, 0.1), [0, 0.1, 0], top); }
+    for (let i = 0; i < seg; i += 1) { const a = (i / seg) * Math.PI * 2; const b = ((i + 1) / seg) * Math.PI * 2; g.quad(ci(a, R, 0.1), ci(b, R, 0.1), sq(b), sq(a), topAt(i)); if (!bench(i)) g.tri(ci(b, R, 0.1), ci(a, R, 0.1), [0, 0.1, 0], topAt(i)); }
     for (const s of [-1, 1]) { g.box(0, -0.1, s * (H - 0.1), H * 2, 0.26, 0.2, 0xf6efe0).box(s * (H - 0.1), -0.1, 0, 0.2, 0.26, H * 2, 0xf6efe0); }
-    if (dig) { const y = 0.1 - depth; for (let i = 0; i < seg; i += 1) { const a = (i / seg) * Math.PI * 2; const b = ((i + 1) / seg) * Math.PI * 2; const mid1 = y + depth * 0.5; g.quad(ci(b, R, 0.1), ci(a, R, 0.1), ci(a, R - 0.18, mid1), ci(b, R - 0.18, mid1), 0xd2ac74).quad(ci(b, R - 0.18, mid1), ci(a, R - 0.18, mid1), ci(a, R - 0.45, mid1), ci(b, R - 0.45, mid1), 0xdcb983).quad(ci(b, R - 0.45, mid1), ci(a, R - 0.45, mid1), ci(a, R - 0.6, y), ci(b, R - 0.6, y), 0xbf9860).tri(ci(b, R - 0.6, y), ci(a, R - 0.6, y), [0, y, 0], 0xcfa96f); } }
+    if (dig) for (let i = 0; i < seg; i += 1) { // la fouille descend par cinq secteurs et quatre paliers
+      const a = (i / seg) * Math.PI * 2; const b = ((i + 1) / seg) * Math.PI * 2; const d = deep(i); const prev = deep(i - 1); if (Math.abs(prev - d) > 0.01) { const l = 0.1 - Math.max(d, prev); const h = 0.1 - Math.min(d, prev); const m = (h + 0.1) / 2; for (const w of [[[0, l, 0], ci(a, R - 0.6, l), ci(a, R - 0.6, h), [0, h, 0]], [ci(a, R - 0.6, l), ci(a, R, l), ci(a, R - 0.45, m), ci(a, R - 0.6, h)], [ci(a, R, l), ci(a, R, 0.1), ci(a, R - 0.18, m), ci(a, R - 0.45, m)]]) g.quad(...w, 0xd2ac74).quad(...w.reverse(), 0xd2ac74); }
+      if (!d) continue; const y = 0.1 - d; const mid1 = y + d * 0.5; g.quad(ci(b, R, 0.1), ci(a, R, 0.1), ci(a, R - 0.18, mid1), ci(b, R - 0.18, mid1), 0xd2ac74).quad(ci(b, R - 0.18, mid1), ci(a, R - 0.18, mid1), ci(a, R - 0.45, mid1), ci(b, R - 0.45, mid1), 0xdcb983).quad(ci(b, R - 0.45, mid1), ci(a, R - 0.45, mid1), ci(a, R - 0.6, y), ci(b, R - 0.6, y), 0xbf9860).tri(ci(b, R - 0.6, y), ci(a, R - 0.6, y), [0, y, 0], 0xcfa96f);
+    }
     const y0 = 0.1 - depth;
-    if (slab) { const to = Math.PI * 2 * slab; const n = Math.max(3, Math.round(40 * slab)); g.ring(y0, 0, 3.7, 0.3, 0xcfd4d8, n, 0, to).ring(y0 + 0.3, 1.0, 1.35, 0.35, 0xe3e7ea, n, 0, to).ring(y0 + 0.3, 3.3, 3.65, 0.75, 0xe3e7ea, n, 0, to); for (let i = 0; i < 18 * slab; i += 1) { const a = (i / 18) * Math.PI * 2; g.cyl(Math.cos(a) * 2.35, y0 + 0.3, Math.sin(a) * 2.35, 0.16, 0.14, 0.45, 0xb9c0c7, 8); } } else if (dig) for (let i = 0; i < 9; i += 1) { const a = i * 0.7; g.box(Math.cos(a) * 2.2, y0, Math.sin(a) * 2.2, 0.7, 0.25, 0.5, 0xb98f58, 0.08); }
+    if (slab) { const to = Math.PI * 2 * slab; const n = Math.max(3, Math.round(40 * slab)); g.ring(y0, 0, 3.7, 0.3, 0xcfd4d8, n, 0, to).ring(y0 + 0.3, 1.0, 1.35, 0.35, 0xe3e7ea, n, 0, to).ring(y0 + 0.3, 3.3, 3.65, 0.75, 0xe3e7ea, n, 0, to); for (let i = 0; i < 18 * slab; i += 1) { const a = (i / 18) * Math.PI * 2; g.cyl(Math.cos(a) * 2.35, y0 + 0.3, Math.sin(a) * 2.35, 0.16, 0.14, 0.45, 0xb9c0c7, 8); } } else if (dig) for (let i = 0; i < 9; i += 1) { const a = i * 0.7; const d = deep(Math.floor((a / 6.2832) * seg)); if (d) g.box(Math.cos(a) * 2.2, 0.1 - d, Math.sin(a) * 2.2, 0.7, 0.25, 0.5, 0xb98f58, 0.08); }
     if (frame) { // charpente circulaire : poteaux blancs, ceintures orange
-      const n = 18; const lim = Math.round(n * Math.min(1, frame * 1.4)); const h = 3.1;
-      for (let i = 0; i < lim; i += 1) { const a = (i / n) * Math.PI * 2; const x = Math.cos(a) * 3.95; const z = Math.sin(a) * 3.95; const p = new Shape().box(0, 0, 0, 0.3, h + depth, 0.24, 0xf4f6f8, 0.03).box(-0.18, h + depth - 0.55, 0, 0.12, 0.3, 0.4, 0xe8823a).box(-0.18, h * 0.45 + depth, 0, 0.12, 0.24, 0.4, 0xe8823a); g.add(p, x, y0, z, -a); }
-      for (const [k, yy] of [[0.35, 1.3], [0.6, 2.55]]) if (frame > k) { const f = Math.min(1, (frame - k) / 0.3); g.ring(0.1 + yy, 3.55, 3.9, 0.22, 0xe8823a, Math.max(3, Math.round(48 * f)), 0, Math.PI * 2 * f); }
-      if (frame >= 1) { g.ring(0.1 + 3.1, 3.5, 4.2, 0.18, 0xf4f6f8, 54); for (let i = 0; i < 18; i += 1) { const a = ((i + 0.5) / 18) * Math.PI * 2; g.add(new Shape().box(0, 0, 0, 0.05, 1.1, 1.18, i % 3 ? 0x2678dc : 0x4a9bea), Math.cos(a) * 4.02, 0.35, Math.sin(a) * 4.02, -a); } g.ring(y0 + 0.65, 1.5, 2.9, 0.55, 0xb7c2cc, 48).ring(y0 + 1.2, 1.7, 2.7, 0.2, 0xffb61b, 48); }
+      const n = 18; const h = 3.1; const PI2 = Math.PI * 2; const post = () => new Shape().box(0, 0, 0, 0.3, h + depth, 0.24, 0xf4f6f8, 0.03).box(-0.18, h + depth - 0.55, 0, 0.12, 0.3, 0.4, 0xe8823a).box(-0.18, h * 0.45 + depth, 0, 0.12, 0.24, 0.4, 0xe8823a);
+      for (let i = 0; i < n; i += 1) { const t = nth(span(frame, 0, 0.5), n, i); if (t <= 0) break; const a = (i / n) * PI2; g.add(post().rise(t), Math.cos(a) * 3.95, y0, Math.sin(a) * 3.95, -a); }
+      const belt = (f, y, r0, r1, w, hex) => { if (f > 0) g.ring(y, r0, r1, w, hex, Math.max(3, Math.round(54 * f)), 0, PI2 * f); }; belt(span(frame, 0.4, 0.65), 1.4, 3.55, 3.9, 0.22, 0xe8823a); belt(span(frame, 0.55, 0.8), 2.65, 3.55, 3.9, 0.22, 0xe8823a); belt(span(frame, 0.7, 1), 3.2, 3.5, 4.2, 0.18, 0xf4f6f8); belt(span(frame, 0.8, 1), y0 + 0.65, 1.5, 2.9, 0.55, 0xb7c2cc); belt(span(frame, 0.8, 1), y0 + 1.2, 1.7, 2.7, 0.2, 0xffb61b);
+      for (let i = 0; i < n; i += 1) { const t = nth(span(frame, 0.65, 1), n, i); if (t <= 0) break; const a = ((i + 0.5) / n) * PI2; g.add(new Shape().box(0, 0, 0, 0.05, 1.1, 1.18, i % 3 ? 0x2678dc : 0x4a9bea).rise(t), Math.cos(a) * 4.02, 0.35, Math.sin(a) * 4.02, -a); }
     }
     machine(g, stage, part, y0);
     const U = S.sites || {}; reuse(g, U);
     // Abords : cabanes, matériaux, balisage
-    const P = S.prep ?? 9; if (!U.ateliers && P > 3) g.box(-5.1, 0.1, 4.9, 1.7, 0.8, 0.85, 0x2678dc, 0.04).box(-5.1, 0.9, 4.9, 1.7, 0.75, 0.85, 0xf4f6f8, 0.04).box(-5.5, 1.1, 5.34, 0.35, 0.35, 0.04, 0x7fc4e8).box(-4.7, 1.1, 5.34, 0.35, 0.35, 0.04, 0x7fc4e8).box(-5.1, 0.12, 5.34, 0.36, 0.62, 0.05, 0xf4f6f8);
+    const P = S.prep ?? 9; const got = (k) => (P > k ? 1 : P === k ? early : 0); const road = got(2); const base = got(3); // travaux d'avant chantier : piste, puis cabanes et clôture
+    if (stage < 4) for (let i = 0; i < 20; i += 1) if (nth(road, 20, i) >= 1) g.box(-5.1, 0.02, -H + 0.3 + i * 0.6, 1.3, 0.1, 0.62, i % 2 ? 0x59677f : 0x515f78);
+    if (stage < 12) for (let i = 0; i < 40; i += 1) { if (nth(base, 40, i) < 1) break; const side = Math.floor(i / 10); const v = -H + 0.6 + (i % 10) * 1.2; if (side % 2 === 0 && v < -2) continue; const turn = side % 2; const e = (side < 2 ? -1 : 1) * (H - 0.12); g.box(turn ? e : v, 0.15, turn ? v : e, turn ? 0.05 : 1.1, 0.42, turn ? 1.1 : 0.05, i % 2 ? 0xffffff : 0xe8823a); }
+    if (!U.ateliers && base > 0) { g.add(new Shape().box(-5.1, 0.1, 4.9, 1.7, 0.8, 0.85, 0x2678dc, 0.04).box(-5.1, 0.9, 4.9, 1.7, 0.75, 0.85, 0xf4f6f8, 0.04).rise(base)); if (base >= 1) g.box(-5.5, 1.1, 5.34, 0.35, 0.35, 0.04, 0x7fc4e8).box(-4.7, 1.1, 5.34, 0.35, 0.35, 0.04, 0x7fc4e8).box(-5.1, 0.12, 5.34, 0.36, 0.62, 0.05, 0xf4f6f8); }
     if (!U.laboratoire && P > 2) for (let i = 0; i < 3; i += 1) g.box(5.0, 0.1 + i * 0.16, 4.9, 1.5, 0.14, 0.9 - i * 0.12, i % 2 ? 0xd9b98a : 0xc69c66);
     if (stage >= 3 && !U.hall) for (let i = 0; i < 4; i += 1) g.box(-5.0, 0.1 + i * 0.15, -5.0 + (i % 2) * 0.1, 1.7, 0.13, 0.7, 0xe8823a);
-    if (stage < 1 && P > 4) for (let i = 0; i < 16; i += 1) { const a = (i / 16) * Math.PI * 2; g.box(Math.cos(a) * R, 0.1, Math.sin(a) * R, 0.09, 0.5, 0.09, i % 2 ? 0xffffff : 0xe8823a); if (i / 16 < part) g.add(new Shape().box(0, 0, 0, 1.5, 0.05, 1.3, 0xe8dcc0), Math.cos(a) * 2.6, 0.1, Math.sin(a) * 2.6, -a); }
+    if (stage < 1 && P > 4) for (let i = 0; i < 16; i += 1) { const a = (i / 16) * Math.PI * 2; g.box(Math.cos(a) * R, 0.1, Math.sin(a) * R, 0.09, 0.5, 0.09, i % 2 ? 0xffffff : 0xe8823a); }
     return g;
   }
   /** Nouvel usage de chaque installation, visible autour de la machine. */
@@ -263,9 +279,9 @@ export function createScene(host, models, hooks = {}) {
   }
   function drawSite() {
     drawCities();
-    if (S.land) { if (siteKey === S.land) return false; siteKey = S.land; } const st = S.land ? null : S.prep != null ? (S.paid ? PREP[S.prep] : null) : STAGES[S.stage]; const part = st ? Object.keys(st.need).reduce((n, r) => n + Math.min(1, (S.site[r] || 0) / st.need[r]), 0) / Object.keys(st.need).length : 0; const q = Math.floor(part * 18) / 18; if (!S.land) { const k = `${S.prep}|${S.stage}|${q}|${Object.values(S.sites || {})}`; if (k === siteKey) return false; siteKey = k; } plasma.visible = !S.land && S.stage >= STAGES.length; const up = S.prep === 4 ? q : 1; crane.visible = !S.land && S.stage < 5 && !(S.prep < 4) && up > 0; crane.scale.y = Math.max(0.15, up);
+    if (S.land) { if (siteKey === S.land) return false; siteKey = S.land; } const st = S.land ? null : S.prep != null ? (S.paid ? PREP[S.prep] : null) : STAGES[S.stage]; const part = st ? Object.keys(st.need).reduce((n, r) => n + Math.min(1, (S.site[r] || 0) / st.need[r]), 0) / Object.keys(st.need).length : 0; const q = Math.floor(part * STEPS + 1e-6) / STEPS; siteStep = q; if (!S.land) { const k = `${S.prep}|${S.paid}|${S.stage}|${q}|${Object.values(S.sites || {})}`; if (k === siteKey) return false; siteKey = k; } plasma.visible = !S.land && S.stage >= STAGES.length; const up = S.prep === 4 ? (S.paid ? q : 0) : 1; crane.visible = !S.land && S.stage < 5 && !(S.prep < 4) && up > 0; crane.scale.y = 0.1 + 0.9 * up;
     if (siteMesh) { scene.remove(siteMesh); siteMesh.geometry.dispose(); }
-    siteMesh = new THREE.Mesh((S.land ? dockShape(S.land) : vague() ? lotShape(S.prep) : S.prep != null ? siteShape(0, 0) : siteShape(S.stage, q)).geometry(), paint); siteMesh.position.set(siteAt[0], 0, siteAt[1]); siteMesh.castShadow = true; siteMesh.receiveShadow = true; scene.add(siteMesh); return true;
+    siteMesh = new THREE.Mesh((S.land ? dockShape(S.land) : vague() ? lotShape(S.prep, S.prep && S.paid ? q : 0) : S.prep != null ? siteShape(0, 0, S.paid ? q : 0) : siteShape(S.stage, q)).geometry(), paint); siteMesh.position.set(siteAt[0], 0, siteAt[1]); siteMesh.castShadow = true; siteMesh.receiveShadow = true; scene.add(siteMesh); return true;
   }
 
   // --- Véhicules, passants, fumée : purement décoratifs ---------------------------------------------------
@@ -430,7 +446,7 @@ export function createScene(host, models, hooks = {}) {
   function pop(id, kind = 'pop') { anims.set(id, { t: 0, kind }); }
   const lookKey = (b) => `${b.lvl}${b.act || ''}${b.size || ''}`;
   function sync(force = false) {
-    if (!S) return; const lk = `${S.seed}|${S.zones.length}|${seasonNow()}|${vague()}`; const grown = lk !== landKey; if (grown) { landKey = lk; frameZones(); drawLand(); } const r = drawRoads() || grown; if (r) roadSet = new Set(S.roads); const st = drawSite();
+    if (!S) return; const lk = `${S.seed}|${S.zones.length}|${seasonNow()}|${vague()}`; const grown = lk !== landKey; if (grown) { landKey = lk; frameZones(); drawLand(); } const st = drawSite(); const r = drawRoads() || grown || (st && vague()); if (r) roadSet = new Set(S.roads);
     const s = S.buildings.map((b) => `${b.id}${b.type}${b.c},${b.r},${lookKey(b)}`).join('|'); if (!force && !r && s === sig) { if (st) gl.shadowMap.needsUpdate = true; return; }
     if (sig) for (const b of S.buildings) { const o = entities.get(b.id); if (!o) pop(b.id, 'new'); else if (o.look !== lookKey(b)) pop(b.id); }
     sig = s; for (const [id, e] of [...entities]) if (e.id && !S.buildings.some((b) => b.id === id)) entities.delete(id);

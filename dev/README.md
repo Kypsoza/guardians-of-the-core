@@ -73,6 +73,8 @@ Quartiers, maisons et surplus (version 0.6.3) : tracer une route ou un quartier 
 
 Entrepôts, impôts et chômage (version 0.6.4) : l'entrepôt (`store`) donne de la place à chaque produit et le comptoir (`trade`) ouvre le commerce, sans dépendre l'un de l'autre. Les matières dangereuses (`danger` : deutérium, tritium) vont dans le dépôt sécurisé (`safe`, `safeCap`) ; sans lui, leurs usines ne démarrent pas (cause `coffre`), et elles ne se vendent pas. Chaque métier paie pour les biens qu'il reçoit (`PEOPLE.give`, `payOf`) avec son propre taux (`S.tax`), et chaque usine selon le rang de son produit (`QUALITY`). `leaving` fait partir les habitants trop taxés (`TAX.flee`) ou trop longtemps sans travail (`LEAVE`, `wait` selon le mode) ; au-dessus de `TAX.base`, les usines produisent moins.
 
+Chantier visible (version 0.6.5) : `drawSite` découpe chaque étape et chaque travail d'avant chantier en 20 paliers (`STEPS`), un tous les 5 %. `nth` et `span` donnent l'avancement de chaque pièce, et `Shape.rise` la coupe à la hauteur déjà montée.
+
 ## Numéros de version
 
 Le jeu reste en 0.x tant qu'il est en développement. Les anciens numéros (5.1 à 9.2) étaient des numéros d'essai : la 9.2.0 devient la base de la 0.6.
