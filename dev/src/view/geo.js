@@ -98,6 +98,12 @@ export class Shape {
     return this;
   }
 
+  /** Coupe la forme à la part `t` de sa hauteur, avec un dessus plat : elle a l'air en cours de montage. */
+  rise(t) {
+    if (t >= 1) return this; let lo = Infinity; let hi = -Infinity; for (let i = 1; i < this.p.length; i += 3) { lo = Math.min(lo, this.p[i]); hi = Math.max(hi, this.p[i]); }
+    const y = lo + (hi - lo) * t; for (let i = 1; i < this.p.length; i += 3) this.p[i] = Math.min(this.p[i], y); return this;
+  }
+
   geometry() {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3)); g.computeBoundingSphere(); return g;
   }
