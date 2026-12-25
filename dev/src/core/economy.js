@@ -155,7 +155,7 @@ export function compute(S, dt = 1, opts = {}) {
   if (S.feedSite && stageOf(S)) for (const r of Object.keys(stageOf(S).need)) ask(r, 'chantier', Math.min(SITE_RATE * (ev?.site || 1) * Math.max(0.1, S.siteCut ?? 1), stageLeft(S, r) / m));
   F.ship = {}; if (!S.land && S.focus !== '') for (const [land, P] of Object.entries(S.partners || {})) if (P.mode === 'self') for (const [r, q] of Object.entries(shortOf(S.lands[land]))) ask(r, 'pays', Math.min(ORDER_RATE, q / m), land);
   for (const o of S.orders) if (o.on) ask(o.res, 'commande', Math.min(ORDER_RATE, (o.qty - o.got) / m));
-  if (!S.land && legNow(S)) for (const r of Object.keys(legNow(S))) ask(r, 'contrat', Math.min(ORDER_RATE, leftOf(S, r) / m));
+  if (!S.land && legNow(S)) for (const r of Object.keys(legNow(S))) ask(r, 'contrat', Math.min(Math.max(ORDER_RATE, legNow(S)[r] / (CLIENTS[S.deals.run.k].min * 0.4)), leftOf(S, r) / m));
   if (skilled > 0) ask('mobilier', 'habitants', skilled * PEOPLE.furniture);
   if (open) for (const r of RES_KEYS) if (S.autosell[r]) ask(r, 'vente', RES[r].sale); if (open && !S.land) for (const s of S.ships || []) if (s.res) ask(s.res, 'navire', SHIP.load * Math.max(1, RES[s.res].sale / 4));
 
@@ -318,6 +318,8 @@ function services(S, F, list, hab, load, staff, serv, pass, must, m) {
   }
 }
 
+/** Matières qui nourrissent les centrales en place, et tout ce qu'il faut pour les faire. */
+function feeding(rs) { const all = new Set(rs); for (const r of all) for (const d of Object.values(BUILDINGS)) if (d.out?.[r]) for (const x of Object.keys(d.in || {})) all.add(x); return all; }
 /** Le courant : ce que chaque centrale peut donner à cet instant, combustible compris, puis le partage. */
 function current(S, F, list, folk, load, staff, serv, pass, must, m, free) {
   S.grid ??= newGrid(); const d = SERVICES.courant; const ev = eventNow(S); const hour = hourOf(S); const plants = []; const cells = []; const fuels = {}; let mean = d.base; let warm = 0;
@@ -330,14 +332,17 @@ function current(S, F, list, folk, load, staff, serv, pass, must, m, free) {
   const dry = {}; for (const [r, f] of Object.entries(fuels)) { const v = f.q > EPS ? Math.min(1, (S.stock[r] / m + F.r[r].cap * 0.95) / f.q) : 1; if (v < 0.999) { dry[r] = { v }; for (const p of f.list) { p.q *= v; p.mean *= v; } } }
   for (const p of plants) mean += p.mean;
   const person = folk.reduce((n, h, i) => n + h * d.person[i], 0); const flat = Math.max(person * 0.4, person * trait(S, 'froid') * (ev?.power || 1) - warm); const home = flat * homeCurve(hour); const users = list.filter((b) => def(b).use?.courant && !def(b).soft); const extra = list.filter((b) => def(b).soft);
-  const asks = Object.fromEntries(GROUPS.map((g) => [g, [0, 0]])); asks.maisons[0] = home; const sure = (b) => Math.min(load(b), must(b)); for (const b of users) { const g = asks[groupOf(def(b))]; const u = useOf(S, b, 'courant'); g[0] += u * sure(b); g[1] += u * (load(b) - sure(b)); }
+  const asks = Object.fromEntries(GROUPS.map((g) => [g, [0, 0]])); asks.maisons[0] = home; const sure = (b) => Math.min(load(b), must(b));
+  // Une mine qui nourrit une centrale est servie avant tout le monde : sinon la panne s'entretient toute seule.
+  const chain = feeding(Object.keys(fuels)); let first = 0; const feeds = new Set(users.filter((b) => Object.keys(def(b).out || {}).some((r) => chain.has(r)))); for (const b of feeds) first += useOf(S, b, 'courant') * load(b);
+  for (const b of users) { if (feeds.has(b)) continue; const g = asks[groupOf(def(b))]; const u = useOf(S, b, 'courant'); g[0] += u * sure(b); g[1] += u * (load(b) - sure(b)); }
   if (!S.land && S.prep == null && S.feedSite && S.stage >= 3 && stageOf(S) && Object.keys(stageOf(S).need).some((r) => stageLeft(S, r) > 0.01)) asks.chantier[0] = SITE_POWER * Math.min(S.stage, 12);
-  const P = dispatch(S, { plants, asks, soft: extra.reduce((n, b) => n + useOf(S, b, 'courant') * load(b), 0), base: d.base, m, cells });
+  const P = dispatch(S, { plants, asks, first, soft: extra.reduce((n, b) => n + useOf(S, b, 'courant') * load(b), 0), base: d.base, m, cells });
   P.fuel = {}; for (const [r, f] of Object.entries(fuels)) { const q = f.list.reduce((n, p) => n + p.u.q * (dry[r]?.v ?? 1) * (P.load.get(p.b.id) || 0), 0); if (q > EPS) P.fuel[r] = q; }
   const flatNeed = P.need - home + flat; Object.assign(P, { hour, sun: sunAt(hour), wind: windOf(S), price: powerPrice(S), mean, meanNeed: pass ? F.power.meanNeed : flatNeed, asks, dry, avail: new Map(plants.map((p) => [p.b.id, p.q])), line: lineCap(S), help: S.grid.buy ? lineCap(S) : 0 });
   P.groups = Object.fromEntries(GROUPS.map((g) => { const n = asks[g][0] + asks[g][1]; return [g, { need: n, got: P.got[g][0] + P.got[g][1], v: free || n < EPS ? 1 : (P.got[g][0] + P.got[g][1]) / n }]; })); F.power = P;
   F.serv.courant = { cap: P.ready, need: pass ? F.serv.courant.need : P.need, home, load: 1, cov: P.groups.maisons.v };
-  if (!free && P.short > EPS) for (const b of users) { const g = groupOf(def(b)); const x = sure(b); const y = load(b) - x; const r0 = asks[g][0] > EPS ? P.got[g][0] / asks[g][0] : 1; const r1 = asks[g][1] > EPS ? P.got[g][1] / asks[g][1] : 1; const v = x * r0 + y * r1; if (v < load(b) - 1e-9 && (!serv.has(b.id) || v < serv.get(b.id).v)) serv.set(b.id, { v, k: 'courant' }); }
+  if (!free && P.short > EPS) for (const b of users) { if (feeds.has(b)) { const v = load(b) * P.firstGot; if (v < load(b) - 1e-9) serv.set(b.id, { v, k: 'courant' }); continue; } const g = groupOf(def(b)); const x = sure(b); const y = load(b) - x; const r0 = asks[g][0] > EPS ? P.got[g][0] / asks[g][0] : 1; const r1 = asks[g][1] > EPS ? P.got[g][1] / asks[g][1] : 1; const v = x * r0 + y * r1; if (v < load(b) - 1e-9 && (!serv.has(b.id) || v < serv.get(b.id).v)) serv.set(b.id, { v, k: 'courant' }); }
   const w = P.soft > EPS ? P.softGot / P.soft : 1; if (w < 1 - 1e-9) for (const b of extra) { const v = load(b) * w; if (!serv.has(b.id) || v < serv.get(b.id).v) serv.set(b.id, { v, k: 'surplus' }); }
 }
 const SITE_POWER = 3; // courant du chantier, par étape déjà franchie

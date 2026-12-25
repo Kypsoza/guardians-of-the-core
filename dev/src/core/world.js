@@ -195,3 +195,14 @@ export function suggest(S, type, c0 = OFF + 11, r0 = OFF + 17, ignoreId = 0) {
   list.sort((a, b) => a[0] - b[0]); for (const [, c, r] of list.slice(0, 40)) if (connection(S, c, r, occ, w)) return { c, r };
   return null;
 }
+
+/** La place existe, mais des bâtiments ferment le passage. Renvoie ceux qu'il faut bouger pour poser ce modèle, ou null si aucune place n'existe. */
+export function walled(S, type) {
+  const occ = occupancy(S); const t = terrain(S.seed); const w = sizeOf(type); const spots = new Map(); const kept = new Set(S.buildings.filter((b) => BUILDINGS[b.type].fixed || BUILDINGS[b.type].monument).map((b) => b.id));
+  for (let r = 0; r < N - 1; r += 1) for (let c = 0; c < N - 1; c += 1) if (!groundError(S, type, c, r, occ, w)) for (const [x, y] of around(c, r, w)) if (inside(x, y)) spots.set(key(x, y), [c, r]);
+  if (!spots.size) return null; const roads = network(S.roads); const best = new Map([...roads].map((k) => [k, 0])); const from = new Map(); const queue = [[...roads], []]; // un bâtiment à traverser compte pour 1, le terrain libre pour 0
+  for (let n = 0; n < queue.length && n < 12; n += 1) for (const k of queue[n]) { if (best.get(k) !== n) continue;
+    if (spots.has(k)) { const ids = new Set(); for (let p = k; p !== undefined; p = from.get(p)) if (occ.has(p) && !roads.has(p)) ids.add(occ.get(p)); const [c, r] = spots.get(k); return { c, r, ids: [...ids] }; }
+    const x = k % N; const y = (k - x) / N; for (const [dx, dy] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) { const nx = x + dx; const ny = y + dy; const nk = key(nx, ny); if (!inside(nx, ny) || t[nk] === 'eau' || inSite(S, nx, ny) || !mine(S, nx, ny)) continue; const o = occ.get(nk); if (o && kept.has(o)) continue; const v = n + (o && o !== occ.get(k) ? 1 : 0); if (v < (best.get(nk) ?? Infinity)) { best.set(nk, v); from.set(nk, k); (queue[v] ||= []).push(nk); } } }
+  return null;
+}

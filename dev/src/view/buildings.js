@@ -303,10 +303,10 @@ const YARD = {
 const PROP = { 'ind/detail-tank-large': { h: 1.1 }, 'fac/hopper-high-square': { h: 1.5 }, 'fac/crane': { h: 2.2 }, 'fac/box-large': { w: 0.6 }, 'p/olive': { s: 0.9 }, 'p/plane': { s: 0.9 }, 'p/lavender': { s: 0.45 }, 'p/pylon': { s: 0.8 } };
 /** Un bâtiment dessiné pour 2 cases en occupe 3 ou 4 : il grandit, et sa cour se remplit. Les véhicules gardent leur taille. */
 function spread(P, wide, b) {
-  const k = GROW[wide]; const off = wide === 3 ? -0.42 : -0.5; const out = wide - 0.62;
+  const k = GROW[wide]; const off = wide === 3 ? -0.42 : -0.5; const out = wide - 0.62; const lay = wide - 0.95; // un conteneur couché reste dans la clôture
   for (const p of P) { const [m, , , o] = p; if (/^p\/(plot|garden)/.test(m)) { p[0] = m.replace(/^p\/(plot|garden)/, `p/$1${wide === 3 ? 'M' : 'L'}`); continue; } p[1] = p[1] * k + off; p[2] = p[2] * k + off; const g = VEHICLE.test(m) ? 1 : k; p[3] = { ...o, y: (o.y || 0) * k, ...(o.w ? { w: o.w * g } : o.h ? { h: o.h * g } : { s: (o.s || 1) * g }) }; }
   const [a, c, d] = YARD[BUILDINGS[b.type].cat] || YARD.industrie; const size = (m, x) => ({ ...(PROP[m] || { w: 1 }), ...x });
-  P.push([a, out, -out + 0.7, size(a, { rot: Math.PI / 2 })], [c, out, 0.55, size(c)], [d, -out + 0.4, out, size(d)], [a, 0.4, out, size(a)]); if (b.lvl >= 6) P.push([c, out, out, size(c)]);
+  P.push([a, lay, -out + 0.9, size(a, { rot: Math.PI / 2 })], [c, lay, 0.75, size(c)], [d, -out + 0.4, out - 0.1, size(d)], ...(BUILDINGS[b.type].cat === 'extraction' ? [] : [[a, 0.3, lay, size(a)]])); if (b.lvl >= 6) P.push([c, lay, lay, size(c)]);
 }
 /** Sorties de fumée d'un bâtiment, à sa taille. */
 export function smokeOf(b) { const l = SMOKE[b.type]; if (!l || !b.w || b.w === 2 || b.type === 'nucleaire') return l; const k = GROW[b.w]; const off = b.w === 3 ? -0.42 : -0.5; return l.map(([x, y, z]) => [x * k + off, y * k, z * k + off]); }

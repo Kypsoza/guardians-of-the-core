@@ -14,6 +14,9 @@ export const MORE12 = {
   impression: ['Atelier 3D', '3D print shop'], d_impression: ['Imprime des pièces mécaniques, sans acier ni outils.', 'Prints machine parts, without steel or tools.'],
   serre: ['Serre verticale', 'Vertical greenhouse'], d_serre: ['Du blé partout, même sans terre fertile. Demande du courant.', 'Wheat anywhere, even without fertile soil. Needs power.'],
   d_ferme: ['Des champs tout autour de la ferme. Elle demande une bonne terre et de la place.', 'Fields all around the farmhouse. It needs good soil and room.'], d_batterie: ['Gardent le courant en trop et le rendent quand il en manque. Faites avec du lithium.', 'Store spare power and give it back when it runs short. Made with lithium.'],
+  from_to: ['{a} à {b}', '{a} to {b}'],
+  el_order_d: ['Quand le courant manque, on sert dans cet ordre. Les mines qui nourrissent tes centrales passent toujours avant.', 'When power runs short, it is shared in this order. Mines that feed your plants always come first.'],
+  way_shut: ['Tu as de la place, mais aucun passage pour la route. Déplace ce bâtiment : {x}.', 'You have room, but no way through for a road. Move this building: {x}.'],
   // Marché
   commerce: ['Marché', 'Market'], mk_d: ['Les prix bougent tout seuls. Trois villes voisines vendent et achètent aussi.', 'Prices move on their own. Three neighbouring towns buy and sell too.'], mk_hot: ['Les voisins cherchent', 'Neighbours are looking for'], mk_all: ['Voir tous les produits', 'See all products'], mk_mine: ['Tes produits', 'Your products'],
   mk_up: ['prix haut', 'high price'], mk_down: ['prix bas', 'low price'], mk_flat: ['prix normal', 'normal price'], mk_price: ['Prix de vente', 'Selling price'], mk_buy: ['Prix d’achat', 'Buying price'], mk_curve: ['Prix des vingt dernières minutes', 'Price over the last twenty minutes'],

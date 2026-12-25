@@ -3,7 +3,7 @@
 import * as C from '../src/core/commands.js';
 import * as E from '../src/core/economy.js';
 import { BUILDINGS, RES, RES_KEYS, TECHS, JOBS, STAGES, LAND_KEYS, PROGRAMS, SERVICES, SERVICE_KEYS } from '../src/core/data.js';
-import { suggest, terrain, footprint, key, zoneOpen, zoneContent, ZONES } from '../src/core/world.js';
+import { suggest, walled, terrain, footprint, key, zoneOpen, zoneContent, ZONES } from '../src/core/world.js';
 import { pending, choices } from '../src/core/levels.js';
 import { PROJECTS, PROJECT_KEYS, SITES, SITE_KEYS, CREW, CREW_KEYS } from '../src/core/chapters.js';
 import { editLots, setTax, nextLot } from '../src/core/town.js';
@@ -21,6 +21,7 @@ function place(S, type) {
   if (type !== 'entrepot' && Object.values(BUILDINGS[type].mats || {}).some((q) => q > E.storeCap(S))) { const q = grow(S, 'entrepot'); if (q.ok) return q; }
   const can = C.canPay(S, BUILDINGS[type].cost, BUILDINGS[type].mats); if (can.error) { afford(S, can); if (can.error === 'matiere' && S.flow.r[can.res].made < 0.5 && makerOf(S, can.res) !== type && !RES[can.res].part) { const f = bottleneck(S, can.res); if (f.build) { const q = grow(S, f.build); if (q.ok) return q; } } if (C.canPay(S, BUILDINGS[type].cost, BUILDINGS[type].mats).error) return can; }
   let p = suggest(S, type); if (!p && kind) { const t = terrain(S.seed); const on = (b) => footprint(b.c, b.r, b.w || 2).filter(([c, r]) => t[key(c, r)] === kind).length; const sq = S.buildings.filter((b) => b.type !== type && !BUILDINGS[b.type].fixed && on(b) > 1).sort((a, b) => on(b) - on(a) || C.levelOf(a) - C.levelOf(b))[0]; if (sq) { C.demolish(S, sq.id); p = suggest(S, type); } } // un gisement occupé : on libère la place
+  if (!p) for (const id of walled(S, type)?.ids || []) { const b = S.buildings.find((x) => x.id === id); const q = b && suggest(S, b.type, b.c, b.r, id); if (q && C.move(S, id, q.c, q.r).ok) C.pave(S, b); else if (b) C.demolish(S, id); p = suggest(S, type); if (p) break; } // la ville a fermé son propre passage
   if (!p) { const z = buyLand(S, kind); if (z.ok || kind) return z; const many = (b) => S.buildings.filter((x) => x.type === b.type).length > 2; const load = (b) => S.flow.b.get(b.id)?.x ?? 1; // carte pleine : on libère la place la moins utile
     const old = S.stage < STAGES.length ? S.buildings.find((b) => b.type === 'residence' && b.lvl === 1) : alive(S, type).length < 2 ? S.buildings.filter((b) => BUILDINGS[b.type].out && many(b) && load(b) < 0.5).sort((a, b) => load(a) - load(b))[0] : null; if (!old || type === 'residence') return z; p = { c: old.c, r: old.r }; C.demolish(S, old.id); } const r = C.build(S, type, p.c, p.r); if (r.ok) C.pave(S, r.b); return r;
 }

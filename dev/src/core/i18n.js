@@ -158,6 +158,7 @@ Object.assign(T, MORE, MORE8, MORE9, MORE10, MORE11, MORE12);
 let lang = 0;
 export const setLang = (l) => { lang = l === 'en' ? 1 : 0; if (typeof document !== 'undefined') document.documentElement.lang = l === 'en' ? 'en' : 'fr'; };
 export const getLang = () => (lang ? 'en' : 'fr');
+for (const v of Object.values(T)) if (/ [:?!;%]/.test(v?.[0] || '')) v[0] = v[0].replace(/ (?=[:?!;%])/g, '\u00a0'); // la ponctuation française ne part jamais seule à la ligne
 export const t = (k, v) => { const s = T[k]?.[lang] ?? k; return v ? s.replace(/\{(\w+)\}/g, (_, x) => v[x] ?? '') : s; };
 export const num = (n, d = 0) => { const v = Math.abs(n) < 0.5 / 10 ** d ? 0 : n; return v.toLocaleString(lang ? 'en-GB' : 'fr-FR', { maximumFractionDigits: d }); };
 export const short = (n) => (Math.abs(n) >= 1e7 ? `${num(n / 1e6)} M` : Math.abs(n) >= 1e5 ? `${num(n / 1e3)} k` : num(Math.floor(n)));

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import * as C from '../src/core/commands.js';
 import * as E from '../src/core/economy.js';
 import { pack, open } from '../src/core/save.js';
-import { zoneOpen, zoneContent, suggest, mine, ZONES, terrain, placeError } from '../src/core/world.js';
+import { walled, network, zoneOpen, zoneContent, suggest, mine, ZONES, terrain, placeError } from '../src/core/world.js';
 import { BUILDINGS, LANDS, LAND_KEYS, PARTS, STAGES, RES, MAX_LEVEL, LEVEL, SCIENTISTS, N, zonePrice } from '../src/core/data.js';
 import { zoneFor, hasLand, currentGoal, GOALS } from '../src/core/goals.js';
 
@@ -62,4 +62,10 @@ test('Pause des autres territoires : seul le pays affiché avance, sans matière
 test('Difficulté : un manque long vide la ville en mode exigeant, pas en mode normal, et une correction ramène tout le monde', () => {
   const low = {}; for (const mode of ['detente', 'normal', 'expert']) { const S = C.newGame({ village: true, seed: 7, mode }); S.credits = 1e6; S.relief = 1e9; const cook = S.buildings.filter((b) => BUILDINGS[b.type].out?.repas); for (const b of cook) b.paused = true; S.stock.repas = 0; const ev = run(S, 900); low[mode] = S.occ; assert.equal(ev.some((e) => e.type === 'depart'), mode === 'expert'); for (const b of cook) b.paused = false; S.stock.ble = 60; S.stock.repas = 60; run(S, 600); assert.ok(S.occ > 0.95, mode); }
   assert.ok(low.expert < 0.35 && low.normal >= 0.6 && low.detente >= 0.8, JSON.stringify(low));
+});
+
+test('Ville fermée : le jeu trouve le bâtiment qui bouche le passage', () => {
+  const S = C.newGame({ village: false, seed: 7 }); assert.ok(walled(S, 'residence')); S.credits = 1e7; const p = suggest(S, 'residence'); const free = walled(S, 'residence'); assert.deepEqual(free.ids, []); assert.ok(p);
+  const roads = new Set(S.roads); const ring = new Set(); for (const k of [...network(S.roads)]) for (const d of [1, -1, N, -N]) if (!roads.has(k + d)) ring.add(k + d); let id = 5000; for (const k of ring) S.buildings.push({ id: id++, type: 'residence', c: k % N, r: Math.floor(k / N), lvl: 1, act: 1, w: 1 });
+  assert.equal(suggest(S, 'residence'), null); const w = walled(S, 'residence'); assert.equal(w.ids.length, 1); S.buildings = S.buildings.filter((b) => b.id !== w.ids[0]); assert.ok(suggest(S, 'residence'));
 });
