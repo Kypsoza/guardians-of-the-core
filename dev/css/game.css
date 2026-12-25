@@ -195,3 +195,5 @@ button.ask { width: 44px; height: 44px; flex: none; border-radius: 50%; backgrou
 .tall #panel { max-height: min(72dvh, 680px); } .tcard { position: sticky; bottom: -10px; z-index: 2; box-shadow: 0 -6px 18px #12284a26; }
 #arcade:not([hidden]) ~ #finger { display: none; }
 @media (orientation: portrait) and (max-width: 899px) { .tall #toasts { top: calc(62px + var(--sat)); } }
+.picks { display: grid; gap: 10px; }
+@media (orientation: landscape) and (max-height: 480px) { #mbox:has(.picks) { width: min(700px, 100%); padding: 14px 18px; gap: 9px; } .picks { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); } #mbox:has(.picks) .stars .ic { width: 38px; height: 38px; } .tcard { position: static; } }

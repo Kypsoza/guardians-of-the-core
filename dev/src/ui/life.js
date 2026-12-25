@@ -2,7 +2,7 @@
 import { ic } from './icons.js';
 import { FACES, crewFace, councilFace } from './faces.js';
 import { btn, fmtTime } from './panels.js';
-import { t, num } from '../core/i18n.js';
+import { t, num, getLang } from '../core/i18n.js';
 import * as Mood from '../core/mood.js';
 import * as Laws from '../core/laws.js';
 import { ASKS, gainsOf, canPick } from '../core/choices.js';
@@ -13,7 +13,7 @@ import { BUILDINGS } from '../core/data.js';
 // --- Effets écrits en clair : vert ce qui aide, rouge ce qui coûte
 const DOWN = { charges: 1, equipe: 1, conso: 1, air: 1 }; const BAD_UP = { table: 1, usure: 1 };
 /** Une pastille par effet. `v` positif aide la ville, sauf pour les repas et l'entretien. */
-export const effects = (p) => Object.entries(p || {}).map(([k, v]) => { const good = BAD_UP[k] ? v < 0 : v > 0; const n = k === 'joie' ? Math.abs(Math.round(v)) : `${num(Math.abs(v) * 100)} %`; const sign = (DOWN[k] ? -v : v) > 0 ? '+' : '−'; return `<span class="fx ${good ? 'up' : 'dn'}">${t(`k_${k}`)} ${sign}${n}</span>`; }).join('');
+export const effects = (p) => Object.entries(p || {}).map(([k, v]) => { const good = BAD_UP[k] ? v < 0 : v > 0; const n = k === 'joie' ? Math.abs(Math.round(v)) : `${num(Math.abs(v) * 100)}${getLang() === 'fr' ? ' %' : '%'}`; const sign = (DOWN[k] ? -v : v) > 0 ? '+' : '−'; return `<span class="fx ${good ? 'up' : 'dn'}">${t(`k_${k}`)} ${sign}${n}</span>`; }).join('');
 
 // --- Visage
 const MOUTH = { fete: 'M9 18c3 8 11 8 14 0z', bien: 'M10 19c3 4 9 4 12 0', moyen: 'M11 20h10', triste: 'M10 22c3-4 9-4 12 0', colere: 'M10 23c3-5 9-5 12 0' }; const TINT = { fete: '#ffd23f', bien: '#8fdc7f', moyen: '#ffe08a', triste: '#ffb27a', colere: '#ff8a75' };
@@ -49,7 +49,7 @@ function deal(S, o) {
 }
 /** Fenêtre d'une décision : qui parle, ce qui se passe, et ce que coûte chaque réponse avant de choisir. */
 export function askModal(S) {
-  const { id } = S.ask; const A = ASKS[id]; return `<div class="ihead"><div class="face">${whoFace(A.who)}</div><div><small>${t(A.who)}</small><h2>${t(`aq_${id}`)}</h2></div></div><p>${t(`ad_${id}`)}</p>${A.opts.map((o, n) => { const can = canPick(S, o); return `<button type="button" class="choice" data-a="decide" data-v="${n}" ${can.error ? 'disabled' : ''}><b>${t(`a${n}_${id}`)}</b><span class="fxs">${o.risk ? `<span class="fx risk">${t('as_risk', { x: t(`rk_${wordOf(o.risk)}`) })}</span><span class="alt"><small>${t('as_if')}</small>${deal(S, o.win)}</span><span class="alt"><small>${t('as_else')}</small>${deal(S, o.lose)}</span>` : deal(S, o)}</span>${can.error ? `<small class="neg">${t('as_lack')}</small>` : ''}</button>`; }).join('')}`;
+  const { id } = S.ask; const A = ASKS[id]; return `<div class="ihead"><div class="face">${whoFace(A.who)}</div><div><small>${t(A.who)}</small><h2>${t(`aq_${id}`)}</h2></div></div><p>${t(`ad_${id}`)}</p><div class="picks">${A.opts.map((o, n) => { const can = canPick(S, o); return `<button type="button" class="choice" data-a="decide" data-v="${n}" ${can.error ? 'disabled' : ''}><b>${t(`a${n}_${id}`)}</b><span class="fxs">${o.risk ? `<span class="fx risk">${t('as_risk', { x: t(`rk_${wordOf(o.risk)}`) })}</span><span class="alt"><small>${t('as_if')}</small>${deal(S, o.win)}</span><span class="alt"><small>${t('as_else')}</small>${deal(S, o.lose)}</span>` : deal(S, o)}</span>${can.error ? `<small class="neg">${t('as_lack')}</small>` : ''}</button>`; }).join('')}</div>`;
 }
 export function askResult(S, r) { const o = ASKS[r.id].opts[r.n]; const x = o.risk ? (r.won ? o.win : o.lose) : o; return `<h2>${t(r.won ? 'as_win' : 'as_lose')}</h2><p>${t(`a${r.n}_${r.id}`)}</p><div class="fxs big">${deal(S, x)}</div><button type="button" class="btn main wide" data-a="closemodal">${t('ok')}</button>`; }
 
@@ -60,7 +60,7 @@ export const gameOffer = (S) => { const { id } = S.play; const w = GAMES[id].who
 /** Fin d'un mini-jeu : étoiles, record, puis une récompense au choix. */
 export function gameEnd(S, k, n, score, best) {
   const pay = n > 0 && paid(S, k); const wait = (S.nextPrize || 0) - S.time; const prize = (p) => { const g = prizeOf(S, n, p); return `<button type="button" class="choice" data-a="prize" data-v="${p}" data-w="${k}:${n}"><b>${ic({ chantier: 'site', argent: 'credits', recherche: 'pr' }[p])}${t(`gm_p_${p}`)}</b><span class="fxs">${g.cr ? `<span class="fx up">+${num(g.cr)}</span>` : g.pr ? `<span class="fx up">+${num(g.pr)}</span>` : `${effects(g.perk)}<small>${t('as_for', { n: g.min })}</small>`}</span></button>`; };
-  return `<h2 class="gend">${t(n ? `gm_win${n}` : 'gm_lose')}</h2>${stars(n)}<p>${n ? `${t(best ? 'gm_new' : 'gm_best', { n: num(score) })}${best ? ` : ${num(score)}` : ''}` : t('gm_lose_d')}</p>${pay ? `<h3>${t('gm_prize')}</h3>${PRIZES.map(prize).join('')}` : `${n && wait > 0 ? `<p class="hintt">${t('gm_nopay', { x: fmtTime(Math.max(60, wait)) })}</p>` : ''}<button type="button" class="btn main wide" data-a="game" data-v="${k}">${t('gm_again')}</button><button type="button" class="btn soft wide" data-a="closemodal">${t('gm_quit')}</button>`}`;
+  return `<h2 class="gend">${t(n ? `gm_win${n}` : 'gm_lose')}</h2>${stars(n)}<p>${n ? `${best ? `${t('gm_new')} · ${num(score)}` : t('gm_best', { n: num(S.scores[k][1]) })}` : t('gm_lose_d')}</p>${pay ? `<h3>${t('gm_prize')}</h3><div class="picks">${PRIZES.map(prize).join('')}</div>` : `${n && wait > 0 ? `<p class="hintt">${t('gm_nopay', { x: fmtTime(Math.max(60, wait)) })}</p>` : ''}<button type="button" class="btn main wide" data-a="game" data-v="${k}">${t('gm_again')}</button><button type="button" class="btn soft wide" data-a="closemodal">${t('gm_quit')}</button>`}`;
 }
 export function gamesPage(S) {
   const room = S.buildings.some((b) => b.type === 'musee' && !b.far); const offer = S.play ? `<div class="box"><b>${t('gm_offer', { x: first(GAMES[S.play.id].who) })}</b><p>${t(`g_t_${S.play.id}`)}</p>${btn('game', t('gm_go'), { v: S.play.id, cls: 'main' })}</div>` : '';
