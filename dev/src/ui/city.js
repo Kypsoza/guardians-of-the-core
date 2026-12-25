@@ -63,8 +63,8 @@ export function moneyPage(S) {
   const left = C.advanceLeft(S); const take = Math.min(MONEY.advanceStep * (1 + S.stage), left); const ready1 = C.redressReady(S); const net = S.flow.net;
   return `<div class="lead"><span class="big ${net < 0 ? 'neg' : 'pos'}">${ic('credits')}${signed(net)} ${t('permin')}</span></div>${net < 0 && S.credits < 200 ? `<div class="why warn"><p>${t(S.mode === 'expert' ? 'broke_x' : 'broke_n')}</p></div>` : ''}
     ${taxRows(S)}
-    <h3>${t('earn')}</h3><ul class="rows">${row('tax_h', m.homes, true)}${row('tax_e', m.firms, true)}${row('m_sales', m.sales, true)}${row('m_ships', Math.max(0, m.ships))}</ul>
-    <h3>${t('spend')}</h3><ul class="rows">${row('m_charges', -m.charges, true)}${row('m_buys', -m.buys)}${row('m_ships', Math.min(0, m.ships))}${row('m_repay', -m.repay)}</ul>
+    <h3>${t('earn')}</h3><ul class="rows">${row('tax_h', m.homes, true)}${row('tax_e', m.firms, true)}${row('m_sales', m.sales, true)}${row('m_ships', Math.max(0, m.ships))}${row('m_power', Math.max(0, m.power))}</ul>
+    <h3>${t('spend')}</h3><ul class="rows">${row('m_charges', -m.charges, true)}${row('m_buys', -m.buys)}${row('m_ships', Math.min(0, m.ships))}${row('m_power', Math.min(0, m.power))}${row('m_repay', -m.repay)}</ul>
     ${S.land ? `<p class="hintt">${t('land_share')}</p>` : `<div class="box"><b>${t('advance')}</b><p>${S.advance > 0 ? t('loan_due', { n: num(S.advance) }) : t('loan_d')}</p><div class="acts">${btn('advance', t('take', { n: num(take) }), { cls: 'soft', off: left < 1 })}</div></div>${ready1 || S.redress ? `<div class="box"><b>${t('redress')}</b><p>${S.redress ? t('redress_on', { n: num(S.redress) }) : t('redress_d', { n: MODES[S.mode].redress })}</p>${ready1 ? btn('redress', t('start'), { cls: 'main' }) : ''}</div>` : ''}`}${alerts(S).length ? `<h3>${t('watch')}</h3>${alertRows(S)}` : ''}`;
 }
 

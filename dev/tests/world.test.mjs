@@ -13,14 +13,14 @@ const add = (S, type, extra = {}) => { const p = suggest(S, type); assert.ok(p, 
 const run = (S, s) => { const ev = []; for (let i = 0; i < s; i += 1) ev.push(...E.step(S)); return ev; };
 
 test('Zones : on n\'achète que les voisines, le prix monte, et on ne bâtit que chez soi', () => {
-  const S = rich(); const far = 0; assert.ok(!zoneOpen(S, far)); assert.equal(C.buyZone(S, far).error, 'zone'); assert.equal(C.nextZonePrice(S), zonePrice(0)); assert.equal(placeError(S, 'residence', 2, 2), 'zone');
-  assert.ok(C.buyZone(S, 1).ok); assert.ok(zoneOpen(S, 0)); assert.ok(C.nextZonePrice(S) > zonePrice(0)); S.credits = 1e9; for (let i = 0; i < 40; i += 1) for (let z = 0; z < ZONES; z += 1) if (zoneOpen(S, z)) C.buyZone(S, z); assert.equal(S.zones.length, 12); assert.ok(mine(S, 0, 0) && mine(S, N - 1, N - 1));
+  const S = rich(); const far = 0; assert.ok(!zoneOpen(S, far)); assert.equal(C.buyZone(S, far).error, 'zone'); assert.equal(C.nextZonePrice(S), zonePrice(0)); assert.equal(placeError(S, 'residence', 14, 14), 'zone');
+  assert.ok(C.buyZone(S, 8).ok); assert.ok(zoneOpen(S, 7)); assert.ok(C.nextZonePrice(S) > zonePrice(0)); S.credits = 1e9; for (let i = 0; i < 40; i += 1) for (let z = 0; z < ZONES; z += 1) if (zoneOpen(S, z)) C.buyZone(S, z); assert.equal(S.zones.length, 32); assert.ok(mine(S, 0, 0) && mine(S, N - 1, N - 1));
 });
 test('Zones : chaque matière nouvelle se trouve à un achat du départ, et la zone conseillée en contient', () => {
   for (let seed = 1; seed <= 200; seed += 1) { const S = C.newGame({ village: true, seed }); for (const k of ['cuivre', 'charbon', 'sable']) { assert.ok(!hasLand(S, k)); const z = zoneFor(S, k); assert.ok(zoneContent(seed, z)[k] >= 6, `graine ${seed} ${k}`); } assert.ok(terrain(seed).filter((k) => k === 'champ').length > 40); }
 });
 test('Chaque matière a une usine, chaque pièce du chantier a son pays, avant l\'étape qui la demande', () => {
-  for (const r of Object.keys(RES)) assert.ok(Object.values(BUILDINGS).some((d) => d.out?.[r]), r);
+  for (const r of Object.keys(RES)) assert.ok(Object.values(BUILDINGS).some((d) => d.out?.[r] || d.waste?.[r]), r);
   STAGES.forEach((st, i) => { for (const r of Object.keys(st.need)) { const land = PARTS[r]?.land; if (land) assert.ok(LANDS[land].from <= i, `${st.id} ${land}`); else assert.ok(Object.values(BUILDINGS).some((d) => d.out?.[r] && (d.from || 0) <= i), `${st.id} ${r}`); } });
 });
 test('Pays : le directeur transforme les matières envoyées, sans dépasser le besoin du chantier', () => {

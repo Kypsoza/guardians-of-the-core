@@ -2,7 +2,7 @@
 import { BUILDINGS, NEEDS, SERVICES, SERVICE_KEYS, JOBS, PARTS, LANDS, SCIENTISTS, N, RES, RES_KEYS } from './data.js';
 import { terrain, mine, zoneOpen, zoneContent, zoneBox, ZONES } from './world.js';
 import { PROJECTS, SITE_KEYS, MISSIONS_FOR_CITIES, CITIES_FOR_END } from './chapters.js';
-import { capFor, safeCap, running, def, reserveOf } from './economy.js';
+import { capFor, safeCap, running, def, reserveOf, steady } from './economy.js';
 
 const SOON = 12; // minutes de repas restantes avant de prévenir
 const count = (S, type) => S.buildings.filter((b) => b.type === type && !b.far).length;
@@ -15,7 +15,7 @@ const folk = (id, lvl) => ({ id, lvl, open: 'habitants', done: (S) => S.building
 export const GOALS = [
   { id: 'b_residence', quarter: true, done: (S) => S.lots.length >= 16 || count(S, 'residence') >= 6 }, built('ferme'), built('cuisine'), built('marche'), built('carriere'),
   built('scierie'), built('pompe'), { id: 'j1', open: 'chantier', done: (S) => S.stage >= 1 },
-  { id: 'b_centrale', build: 'centrale', done: (S) => S.buildings.some((b) => def(b).serv?.courant && !b.far) }, built('menuiserie'), { id: 'tech', open: 'habitants', done: (S) => S.buildings.some((b) => b.lvl > 1 && b.type === 'residence') },
+  { id: 'b_centrale', build: 'biomasse', done: (S) => S.buildings.some((b) => def(b).serv?.courant && !b.far) }, built('menuiserie'), { id: 'tech', open: 'habitants', done: (S) => S.buildings.some((b) => b.lvl > 1 && b.type === 'residence') },
   { id: 'j2', open: 'chantier', done: (S) => S.stage >= 2 }, built('labo'), built('cimenterie'), { id: 'recherche', open: 'recherche', done: (S) => S.techs.length >= 1 },
   { id: 'j3', open: 'chantier', done: (S) => S.stage >= 3 }, built('mine_fer'), built('tri'), built('maintenance'), built('acierie'),
   { id: 'equipe', open: 'habitants', done: (S) => S.buildings.some((b) => b.type === 'acierie') && S.flow?.jobs.t.have >= 8 },
@@ -42,16 +42,25 @@ export function zoneFor(S, kind) {
 }
 /** Bâtiment à ajouter en premier pour produire davantage d'une ressource : remonte jusqu'au vrai maillon faible. */
 export function bottleneck(S, r, F = S.flow) {
-  for (const b of S.buildings) { if (!running(b) || !def(b).out?.[r]) continue; const f = F.b.get(b.id); const u = f?.causes[0]; if (u?.k === 'usure') return serviceFix(S, 'entretien'); if (u?.k === 'travail' && u.v < 0.7 && !S.land && Object.keys(def(b).jobs || {}).some((j) => F.jobs[j].need > F.jobs[j].have + 0.5 && j !== 'o')) return { open: 'habitants', res: r }; const s = f?.causes.find((x) => SERVICES[x.k]); if (s && s.v < 0.95) return serviceFix(S, s.k); const c = f?.causes.find((x) => x.k === 'intrant'); if (c && c.v < 0.95) return bottleneck(S, c.res, F); }
+  for (const b of S.buildings) { if (!running(b) || !def(b).out?.[r]) continue; const f = F.b.get(b.id); const u = f?.causes[0]; if (u?.k === 'usure') return serviceFix(S, 'entretien'); if (u?.k === 'travail' && u.v < 0.7 && !S.land && Object.keys(def(b).jobs || {}).some((j) => F.jobs[j].need > F.jobs[j].have + 0.5 && j !== 'o')) return { open: 'habitants', res: r }; const s = f?.causes.find((x) => SERVICES[x.k] && x.k !== 'courant' || x.k === 'courant' && x.v < 0.6); if (s && s.v < 0.95) return serviceFix(S, s.k); const c = f?.causes.find((x) => x.k === 'intrant'); if (c && c.v < 0.95) return bottleneck(S, c.res, F); }
   if (PARTS[r] && !S.land) return { open: 'pays', land: PARTS[r].land, res: r }; const type = makerOf(S, r); const idle = S.buildings.find((b) => b.type === type && !running(b) && !b.far);
   return idle ? { idle: idle.id, res: r } : groundOf(type) && !hasLand(S, groundOf(type)) ? { zone: groundOf(type), res: r } : { build: type, res: r };
 }
 /** Bâtiment qui fabrique une ressource sur ce territoire. */
-export const makerOf = (S, r) => Object.keys(BUILDINGS).find((k) => BUILDINGS[k].out?.[r] && (S.land ? !BUILDINGS[k].partner && (BUILDINGS[k].land || S.land) === S.land : !BUILDINGS[k].land));
+export const makerOf = (S, r) => Object.keys(BUILDINGS).find((k) => (BUILDINGS[k].out?.[r] || BUILDINGS[k].waste?.[r]) && (S.land ? !BUILDINGS[k].partner && (BUILDINGS[k].land || S.land) === S.land : !BUILDINGS[k].land));
 /** Remède à un service saturé : relancer une installation arrêtée, sinon en construire une. */
-export function serviceFix(S, k) { const off = S.buildings.find((b) => def(b).serv?.[k] && !running(b) && !b.far); return off ? { idle: off.id } : { build: SERVICES[k].maker }; }
+export function serviceFix(S, k) { const off = S.buildings.find((b) => def(b).serv?.[k] && !running(b) && !b.far); return off ? { idle: off.id } : { build: k === 'courant' ? plantFor(S) : SERVICES[k].maker }; }
+/** Centrale qui convient à ce moment de la partie : celle dont la ville produit déjà le combustible, sans dépasser ce qu'elle récolte. */
+export function plantFor(S) { const F = S.flow; const rich = (r, n) => F.r[r].cap > F.r[r].demand + n || S.stock[r] > 60 && F.r[r].cap > 0; if (S.stage >= 7 && rich('combustible', 0.3)) return 'nucleaire'; if (S.stage >= 6 && rich('gaz', 3)) return 'gaz'; if (S.stage >= 5 && rich('charbon', 3)) return 'centrale'; return 'biomasse'; }
 /** Produits dont la place est prise et que la ville n'utilise pas assez vite : leurs usines ralentissent. */
 export const fullOf = (S) => RES_KEYS.filter((r) => !RES[r].part && capFor(S, r) && S.stock[r] >= capFor(S, r) - 0.5 && S.flow.r[r].cap > S.flow.r[r].demand + 0.5);
+/** Courant : une coupure tout de suite, un combustible qui manque, ou une ville qui vit surtout de l'achat. */
+function powerAlerts(S, F, A) {
+  const P = F.power; const dry = Object.keys(P.dry)[0]; const trip = S.buildings.find((b) => b.trip); if (trip) A.push({ id: 'reacteur', big: true, n: 1, at: trip.id, fix: { idle: trip.id } });
+  if (dry) A.push({ id: 'fuel', res: dry, big: P.short > 0.05, n: Math.round(P.dry[dry].v * 100), fix: bottleneck(S, dry) });
+  if (P.short > 0.05 && !(S.relief > 0)) A.push({ id: 'courant', big: S.sat.courant < NEEDS.low, n: Math.ceil(P.short), min: Math.ceil(S.relief / 60), fix: serviceFix(S, 'courant') });
+  const old = S.buildings.find((b) => b.old); if (old) A.push({ id: 'choix_centrale', big: old.free < 600, n: S.buildings.filter((b) => b.old).length, at: old.id, min: Math.max(1, Math.ceil((old.free || 0) / 60)), fix: { idle: old.id } });
+}
 export function alerts(S) {
   const F = S.flow; const A = []; if (!F) return A;
   if (S.sat.repas < NEEDS.ok || (F.r.repas.made < F.r.repas.demand - 0.05 && (S.stock.repas < reserveOf(S, 'repas') * 0.4 || S.stock.repas / (F.r.repas.demand - F.r.repas.made) < SOON))) A.push({ id: 'repas', soon: S.sat.repas >= NEEDS.ok, big: S.sat.repas < NEEDS.low, n: Math.round(S.sat.repas * 100), min: Math.max(1, Math.round(S.stock.repas / Math.max(0.05, F.r.repas.demand - F.r.repas.made))), fix: bottleneck(S, 'repas') });
@@ -59,7 +68,7 @@ export function alerts(S) {
   if (F.cov.commerce < NEEDS.ok) A.push({ id: 'commerce', n: Math.round(F.cov.commerce * 100), fix: { build: 'marche' } });
   for (const [k, type] of [['sante', 'clinique'], ['savoirs', 'ecole']]) if (F.cov[k] < NEEDS.ok) A.push({ id: k, n: Math.round(F.cov[k] * 100), fix: { build: type } });
   for (const r of ['mobilier', 'vetements', 'electronique']) if (S.sat[r] < NEEDS.ok) A.push({ id: r, n: Math.round(S.sat[r] * 100), fix: bottleneck(S, r) });
-  for (const k of SERVICE_KEYS) { const v = F.serv[k]; if (k !== 'entretien' && v.need > v.cap + 0.05) A.push({ id: k, big: S.sat[k] < NEEDS.low && !(S.relief > 0), n: Math.ceil(v.need - v.cap), min: Math.ceil(S.relief / 60), fix: serviceFix(S, k) }); }
+  for (const k of SERVICE_KEYS) { const v = F.serv[k]; if (k === 'courant') { powerAlerts(S, F, A); continue; } if (k !== 'entretien' && v.need > v.cap + 0.05) A.push({ id: k, big: S.sat[k] < NEEDS.low && !(S.relief > 0), n: Math.ceil(v.need - v.cap), min: Math.ceil(S.relief / 60), fix: serviceFix(S, k) }); }
   const worn = S.buildings.filter((b) => (b.hp ?? 1) < 0.75); if (worn.length && F.serv.entretien.need > F.serv.entretien.cap + 0.05) A.push({ id: 'entretien', big: worn.some((b) => b.hp < 0.5), n: worn.length, fix: serviceFix(S, 'entretien') });
   if (F.airHomes) A.push({ id: 'air', n: F.airHomes, min: Math.round(F.airLost), fix: { build: 'parc' } });
   for (const k of JOBS) if (F.jobs[k].need > F.jobs[k].have + 0.05) A.push({ id: `jobs_${k}`, big: false, n: Math.ceil(F.jobs[k].need - F.jobs[k].have), fix: k === 'o' ? { build: 'residence' } : { open: 'habitants' } });
@@ -96,7 +105,7 @@ export function prereqs(S, st) {
   const links = new Map(mats.filter((m) => !m.ok).flatMap((m) => m.chain).filter((l) => !l.land).map((l) => [l.type, l])); const jobs = {}; const serv = {};
   for (const l of links.values()) { const d = BUILDINGS[l.type]; const miss = l.n ? 0 : 1; for (const [k, n] of Object.entries(d.jobs || {})) jobs[k] = (jobs[k] || 0) + n * miss; for (const [k, n] of Object.entries(d.use || {})) serv[k] = (serv[k] || 0) + n * miss; }
   const row = (k, need, have) => ({ k, need: Math.ceil(need - 0.05), have: Math.floor(have + 0.05), ok: need <= have + 0.05 });
-  const list = { mats, jobs: JOBS.filter((k) => k in jobs).map((k) => row(k, F.jobs[k].need + jobs[k], F.jobs[k].have)), serv: SERVICE_KEYS.filter((k) => k in serv).map((k) => row(k, F.serv[k].need + serv[k], F.serv[k].cap)), cond: [] };
+  const list = { mats, jobs: JOBS.filter((k) => k in jobs).map((k) => row(k, F.jobs[k].need + jobs[k], F.jobs[k].have)), serv: SERVICE_KEYS.filter((k) => k in serv).map((k) => row(k, steady(F, k).need + serv[k], steady(F, k).cap)), cond: [] };
   if (st.service) list.cond.push({ k: st.service, ok: S.buildings.some((b) => def(b).serv?.[st.service] && running(b)) }); if (st.cond === 's') list.cond.push({ k: 's', ok: F.hab[3] >= SCIENTISTS, need: SCIENTISTS, have: Math.floor(F.hab[3]) });
   const all = mats.reduce((n, m) => n + m.got / m.q, 0) / Math.max(1, mats.length); return { ...list, part: all };
 }

@@ -4,9 +4,10 @@ import * as C from '../src/core/commands.js';
 import * as E from '../src/core/economy.js';
 import { BUILDINGS, RES, RES_KEYS, TECHS, JOBS, STAGES, LAND_KEYS, PROGRAMS, SERVICES, SERVICE_KEYS } from '../src/core/data.js';
 import { suggest, terrain, footprint, key, zoneOpen, zoneContent, ZONES } from '../src/core/world.js';
+import { pending, choices } from '../src/core/levels.js';
 import { PROJECTS, PROJECT_KEYS, SITES, SITE_KEYS, CREW, CREW_KEYS } from '../src/core/chapters.js';
 import { editLots, setTax, nextLot } from '../src/core/town.js';
-import { fullOf, groundOf, currentGoal, bottleneck, makerOf, hasLand, serviceFix } from '../src/core/goals.js';
+import { fullOf, groundOf, currentGoal, bottleneck, makerOf, hasLand, serviceFix, plantFor } from '../src/core/goals.js';
 
 const alive = (S, type) => S.buildings.filter((b) => b.type === type && E.running(b));
 function buyLand(S, kind) {
@@ -19,7 +20,7 @@ function place(S, type) {
   if (!C.available(S, type)) return { error: 'plus_tard' }; const kind = groundOf(type); if (kind && !hasLand(S, kind)) return buyLand(S, kind);
   if (type !== 'entrepot' && Object.values(BUILDINGS[type].mats || {}).some((q) => q > E.storeCap(S))) { const q = grow(S, 'entrepot'); if (q.ok) return q; }
   const can = C.canPay(S, BUILDINGS[type].cost, BUILDINGS[type].mats); if (can.error) { afford(S, can); if (can.error === 'matiere' && S.flow.r[can.res].made < 0.5 && makerOf(S, can.res) !== type && !RES[can.res].part) { const f = bottleneck(S, can.res); if (f.build) { const q = grow(S, f.build); if (q.ok) return q; } } if (C.canPay(S, BUILDINGS[type].cost, BUILDINGS[type].mats).error) return can; }
-  let p = suggest(S, type); if (!p && kind) { const t = terrain(S.seed); const on = (b) => footprint(b.c, b.r).filter(([c, r]) => t[key(c, r)] === kind).length; const sq = S.buildings.filter((b) => b.type !== type && !BUILDINGS[b.type].fixed && on(b) > 1).sort((a, b) => on(b) - on(a) || C.levelOf(a) - C.levelOf(b))[0]; if (sq) { C.demolish(S, sq.id); p = suggest(S, type); } } // un gisement occupé : on libère la place
+  let p = suggest(S, type); if (!p && kind) { const t = terrain(S.seed); const on = (b) => footprint(b.c, b.r, b.w || 2).filter(([c, r]) => t[key(c, r)] === kind).length; const sq = S.buildings.filter((b) => b.type !== type && !BUILDINGS[b.type].fixed && on(b) > 1).sort((a, b) => on(b) - on(a) || C.levelOf(a) - C.levelOf(b))[0]; if (sq) { C.demolish(S, sq.id); p = suggest(S, type); } } // un gisement occupé : on libère la place
   if (!p) { const z = buyLand(S, kind); if (z.ok || kind) return z; const many = (b) => S.buildings.filter((x) => x.type === b.type).length > 2; const load = (b) => S.flow.b.get(b.id)?.x ?? 1; // carte pleine : on libère la place la moins utile
     const old = S.stage < STAGES.length ? S.buildings.find((b) => b.type === 'residence' && b.lvl === 1) : alive(S, type).length < 2 ? S.buildings.filter((b) => BUILDINGS[b.type].out && many(b) && load(b) < 0.5).sort((a, b) => load(a) - load(b))[0] : null; if (!old || type === 'residence') return z; p = { c: old.c, r: old.r }; C.demolish(S, old.id); } const r = C.build(S, type, p.c, p.r); if (r.ok) C.pave(S, r.b); return r;
 }
@@ -30,13 +31,13 @@ function quarter(S, n = 6) {
 /** Renforce une production : améliorer d'abord, construire si tout est déjà haut. */
 function grow(S, type) {
   if (type === 'residence') return nextLot(S) ? { error: 'x' } : quarter(S); if (!type) return { error: 'type' }; const list = alive(S, type).filter((b) => !C.canUpgrade(S, b).error || C.canUpgrade(S, b).error !== 'max').sort((a, b) => C.levelOf(a) - C.levelOf(b));
-  const b = list[0]; if (!b || C.canUpgrade(S, b).error === 'recherche' || C.upgradePrice(b) > BUILDINGS[type].cost * 2.2) { const r = place(S, type); if (r.ok || !b) return r; }
+  const b = list[0]; if (!b || C.canUpgrade(S, b).error === 'recherche' ) { const r = place(S, type); if (r.ok || !b) return r; }
   if (type !== 'entrepot' && Object.values(C.upgradeMats(b)).some((q) => q > E.storeCap(S))) { const q = grow(S, 'entrepot'); if (q.ok) return q; }
   const u = afford(S, C.upgrade(S, b.id)); if (u.error === 'matiere' && !Object.keys(S.aside || {}).length) for (const [r, q] of Object.entries(C.upgradeMats(b))) C.setAside(S, r, q); return u.error === 'matiere' ? place(S, type) : u;
 }
 /** Apporte ce qui empêche les maisons d'évoluer. */
 function climb(S, top = 3) {
-  const why = S.buildings.filter((b) => b.type === 'residence' && b.lvl < top).map((b) => E.promotionBlock(S, b, S.flow)).find((w) => w && w !== 'act' && w !== 'verrou') || S.climb; const type = { commerce: 'marche', eau: 'pompe', courant: 'centrale', sante: 'clinique', savoirs: 'ecole' }[why];
+  const why = S.buildings.filter((b) => b.type === 'residence' && b.lvl < top).map((b) => E.promotionBlock(S, b, S.flow)).find((w) => w && w !== 'act' && w !== 'verrou') || S.climb; const type = { commerce: 'marche', eau: 'pompe', courant: plantFor(S), sante: 'clinique', savoirs: 'ecole' }[why];
   const f = type ? { build: type } : RES_KEYS.includes(why) ? bottleneck(S, why) : {}; const r = f.build ? grow(S, f.build) : f.zone ? buyLand(S, f.zone) : null; return r?.ok ? r : null;
 }
 /** Après le tokamak : reconversion, choix du projet, puis ce que sa condition réclame encore. */
@@ -45,10 +46,10 @@ function after(S) {
   if (!S.project) { const id = PROJECT_KEYS.find((k) => C.projectState(S, k) === 'pret'); return id ? C.startProject(S, id, 'a') : null; }
   for (const c of E.meets(S, PROJECTS[S.project])) {
     if (c.ok) continue; let r = null;
-    if (c.k === 'serv' || c.k === 'margin') r = grow(S, C.available(S, 'fusion') && c.s === 'courant' ? 'fusion' : SERVICES[c.s].maker);
+    if (c.k === 'serv' || c.k === 'margin') r = grow(S, C.available(S, 'fusion') && c.s === 'courant' ? 'fusion' : c.s === 'courant' ? plantFor(S) : SERVICES[c.s].maker);
     if (c.k === 'cov') r = grow(S, 'ecole'); if (c.k === 'net') r = grow(S, 'residence');
     if (c.k === 'job') r = climb(S, 4) || grow(S, 'residence');
-    if (c.k === 'clean') { const v = S.flow.serv.courant; const old = S.buildings.filter((b) => b.type === 'centrale' && E.running(b)); const gone = E.servOf(S, old[0]).q; r = v.cap - gone > v.need * 1.12 ? C.setPaused(S, old[0].id, true) : grow(S, 'fusion'); }
+    if (c.k === 'clean') { const v = E.steady(S.flow, 'courant'); const old = S.buildings.filter((b) => E.def(b).serv?.courant && E.def(b).poll > 0 && E.running(b)); const gone = E.servOf(S, old[0]).q; r = v.cap - gone > v.need * 1.12 ? C.setPaused(S, old[0].id, true) : grow(S, 'fusion'); }
     if (r?.ok) return r;
   }
   return null;
@@ -67,9 +68,13 @@ function decide(S) {
   // 1. ce qui manque aux habitants et aux services
   if (F.r.repas.made < F.r.repas.demand - 0.05 || S.sat.repas < 0.9) { const f = bottleneck(S, 'repas'); const r = f.build ? grow(S, f.build) : { error: 'x' }; if (r.ok) return r; }
   for (const k of ['mobilier', 'vetements', 'electronique']) if (F.r[k].demand > 0.05 && (S.sat[k] < 0.97 || (S.stock[k] < 4 && F.r[k].cap < F.r[k].demand))) { const f = bottleneck(S, k); const r = f.build ? grow(S, f.build) : f.zone ? buyLand(S, f.zone) : { error: 'x' }; if (r.ok) return r; }
-  for (const k of SERVICE_KEYS) if (F.serv[k].need > F.serv[k].cap * 0.95 && S.stage >= (k === 'eau' ? 0 : 1)) { const r = grow(S, SERVICES[k].maker); if (r.ok) return r; }
+  for (const b of S.buildings) { if (b.trip) C.repair(S, b.id); for (const at of pending(b)) C.setSpec(S, b.id, at, choices(b.type, at)[b.id % 2]); }
+  for (const r0 of Object.keys(F.power.dry)) { const f = bottleneck(S, r0); const r = f.build ? grow(S, f.build) : { error: 'x' }; if (r.ok) return r; }
+  if (S.stage >= 6 && !alive(S, 'usine_comb').length && F.net > 300) { const r = !hasLand(S, 'uranium') ? buyLand(S, 'uranium') : !alive(S, 'mine_uranium').length ? place(S, 'mine_uranium') : place(S, 'usine_comb'); if (r.ok) return r; }
+  if (S.stage >= 7 && F.net > 300 && !alive(S, 'depot').length) { const r = place(S, 'depot'); if (r.ok) return r; } if (alive(S, 'depot').length && S.stock.usee > E.safeCap(S) * 0.8) { const r = grow(S, 'depot'); if (r.ok) return r; }
+  for (const k of SERVICE_KEYS) if (E.steady(F, k).need * (k === 'courant' ? 1.15 : 1) > E.steady(F, k).cap * 0.95 && S.stage >= (k === 'eau' ? 0 : 1)) { const r = grow(S, k === 'courant' ? plantFor(S) : SERVICES[k].maker); if (r.ok) return r; }
   for (const [k, type] of [['commerce', 'marche'], ['sante', 'clinique'], ['savoirs', 'ecole']]) if (F.care[k].need > F.care[k].cap * 0.95) { const r = grow(S, type); if (r.ok) return r; }
-  if (S.grow && S.time % 60 === 0) { const w = S.grow.why; const q = w === 'repas' ? grow(S, bottleneck(S, 'repas').build || 'cuisine') : w === 'eau' ? grow(S, 'pompe') : w === 'courant' ? grow(S, 'centrale') : w === 'commerce' ? grow(S, 'marche') : w === 'place' ? quarter(S) : null; if (q?.ok) return q; }
+  if (S.grow && S.time % 60 === 0) { const w = S.grow.why; const q = w === 'repas' ? grow(S, bottleneck(S, 'repas').build || 'cuisine') : w === 'eau' ? grow(S, 'pompe') : w === 'courant' ? grow(S, plantFor(S)) : w === 'commerce' ? grow(S, 'marche') : w === 'place' ? quarter(S) : null; if (q?.ok) return q; }
   if (S.prep != null && C.startPrep(S).ok) return { ok: true };
   // 2. l'objectif affiché
   if (S.prep == null && !alive(S, 'entrepot').length || S.flow.pop > 60 && !alive(S, 'entrepot').length) { const q = place(S, 'entrepot'); if (q.ok) return q; }

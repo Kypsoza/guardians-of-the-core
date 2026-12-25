@@ -1,10 +1,13 @@
 // Sauvegarde locale transactionnelle (IndexedDB) et format commun avec la future copie Google Drive.
 // Enveloppe : identifiant de partie, révisions par appareil, date, résumé lisible, somme de contrôle, état complet.
-import { STAGES, RES, RES_KEYS, SERVICE_KEYS, RELIEF, OFF, N, SITE, BUILDINGS, TAX, newTax, JOBS } from './data.js';
+import { levelPrice, levelMats, MAX_LEVEL, RING, STAGES, RES, RES_KEYS, SERVICE_KEYS, RELIEF, OFF, N, SITE, BUILDINGS, TAX, newTax, JOBS } from './data.js';
 import { attachAll } from './economy.js';
 import { lotsOf } from './commands.js';
+import { levelCost } from './levels.js';
+import { newGrid, GROUPS } from './power.js';
+import { zoneOld } from './world.js';
 
-export const FORMAT = 'gotc-v5'; export const VERSION = 4;
+export const FORMAT = 'gotc-v5'; export const VERSION = 5;
 const DB = 'gotc-v5'; const LS = 'gotc5_';
 
 export function checksum(text) { let a = 0xdeadbeef; let b = 0x41c6ce57; for (let i = 0; i < text.length; i += 1) { const c = text.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); } a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909); b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909); return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36); }
@@ -25,7 +28,7 @@ export function migrate(S) { // ajoute ici chaque évolution de format, sans jam
   S.sat.entretien ??= 1; if (S.gv !== 2) { S.gv = 2; S.goal = 0; if (S.flags.tuto >= 11) S.flags.tuto = 99; else if (S.flags.tuto) S.flags.tuto = 0; if (S.time > 60 && S.flags.tuto !== 0) S.flags.news ??= 'visite'; }
   // V4 : la carte passe de 24 à 48 cases (la ville se retrouve au centre), et les niveaux de 2 à 10.
   if (!S.zones) {
-    const old = 24; const cell = (k) => (Math.floor(k / old) + OFF) * N + (k % old) + OFF; for (const b of S.buildings) { b.c += OFF; b.r += OFF; if (b.lvl > 1 && !BUILDINGS[b.type].homes) b.lvl = 3; }
+    const old = 24; const cell = (k) => (Math.floor(k / old) + OFF) * N + (k % old) + OFF; S.wide = N; for (const b of S.buildings) { b.c += OFF; b.r += OFF; if (b.lvl > 1 && !BUILDINGS[b.type].homes) b.lvl = 3; }
     S.roads = S.roads.map(cell); for (let c = OFF + old; c < N; c += 1) S.roads.push((SITE.r - 1) * N + c); S.zones = []; S.partners = {}; S.lands = {}; S.prog = {}; S.chal = {}; S.held = 0; S.event = null; if (S.time > 60) S.flags.news ??= 'complet';
   }
   for (const n of ['mobilier', 'vetements', 'electronique', 'sante', 'savoirs']) S.sat[n] ??= 1;
@@ -38,6 +41,16 @@ export function migrate(S) { // ajoute ici chaque évolution de format, sans jam
   if (S.time > 0 && !S.each) for (const T of [S, ...Object.values(S.lands || {})]) { for (const b of T.buildings) { if (b.type === 'residence') { if (T.stay?.[JOBS[b.lvl - 1]]) b.lock = true; const room = Math.round([10, 15, 20, 25][b.lvl - 1] * (1 + 0.15 * ((b.ext || 1) - 1))); b.size = Math.min(4, Math.max(1, Math.floor(room / 10))); if (room > b.size * 10) b.room = room; delete b.ext; } else if (BUILDINGS[b.type].terrain || BUILDINGS[b.type].field) b.ground = 1; } delete T.stay; if (!T.buildings.some((b) => b.type === 'entrepot')) (T.flags ??= {}).comptoir = true; } S.each = true;
   S.mis ??= {}; // V9 : missions facultatives
   for (const L of Object.values(S.lands || {})) for (const r of RES_KEYS) { L.stock[r] ??= 0; L.reserve[r] ??= RES[r].reserve; }
+  // 0.6.6 : une couronne de zones autour de la carte, le courant refait, les niveaux moins chers (la différence est rendue)
+  for (const T of [S, ...Object.values(S.lands || {})]) {
+    if (T.wide !== N) {
+      const old = N - 2 * RING; const cell = (k) => (Math.floor(k / old) + RING) * N + (k % old) + RING; for (const b of T.buildings) { b.c += RING; b.r += RING; }
+      T.roads = T.roads.map(cell); for (let c = RING + old; c < N; c += 1) T.roads.push((SITE.r - 1) * N + c); T.lots = T.lots.map(cell); T.zones = (T.zones || []).map(zoneOld); T.wide = N;
+    }
+    if (T.grid) continue; T.grid = { ...newGrid(), lvl: 2 }; T.order = [...GROUPS]; T.charge = 0; let back = 0;
+    for (const b of T.buildings) { const d = BUILDINGS[b.type]; if (!d.homes && b.lvl > 1) for (let l = 2; l <= Math.min(b.lvl, MAX_LEVEL); l += 1) { const now = levelCost(b.type, l); const sum = (c, m) => c + Object.entries(m).reduce((n, [r, q]) => n + q * RES[r].price, 0); back += Math.max(0, sum(levelPrice(d.cost, l), levelMats(l)) - sum(now.cost, now.mats)); } if (b.type === 'centrale') { b.old = true; b.free = 2400; } }
+    back = Math.round(back / 10) * 10; S.credits += back; if (S.time > 60) { S.flags.refund = (S.flags.refund || 0) + back; S.flags.news = 'courant'; }
+  }
   return attachAll(S);
 }
 /** Compare deux révisions : 'same', 'left', 'right' (la plus récente contient l'autre) ou 'conflict' (les deux ont évolué). */

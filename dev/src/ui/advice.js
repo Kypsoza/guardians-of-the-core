@@ -13,7 +13,7 @@ const low = (k) => t(k).toLowerCase(); const list = (l) => l.map((n) => low(`n_$
 const pace = (n) => `${num(Math.max(1, Math.round(n)))} ${t('permin')}`;
 
 /** Où trouver un bâtiment dans le menu Construire. */
-export const shelf = (type) => { const d = BUILDINGS[type]; return d.out ? { product: Object.keys(d.out)[0] } : { cat: d.cat === 'services' ? 'services' : d.monument ? 'monuments' : 'ville' }; };
+export const shelf = (type) => { const d = BUILDINGS[type]; return d.out ? { product: Object.keys(d.out)[0] } : { cat: d.cat === 'energie' ? 'energie' : d.cat === 'services' ? 'services' : d.monument ? 'monuments' : 'ville' }; };
 /** Conseil écrit, à partir du remède calculé par le jeu. */
 export function hint(S, f) {
   if (!f) return ''; if (f.text) return t(f.text); if (f.roads) return t('h_roads'); if (f.quarter || f.build === 'residence') return t('h_quarter');
@@ -41,14 +41,14 @@ function whyJob(S, k) {
   const miss = new Set([...LISTS.slice(0, i).flat().filter((n) => S.sat[n] < NEEDS.ok), ...needs.filter((n) => !ready(S, n))]); if (S.climb && t(`n_${S.climb}`) !== `n_${S.climb}`) miss.add(S.climb);
   return `${head} ${miss.size ? t('y_lacks', { x: list([...miss]) }) : t('y_soon')}`;
 }
-const WORDS = new Set(['route', 'commerce', 'sante', 'savoirs', 'eau', 'courant', 'dechets', 'entretien', 'air', 'solde', 'veille', 'stock', 'coffre']);
+const WORDS = new Set(['route', 'commerce', 'sante', 'savoirs', 'eau', 'courant', 'dechets', 'entretien', 'air', 'solde', 'veille', 'stock', 'coffre', 'reacteur']);
 /** Tous les problèmes du moment, chacun avec son icône, son titre, sa cause et le remède gardé pour le conseil. */
 export function signals(S) {
   const empty = !S.flow?.popMax; const A = alerts(S).filter((a) => !(empty && (a.id === 'solde' || a.id.startsWith('jobs_')))).map((a) => {
-    const n = { n: num(a.n), m: num(a.min || 0) }; const title = t(a.soon ? `a_${a.id}_soon` : `a_${a.id}`, n) + (SERVICES[a.id] && S.relief > 0 && a.min ? ` ${t('relief_s', { n: num(a.min) })}` : '');
-    const job = a.id.startsWith('jobs_') ? a.id.slice(5) : ''; const why = job ? whyJob(S, job) : a.id === 'commerce' && !S.buildings.some((b) => b.type === 'marche') ? t('y_commerce0') : a.id === 'stock' ? t('y_full_l', { x: a.list.slice(0, 4).map((r) => low(`r_${r}`)).join(', ') }) : WORDS.has(a.id) ? t(`y_${a.id}`) : RES[a.id] ? whyRes(S, a.id) : '';
-    let fix = a.fix; if (job === 'o') { const g = growthBlock(S); if (g && !g.ok) fix = g.why === 'place' ? { quarter: true } : g.why === 'impots' ? { text: 'h_impots' } : g.why === 'emploi' ? { text: 'h_emploi' } : cure(S, g.why); }
-    return { id: a.id, icon: ICONS[a.id] || (job || a.id), big: a.big, soon: a.soon, title, why, fix, at: a.id === 'air' ? sick(S) : fix?.roads || fix?.idle || 0 };
+    const n = { n: num(a.n), m: num(a.min || 0), x: a.res ? low(`r_${a.res}`) : '' }; const title = t(a.soon ? `a_${a.id}_soon` : `a_${a.id}`, n) + (SERVICES[a.id] && S.relief > 0 && a.min ? ` ${t('relief_s', { n: num(a.min) })}` : '');
+    const job = a.id.startsWith('jobs_') ? a.id.slice(5) : ''; const why = job ? whyJob(S, job) : a.id === 'commerce' && !S.buildings.some((b) => b.type === 'marche') ? t('y_commerce0') : a.id === 'stock' ? t('y_full_l', { x: a.list.slice(0, 4).map((r) => low(`r_${r}`)).join(', ') }) : a.id === 'fuel' ? `${t('y_fuel')} ${whyRes(S, a.res)}` : a.id === 'choix_centrale' ? t('y_choix_centrale', n) : WORDS.has(a.id) ? t(`y_${a.id}`) : RES[a.id] ? whyRes(S, a.id) : '';
+    let fix = a.id === 'reacteur' || a.id === 'choix_centrale' ? { text: `h_${a.id}` } : a.fix; if (job === 'o') { const g = growthBlock(S); if (g && !g.ok) fix = g.why === 'place' ? { quarter: true } : g.why === 'impots' ? { text: 'h_impots' } : g.why === 'emploi' ? { text: 'h_emploi' } : cure(S, g.why); }
+    return { id: a.id, icon: a.id === 'fuel' ? a.res : ICONS[a.id] || (job || a.id), big: a.big, soon: a.soon, title, why, fix, at: a.at || a.id === 'air' ? a.at || sick(S) : fix?.roads || fix?.idle || 0 };
   });
   // Terrain vide : c'est le premier problème à comprendre. Une fois le quartier dessiné, les maisons arrivent en quelques secondes.
   const g = empty && growthBlock(S); if (g && !g.ok) A.push({ id: 'vide', icon: 'pop', big: true, title: t('a_vide'), why: t(S.lots.length ? 'y_vide2' : 'y_vide'), fix: g.why === 'impots' ? { text: 'h_impots' } : { text: 'h_vide' }, at: 0 });
@@ -59,7 +59,7 @@ export function signals(S) {
   for (const x of shortages(S)) if (!A.some((a) => a.id === x.res)) A.push({ id: x.id, icon: x.res, title: t('y_res', { x: low(`r_${x.res}`) }), why: `${t('y_wait', { x: t(x.type) })} ${whyRes(S, x.res)}`, fix: x.fix, at: x.at });
   return A.sort((a, b) => !!b.big - !!a.big);
 }
-const ICONS = { commerce: 'shop', solde: 'credits', veille: 'zzz' };
+const ICONS = { commerce: 'shop', solde: 'credits', veille: 'zzz', reacteur: 'atome', choix_centrale: 'courant' };
 const sick = (S) => { const m = E.airOf(S); return S.buildings.filter((b) => b.type === 'residence').sort((a, b) => E.airAt(m, b) - E.airAt(m, a))[0]?.id || 0; };
 /** Remède d'un besoin des habitants. */
 export function cure(S, n) { if (n === 'impots') return { text: 'h_impots' }; const a = alerts(S).find((x) => x.id === n); if (a) return a.fix; if (RES[n]) return bottleneck(S, n); const type = { sante: 'clinique', savoirs: 'ecole', commerce: 'marche' }[n] || SERVICES[n]?.maker; return type ? { build: type } : null; }

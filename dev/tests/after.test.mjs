@@ -26,7 +26,7 @@ test('Projet : la condition se tient, attend si elle manque, et changer de proje
   S.site.outils = 12; const keep = S.hold; C.startProject(S, 'matiere'); assert.equal(S.hold, 0); C.startProject(S, 'continuite'); assert.equal(S.hold, keep); assert.equal(S.site.outils, 12);
 });
 test('Recettes : chaque variante reste jouable, s’ouvre par la recherche et change vraiment les besoins', () => {
-  for (const [k, a] of Object.entries(ALTS)) { assert.ok(BUILDINGS[k].out, k); assert.ok(Object.keys(a).length >= 2); }
+  for (const [k, a] of Object.entries(ALTS)) { assert.ok(BUILDINGS[k].out || BUILDINGS[k].serv?.courant, k); assert.ok(Object.keys(a).length >= (BUILDINGS[k].out ? 2 : 1), k); }
   const S = rich(); S.stage = 4; const b = add(S, 'cuisine'); assert.equal(C.setAlt(S, b.id, true).error, 'recherche'); S.techs.push('env1'); const before = E.def(b).in.ble; assert.ok(C.setAlt(S, b.id, true).ok); assert.ok(E.def(b).in.ble < before); assert.ok(C.setAlt(S, b.id, false).ok); assert.equal(E.def(b), BUILDINGS.cuisine);
 });
 test('Placement : un fournisseur tout près donne un bonus, qui disparaît avec lui', () => {

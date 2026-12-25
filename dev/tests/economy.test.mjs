@@ -84,7 +84,7 @@ test('Chantier : une étape livrée reste acquise et rapporte une seule fois', (
 });
 
 test('Commerce : aucun aller-retour achat puis vente n’est rentable', () => {
-  const S = rich(); for (let t = 0; t < 6000; t += 50) { S.time = t; for (const r of RES_KEYS) assert.ok(E.priceOf(S, r) < E.buyPrice(S, r)); }
+  const S = rich(); for (let t = 0; t < 6000; t += 50) { S.time = t; for (const r of RES_KEYS) if (!RES[r].danger) assert.ok(E.priceOf(S, r) < E.buyPrice(S, r)); }
 });
 
 test('Cartes : 300 graines offrent une place pour chaque bâtiment de départ', () => {
@@ -95,7 +95,7 @@ test('Cartes : 300 graines offrent une place pour chaque bâtiment de départ', 
 
 test('Annuler une pose rembourse tout ; déplacer garde stock et niveau', () => {
   const S = rich(); S.stock.pierre = 20; const c = S.credits; const st = { ...S.stock }; const roads = S.roads.length; const q = suggest(S, 'mine_fer'); C.build(S, 'mine_fer', q.c, q.r); assert.ok(C.undo(S).ok); assert.equal(S.credits, c); assert.deepEqual(S.stock, st); assert.equal(S.roads.length, roads);
-  const b = add(S, 'cuisine'); b.lvl = 2; const p = suggest(S, 'cuisine', 15, 24); assert.ok(C.move(S, b.id, p.c, p.r).ok); assert.equal(b.lvl, 2);
+  const b = add(S, 'cuisine'); b.lvl = 2; const p = suggest(S, 'cuisine', 27, 36); assert.ok(C.move(S, b.id, p.c, p.r).ok); assert.equal(b.lvl, 2);
 });
 
 test('Essais : aucun n’est gagné d’avance, et chacun montre bien son problème', () => {
@@ -107,7 +107,7 @@ test('Routes : rien ne se trace tout seul, un bâtiment isolé attend, et efface
   const S = rich(); let p = null; for (let r = 0; r < N && !p; r += 1) for (let c = 0; c < N && !p; c += 1) if (!placeError(S, 'cuisine', c, r) && connection(S, c, r).length >= 3) p = { c, r };
   const roads = S.roads.length; const b = C.build(S, 'cuisine', p.c, p.r).b; assert.equal(S.roads.length, roads); assert.ok(b.far); assert.equal(S.flow.b.get(b.id)?.rate || 0, 0);
   const path = connection(S, b.c, b.r).map((k) => [k % N, Math.floor(k / N)]); assert.ok(C.editRoads(S, path.slice(1)).ok); assert.ok(b.far); assert.ok(C.editRoads(S, path).ok); assert.ok(!b.far);
-  assert.ok(C.editRoads(S, [path[0]], false).ok); assert.ok(b.far); assert.ok(C.undo(S).ok); assert.ok(!b.far); assert.equal(C.editRoads(S, [[20, 20]], false).why, 'fixe');
+  assert.ok(C.editRoads(S, [path[0]], false).ok); assert.ok(b.far); assert.ok(C.undo(S).ok); assert.ok(!b.far); assert.equal(C.editRoads(S, [[32, 32]], false).why, 'fixe');
 });
 test('Correction : dès que la cuisine suffit, les repas et les habitants reviennent aussitôt', () => {
   const S = C.newGame({ village: true, seed: 7 }); S.credits = 5000; S.stock.pierre = 60; for (const t of ['ferme', 'cuisine', ...Array(7).fill('residence')]) { const p = suggest(S, t); C.pave(S, C.build(S, t, p.c, p.r).b); }
