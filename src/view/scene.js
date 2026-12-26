@@ -7,6 +7,7 @@ import { CELL_MAX } from '../core/shots.js';
 import * as THREE from 'three';
 import { N, SITE, FERTILE, BUILDINGS, STAGES, stageAt, PREP, OFF, ZONE, LANDS } from '../core/data.js';
 import { terrain, field, soilOf, key, inside, placeError, occupancy, around, roadError, railError, railKinds, mine, owns, zoneAt, zoneBox, zoneOpen, riverEdge, ZONES, wideOf, tallOf, areaOf, sideOf, network, PLOTS } from '../core/world.js';
+import { access, cellsOf } from '../core/town.js';
 import { airOf, awaited } from '../core/economy.js';
 import { SEASONS, seasonOf } from '../core/chapters.js';
 import { Shape, unpack, lights } from './geo.js';
@@ -486,11 +487,13 @@ export function createScene(host, models, hooks = {}) {
     } else for (const b of S.buildings) if (b.far) for (const [c, r] of around(b.c, b.r, wideOf(b), tallOf(b))) if (!roadError(S, c, r, occ) && !roadSet.has(key(c, r))) { const x = wx(c) + 0.15; const z = wx(r) + 0.15; const w = T - 0.3; s.quad([x, 0.13, z + w], [x + w, 0.13, z + w], [x + w, 0.13, z], [x, 0.13, z], 0xffffff); n += 1; }
     if (n) { pathMesh = new THREE.Mesh(s.geometry(), zoneMat); scene.add(pathMesh); }
   }
-  // Quartiers dessinés : une nappe verte pendant le dessin, à peine visible ensuite, là où il reste de la place.
-  const lotMat = new THREE.MeshBasicMaterial({ color: 0x4fd08a, transparent: true, opacity: 0.5, depthWrite: false }); let lotMesh = null;
-  function drawLots(box = null) { // `box` : zone en cours de tracé, plus claire
-    if (lotMesh) { scene.remove(lotMesh); lotMesh.geometry.dispose(); lotMesh = null; } const full = lay === 'lots'; if (!(S.lots.length || box)) return; const occ = full ? null : occupancy(S); lotMat.opacity = full ? 0.5 : 0.17; const s = new Shape(); if (box) { const [a, b, c, r] = box; const x = wx(a); const z = wx(b); const w = (c - a + 1) * T; const h = (r - b + 1) * T; s.quad([x, 0.17, z + h], [x + w, 0.17, z + h], [x + w, 0.17, z], [x, 0.17, z], 0xffffff); }
-    for (const k of S.lots) { if (occ?.has(k)) continue; const x = wx(k % N) + 0.06; const z = wx(Math.floor(k / N)) + 0.06; const w = T - 0.12; s.quad([x, 0.15, z + w], [x + w, 0.15, z + w], [x + w, 0.15, z], [x, 0.15, z], 0xffffff); } lotMesh = new THREE.Mesh(s.geometry(), lotMat); scene.add(lotMesh);
+  // Quartiers dessinés : vert là où une maison peut venir, orange là où il manque une route. À peine visible hors du dessin.
+  const lotMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.5, depthWrite: false }); let lotMesh = null;
+  function drawLots(box = null) { // `box` : zone en cours de tracé
+    if (lotMesh) { scene.remove(lotMesh); lotMesh.geometry.dispose(); lotMesh = null; } if (!(S.lots.length || box)) return; const full = lay === 'lots'; const occ = occupancy(S); const roads = new Set(S.roads); lotMat.opacity = full ? 0.62 : lay ? 0.5 : 0.24; const s = new Shape(); let n = 0;
+    const lots = box ? [...new Set([...S.lots, ...cellsOf(box).filter(([c, r]) => !roadError(S, c, r, occ)).map(([c, r]) => key(c, r))])] : S.lots; const { near, far } = access(S, lots);
+    for (const k of lots) { if (roads.has(k) || (occ.has(k) && !full) || !(full || near.has(k) || far.has(k))) continue; const x = wx(k % N) + 0.06; const z = wx(Math.floor(k / N)) + 0.06; const w = T - 0.12; s.quad([x, 0.15, z + w], [x + w, 0.15, z + w], [x + w, 0.15, z], [x, 0.15, z], near.has(k) || occ.has(k) ? 0x2fbf74 : 0xff8a1f); n += 1; }
+    if (n) { lotMesh = new THREE.Mesh(s.geometry(), lotMat); scene.add(lotMesh); }
   }
   let farm = 0; function setPen(on, what = on, id = 0) { pen = on; lay = what; farm = id; drawLots(); drag.stroke = null; drawAccess(); }
   /** Un ouvrage du bord de l'eau se tourne vers la rivière. */

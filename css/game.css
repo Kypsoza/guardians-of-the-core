@@ -282,3 +282,7 @@ kbd { font: 800 13px/1 Nunito, system-ui, sans-serif; display: inline-block; min
 .meta button { min-height: 44px; display: inline-flex; align-items: center; gap: 3px; }
 #stats [data-a=settings] { flex: none; width: 46px; }
 @media (orientation: landscape), (min-width: 900px) { .open #ask { width: min(400px, calc(100vw - var(--pw) - 96px)); } }
+/* Sous une bulle, un menu s'arrête toujours avant elle, même le grand arbre de recherche. */
+@media (orientation: portrait) { .guided #panel, .guided.tall #panel, .guided.atlas #panel { max-height: min(54dvh, calc(100dvh - var(--foot, 330px) - var(--tabs) - 28px - var(--sab))); } }
+.touring #placebar:has(.pens) .pinfo { display: none; } /* la bulle dit déjà quoi faire : plus de carte visible */
+.touring:has(#placebar .pens) #camera { display: none; }
