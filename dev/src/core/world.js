@@ -218,7 +218,7 @@ function groundError(S, type, c, r, occ, [w, h] = areaOf(S, type), ignoreId = 0)
     if (occ.has(k)) return occ.get(k) === RAIL ? 'rail' : 'occupe';
     if (soil && !soil[k]) { dry += 1; if (dry > spare) return `sol:${d.field}`; } if (t[k] === kind) good += 1;
   }
-  if (hut) { if (treesAt(S, c, r, ignoreId, occ, roads) < WOOD.min) return 'terrain:foret'; } else if (kind && good < (w === 1 ? 1 : 2)) return `terrain:${kind}`;
+  if (hut) { if (treesAt(S, c, r, ignoreId, occ, roads) < WOOD.min) return 'sol:foret'; } else if (kind && good < (w === 1 ? 1 : 2)) return `terrain:${kind}`;
   if (wet) { if (!soaked(t, c, r, w, h, d.wet)) return 'moitie'; } else if (d.shore && !shoreOf(S.seed, c, r, w, h)) return 'rive'; if (d.source === 'riviere' && Math.min(Math.abs(c + w - riverEdge(S.seed, r)), Math.abs(c - riverEdge(S.seed, r) - RIVER)) > (wet ? 4 : 2)) return 'fleuve'; if (d.sea && mapOf(S.seed) !== 'ile') return 'mer';
   if (d.gap && S.buildings.some((b) => b.type === type && b.id !== ignoreId && Math.max(Math.abs(b.c - c), Math.abs(b.r - r)) < Math.max(w, wideOf(b)) + d.gap)) return `espace:${type}`;
   if (d.beside && !S.buildings.some((b) => d.beside.includes(b.type) && b.id !== ignoreId && gapOf(b, c, r, w, h) <= 2)) return `contre:${d.beside[0]}`;

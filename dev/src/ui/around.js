@@ -6,6 +6,7 @@ import { effects } from './life.js';
 import { mayorFace, chiefFace } from './faces.js';
 import * as T from '../core/transit.js';
 import * as My from '../core/mayors.js';
+import { diplomacy, crisisBox } from './politics.js';
 import * as Ch from '../core/chiefs.js';
 import { BUILDINGS } from '../core/data.js';
 import { liveIn } from '../core/economy.js';
@@ -37,14 +38,14 @@ const trust = (n) => `<span class="rel"><i style="width:${num(n)}%;background:${
 function mayorCard(S, ui, k) {
   const m = My.MAYORS[k]; const n = My.relOf(S, k); const open = ui.mayor === k; const covet = k === 'aurore' && S.mayors?.covet; const race = k === 'aurore' && S.mayors?.race;
   const head = `<button type="button" class="mhead" data-a="mayor" data-v="${k}" aria-expanded="${open}"><span class="mf">${mayorFace(m.who)}</span><span><b>${t(m.who)}</b><small>${t(`tw_${k}`)} · ${t(`rl_${My.faceOf(n)}`)}</small>${trust(n)}</span>${ic(open ? 'close' : 'chevron')}</button>`; const notes = `${race ? raceBox(S) : ''}${covet ? `<p class="why warn">${t('ct_covet', { x: span(covet.end - S.time) })}</p>` : ''}`; if (!open) return `<div class="box mayor">${head}${notes}</div>`;
-  const O = Object.entries(My.opinion(S, k)).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])); const wait = My.waitOf(S, k, 'talk'); const gw = My.waitOf(S, k, 'gift'); const g = My.wish(S, k); const pact = My.pactState(S, k); const said = ui.said?.k === k ? ui.said : null; const perk = effects(m.pact);
+  const O = Object.entries(My.opinion(S, k)).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])); const wait = My.waitOf(S, k, 'talk'); const gw = My.waitOf(S, k, 'gift'); const g = My.wish(S, k); const said = ui.said?.k === k ? ui.said : null;
   return `<div class="box mayor open">${head}<p>${t(`${m.who}_d`)}</p>${notes}${said ? `<p class="said ${said.n > 0 ? 'up' : said.n < 0 ? 'dn' : ''}">« ${said.text} »<b>${said.n > 0 ? '+' : '−'}${num(Math.abs(said.n))}</b></p>` : ''}
     <h3>${t('tn')}</h3>${wait ? `<p class="hintt">${t('tn_wait', { x: span(wait) })}</p>` : `<div class="tones">${My.TONES.map((o) => btn('talk', t(`tn_${o}`), { v: k, w: o, cls: 'soft' })).join('')}</div>`}
     ${gw ? `<p class="hintt">${t('gi_wait', { x: span(gw) })}</p>` : btn('givegift', t('gi', { n: num(g.q), x: low(g.r) }), { v: k, cls: S.stock[g.r] >= g.q ? 'main wide' : 'soft wide', icon: g.r })}
     <h3>${t('op')}</h3>${O.length ? `<ul class="causes">${O.map(([id, v]) => `<li><span>${t(`op_${id}`)}</span><i class="mm"><u class="${v < 0 ? 'dn' : 'up'}" style="width:${Math.min(50, Math.abs(v) * 2.2)}%"></u></i><b class="${v < 0 ? 'neg' : 'pos'}">${v > 0 ? '+' : '−'}${num(Math.abs(v))}</b></li>`).join('')}</ul>` : `<p class="hintt">${t('op_none')}</p>`}
-    <h3>${t('pa')}</h3><div class="fxs">${perk}</div>${pact === 'signe' ? `<p class="ok">${ic('check')}${t('pa_on')}</p>` : pact === 'pret' ? btn('pact', t('pa_go'), { v: k, cls: 'main wide', icon: 'check' }) : `<p class="hintt">${t('pa_far')}</p>`}</div>`;
+    ${diplomacy(S, ui, k)}</div>`;
 }
-export const mayorsPage = (S, ui) => `<p class="hintt">${t('vo_d')}</p>${My.MAYOR_KEYS.map((k) => mayorCard(S, ui, k)).join('')}`;
+export const mayorsPage = (S, ui) => `<p class="hintt">${t('vo_d')}</p>${crisisBox(S)}${My.MAYOR_KEYS.map((k) => mayorCard(S, ui, k)).join('')}`;
 
 // --- Le défi : deux barres côte à côte
 const lane = (name, v, q, cls) => `<div class="lane ${cls}"><b>${name}</b><span class="bar"><i style="width:${Math.min(100, (v / q) * 100).toFixed(0)}%"></i></span><em>${num(Math.floor(v))}</em></div>`;

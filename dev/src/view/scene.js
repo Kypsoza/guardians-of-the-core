@@ -6,7 +6,7 @@ import { kindAt as hoodStyle } from '../core/gaps.js';
 import { CELL_MAX } from '../core/shots.js';
 import * as THREE from 'three';
 import { N, SITE, FERTILE, BUILDINGS, STAGES, stageAt, PREP, OFF, ZONE, LANDS } from '../core/data.js';
-import { terrain, field, soilOf, key, inside, placeError, occupancy, around, roadError, railError, railKinds, mine, owns, zoneAt, zoneBox, zoneOpen, riverEdge, ZONES, wideOf, tallOf, areaOf, sideOf } from '../core/world.js';
+import { terrain, field, soilOf, key, inside, placeError, occupancy, around, roadError, railError, railKinds, mine, owns, zoneAt, zoneBox, zoneOpen, riverEdge, ZONES, wideOf, tallOf, areaOf, sideOf, network, PLOTS } from '../core/world.js';
 import { airOf, awaited } from '../core/economy.js';
 import { SEASONS, seasonOf } from '../core/chapters.js';
 import { Shape, unpack, lights } from './geo.js';
@@ -405,7 +405,7 @@ export function createScene(host, models, hooks = {}) {
     breeze.visible = true; const n = [0, 5, 9, 14][force]; const w = cam.d * 1.2; for (let i = 0; i < n; i += 1) { const f = waft[i]; if (live) { f[0] += (dt * gust * 3.2 * f[2]) / w; f[3] += dt; if (f[0] > 1) { f[0] -= 1; f[1] = Math.random(); } } const x = (((f[0] * w - cam.x) % w) + w) % w; const z = (((f[1] * w - cam.z) % w) + w) % w; const e = Math.sin(Math.PI * (x / w)); Q.identity(); breeze.setMatrixAt(i, M.compose(V.set(cam.x + x - w / 2, 2.6 + f[2] * 2.2 + Math.sin(f[3] * 1.3 + i) * 0.35, cam.z + z - w / 2 + Math.sin(f[3] + i) * 0.4), Q, W.set((1.4 + gust * 1.1) * e, 1, e))); } breeze.count = n; breeze.instanceMatrix.needsUpdate = true;
   }
   function animate(dt, now, live) {
-    for (const k of movers.values()) k.n = 0; windy(dt, live); daylight(dt);
+    for (const k of movers.values()) k.n = 0; drawCat(now); windy(dt, live); daylight(dt);
     sail(dt, now, live); weather(dt, now, live); if (!quality.low && hooks.decor?.() !== false) gather(now); traffic.tick(dt, now, live, { low: quality.low, calm: hooks.calm?.(), cam, decor: hooks.decor?.() !== false });
     if (live) { tripClock -= dt; const max = Math.min(quality.low ? 6 : 12, 2 + Math.floor(S.buildings.length / 2)); if (tripClock <= 0 && trips.length < max) { tripClock = 1.1; newTrip(); } }
     if (S.paid && S.prep <= 2) { const a = now * 0.0003; for (const [r, d, m] of [[3.6, 0, 'car/tractor-shovel'], [2, 2.4, 'car/truck']]) putMover(m, siteAt[0] + Math.cos(a + d) * r, 0.12, siteAt[1] + Math.sin(a + d) * r, -a - d, 0.8 / models[m].s[0], 12); } // engins au travail
@@ -476,6 +476,11 @@ export function createScene(host, models, hooks = {}) {
   }
   function drawAccess() { drawDeep(); // bords possibles des bâtiments qui attendent une route
     if (pathMesh) { scene.remove(pathMesh); pathMesh.geometry.dispose(); pathMesh = null; } if (!lay || lay === 'lots') return; const s = new Shape(); const occ = occupancy(S); let n = 0;
+    if (lay === 'field') { // la terre que cette ferme peut semer : orange (pauvre), jaune, puis vert (riche)
+      const b = S.buildings.find((x) => x.id === farm); if (!b) return; const f = field(S.seed, 'champ'); const roads = network(S.roads); const R = PLOTS.reach; const q = new THREE.Color(); const [lo, mid, hi] = [0xff8a2c, 0xffe14d, 0x1fae4b].map((x) => new THREE.Color(x)); const w = T - 0.14;
+      for (let r = b.r - R; r < b.r + tallOf(b) + R; r += 1) for (let c = b.c - R; c < b.c + wideOf(b) + R; c += 1) { if (!inside(c, r)) continue; const k = key(c, r); if (!f[k] || occ.has(k) || roads.has(k) || !mine(S, c, r)) continue; const v = (f[k] - FERTILE.low) / (FERTILE.high - FERTILE.low); if (v < 0.5) q.lerpColors(lo, mid, v * 2); else q.lerpColors(mid, hi, v * 2 - 1); const x = wx(c) + 0.07; const z = wx(r) + 0.07; s.quad([x, 0.14, z + w], [x + w, 0.14, z + w], [x + w, 0.14, z], [x, 0.14, z], q.getHex()); n += 1; }
+      if (n) { pathMesh = new THREE.Mesh(s.geometry(), airMat); scene.add(pathMesh); } return;
+    }
     if (LINES[lay]) { // là où une ligne peut toucher ses arrêts
       for (const b of S.buildings) if (b.type === LINES[lay].stop) for (const [c, r] of around(b.c, b.r, wideOf(b), tallOf(b))) { const k = key(c, r); if (lay === 'tram' ? !roadSet.has(k) || S.trams.includes(k) : S.rails.includes(k) || railError(S, c, r)) continue; const x = wx(c) + 0.15; const z = wx(r) + 0.15; const w = T - 0.3; s.quad([x, 0.13, z + w], [x + w, 0.13, z + w], [x + w, 0.13, z], [x, 0.13, z], 0xffffff); n += 1; }
     } else for (const b of S.buildings) if (b.far) for (const [c, r] of around(b.c, b.r, wideOf(b), tallOf(b))) if (!roadError(S, c, r, occ) && !roadSet.has(key(c, r))) { const x = wx(c) + 0.15; const z = wx(r) + 0.15; const w = T - 0.3; s.quad([x, 0.13, z + w], [x + w, 0.13, z + w], [x + w, 0.13, z], [x, 0.13, z], 0xffffff); n += 1; }
@@ -487,7 +492,7 @@ export function createScene(host, models, hooks = {}) {
     if (lotMesh) { scene.remove(lotMesh); lotMesh.geometry.dispose(); lotMesh = null; } const full = lay === 'lots'; if (!(S.lots.length || box)) return; const occ = full ? null : occupancy(S); lotMat.opacity = full ? 0.5 : 0.17; const s = new Shape(); if (box) { const [a, b, c, r] = box; const x = wx(a); const z = wx(b); const w = (c - a + 1) * T; const h = (r - b + 1) * T; s.quad([x, 0.17, z + h], [x + w, 0.17, z + h], [x + w, 0.17, z], [x, 0.17, z], 0xffffff); }
     for (const k of S.lots) { if (occ?.has(k)) continue; const x = wx(k % N) + 0.06; const z = wx(Math.floor(k / N)) + 0.06; const w = T - 0.12; s.quad([x, 0.15, z + w], [x + w, 0.15, z + w], [x + w, 0.15, z], [x, 0.15, z], 0xffffff); } lotMesh = new THREE.Mesh(s.geometry(), lotMat); scene.add(lotMesh);
   }
-  function setPen(on, what = on) { pen = on; lay = what; drawLots(); drag.stroke = null; drawAccess(); }
+  let farm = 0; function setPen(on, what = on, id = 0) { pen = on; lay = what; farm = id; drawLots(); drag.stroke = null; drawAccess(); }
   /** Un ouvrage du bord de l'eau se tourne vers la rivière. */
   const facing = (b, c = b.c, r = b.r) => (BUILDINGS[b.type].shore ? { ...b, side: sideOf(S.seed, { ...b, c, r }) } : b);
   function setGhost(g) { // { type, c, r, id, turn, size } ou null
@@ -569,7 +574,14 @@ export function createScene(host, models, hooks = {}) {
   const ray = new THREE.Raycaster(); const ndc = new THREE.Vector2();
   function ground(px, py, y = 0) { const b = gl.domElement.getBoundingClientRect(); ndc.set(((px - b.left) / b.width) * 2 - 1, 1 - ((py - b.top) / b.height) * 2); ray.setFromCamera(ndc, camera); const o = ray.ray.origin; const d = ray.ray.direction; const t = (y - o.y) / d.y; return [o.x + d.x * t, o.z + d.z * t]; }
   const cellAt = (px, py, y) => { const [x, z] = ground(px, py, y); return [Math.floor((x + HALF) / T), Math.floor((z + HALF) / T)]; };
-  function pick(px, py) { const occ = occupancy(S); for (const y of [1.7, 0.9, 0]) { const [c, r] = cellAt(px, py, y); if (!inside(c, r)) continue; const id = occ.get(key(c, r)); if (id > 0) return { id }; if (c >= SITE.c && r >= SITE.r && c < SITE.c + SITE.size && r < SITE.r + SITE.size) return { site: true }; } const [c, r] = cellAt(px, py, 0); const z = zoneAt(c, r); if (zoneOpen(S, z)) return { zone: z }; const k = inside(c, r) && mine(S, c, r) ? terrain(S.seed)[key(c, r)] : 'herbe'; return inside(c, r) && S.lots.includes(key(c, r)) ? { lot: true, at: key(c, r) } : /herbe|eau|champ|roc/.test(k) ? {} : { land: k }; }
+  /** Le chat perdu : toujours au même endroit pendant qu'on le cherche, au bord d'un bâtiment. */
+  let catKey = -1; let catAt = null; function stray() {
+    if (!S.cat || S.land) { catKey = -1; return null; } if (catKey === S.cat.n) return catAt; catKey = S.cat.n; const occ = occupancy(S); const roads = network(S.roads); const l = S.buildings.filter((b) => !b.far && !BUILDINGS[b.type].monument);
+    for (let i = 0; i < l.length; i += 1) { const b = l[(S.cat.n + i * 7) % l.length]; const free = around(b.c, b.r, wideOf(b), tallOf(b)).filter(([c, r]) => inside(c, r) && mine(S, c, r) && !occ.has(key(c, r)) && !roads.has(key(c, r)) && !['eau', 'roc'].includes(terrain(S.seed)[key(c, r)])); if (free.length) { const [c, r] = free[S.cat.n % free.length]; return (catAt = [wx(c) + T / 2, wx(r) + T / 2]); } }
+    return (catAt = [wx(OFF + 11) + 1, wx(OFF + 11) + 1]);
+  }
+  function drawCat(now) { const at = stray(); if (!at) return; need(models, 'p/cat'); const k = mover('p/cat', 1); Q.setFromEuler(E3.set(0, 0.8 + Math.sin(now * 0.0006) * 0.7, 0)); const hop = Math.max(0, Math.sin(now * 0.0021)) ** 8 * 0.25; k.m.setMatrixAt(0, M.compose(V.set(at[0], 0.05 + hop, at[1]), Q, W.set(1.25, 1.25, 1.25))); k.n = 1; }
+  function pick(px, py) { const cat = stray(); if (cat) { const [x, z] = ground(px, py, 0.4); if (Math.hypot(x - cat[0], z - cat[1]) < Math.max(1.1, cam.d * 0.028)) return { cat: true }; } const occ = occupancy(S); for (const y of [1.7, 0.9, 0]) { const [c, r] = cellAt(px, py, y); if (!inside(c, r)) continue; const id = occ.get(key(c, r)); if (id > 0) return { id }; if (c >= SITE.c && r >= SITE.r && c < SITE.c + SITE.size && r < SITE.r + SITE.size) return { site: true }; } const [c, r] = cellAt(px, py, 0); const z = zoneAt(c, r); if (zoneOpen(S, z)) return { zone: z }; const k = inside(c, r) && mine(S, c, r) ? terrain(S.seed)[key(c, r)] : 'herbe'; return inside(c, r) && S.lots.includes(key(c, r)) ? { lot: true, at: key(c, r) } : /herbe|eau|champ|roc/.test(k) ? {} : { land: k }; }
 
   // Gestes : un doigt déplace, deux doigts zooment ; un appui court sélectionne.
   const drag = { on: false, pts: new Map(), moved: 0, ghost: false, last: null, t: 0 }; const el = gl.domElement; el.style.touchAction = 'none';
@@ -609,7 +621,7 @@ export function createScene(host, models, hooks = {}) {
   return {
     /** auto : s'adapte à la vitesse mesurée ; belle : netteté maximale ; fluide : plus légère, sans fumée. */
     setQuality(mode) { quality.auto = mode === 'auto'; quality.i = mode === 'fluide' ? quality.steps.length - 1 : 0; quality.low = mode === 'fluide'; quality.bad = 0; resize(); },
-    setState, sync, frame, setGhost, setPen, drawLots, float, pop, quality, resize, cam, ground,
+    setState, stray, sync, frame, setGhost, setPen, drawLots, float, pop, quality, resize, cam, ground,
     get ghost() { return ghost; },
     select(id) { selected = id || 0; if (id) pop(id); },
     look(x, z, d) { cam.tx = x; cam.tz = z; cam.vx = 0; cam.vz = 0; if (d) cam.td = d; },

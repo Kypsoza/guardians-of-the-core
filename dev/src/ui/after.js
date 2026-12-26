@@ -72,7 +72,7 @@ export function crewPage(S) {
   }).join('')}`;
 }
 /** Pourquoi un bâtiment n'est pas encore au catalogue. */
-export function laterText(S, k) { const d = BUILDINGS[k]; if (d.after) return t(d.after.startsWith('d_') ? 'pl_later' : 'mon_after'); if (S.stage < (d.from || 0)) return t('soon_n', { n: d.from }); return d.monument ? t('mon_with', { x: t(d.monument) }) : t('soon'); }
+export function laterText(S, k) { const d = BUILDINGS[k]; if (d.expo && S.stage >= d.from) return String(d.year); if (d.after) return t(d.after.startsWith('d_') ? 'pl_later' : 'mon_after'); if (S.stage < (d.from || 0)) return t('soon_n', { n: d.from }); if (d.tech && !(S.root || S).techs.includes(d.tech)) return t('e_recherche', { x: t(d.tech) }); return d.monument ? t('mon_with', { x: t(d.monument) }) : t('soon'); }
 /** Aide pendant la pose : voisins utiles à cet endroit. */
 export function nearHint(S, p) { const l = C.nearBy(S, { id: 0, ...p }); return l.length ? t('near_here', { n: num(Math.min(NEAR.max, l.length) * NEAR.gain * 100), x: [...new Set(l.map((b) => t(b.type).toLowerCase()))].slice(0, 2).join(', ') }) : ''; }
 

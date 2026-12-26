@@ -10,6 +10,7 @@ import { GAMES, GAME_KEYS, PRIZES, prizeOf, paid } from '../core/games.js';
 import { wordOf } from '../core/research.js';
 import { BUILDINGS } from '../core/data.js';
 import { MAYORS } from '../core/mayors.js';
+import { councilTop, councilEnd } from './politics.js';
 
 // --- Effets écrits en clair : vert ce qui aide, rouge ce qui coûte
 const DOWN = { charges: 1, equipe: 1, conso: 1, air: 1 }; const BAD_UP = { table: 1, usure: 1 };
@@ -38,16 +39,17 @@ function lawRow(S, ui, k) {
 }
 export function councilPage(S, ui) {
   const mine = S.laws || []; const rest = Laws.LAW_KEYS.filter((k) => !mine.includes(k)); const wait = (S.nextVote || 0) - S.time;
-  return `<p class="hintt">${t('cn_d')} ${t('co_balance')}</p><div class="council">${Laws.COUNCIL_KEYS.map((k) => `<button type="button" data-a="voter" data-v="${k}" aria-pressed="${ui.voter === k}">${councilFace(k)}<b>${t(k)}</b></button>`).join('')}</div>${ui.voter ? `<p class="voter">${t(`${ui.voter}_d`)}</p>` : ''}${wait > 0 ? `<p class="lockt">${ic('cadenas')}${t('co_wait', { x: fmtTime(Math.max(60, wait)) })}</p>` : ''}
-    ${mine.length ? `<h3>${t('co_on')}</h3>${mine.map((k) => lawRow(S, ui, k)).join('')}` : ''}<h3>${t('co_list')}</h3>${rest.map((k) => lawRow(S, ui, k)).join('')}`;
+  return `${councilTop(S, ui)}<p class="hintt">${t('cn_d')} ${t('co_balance')}</p><div class="council">${Laws.COUNCIL_KEYS.map((k) => `<button type="button" data-a="voter" data-v="${k}" aria-pressed="${ui.voter === k}">${councilFace(k)}<b>${t(k)}</b>${Laws.angry(S, k) ? `<small class="neg">${t('vw_angry')}</small>` : ''}</button>`).join('')}</div>${ui.voter ? `<p class="voter">${t(`${ui.voter}_d`)}</p>` : ''}${wait > 0 ? `<p class="lockt">${ic('cadenas')}${t('co_wait', { x: fmtTime(Math.max(60, wait)) })}</p>` : ''}
+    ${mine.length ? `<h3>${t('co_on')}</h3>${mine.map((k) => lawRow(S, ui, k)).join('')}` : ''}<h3>${t('co_list')}</h3>${rest.map((k) => lawRow(S, ui, k)).join('')}${councilEnd(S)}`;
 }
 
 // --- Décisions
 export const whoFace = (k) => FACES[k] || crewFace(k) || councilFace(k) || mayorFace(k);
-function deal(S, o) {
-  const g = gainsOf(S, o); const cash = g.cr ? `<span class="fx ${g.cr > 0 ? 'up' : 'dn'}">${ic('credits')}${g.cr > 0 ? '+' : '−'}${num(Math.abs(g.cr))}</span>` : ''; const pr = g.pr ? `<span class="fx up">${ic('pr')}+${num(g.pr)}</span>` : ''; const rel = Object.entries(g.rel).map(([k, n]) => `<span class="fx ${n > 0 ? 'up' : 'dn'}">${t(MAYORS[k].who).split(' ')[0]} ${n > 0 ? '+' : '−'}${num(Math.abs(n))}</span>`).join(''); const mats = Object.entries(g.stock).map(([r, q]) => `<span class="fx ${q > 0 ? 'up' : 'dn'}">${ic(r)}${q > 0 ? '+' : '−'}${num(Math.abs(q))}</span>`).join('');
+export function gainsBox(g) {
+  const cash = g.cr ? `<span class="fx ${g.cr > 0 ? 'up' : 'dn'}">${ic('credits')}${g.cr > 0 ? '+' : '−'}${num(Math.abs(g.cr))}</span>` : ''; const pr = g.pr ? `<span class="fx up">${ic('pr')}+${num(g.pr)}</span>` : ''; const rel = Object.entries(g.rel).map(([k, n]) => `<span class="fx ${n > 0 ? 'up' : 'dn'}">${t(MAYORS[k].who).split(' ')[0]} ${n > 0 ? '+' : '−'}${num(Math.abs(n))}</span>`).join(''); const mats = Object.entries(g.stock).map(([r, q]) => `<span class="fx ${q > 0 ? 'up' : 'dn'}">${ic(r)}${q > 0 ? '+' : '−'}${num(Math.abs(q))}</span>`).join('');
   const all = `${cash}${pr}${mats}${rel}${effects(g.perk)}${g.min ? `<small>${t('as_for', { n: g.min })}</small>` : ''}`; return all || `<small>${t('as_free')}</small>`;
 }
+const deal = (S, o) => gainsBox(gainsOf(S, o));
 /** Fenêtre d'une décision : qui parle, ce qui se passe, et ce que coûte chaque réponse avant de choisir. */
 export function askModal(S) {
   const { id } = S.ask; const A = ASKS[id]; return `<div class="ihead"><div class="face">${whoFace(A.who)}</div><div><small>${t(A.who)}</small><h2>${t(`aq_${id}`)}</h2></div></div><p>${t(`ad_${id}`)}</p><div class="picks">${A.opts.map((o, n) => { const can = canPick(S, o); return `<button type="button" class="choice" data-a="decide" data-v="${n}" ${can.error ? 'disabled' : ''}><b>${t(`a${n}_${id}`)}</b><span class="fxs">${o.check ? `<span class="fx ${CHECKS[o.check](S) ? 'up' : 'dn'}">${t(CHECKS[o.check](S) ? 'as_ready' : 'as_notready')}</span><span class="alt"><small>${t('as_ok')}</small>${deal(S, o.win)}</span><span class="alt"><small>${t('as_ko')}</small>${deal(S, o.lose)}</span>` : o.risk ? `<span class="fx risk">${t('as_risk', { x: t(`rk_${wordOf(o.risk)}`) })}</span><span class="alt"><small>${t('as_if')}</small>${deal(S, o.win)}</span><span class="alt"><small>${t('as_else')}</small>${deal(S, o.lose)}</span>` : `${deal(S, o)}${o.play ? `<small>${t('as_play')}</small>` : ''}`}</span>${can.error ? `<small class="neg">${can.type ? t('as_need', { x: t(can.type).toLowerCase() }) : t('as_lack')}</small>` : ''}</button>`; }).join('')}</div>`;
