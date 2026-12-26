@@ -9,6 +9,7 @@ import { MORE14 } from './texts14.js';
 import { MORE15 } from './texts15.js';
 import { MORE16 } from './texts16.js';
 import { MORE17 } from './texts17.js';
+import { MORE18 } from './texts18.js';
 // Textes du jeu : [français, anglais]. {x} est remplacé par une valeur.
 const T = {
   build: ['Construire', 'Build'], manage: ['Gestion', 'Manage'], research: ['Recherche', 'Research'], site: ['Chantier', 'Site'], close: ['Fermer', 'Close'], back: ['Retour', 'Back'], cancel: ['Annuler', 'Cancel'], ok: ['Compris', 'Got it'], show: ['Montrer', 'Show me'], undo: ['Annuler la pose', 'Undo placement'],
@@ -159,7 +160,7 @@ const T = {
   err_load: ['Le jeu n’a pas pu démarrer. Vérifie ta connexion puis recharge la page.', 'The game could not start. Check your connection, then reload.'],
 };
 for (const r of ['paroi', 'conducteur', 'secteur', 'ecran', 'bobine', 'solenoide', 'alim', 'diverteur']) { T[`p_${r}`] = T[`u_${r}`]; T[`d_p_${r}`] = T[`d_u_${r}`] = ['Fabrique une pièce d’ITER pour Cadarache.', 'Makes an ITER part for Cadarache.']; }
-Object.assign(T, MORE, MORE8, MORE9, MORE10, MORE11, MORE12, MORE13, MORE14, MORE15, MORE16, MORE17);
+Object.assign(T, MORE, MORE8, MORE9, MORE10, MORE11, MORE12, MORE13, MORE14, MORE15, MORE16, MORE17, MORE18);
 let lang = 0;
 export const setLang = (l) => { lang = l === 'en' ? 1 : 0; if (typeof document !== 'undefined') document.documentElement.lang = l === 'en' ? 'en' : 'fr'; };
 export const getLang = () => (lang ? 'en' : 'fr');

@@ -91,6 +91,8 @@ Mesure sur l'appareil : `ui/device.js` (Paramètres, Test) promène la caméra 3
 
 **0.6.13, les huit manques des questionnaires.** `core/gaps.js` porte deux façons de bâtir chaque étape du chantier (à partir de la deuxième, avant un quart livré), les spécialités de quartier (industriel, étudiant, calme) et dix habitants avec une demande. S'ajoutent le stade, le cinéma et la plage, le mini-jeu `levage`, cinq imprévus dans `core/choices.js`, le contrôle du sol et l'atelier de découpe dans `core/decom.js`, et les machines des start-up à exposer. Dessins dans `view/leisure.js`, écrans dans `ui/gaps.js`, textes dans `texts17.js`, tests dans `gaps.test.mjs`.
 
+Démontage et recettes (0.6.14, `core/crews.js`, `ui/crews.js`) : trois préparations avant d'ouvrir le cœur, une étape ralentie quand le fonds est trop petit (`paceFor`, la ville ne paie plus), quatre groupes de dix personnes à former en 20 minutes, quatre bâtiments débloqués un par étape (`after: 'd_…'`), et une deuxième recette pour chaque usine (`ALTS`).
+
 ## Numéros de version
 
 Le jeu reste en 0.x tant qu'il est en développement. Les anciens numéros (5.1 à 9.2) étaient des numéros d'essai : la 9.2.0 devient la base de la 0.6.

@@ -4,7 +4,7 @@
 import { MONUMENTS } from './chapters.js';
 import { NATIONS, NATION_KEYS } from './atlas.js';
 
-export const VERSION = '0.6.13';
+export const VERSION = '0.6.14';
 // La carte fait 6 × 6 zones de 12 cases. Les quatre du centre sont offertes, les autres s'achètent de proche en proche.
 export const N = 72; export const ZONE = 12; export const OFF = 24; // OFF : décalage de l'ancienne carte de 24 cases
 export const RING = 12; // largeur de la couronne ajoutée autour de la carte de 48 cases (0.6.6)
@@ -89,6 +89,8 @@ export const BUILDINGS = {
   plage: { size: 3, cat: 'ville', from: 4, shore: true, fun: 260, sun: true, cost: 1100, mats: { bois: 60, mobilier: 20 }, jobs: { o: 4 }, use: { eau: 3 }, upkeep: [8, 6] },
   stade: { size: 4, cat: 'ville', from: 6, fun: 800, cost: 5200, mats: { beton: 160, acier: 50 }, jobs: { o: 10 }, use: { courant: 12, eau: 6 }, upkeep: [34, 26] },
   decoupe: { size: 3, cat: 'services', from: 12, decom: true, unique: true, cost: 9000, mats: { acier: 120, electronique: 40, outils: 60 }, jobs: { t: 6 }, use: { courant: 24 }, upkeep: [40, 30] },
+  promenade: { size: 3, cat: 'ville', from: 12, after: 'd_aimants', unique: true, fun: 200, perk: { foyers: 0.05, joie: 4 }, cost: 6000, mats: { pierre: 120, bois: 60 }, jobs: { o: 2 }, use: { eau: 4 }, upkeep: [10, 8] },
+  civil: { size: 3, cat: 'services', from: 12, after: 'd_froid', unique: true, perk: { usines: 0.08 }, cost: 9000, mats: { acier: 120, outils: 60 }, jobs: { t: 6 }, use: { courant: 16 }, upkeep: [30, 24] },
   m_petit: { size: 3, cat: 'ville', start: 'petit', unique: true, fun: 220, cost: 6000, mats: { acier: 60 }, jobs: { t: 2 }, use: { courant: 6 }, upkeep: [12, 10] },
   m_ruban: { size: 3, cat: 'ville', start: 'ruban', unique: true, fun: 220, cost: 6000, mats: { acier: 60 }, jobs: { t: 2 }, use: { courant: 6 }, upkeep: [12, 10] },
   m_pistons: { size: 3, cat: 'ville', start: 'pistons', unique: true, fun: 220, cost: 6000, mats: { acier: 60 }, jobs: { t: 2 }, use: { courant: 6 }, upkeep: [12, 10] },
@@ -148,6 +150,8 @@ export const BUILDINGS = {
   fusion: { cat: 'energie', after: 'derniere', size: 4, essential: true, source: 'fusion', serv: { courant: 600 }, cost: 14000, mats: { module: 6, beton: 100 }, jobs: { s: 3 }, upkeep: [40, 60] },
   assemblage: { size: 4, cat: 'industrie', after: 'derniere', in: { conducteur: 1.5, alliage: 3, electronique: 2 }, out: { module: 1 }, cost: 12000, mats: { beton: 80, pieces: 30, electronique: 30 }, jobs: { i: 6, s: 3 }, use: { entretien: 6, courant: 20, eau: 4, dechets: 3 }, upkeep: [60, 120] },
   labo: { cat: 'savoir', pr: 2, cost: 280, mats: { pierre: 15 }, jobs: { t: 1 }, use: { courant: 3 }, upkeep: [6, 10] },
+  campus: { size: 3, cat: 'savoir', from: 12, after: 'd_batiments', unique: true, pr: 9, perk: { savoir: 0.15 }, cost: 12000, mats: { beton: 120, electronique: 40 }, jobs: { s: 6 }, use: { courant: 14 }, upkeep: [40, 40] },
+  universite: { size: 3, cat: 'savoir', from: 12, after: 'd_terrain', unique: true, pr: 6, perk: { equipe: 0.04 }, cost: 14000, mats: { pierre: 150, mobilier: 60 }, jobs: { s: 6 }, use: { courant: 12 }, upkeep: [40, 40] },
   institut: { size: 3, cat: 'savoir', from: 7, pr: 9, cost: 3500, mats: { beton: 40, electronique: 15 }, jobs: { s: 10 }, use: { courant: 12 }, upkeep: [40, 60] },
   quantique: { size: 3, cat: 'savoir', from: 6, tech: 'quantique1', unique: true, study: 1, cost: 9000, mats: { electronique: 60, helium: 40, beton: 40 }, jobs: { i: 4 }, use: { courant: 40 }, upkeep: [60, 20] },
   entrepot: { size: 3, cat: 'savoir', store: 100, cost: 150, mats: { bois: 10 }, jobs: { o: 1 }, upkeep: [2, 2] },

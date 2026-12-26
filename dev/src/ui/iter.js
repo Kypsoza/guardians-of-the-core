@@ -7,6 +7,8 @@ import { t, num } from '../core/i18n.js';
 import { ic } from './icons.js';
 import { btn, bar, sw, fmtTime } from './panels.js';
 import { currentProject, perkText } from './after.js';
+import { prepOn, prepDone } from '../core/crews.js';
+import { costLine, prepCard, staffBox } from './crews.js';
 
 const ICON = { allumage: 'soleil', long: 'fast', chaud: 'canicule', glacons: 'froid', chaleur: 'tungstene', equipes: 'monde', tritium: 'tritium', alpha: 'atome', dix: 'trophy' };
 const wordOf = (n) => { const w = oddsWord(n); return `<span class="odds ${w}">${t(`od_${w}`)}</span>`; };
@@ -35,18 +37,18 @@ function wasteBox(S) {
 }
 function stepCard(S, id, ui) {
   const p = PROJECTS[id]; const n = DECOM_KEYS.indexOf(id) + 1; const c = C.stepCost(S); const kept = S.shelf?.[id]; const first = n === 1 && !kept && SHOT_KEYS.some((k) => !S.iter.done[k]);
-  const go = (w, label) => { const sure = ui.sure === `dm${w}`; const warn = n === 1 && !kept; return btn(warn ? 'dismantle' : 'project', sure ? t('dm_sure') : label, { v: id, w, cls: `${sure ? 'main' : 'soft'} small`, icon: 'play', off: !kept && S.credits < c.own }); };
-  return `<div class="box proj"><small>${t('dm_n', { n })}</small><div class="lhead">${ic('site')}<div><b>${t(`x_${id}`)}</b><small>${t(`xd_${id}`)}</small></div></div>${kept ? go(S.ways[id] || 'a', t('resume')) : `<p>${c.own ? t('dm_cost', { a: num(c.fund), b: num(c.own) }) : t('dm_cost1', { a: num(c.fund) })}</p>${first ? `<p class="lack">${t('dm_first')}</p>` : ''}<p class="hintt">${t('dm_pick')}</p>${Object.entries(p.ways).map(([w, o]) => `<div class="way"><b>${t(`way_${id}_${w}`)}</b><p class="meta">${Object.entries(o.need).map(([r, q]) => `<span>${ic(r)}${num(q)}</span>`).join('')}</p><p class="perk">${ic('up')}<span>${perkText(o.perk)}</span></p>${go(w, t('pj_start'))}</div>`).join('')}`}</div>`;
+  const go = (w, label) => { const sure = ui.sure === `dm${w}`; const warn = n === 1 && !kept; return btn(warn ? 'dismantle' : 'project', sure ? t('dm_sure') : label, { v: id, w, cls: `${sure ? 'main' : 'soft'} small`, icon: 'play', }); };
+  return `<div class="box proj"><small>${t('dm_n', { n })}</small><div class="lhead">${ic('site')}<div><b>${t(`x_${id}`)}</b><small>${t(`xd_${id}`)}</small></div></div>${kept ? go(S.ways[id] || 'a', t('resume')) : `${costLine(S, c)}${first ? `<p class="lack">${t('dm_first')}</p>` : ''}<p class="hintt">${t('dm_pick')}</p>${Object.entries(p.ways).map(([w, o]) => `<div class="way"><b>${t(`way_${id}_${w}`)}</b><p class="meta">${Object.entries(o.need).map(([r, q]) => `<span>${ic(r)}${num(q)}</span>`).join('')}</p><p class="perk">${ic('up')}<span>${perkText(o.perk)}</span></p>${go(w, t('pj_start'))}</div>`).join('')}`}</div>`;
 }
 function landBox(S) {
   const wait = parkLeft(S); const park = S.decom?.park; return `<div class="box"><b class="ih">${ic('tree')}<span>${t('tr_t')}</span></b><p>${t('tr_d')}</p>${park ? `<p class="lockt good">${ic('check')}${t('tr_on')}</p>` : wait > 0 ? `<p class="lockt">${ic('fast')}${t('tr_wait', { x: fmtTime(Math.max(60, wait)) })}</p>` : `<p class="perk">${ic('up')}<span>${perkText(PARK_PERK)}</span></p>${btn('openpark', `${t('tr_park')} · ${num(PARK_COST)}`, { cls: 'main', icon: 'tree', off: S.credits < PARK_COST })}`}</div>`;
 }
 export function iterPage(S, ui) {
   if (!S.iter) return `<p class="lockt">${ic('cadenas')}${t('lk_tokamak')}</p>`; const visit = btn('museum', t('mu_go'), { cls: 'soft wide', icon: 'musee' }); const over = S.done.includes('derniere'); const next = DECOM_KEYS.find((k) => !S.done.includes(k));
-  const decom = () => `${S.project && PROJECTS[S.project].ch === 'demontage' ? currentProject(S) : over && next ? stepCard(S, next, ui) : ''}`;
+  const decom = () => `${S.project && PROJECTS[S.project].ch === 'demontage' ? currentProject(S) : over && next ? (prepOn(S) && !prepDone(S) ? prepCard(S) : stepCard(S, next, ui)) : ''}`;
   if (machineOn(S)) return `${batteries(S, ui.shot || 'allumage')}${machine(S)}<h3>${t('sh_t')}</h3>${SHOT_KEYS.map((k) => shotCard(S, k, ui)).join('')}${fund(S)}${over ? `<h3>${t('dm_t')}</h3><p class="hintt">${t('dm_d')}</p>${decom()}` : ''}${visit}`;
   if (siteFree(S)) return `${landBox(S)}${S.decom.high >= 1 || S.decom.road || S.decom.low >= 1 ? wasteBox(S) : ''}${visit}`;
-  return `${decom()}${wasteBox(S)}${fund(S)}${visit}`;
+  return `${staffBox(S)}${decom()}${wasteBox(S)}${fund(S)}${visit}`;
 }
 /** Bilan d'un tir. */
 export function shotEnd(S, id, r, stars) {

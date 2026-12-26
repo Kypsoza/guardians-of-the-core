@@ -10,6 +10,7 @@ import { makerOf } from '../core/goals.js';
 import { t, num, signed } from '../core/i18n.js';
 import { ic } from './icons.js';
 import { soilBox, robotLine } from './gaps.js';
+import { paceLine } from './crews.js';
 import { crewFace } from './faces.js';
 import { btn, bar, matRow, sw } from './panels.js';
 
@@ -32,7 +33,7 @@ function condRow(S, c, live) {
 export function currentProject(S) {
   const p = E.stageOf(S); if (!p?.ch) return ''; const id = p.id; const live = E.meets(S, p); const held = (S.hold || 0) / p.hold; const own = p.land && E.placeOf(S, p) !== S;
   const rows = Object.entries(p.need).map(([r, q]) => matRow(S, r, q, Math.min(q, S.site[r] || 0))).join('');
-  return `<div class="stage">${soilBox(S)}<small>${t('pj_now')}</small><h2 class="ih">${ic(projectIcon(id))}<span>${t(`x_${id}`)}</span></h2><p>${t(`xd_${id}`)}</p>${p.ways ? `<p class="hintt">${t(`way_${id}_${S.ways[id] || 'a'}`)}</p>` : ''}<h3>${t('pj_mats')}</h3><ul class="need">${rows}</ul><h3>${t('pj_hold')}</h3><div class="hold">${bar(held, held >= 1 ? '' : live.every((c) => c.ok) ? '' : 'warn')}<b>${num(Math.floor((S.hold || 0) / 60))} / ${num(p.hold / 60)} min</b></div>${held >= 1 ? '' : `<ul class="conds">${live.map((c) => condRow(S, c, true)).join('')}</ul>`}<p class="hintt">${t('pj_hold_d', { n: num(p.hold / 60) })}${p.land && p.land !== 'france' ? ` ${t(own ? 'pj_self' : 'pj_dir')}` : ''}</p>${p.ch === 'demontage' ? robotLine(S) : ''}${gain(p.perk)}<p class="fore">${p.credits ? t('reward', { a: num(p.credits), b: p.pr }) : `+${num(p.pr)} ${t('pr')}`}</p>${sw('feed', S.feedSite, t('feed'), t('feed_d'))}</div>`;
+  return `<div class="stage">${soilBox(S)}<small>${t('pj_now')}</small><h2 class="ih">${ic(projectIcon(id))}<span>${t(`x_${id}`)}</span></h2><p>${t(`xd_${id}`)}</p>${p.ways ? `<p class="hintt">${t(`way_${id}_${S.ways[id] || 'a'}`)}</p>` : ''}<h3>${t('pj_mats')}</h3><ul class="need">${rows}</ul><h3>${t('pj_hold')}</h3><div class="hold">${bar(held, held >= 1 ? '' : live.every((c) => c.ok) ? '' : 'warn')}<b>${num(Math.floor((S.hold || 0) / 60))} / ${num(p.hold / 60)} min</b></div>${held >= 1 ? '' : `<ul class="conds">${live.map((c) => condRow(S, c, true)).join('')}</ul>`}<p class="hintt">${t('pj_hold_d', { n: num(p.hold / 60) })}${p.land && p.land !== 'france' ? ` ${t(own ? 'pj_self' : 'pj_dir')}` : ''}</p>${p.ch === 'demontage' ? `${paceLine(S)}${robotLine(S)}` : ''}${gain(p.perk)}<p class="fore">${p.credits ? t('reward', { a: num(p.credits), b: p.pr }) : `+${num(p.pr)} ${t('pr')}`}</p>${sw('feed', S.feedSite, t('feed'), t('feed_d'))}</div>`;
 }
 function projectCard(S, id) {
   const p = PROJECTS[id]; const st = C.projectState(S, id); const name = t(`x_${id}`);
@@ -52,7 +53,7 @@ export function missionLine(R, land) { if (R.stage < STAGES.length) return ''; c
 // --- Fiche d'un bâtiment : recette, voisinage, responsable, monument
 const recipe = (d) => `${Object.entries(d.in).map(([r, q]) => `${ic(r)}${q}`).join(' ')} ${ic('chevron')} ${Object.entries(d.out).map(([r, q]) => `${ic(r)}${q}`).join(' ')}<br>${Object.entries(d.use || {}).map(([k, q]) => `${ic(k)}${q}`).join(' ')} ${Object.entries(d.jobs).map(([k, q]) => `${ic(k)}${q}`).join(' ')}`;
 export function extras(S, b, ui) {
-  const d = BUILDINGS[b.type]; let h = ''; if (d.monument) return `<div class="box"><b>${t('mon_perk')}</b>${gain(d.perk)}</div>`;
+  const d = BUILDINGS[b.type]; let h = ''; if (d.monument) return `<div class="box"><b>${t('mon_perk')}</b>${gain(d.perk)}</div>`; if (d.perk) h = `<div class="box"><b>${t('mon_perk')}</b>${gain(d.perk)}</div>`;
   if (ALTS[b.type]) {
     const a = ALTS[b.type]; const open = C.altOpen(S, b.type); if (!open) h += `<p class="lockt">${ic('cadenas')}${t('alt_lock', { x: t(a.tech) })}</p>`;
     else { const o = { ...d, ...a }; const f = ui.alt; h += `<div class="box"><b>${t('alt_t')}</b><div class="recipes">${[['0', t('alt_std'), d], ['1', t(`alt_${b.type}`), o]].map(([v, n, x]) => `<button type="button" data-a="alt" data-v="${b.id}" data-w="${v}" aria-pressed="${!!b.alt === (v === '1')}"><b>${n}</b><span>${recipe(x)}</span></button>`).join('')}</div>${f ? `<p>${t('alt_same', { a: signed(S.flow.net), b: signed(f.after ?? f.net) })}</p>` : ''}</div>`; }
@@ -71,7 +72,7 @@ export function crewPage(S) {
   }).join('')}`;
 }
 /** Pourquoi un bâtiment n'est pas encore au catalogue. */
-export function laterText(S, k) { const d = BUILDINGS[k]; if (d.after) return t('mon_after'); if (S.stage < (d.from || 0)) return t('soon_n', { n: d.from }); return d.monument ? t('mon_with', { x: t(d.monument) }) : t('soon'); }
+export function laterText(S, k) { const d = BUILDINGS[k]; if (d.after) return t(d.after.startsWith('d_') ? 'pl_later' : 'mon_after'); if (S.stage < (d.from || 0)) return t('soon_n', { n: d.from }); return d.monument ? t('mon_with', { x: t(d.monument) }) : t('soon'); }
 /** Aide pendant la pose : voisins utiles à cet endroit. */
 export function nearHint(S, p) { const l = C.nearBy(S, { id: 0, ...p }); return l.length ? t('near_here', { n: num(Math.min(NEAR.max, l.length) * NEAR.gain * 100), x: [...new Set(l.map((b) => t(b.type).toLowerCase()))].slice(0, 2).join(', ') }) : ''; }
 
