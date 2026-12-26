@@ -106,7 +106,7 @@ async function settleCloud(out) {
   modal(`<h2>${t('two_t')}</h2><p>${t('two_d', { x: t('place_n', { n: KEYS.indexOf(ask.key) + 1 }) })}</p><div class="modes">${card('local', ask.local)}${card('remote', ask.remote)}</div>`);
 }
 /** Le jeu se tait pendant la recherche : sinon une sauvegarde locale passerait devant la partie de l'autre appareil. */
-async function pullFirst(ms) { if (!ui.can.google || !cloud.state.on) return []; holding = true; try { return await sync(KEYS, ms); } finally { holding = false; } }
+async function pullFirst(ms) { if (!ui.can.google || !cloud.state.on) return []; holding = true; const job = sync(KEYS, ms); let gone = false; const late = new Promise((ok) => { setTimeout(() => { gone = true; ok([]); }, ms + 500); }); job.then((out) => { if (gone) settleCloud(out); }, () => {}); try { return await Promise.race([job, late]); } finally { holding = false; } }
 const syncNow = () => queueSave().then(() => sync(KEYS)).then(settleCloud).then(readPlaces);
 
 async function openSlot(slot) {
@@ -126,9 +126,9 @@ function prepare() { // prévisions, calculées à l'ouverture seulement
 }
 function panelNow() { const p = ui.panel; if (p.k === 'build') return P.buildPanel(S, ui, thumb); if (p.k === 'settings') return P.settingsPanel(R, ui); if (p.k === 'book') return bookPanel(answers, ui); if (p.k === 'world') return P.worldPanel(R, ui, S.land || ''); if (p.k === 'manage') return P.managePanel(S, ui); if (p.k === 'research') return P.researchPanel(S, ui); if (p.k === 'site') return P.sitePanel(S, ui); if (p.k === 'lots') return lotsPanel(S, p.at); if (p.k === 'zone') return P.zonePanel(S, p.z); if (p.k === 'res') return P.resourcePanel(p.from?.k === 'world' ? R : S, p.r); return P.buildingPanel(S, p.id, ui); }
 const last = {}; const put = (id, html) => { if (last[id] !== html) { last[id] = html; $(id).innerHTML = html; } };
-let pressing = false; addEventListener('pointerdown', () => { pressing = true; }, true); for (const e of ['pointerup', 'pointercancel']) addEventListener(e, () => setTimeout(() => { pressing = false; }, 60), true);
+let pressing = false; let pressAt = 0; addEventListener('pointerdown', () => { pressing = true; pressAt = performance.now(); }, true); for (const e of ['pointerup', 'pointercancel']) addEventListener(e, () => setTimeout(() => { pressing = false; }, 60), true);
 function draw(force = false) {
-  if (!ui.panel || (pressing && !force) || (ui.importing && !force) || (!force && document.activeElement?.closest('#pbody') && /TEXTAREA|INPUT/.test(document.activeElement.tagName) && document.activeElement.type !== 'range')) return; const v = panelNow(); if (!v) return closePanel(); document.body.classList.toggle('tall', !!v.tall);
+  if (!ui.panel || (pressing && !force && performance.now() - pressAt < 8000) || (ui.importing && !force) || (!force && document.activeElement?.closest('#pbody') && /TEXTAREA|INPUT/.test(document.activeElement.tagName) && document.activeElement.type !== 'range')) return; const v = panelNow(); if (!v) return closePanel(); document.body.classList.toggle('tall', !!v.tall);
   put('phead', `${ui.panel.from ? `<button type="button" class="round" data-a="back" aria-label="${t('back')}">${ic('back')}</button>` : ''}${v.groups ? `<div class="groups">${v.groups.map(([k, icon, on, dot]) => `<button type="button" class="${dot ? 'dot' : ''}" data-a="group" data-v="${k}" aria-pressed="${on}">${ic(icon)}<span>${t(`gp_${k}`)}</span></button>`).join('')}</div>` : `<h2>${v.icon ? ic(v.icon) : ''}<span>${v.title}</span>${v.sub ? `<small>${v.sub}</small>` : ''}</h2>`}<button type="button" class="round" data-a="close" aria-label="${t('close')}">${ic('close')}</button>`);
   put('ptabs', v.tabs ? v.tabs.map(([a, k, n]) => `<button type="button" data-a="${a}" data-v="${k}" aria-pressed="${v.tab === k}">${n}</button>`).join('') : ''); $('ptabs').hidden = !v.tabs; if (v.tabs && ui.tabbed !== `${ui.panel.k}${v.tab}`) { ui.tabbed = `${ui.panel.k}${v.tab}`; const on = $('ptabs').querySelector('[aria-pressed=true]'); if (on) $('ptabs').scrollLeft = on.offsetLeft - ($('ptabs').clientWidth - on.offsetWidth) / 2; } put('pbody', v.body); tabs(); $('ptabs').classList.toggle('more', !!v.tabs && $('ptabs').scrollLeft + $('ptabs').clientWidth < $('ptabs').scrollWidth - 8);
 }
@@ -414,7 +414,7 @@ function act(a, v, w, el) {
     case 'sell': { const r = C.sell(S, v, 10); if (after(r, 'coin')) toast(t('m_sold', { n: num(r.gain) }), 'good'); break; } case 'buy': { const r = C.buy(S, v, 10); if (after(r, 'click')) toast(t('m_bought', { n: num(r.cost) })); break; }
     case 'reserve': after(C.setReserve(S, v, S.reserve[v] + Number(w)), 'click'); break; case 'autosell': after(C.setAutosell(S, v, !S.autosell[v]), 'click'); break; case 'priority': after(C.setPriority(S, v), 'click'); break; case 'order': after(C.acceptOrder(S, +v, !S.orders.find((o) => o.id === +v)?.on), 'click'); break;
     case 'redress': after(C.startRedress(S)); break; case 'advance': after(C.takeAdvance(S), 'coin'); break; case 'learn': { const s = C.techState(R, v); if (s === 'prete') { if (after(C.research(R, v), 'done')) $('pbody').scrollTop = 0; } else if (s === 'points') toast(`${num(Math.floor(S.pr))} / ${TECHS[v].pr}`, 'bad'); break; } case 'feed': S.feedSite = !S.feedSite; S.flow = E.compute(S); after({ ok: true }, 'click'); break;
-    case 'speed': R.speed = Number(v); if (ui.drop === 'time') ui.drop = prefs.drop; play('click', 0.3); hud(); break; case 'skip': skip(); break; case 'turn': view.turn(Number(v)); break;
+    case 'speed': R.speed = Number(v); if (ui.drop === 'time') ui.drop = prefs.drop; play('click', 0.3); hud(); draw(true); break; case 'skip': skip(); break; case 'turn': view.turn(Number(v)); break;
     case 'natgo': { const r = Na.startNation(R, v); if (r.error) { fail(r); break; } dirty = true; delete R.flags.pays; visit(v); play('done', 0.6); toast(t('m_nat_go'), 'good'); act('natpage'); break; }
     case 'natpage': if (S.land && Na.natOf(S)) { openPanel({ k: 'site' }); break; } ui.site = 'etape'; openPanel({ k: 'site' }); break;
     case 'natsee': ui.world = v; openPanel({ k: 'world' }); play('click', 0.3); break; case 'seenat': closeModal(); ui.world = null; openPanel({ k: 'world' }); break;
@@ -541,8 +541,10 @@ async function restore() { const prev = await Store.read(`${keyOf()}:avant`); if
 
 // --- Boucle ---------------------------------------------------------------------------------------------------------
 let probe = null; let prevT = 0; let acc = 0; let uiClock = 0; let saveClock = 0; let hiddenAt = 0;
+const HOLD = 10; let held = 0; // secondes
 function loop(now) {
   requestAnimationFrame(loop); if (document.hidden || !S) return; probe.frame(now); if (prefs.saver && now - prevT < 31) return; const dt = Math.min(0.1, (now - prevT) / 1000 || 0); prevT = now; if (!$('arcade').hidden) return; // un mini-jeu couvre tout : la ville n'est plus dessinée
+  held = holding ? held + dt : 0; if (held > HOLD) holding = false; // la copie en ligne ne retient jamais la ville plus longtemps
   const live = R.speed > 0 && !modalOpen && !holding;
   if (live) { acc += dt * R.speed; let n = 0; while (acc >= 1 && n < 12) { acc -= 1; n += 1; focus(); const at = performance.now(); const ev = E.step(R, 1); probe.step(performance.now() - at); if (ev.length) tell(ev); } if (n) view.sync(); }
   uiClock += dt; if (uiClock >= 0.5) { uiClock = 0; hud(); draw(); if (ui.place || ui.road) placeBar(); if (live) checkTrial(); checkMoment(); checkFinale(); checkWorld(); } saveClock += dt; if (saveClock > (dirty ? 3 : 15)) { saveClock = 0; queueSave(); }
