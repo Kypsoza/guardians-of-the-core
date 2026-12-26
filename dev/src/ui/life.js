@@ -5,7 +5,7 @@ import { btn, fmtTime } from './panels.js';
 import { t, num, getLang } from '../core/i18n.js';
 import * as Mood from '../core/mood.js';
 import * as Laws from '../core/laws.js';
-import { ASKS, gainsOf, canPick } from '../core/choices.js';
+import { ASKS, CHECKS, gainsOf, canPick } from '../core/choices.js';
 import { GAMES, GAME_KEYS, PRIZES, prizeOf, paid } from '../core/games.js';
 import { wordOf } from '../core/research.js';
 import { BUILDINGS } from '../core/data.js';
@@ -50,9 +50,9 @@ function deal(S, o) {
 }
 /** Fenêtre d'une décision : qui parle, ce qui se passe, et ce que coûte chaque réponse avant de choisir. */
 export function askModal(S) {
-  const { id } = S.ask; const A = ASKS[id]; return `<div class="ihead"><div class="face">${whoFace(A.who)}</div><div><small>${t(A.who)}</small><h2>${t(`aq_${id}`)}</h2></div></div><p>${t(`ad_${id}`)}</p><div class="picks">${A.opts.map((o, n) => { const can = canPick(S, o); return `<button type="button" class="choice" data-a="decide" data-v="${n}" ${can.error ? 'disabled' : ''}><b>${t(`a${n}_${id}`)}</b><span class="fxs">${o.risk ? `<span class="fx risk">${t('as_risk', { x: t(`rk_${wordOf(o.risk)}`) })}</span><span class="alt"><small>${t('as_if')}</small>${deal(S, o.win)}</span><span class="alt"><small>${t('as_else')}</small>${deal(S, o.lose)}</span>` : deal(S, o)}</span>${can.error ? `<small class="neg">${t('as_lack')}</small>` : ''}</button>`; }).join('')}</div>`;
+  const { id } = S.ask; const A = ASKS[id]; return `<div class="ihead"><div class="face">${whoFace(A.who)}</div><div><small>${t(A.who)}</small><h2>${t(`aq_${id}`)}</h2></div></div><p>${t(`ad_${id}`)}</p><div class="picks">${A.opts.map((o, n) => { const can = canPick(S, o); return `<button type="button" class="choice" data-a="decide" data-v="${n}" ${can.error ? 'disabled' : ''}><b>${t(`a${n}_${id}`)}</b><span class="fxs">${o.check ? `<span class="fx ${CHECKS[o.check](S) ? 'up' : 'dn'}">${t(CHECKS[o.check](S) ? 'as_ready' : 'as_notready')}</span><span class="alt"><small>${t('as_ok')}</small>${deal(S, o.win)}</span><span class="alt"><small>${t('as_ko')}</small>${deal(S, o.lose)}</span>` : o.risk ? `<span class="fx risk">${t('as_risk', { x: t(`rk_${wordOf(o.risk)}`) })}</span><span class="alt"><small>${t('as_if')}</small>${deal(S, o.win)}</span><span class="alt"><small>${t('as_else')}</small>${deal(S, o.lose)}</span>` : `${deal(S, o)}${o.play ? `<small>${t('as_play')}</small>` : ''}`}</span>${can.error ? `<small class="neg">${can.type ? t('as_need', { x: t(can.type).toLowerCase() }) : t('as_lack')}</small>` : ''}</button>`; }).join('')}</div>`;
 }
-export function askResult(S, r) { const o = ASKS[r.id].opts[r.n]; const x = o.risk ? (r.won ? o.win : o.lose) : o; return `<h2>${t(r.won ? 'as_win' : 'as_lose')}</h2><p>${t(`a${r.n}_${r.id}`)}</p><div class="fxs big">${deal(S, x)}</div><button type="button" class="btn main wide" data-a="closemodal">${t('ok')}</button>`; }
+export function askResult(S, r) { const o = ASKS[r.id].opts[r.n]; const x = o.risk || o.check ? (r.won ? o.win : o.lose) : o; return `<h2>${t(r.won ? 'as_win' : 'as_lose')}</h2><p>${t(`a${r.n}_${r.id}`)}</p><div class="fxs big">${deal(S, x)}</div><button type="button" class="btn main wide" data-a="closemodal">${t('ok')}</button>`; }
 
 // --- Mini-jeux
 const first = (k) => t(k).split(',')[0];

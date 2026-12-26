@@ -116,3 +116,26 @@ export function decoupe({ W, H, rand, end, beep }) {
     },
   };
 }
+
+/** Grande grue : le doigt mène le chariot, la pièce pend au bout du câble et descend toute seule. Aller trop vite la fait balancer. */
+export function levage({ W, H, rand, end, beep }) {
+  const half = Math.min(W * 0.075, 30); const top = H * 0.17; const floor = H * 0.86; const size = Math.min(W * 0.2, 86); const fx = sparks(); const side = rand() < 0.5 ? 1 : -1; const off = () => W * (0.29 + rand() * 0.04); const spots = [W / 2 + side * off(), W / 2 - side * off(), W / 2 + side * W * (0.02 + rand() * 0.04)];
+  let n = 0; let x = W / 2 - side * W * 0.12; let aim = x; let v = 0; let a = 0; let w = 0; let rope = H * 0.1; let rest = 0.6; let clock = 0; const got = []; const set = []; const span = floor - top - size * 0.5; const time = [6.2, 5.6, 5.2]; const tail = () => x + Math.sin(a) * rope; const wind = () => (n === 2 ? Math.sin(clock * 1.7) * 0.12 : 0);
+  const score = () => got.reduce((s, q) => s + q, 0) / 3;
+  return {
+    time: 24, peek: () => ({ x, goal: spots[n], load: tail() }), down(q) { aim = q; }, move(q) { aim = q; }, up() {}, late: score,
+    tick(dt) {
+      clock += dt; fx.tick(dt); const was = v; v += clamp((clamp(aim, W * 0.08, W * 0.92) - x) * 3.2 - v, -520 * dt, 520 * dt); x += v * dt; const push = (v - was) / dt; w += (-(620 / (rope + 60)) * Math.sin(a) - (push / (rope + 90)) * 0.55 - w * 1.5 + wind()) * dt; a = clamp(a + w * dt, -0.9, 0.9);
+      if (n > 2) return null; if (rest > 0) { rest -= dt; return null; } rope += ((span - H * 0.1) / time[n]) * dt; if (rope < span) return null;
+      const miss = Math.abs(tail() - spots[n]); const good = clamp(1.12 - miss / (half * 2.4)); got.push(good); set.push([good > 0 ? spots[n] + clamp(tail() - spots[n], -half, half) * (good > 0.85 ? 0.15 : 1) : tail(), good]); beep(good > 0.5); if (good > 0.5) fx.burst(spots[n], floor - size * 0.4, '#ffe08a', 22); n += 1; rope = H * 0.1; rest = 0.5; a *= 0.3; w = 0; if (n > 2) return end(score()); return null;
+    },
+    draw(g) {
+      const sky = g.createLinearGradient(0, 0, 0, H); sky.addColorStop(0, '#8fd0ee'); sky.addColorStop(1, '#fbe7c6'); box(g, 0, 0, W, H, 0, sky); for (let i = 0; i < 6; i += 1) box(g, i * W * 0.19 - 10, H * (0.52 + (i % 3) * 0.06), W * 0.13, H * 0.4, 6, '#ffffff66'); box(g, 0, floor, W, H - floor, 0, '#cdb68c'); box(g, 0, floor, W, 8, 0, '#a8916a');
+      const piece = (px, py, turn, alpha = 1) => { g.save(); g.globalAlpha = alpha; g.translate(px, py); g.rotate(turn); const s = size; g.beginPath(); g.moveTo(-s * 0.36, s * 0.5); g.lineTo(-s * 0.36, -s * 0.5); g.quadraticCurveTo(s * 0.6, -s * 0.55, s * 0.5, 0); g.quadraticCurveTo(s * 0.6, s * 0.55, -s * 0.36, s * 0.5); g.closePath(); g.fillStyle = C.steel; g.fill(); g.lineWidth = 4; g.strokeStyle = C.navy; g.stroke(); g.beginPath(); g.ellipse(s * 0.05, 0, s * 0.2, s * 0.28, 0, 0, 7); g.fillStyle = '#f6b8e4'; g.fill(); g.stroke(); for (const q of [-0.32, 0.32]) disc(g, -s * 0.2, q * s, 4, C.amber, C.navy, 2); g.restore(); };
+      spots.forEach((p, i) => { const on = i === n; box(g, p - size * 0.56, floor - 7, size * 1.12, 14, 4, on ? C.amber : '#8f7d5c', C.navy, 3); if (on) { g.setLineDash([8, 7]); box(g, p - size * 0.44, floor - size - 9, size * 1.0, size, 12, '#ffffff55', C.navy, 3); g.setLineDash([]); const y = floor - size - 30 + Math.sin(clock * 5) * 5; shape(g, [[p - 11, y - 12], [p + 11, y - 12], [p, y + 4]], C.amber, C.navy, 3); } });
+      for (const [p, good] of set) piece(p, floor - size * 0.5 - 7, (1 - good) * 0.3); const mast = W * 0.05; box(g, mast - 9, top - 26, 18, floor - top + 26, 2, C.amber, C.navy, 3); g.strokeStyle = C.navy; g.lineWidth = 2; for (let y = top; y < floor - 12; y += 22) { g.beginPath(); g.moveTo(mast - 8, y); g.lineTo(mast + 8, y + 20); g.stroke(); } box(g, 0, top - 14, W, 16, 3, C.amber, C.navy, 3); for (let q = 14; q < W; q += 26) { g.beginPath(); g.moveTo(q, top - 13); g.lineTo(q + 13, top + 1); g.stroke(); }
+      box(g, x - 24, top - 4, 48, 20, 5, C.red, C.navy, 3); disc(g, x - 14, top - 5, 5, C.navy); disc(g, x + 14, top - 5, 5, C.navy); if (n < 3) { const tx = tail(); const ty = top + 14 + Math.cos(a) * rope; g.strokeStyle = C.navy; g.lineWidth = 3.5; g.beginPath(); g.moveTo(x, top + 14); g.lineTo(tx, ty - size * 0.5); g.stroke(); piece(tx, ty, a * 0.8); const ok = Math.abs(tx - spots[n]) < half; g.setLineDash([5, 8]); g.strokeStyle = ok ? C.green : '#12284a66'; g.lineWidth = 3; g.beginPath(); g.moveTo(tx, ty + size * 0.55); g.lineTo(tx, floor - 8); g.stroke(); g.setLineDash([]); }
+      if (n === 2) for (let i = 0; i < 3; i += 1) { const q = ((clock * 90 + i * 140) % (W + 120)) - 60; g.strokeStyle = '#ffffffaa'; g.lineWidth = 4; g.beginPath(); g.moveTo(q, H * (0.3 + i * 0.12)); g.quadraticCurveTo(q + 22, H * (0.3 + i * 0.12) - 8, q + 46, H * (0.3 + i * 0.12)); g.stroke(); } fx.draw(g);
+    },
+  };
+}

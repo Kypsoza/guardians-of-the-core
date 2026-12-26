@@ -1,5 +1,6 @@
 // Bonheur de la ville : un seul visage, six causes. Chaque cause ajoute ou retire des points, et le jeu les montre toutes.
 import { BUILDINGS, TAX, LEVEL } from './data.js';
+import { funOf, variety } from './gaps.js';
 
 export const CAUSES = ['besoins', 'air', 'loisirs', 'securite', 'impots', 'travail'];
 export const HAPPY = 70; export const SAD = 35; export const ANGRY = 20; export const FROM = 80; // habitants à partir desquels le visage compte
@@ -8,7 +9,9 @@ const STRIKE = { after: 180, length: 60, rest: 1200 }; const SMOOTH = 90;
 const cut = (v, a, b) => Math.max(a, Math.min(b, v));
 const on = (b) => !b.far && !b.paused && !b.susp;
 /** Places de loisirs et habitants protégés, bâtiments ouverts seulement. */
-export const placesOf = (S, k) => S.buildings.reduce((n, b) => { const q = BUILDINGS[b.type]?.[k]; return q && on(b) ? n + q * LEVEL.out(b.lvl) : n; }, 0);
+export const placesOf = (S, k) => S.buildings.reduce((n, b) => { const q = k === 'fun' ? BUILDINGS[b.type] && funOf(S, b.type) : BUILDINGS[b.type]?.[k]; return q && on(b) ? n + q * LEVEL.out(b.lvl) : n; }, 0);
+/** Moins d'une maison sur six gênée par les fumées. */
+export const airOk = (S) => (S.flow?.airHomes || 0) <= S.buildings.filter((b) => BUILDINGS[b.type]?.homes).length / 6;
 const open = (S, type) => S.stage >= (BUILDINGS[type].from || 0);
 export const moodOn = (S) => !S.land && S.prep == null && (S.flow?.pop || 0) >= FROM;
 /** Points de chaque cause, lois et évènements compris. `F` : bilan du moment. */
@@ -17,7 +20,7 @@ export function causesOf(S, F = S.flow) {
   out.besoins = Math.round(cov > 0.98 ? 14 : 14 - (1 - cov) * 70);
   const parks = S.buildings.reduce((n, b) => n + (b.type === 'parc' && on(b) ? 1 : 0), 0); const homes = S.buildings.reduce((n, b) => n + (BUILDINGS[b.type]?.homes ? 1 : 0), 0) || 1;
   out.air = Math.round(cut(parks / homes / 0.2, 0, 1) * 8 - Math.min(1, (F.airHomes || 0) / homes) * 22);
-  const fun = placesOf(S, 'fun') / pop; out.loisirs = Math.round(cut(fun, 0, 1) * 20 - (open(S, 'musee') ? 9 : 0));
+  const fun = placesOf(S, 'fun') / pop; out.loisirs = Math.round(cut(fun, 0, 1) * 20 - (open(S, 'musee') ? 9 : 0) + variety(S));
   out.securite = open(S, 'caserne') ? Math.round(cut(placesOf(S, 'guard') / pop, 0, 1) * 13 - 6) : 0;
   const h = F.hab || [1]; const n = h.reduce((a, b) => a + b, 0) || 1; const tax = h.reduce((a, x, i) => a + x * (S.tax[['o', 't', 'i', 's'][i]] ?? TAX.base), 0) / n; out.impots = Math.round(cut((TAX.base - tax) * 1.6, -26, 12));
   const idle = (F.idle || 0) / Math.max(1, n * 0.5); out.travail = S.fled ? -14 : Math.round(cut(8 - idle * 40, -14, 8));

@@ -65,6 +65,7 @@ export function migrate(S) { // ajoute ici chaque évolution de format, sans jam
   // 0.6.12 : une centrale par pays remplace les huit projets. Les projets finis gardent leur avantage ; un projet commencé est remboursé.
   for (const id of Object.keys(PROJECTS).filter((k) => PROJECTS[k].ch === 'projets')) { const on = S.project === id; const site = on ? S.site : S.shelf?.[id]?.site; if (!site) continue; for (const [r, q] of Object.entries(site)) S.credits += Math.round(q * RES[r].price); if (on) { S.project = null; S.site = {}; S.hold = 0; } else delete S.shelf[id]; }
   if (!S.nat && S.stage >= STAGES.length) { S.nat = { now: null, at: {}, done: [], gifts: {}, convoy: null, trips: 0 }; if (S.time > 60 && (S.done.includes('d_terrain') || Object.keys(S.sites).length)) S.flags.pays = true; }
+  if (!S.gaps) { S.gaps = 1; if (S.time > 60 && S.stage >= 1) S.flags.villes = true; } // 0.6.13 : nouveautés présentées une fois
   return attachAll(S);
 }
 /** Compare deux révisions : 'same', 'left', 'right' (la plus récente contient l'autre) ou 'conflict' (les deux ont évolué). */

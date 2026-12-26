@@ -236,3 +236,9 @@ button.ask { width: 44px; height: 44px; flex: none; border-radius: 50%; backgrou
 .glowline.draw { stroke-dasharray: 1; stroke-dashoffset: 1; animation: linedraw 1.3s ease-out forwards; } .calm .glowline.draw { animation: none; stroke-dashoffset: 0; } @keyframes linedraw { to { stroke-dashoffset: 0; } } @media (orientation: portrait) { .nightmap { height: 78%; } }
 @media (prefers-reduced-motion: reduce) { #stage.quake { animation: none; } .glowline.draw { animation: none; stroke-dashoffset: 0; } }
 .each { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; } .meta.cost { margin: 0; }
+
+/* 0.6.13 : façon de bâtir, quartiers, habitants, machines */
+.waybox .choice { background: var(--soft); } .waybox.new, .soil.new { outline: 2.5px solid var(--amber); } .waybox small { color: var(--mute); font-weight: 700; } .hoodrow { display: flex; align-items: center; gap: 10px; } .hoodrow > .ic { width: 32px; height: 32px; flex: none; } .hoodrow > span { flex: 1; } .hoodrow small { display: block; color: var(--mute); } .hoodrow .btn { flex: none; }
+.ways { display: grid; gap: 8px; } .ways .way > b .ic { width: 24px; height: 24px; } .ways .way p { margin: 0; display: flex; align-items: center; gap: 6px; font-weight: 700; font-size: 15px; } .ways .way p .ic { width: 18px; height: 18px; flex: none; }
+.folk h3 { margin: 2px 0 0; } .folk p .ic, #mbox p > .ic { display: inline-block; vertical-align: -4px; width: 20px; height: 20px; } .folks li { display: flex; align-items: center; gap: 10px; } .folks li > span:last-child { flex: 1; } .folks small { display: block; color: var(--mute); } .folks .cf svg { width: 40px; height: 40px; }
+.machine { width: 100%; height: 132px; object-fit: contain; background: linear-gradient(#dff1fa, #eef6e6); border-radius: 13px; }

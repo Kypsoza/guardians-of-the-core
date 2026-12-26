@@ -3,6 +3,7 @@
 import { Shape } from './geo.js';
 import { lookOf, BUILDINGS } from '../core/data.js';
 import { MODELS, transportParts } from './traffic.js';
+import { LEISURE, leisureParts } from './leisure.js';
 
 const WALL = [0xf3d69d, 0xeec28c, 0xf7e6c4, 0xf0b98d]; const TILE = [0xd8663a, 0xc95a33, 0xe07a45]; let BLUE = 0x2f74c8; let PITCH = 1; let EAVE = 0.14; let PLAIN = [0xf8f5ec, 0xd5dde4, 0x2678dc];
 /** Construit une forme avec les couleurs et les toits d'un autre pays, puis remet celles de la Provence. */
@@ -226,7 +227,7 @@ export const CUSTOM = {
   'p/orecu': () => new Shape().ball(0, 0.1, 0, 0.42, 0x3aa68f, 0.34, 6).ball(0.4, 0.05, 0.2, 0.26, 0x62c6ad, 0.22, 5).ball(-0.3, 0.05, 0.3, 0.2, 0xc67c48, 0.2, 5), 'p/orech': () => new Shape().ball(0, 0.1, 0, 0.42, 0x2f3138, 0.34, 6).ball(0.4, 0.05, 0.2, 0.26, 0x43464f, 0.22, 5).ball(-0.3, 0.05, 0.3, 0.2, 0x24262c, 0.2, 5), 'p/oreur': () => new Shape().ball(0, 0.1, 0, 0.42, 0x8d8468, 0.34, 6).ball(0.4, 0.05, 0.2, 0.26, 0x9ccf3a, 0.22, 5).ball(-0.3, 0.05, 0.3, 0.2, 0xb6dd5a, 0.2, 5), 'p/vent': () => new Shape().ball(0, 0, 0, 0.45, 0xb9a98a, 0.22, 7).ball(0.45, 0, 0.25, 0.25, 0xa49372, 0.16, 6).cyl(0, 0.12, 0, 0.12, 0.05, 0.4, 0x6fc3dc, 7).cyl(0.42, 0.08, 0.25, 0.08, 0.03, 0.28, 0x9fdcec, 6), 'p/dune': () => new Shape().cyl(0, 0, 0, 0.8, 0.1, 0.32, 0xfbe7ae, 10).cyl(0.5, 0, 0.3, 0.45, 0.06, 0.18, 0xf2d58a, 9),
   'p/cactus': () => new Shape().cyl(0, 0, 0, 0.16, 0.14, 1.25, 0x5b9a53, 8).box(0.28, 0.5, 0, 0.34, 0.14, 0.14, 0x5b9a53).box(0.4, 0.5, 0, 0.14, 0.45, 0.14, 0x68a95f).box(-0.26, 0.72, 0, 0.3, 0.13, 0.13, 0x5b9a53).box(-0.36, 0.72, 0, 0.13, 0.36, 0.13, 0x68a95f), 'p/cherry': () => new Shape().cyl(0, 0, 0, 0.11, 0.08, 0.9, 0x7a5442, 7).ball(0, 1.35, 0, 0.62, 0xf7a8c4, 0.46, 8).ball(0.36, 1.2, 0.2, 0.4, 0xfcc4d6, 0.32, 7).ball(-0.32, 1.22, -0.18, 0.42, 0xf28fb2, 0.32, 7),
   ...Object.fromEntries([1, 2, 3, 4].flatMap((k) => [[`p/flats${k}`, () => flats(k + 1)], [`p/condo${k}`, () => condo(k + 1)], [`p/tower${k}`, () => tower(1 + k * 2)], ...[0, 1, 2, 3].map((v) => [`p/house${v}_${k}`, () => house(v, k)])])),
-   'p/clinic': clinic, 'p/school': school, 'p/fibre': fibre, 'p/sand': () => pileShape(0xefd89a, 0xf6e6b8), 'p/belt': belt, 'p/minecu': shaft(0x9a6b4a, 0xb07c55, 0x2fae9b), 'p/minech': shaft(0x55514f, 0x6a6663, 0x23262e), 'p/glass': glasshouse, 'p/clean': cleanroom, 'p/dome': bigDome,
+   ...LEISURE, 'p/clinic': clinic, 'p/school': school, 'p/fibre': fibre, 'p/sand': () => pileShape(0xefd89a, 0xf6e6b8), 'p/belt': belt, 'p/minecu': shaft(0x9a6b4a, 0xb07c55, 0x2fae9b), 'p/minech': shaft(0x55514f, 0x6a6663, 0x23262e), 'p/glass': glasshouse, 'p/clean': cleanroom, 'p/dome': bigDome,
   ...Object.fromEntries(Object.keys(FLAG).map((l) => [`p/w_${l}`, works(l)])), ...Object.fromEntries(Object.keys(BUILDINGS).filter((k) => k.startsWith('u_')).map((k) => [`p/s_${k.slice(2)}`, () => sample(k.slice(2))])), 'p/hall': townhall, 'p/cypress': cypress, 'p/plane': plane, 'p/olive': olive,
   'p/lavender': lavender, 'p/wheat': wheat, 'p/silo': silo, 'p/barn': barn, 'p/kitchen': kitchen, 'p/pit': quarryPit, 'p/mine': mineShaft, 'p/headframe': headframe, 'p/lab': lab, 'p/depot': depot, 'p/pump': pump, 'p/solarrow': solarRow, 'p/person': () => person(0x2678dc), 'p/person2': () => person(0xe8823a), 'p/person3': () => person(0x4b9c8e), 'p/solar': solar,
 };
@@ -236,6 +237,7 @@ const S1 = { s: 1 };
 export function parts(b) {
   const wide = b.w || 2; const v = b.id % 4; const big = b.size || 1; const look = lookOf(b.act ? 1 : b.lvl); const up = look > 0; const P = [];
   const add = (m, x, z, o = S1) => P.push([look && /^p\/(plot|garden)[ML]?$/.test(m) ? `${m}${look}` : m, x, z, o]);
+  if (leisureParts(b, add, up)) return P;
   switch (b.type) {
     case 'mairie': add('p/plot', 0, 0); add('p/hall', 0, -0.35); add('fan/fountain-round', 0, 1.12, { w: 0.95 }); add('p/plane', -1.25, 1.1, { s: 0.85 }); add('p/plane', 1.25, 1.1, { s: 0.85 }); break;
     case 'x_chine': case 'x_japon': case 'x_coree': case 'x_russie': case 'x_inde': case 'x_usa': case 'x_allemagne': add('p/gardenM', 0, 0); add(`p/${b.type}`, 0, 0, { s: 0.98 }); add('p/plane', 2.3, 2.3, { s: 0.75 }); add('car/truck', 0.6, 2.35, { w: 1.1, rot: Math.PI / 2 }); break;
