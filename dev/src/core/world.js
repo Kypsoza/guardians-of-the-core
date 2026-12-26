@@ -83,11 +83,13 @@ function reshape(seed, t) {
   }
   if (map === 'desert') for (let z = 0; z < ZONES; z += 1) { if (home(z)) continue; const [c0, r0] = zoneBox(z); const less = R() < 0.6; const dry = R() < 0.4; for (let r = r0; r < r0 + ZONE; r += 1) for (let c = c0; c < c0 + ZONE; c += 1) { const k = key(c, r); if ((t[k] === 'champ' && less) || (t[k] === 'foret' && dry)) t[k] = c < riverEdge(seed, r) ? 'sable' : 'herbe'; } }
   // Tout ce que la partie réclame doit rester sur la carte : une matière trop rare reçoit un gisement de secours.
-  const need = { cuivre: 2, sable: 2, charbon: 2, pierre: 1, fer: 1, foret: 2, champ: 2, gaz: 2, uranium: 2, bauxite: 2, lithium: 2, niobium: 2, tungstene: 2 }; const PATCH = 4;
-  for (const [kind, n] of Object.entries(need)) for (let have = patches(t, kind); have < n; have += 1) {
+  const rare = map === 'ile' ? 3 : 2; const need = { cuivre: 2, sable: 2, charbon: 2, pierre: 1, fer: 1, foret: map === 'ile' ? 5 : 2, champ: 2, gaz: rare, uranium: rare, bauxite: rare, lithium: rare, niobium: rare, tungstene: rare }; const PATCH = 4;
+  for (let n = 1; n <= 5; n += 1) for (const kind of Object.keys(need)) { // un premier gisement pour chacune, puis un deuxième, et ainsi de suite
+    if (need[kind] < n || patches(t, kind) >= n) continue;
     const at = []; for (let r = 1; r < N - PATCH - 1; r += 1) for (let c = 1; c < N - PATCH - 1; c += 1) { const z = zoneAt(c, r); if (home(z) || zoneAt(c + PATCH - 1, r + PATCH - 1) !== z || r <= SITE.r - 1 && r + PATCH > SITE.r - 1) continue; let ok = true; for (let y = 0; y < PATCH && ok; y += 1) for (let x = 0; x < PATCH && ok; x += 1) ok = t[key(c + x, r + y)] === 'herbe'; if (ok) at.push([c, r]); }
-    if (!at.length) break; const [c, r] = at[Math.floor(R() * at.length)]; for (let y = 0; y < PATCH; y += 1) for (let x = 0; x < PATCH; x += 1) t[key(c + x, r + y)] = kind;
+    if (!at.length) continue; const [c, r] = at[Math.floor(R() * at.length)]; for (let y = 0; y < PATCH; y += 1) for (let x = 0; x < PATCH; x += 1) t[key(c + x, r + y)] = kind;
   }
+  if (map === 'ile') { const near = (c, r) => { for (let y = -3; y <= 3; y += 1) for (let x = -3; x <= 3; x += 1) if (!inside(c + x, r + y) || t[key(c + x, r + y)] === 'eau') return true; return false; }; const sand = []; t.forEach((k, i) => { const c = i % N; const r = (i - c) / N; if (k === 'herbe' && !home(zoneAt(c, r)) && near(c, r)) sand.push(i); }); for (const i of sand) t[i] = 'sable'; } // plages : le sable vient de la côte
 }
 /** Nombre de zones hors départ où cette matière occupe au moins 14 cases de terre. */
 function patches(t, kind) { const n = new Array(ZONES).fill(0); t.forEach((k, i) => { if (k === kind) n[zoneAt(i % N, Math.floor(i / N))] += 1; }); return n.filter((q, z) => q >= 14 && !HOME_ZONES.includes(z)).length; }
