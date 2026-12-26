@@ -10,6 +10,7 @@ import { makerOf } from '../core/goals.js';
 import { t, num, signed } from '../core/i18n.js';
 import { ic } from './icons.js';
 import { soilBox, robotLine } from './gaps.js';
+import { callsOpen } from '../core/tests.js';
 import { paceLine } from './crews.js';
 import { crewFace } from './faces.js';
 import { btn, bar, matRow, sw } from './panels.js';
@@ -77,8 +78,9 @@ export function laterText(S, k) { const d = BUILDINGS[k]; if (d.expo && S.stage 
 export function nearHint(S, p) { const l = C.nearBy(S, { id: 0, ...p }); return l.length ? t('near_here', { n: num(Math.min(NEAR.max, l.length) * NEAR.gain * 100), x: [...new Set(l.map((b) => t(b.type).toLowerCase()))].slice(0, 2).join(', ') }) : ''; }
 
 // --- Mode test
+const CALL_ICON = { choix: 'i', jeu: 'jeu', habitant: 'o', chat: 'chat', marchand: 'port', prix: 'credits', vague: 'marche_haut', promesse: 'hand', election: 'hall', defi: 'trophy', crise: 'alert', evenement: 'fete', expo: 'monument' };
 export const TOWNS = ['debut', 'pays', 'anneau', 'plasma', 'apres', 'reconversion', 'villes', 'nations', 'releve'];
 export function testPage(S, ui) {
   const on = S.slot === 'test'; const card = (a, k, icon) => `<button type="button" class="card row" data-a="${a}" data-v="${k}"><span class="ct"><b>${t(`tw_${k}`)}</b><small>${t(`tw_${k}_d`)}</small></span>${ic(icon)}</button>`;
-  return `<p class="hintt">${t('test_d')}</p>${btn('device', t('dv_t'), { cls: 'main wide', icon: 'play' })}<p class="hintt">${t('dv_d')}</p>${ui.probe?.hosted ? btn('devlive', t(ui.live ? 'dv_live_on' : 'dv_live'), { cls: `${ui.live ? 'main' : 'soft'} wide`, icon: ui.live ? 'check' : 'up' }) : ''}${btn('book', t('test_book'), { cls: 'soft wide', icon: 'check' })}${on ? `<h3>${t('test_tools')}</h3><div class="tools2">${btn('speed', t('test_fast'), { v: S.speed === 10 ? 1 : 10, cls: S.speed === 10 ? 'main' : 'soft', icon: 'fast' })}${[['cash', 'credits'], ['pr', 'pr'], ['mats', 'stock'], ['stage', 'check'], ['season', 'tree'], ['event', 'fete']].map(([k, i]) => btn('cheat', t(`test_${k}`), { v: k, cls: 'soft', icon: i })).join('')}</div>${btn('campaign', t('back_campaign'), { cls: 'soft wide', icon: 'back' })}` : ''}<h3>${t('test_towns')}</h3><p class="hintt">${t('test_towns_d')}</p>${!on && ui.hasTest ? btn('testresume', t('test_resume'), { cls: 'soft wide', icon: 'play' }) : ''}<div class="trials">${TOWNS.map((k) => card('town', k, 'chevron')).join('')}</div>`;
+  return `<p class="hintt">${t('test_d')}</p>${btn('device', t('dv_t'), { cls: 'main wide', icon: 'play' })}<p class="hintt">${t('dv_d')}</p>${ui.probe?.hosted ? btn('devlive', t(ui.live ? 'dv_live_on' : 'dv_live'), { cls: `${ui.live ? 'main' : 'soft'} wide`, icon: ui.live ? 'check' : 'up' }) : ''}${btn('book', t('test_book'), { cls: 'soft wide', icon: 'check' })}${on ? `<h3>${t('test_tools')}</h3><div class="tools2">${btn('speed', t('test_fast'), { v: S.speed === 10 ? 1 : 10, cls: S.speed === 10 ? 'main' : 'soft', icon: 'fast' })}${[['cash', 'credits'], ['pr', 'pr'], ['mats', 'stock'], ['stage', 'check'], ['season', 'tree']].map(([k, i]) => btn('cheat', t(`test_${k}`), { v: k, cls: 'soft', icon: i })).join('')}</div>${callsOpen(S).length ? `<h3>${t('test_calls')}</h3><p class="hintt">${t('test_calls_d')}</p><div class="tools2">${callsOpen(S).map((k) => btn('callnow', t(`tc_${k}`), { v: k, cls: 'soft', icon: CALL_ICON[k] })).join('')}</div>` : ''}${btn('campaign', t('back_campaign'), { cls: 'soft wide', icon: 'back' })}` : ''}<h3>${t('test_towns')}</h3><p class="hintt">${t('test_towns_d')}</p>${!on && ui.hasTest ? btn('testresume', t('test_resume'), { cls: 'soft wide', icon: 'play' }) : ''}<div class="trials">${TOWNS.map((k) => card('town', k, 'chevron')).join('')}</div>`;
 }

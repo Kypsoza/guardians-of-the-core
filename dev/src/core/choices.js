@@ -1,4 +1,5 @@
 // Imprévus et dilemmes : un toutes les 10 à 15 minutes, jamais deux à la fois. Sans réponse, le choix prudent est pris.
+import { turn, took } from './calm.js';
 import { seasonOf } from './chapters.js';
 import { BUILDINGS } from './data.js';
 import { GAMES, GAME_KEYS } from './games.js';
@@ -89,7 +90,7 @@ export function answer(S, n, rand, ev = null) {
 export const CAT = 240; // secondes pour retrouver le chat
 export function findCat(S) { if (!S.cat) return { error: 'type' }; S.cat = null; const cr = 3 * unit(S); S.credits += cr; boost(S, 'chat', { joie: 8 }, 10); return { ok: true, cr }; }
 /** La suite d'un ancien choix. */
-function echo(S, rand, ev) { const i = (S.echoes || []).findIndex((e) => e.at <= S.time); if (i < 0) return false; const [e] = S.echoes.splice(i, 1); const b = ASKS[e.id]?.opts[e.n]?.back; if (!b) return false; const won = rand() < b.risk; const o = won ? b.win : b.lose; apply(S, `s_${e.id}`, o); ev.push({ type: 'suite', id: e.id, n: e.n, won, got: gainsOf(S, o) }); return true; }
+function echo(S, rand, ev) { const i = (S.echoes || []).findIndex((e) => e.at <= S.time); if (i < 0 || !turn(S, 'suite')) return false; took(S, 'suite'); const [e] = S.echoes.splice(i, 1); const b = ASKS[e.id]?.opts[e.n]?.back; if (!b) return false; const won = rand() < b.risk; const o = won ? b.win : b.lose; apply(S, `s_${e.id}`, o); ev.push({ type: 'suite', id: e.id, n: e.n, won, got: gainsOf(S, o) }); return true; }
 export const boostPerks = (S) => (S.boosts || []).filter((b) => b.end > S.time).map((b) => b.perk);
 /** Part livrée de l'étape en cours. */
 const partOf = (S, need) => { const l = Object.entries(need || {}); return l.length ? l.reduce((n, [r, q]) => n + Math.min(1, (S.site[r] || 0) / q), 0) / l.length : 0; };
@@ -99,9 +100,9 @@ export function moments(S, need, rand, ev) {
   const A = S.ask; if (A) { if (!A.told && S.time >= A.at + PACE.remind) { A.told = true; ev.push({ type: 'rappel', id: A.id }); } if (S.time >= A.at + PACE.wait) { const o = ASKS[A.id].safe; const r = answer(S, canPick(S, ASKS[A.id].opts[o]).error ? ASKS[A.id].opts.findIndex((x) => !canPick(S, x).error && !x.risk) : o, rand, ev); if (r.error) S.ask = null; ev.push({ type: 'prudent', id: A.id }); } return; }
   if (S.cat && S.time >= S.cat.end) { S.cat = null; ev.push({ type: 'chat_rentre' }); } if (echo(S, rand, ev)) return;
   if (S.play && S.time >= S.play.end) S.play = null; if (S.event || S.play) return; const part = partOf(S, need);
-  const now = ASK_KEYS.find((k) => ASKS[k].at?.[0] === S.stage && part >= ASKS[k].at[1] && !(S.moments || []).includes(k)); if (now) { S.moments = [...(S.moments || []), now]; S.ask = { id: now, at: S.time }; ev.push({ type: 'demande', id: now }); return; }
-  S.nextAsk ??= S.time + PACE.first; if (S.time < S.nextAsk) return; S.nextAsk = S.time + PACE.every[0] + rand() * (PACE.every[1] - PACE.every[0]); S.turns = (S.turns || 0) + 1; if (S.turns % 3 === 0) { const k = folkComes(S, rand); if (k) { ev.push({ type: 'habitant', id: k }); return; } }
-  if (S.turns % 2 === 0) { const list = GAME_KEYS.filter((k) => GAMES[k].if(S) && !(S.played || []).includes(k)); const k = list[Math.floor(rand() * list.length)]; if (k) { S.play = { id: k, end: S.time + 480 }; S.played = [...(S.played || []), k].slice(-6); ev.push({ type: 'jeu', id: k }); return; } }
-  const list = ASK_KEYS.filter((k) => !ASKS[k].at && ASKS[k].if(S) && !(S.asked || []).includes(k)); const id = list[Math.floor(rand() * list.length)]; if (!id) return; S.ask = { id, at: S.time }; ev.push({ type: 'demande', id });
+  const now = ASK_KEYS.find((k) => ASKS[k].at?.[0] === S.stage && part >= ASKS[k].at[1] && !(S.moments || []).includes(k)); if (now) { if (!turn(S, 'moment')) return; took(S, 'moment'); S.moments = [...(S.moments || []), now]; S.ask = { id: now, at: S.time }; ev.push({ type: 'demande', id: now }); return; }
+  S.nextAsk ??= S.time + PACE.first; if (S.time < S.nextAsk || !turn(S, 'moment')) return; S.nextAsk = S.time + PACE.every[0] + rand() * (PACE.every[1] - PACE.every[0]); S.turns = (S.turns || 0) + 1; if (S.turns % 3 === 0) { const k = folkComes(S, rand); if (k) { took(S, 'moment'); ev.push({ type: 'habitant', id: k }); return; } }
+  if (S.turns % 2 === 0) { const list = GAME_KEYS.filter((k) => GAMES[k].if(S) && !(S.played || []).includes(k)); const k = list[Math.floor(rand() * list.length)]; if (k) { took(S, 'moment'); S.play = { id: k, end: S.time + 480 }; S.played = [...(S.played || []), k].slice(-6); ev.push({ type: 'jeu', id: k }); return; } }
+  const list = ASK_KEYS.filter((k) => !ASKS[k].at && ASKS[k].if(S) && !(S.asked || []).includes(k)); const id = list[Math.floor(rand() * list.length)]; if (!id) return; took(S, 'moment'); S.ask = { id, at: S.time }; ev.push({ type: 'demande', id });
 }
 export const solarCut = (S) => 1 + Math.max(-1, S.perk?.soleil || 0);

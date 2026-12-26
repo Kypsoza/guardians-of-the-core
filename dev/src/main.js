@@ -1,4 +1,5 @@
 // Point d'entrée : relie l'état, la simulation, la scène et l'interface.
+import { listenKeys } from './ui/keys.js';
 import { VERSION, JOBS, BUILDINGS, TECHS, SERVICES, SERVICE_KEYS, STAGES, PREP, LANDS, OFF, N } from './core/data.js';
 import * as C from './core/commands.js';
 import * as E from './core/economy.js';
@@ -15,7 +16,7 @@ import { siteFree, HIGH_MAX, SOIL } from './core/decom.js';
 import { shotEnd, museum, blockText } from './ui/iter.js';
 import * as Town from './core/town.js';
 import { taxText, lotsPanel, waitIcon } from './ui/city.js';
-import { SANDBOX, townOf, cheat } from './core/tests.js';
+import { SANDBOX, townOf, cheat, callNow } from './core/tests.js';
 import * as A from './ui/after.js';
 import * as Life from './ui/life.js';
 import { createDevice } from './ui/device.js';
@@ -120,15 +121,15 @@ function inset() { requestAnimationFrame(() => { if (!view) return; if ($('panel
 function prepare() { // prévisions, calculées à l'ouverture seulement
   const p = ui.panel; if (!p) return;
   if (p.k === 'build') { if (ui.cat === 'pays' && !S.land) ui.cat = 'produits'; ui.fore = {}; for (const k of P.buildTypes(S, ui)) if (C.available(S, k) && !BUILDINGS[k].item && !BUILDINGS[k].expo) ui.fore[k] = C.forecastBuild(S, k).net; }
-  if (p.k === 'building') { const b = C.find(S, p.id); if (!b) return; ui.alt = C.altOpen(S, b.type) ? C.forecastAlt(S, b.id) : null; ui.upg = E.def(b).fixed || E.def(b).poll < 0 || C.levelOf(b) >= 10 ? null : C.forecastUpgrade(S, b.id); ui.specs = {}; const at = pending(b)[0]; if (at) for (const k of choices(b.type, at)) ui.specs[k] = C.forecastSpec(S, b.id, at, k); ui.promo = b.type === 'residence' && b.lvl < 4 ? C.forecastPromote(S, b.id) : null; }
+  if (p.k === 'building') { const b = C.find(S, p.id); if (!b) return; ui.alt = C.altOpen(S, b.type) ? C.forecastAlt(S, b.id) : null; ui.upg = E.def(b).fixed || E.def(b).poll < 0 || b.type === 'residence' || C.levelOf(b) >= 10 ? null : C.forecastUpgrade(S, b.id); ui.specs = {}; const at = pending(b)[0]; if (at) for (const k of choices(b.type, at)) ui.specs[k] = C.forecastSpec(S, b.id, at, k); ui.promo = b.type === 'residence' && b.lvl < 4 ? C.forecastPromote(S, b.id) : null; }
 }
 function panelNow() { const p = ui.panel; if (p.k === 'build') return P.buildPanel(S, ui, thumb); if (p.k === 'settings') return P.settingsPanel(R, ui); if (p.k === 'book') return bookPanel(answers, ui); if (p.k === 'world') return P.worldPanel(R, ui, S.land || ''); if (p.k === 'manage') return P.managePanel(S, ui); if (p.k === 'research') return P.researchPanel(S, ui); if (p.k === 'site') return P.sitePanel(S, ui); if (p.k === 'lots') return lotsPanel(S, p.at); if (p.k === 'zone') return P.zonePanel(S, p.z); if (p.k === 'res') return P.resourcePanel(p.from?.k === 'world' ? R : S, p.r); return P.buildingPanel(S, p.id, ui); }
 const last = {}; const put = (id, html) => { if (last[id] !== html) { last[id] = html; $(id).innerHTML = html; } };
 let pressing = false; addEventListener('pointerdown', () => { pressing = true; }, true); for (const e of ['pointerup', 'pointercancel']) addEventListener(e, () => setTimeout(() => { pressing = false; }, 60), true);
 function draw(force = false) {
   if (!ui.panel || (pressing && !force) || (ui.importing && !force) || (!force && document.activeElement?.closest('#pbody') && /TEXTAREA|INPUT/.test(document.activeElement.tagName) && document.activeElement.type !== 'range')) return; const v = panelNow(); if (!v) return closePanel(); document.body.classList.toggle('tall', !!v.tall);
-  put('phead', `${ui.panel.from ? `<button type="button" class="round" data-a="back" aria-label="${t('back')}">${ic('back')}</button>` : ''}<h2>${v.icon ? ic(v.icon) : ''}<span>${v.title}</span>${v.sub ? `<small>${v.sub}</small>` : ''}</h2><button type="button" class="round" data-a="close" aria-label="${t('close')}">${ic('close')}</button>`);
-  put('ptabs', v.tabs ? v.tabs.map(([a, k, n]) => `<button type="button" data-a="${a}" data-v="${k}" aria-pressed="${v.tab === k}">${n}</button>`).join('') : ''); $('ptabs').hidden = !v.tabs; if (v.tabs && ui.tabbed !== `${ui.panel.k}${v.tab}`) { ui.tabbed = `${ui.panel.k}${v.tab}`; const on = $('ptabs').querySelector('[aria-pressed=true]'); if (on) $('ptabs').scrollLeft = on.offsetLeft - ($('ptabs').clientWidth - on.offsetWidth) / 2; } put('pbody', v.body); tabs();
+  put('phead', `${ui.panel.from ? `<button type="button" class="round" data-a="back" aria-label="${t('back')}">${ic('back')}</button>` : ''}${v.groups ? `<div class="groups">${v.groups.map(([k, icon, on, dot]) => `<button type="button" class="${dot ? 'dot' : ''}" data-a="group" data-v="${k}" aria-pressed="${on}">${ic(icon)}<span>${t(`gp_${k}`)}</span></button>`).join('')}</div>` : `<h2>${v.icon ? ic(v.icon) : ''}<span>${v.title}</span>${v.sub ? `<small>${v.sub}</small>` : ''}</h2>`}<button type="button" class="round" data-a="close" aria-label="${t('close')}">${ic('close')}</button>`);
+  put('ptabs', v.tabs ? v.tabs.map(([a, k, n]) => `<button type="button" data-a="${a}" data-v="${k}" aria-pressed="${v.tab === k}">${n}</button>`).join('') : ''); $('ptabs').hidden = !v.tabs; if (v.tabs && ui.tabbed !== `${ui.panel.k}${v.tab}`) { ui.tabbed = `${ui.panel.k}${v.tab}`; const on = $('ptabs').querySelector('[aria-pressed=true]'); if (on) $('ptabs').scrollLeft = on.offsetLeft - ($('ptabs').clientWidth - on.offsetWidth) / 2; } put('pbody', v.body); tabs(); $('ptabs').classList.toggle('more', !!v.tabs && $('ptabs').scrollLeft + $('ptabs').clientWidth < $('ptabs').scrollWidth - 8);
 }
 function tabs() { const k = ui.panel?.k; const cur = k === 'build' ? 'build' : k === 'research' ? 'research' : k === 'site' ? 'site' : k === 'manage' || k === 'res' ? 'manage' : ''; for (const b of $('tabs').children) b.setAttribute('aria-pressed', String(b.dataset.v === cur)); }
 
@@ -150,7 +151,7 @@ function hud(force = false) {
   const G = goalOf(); $('goal').hidden = !G || !!ui.place || !!ui.road; if (G) put('goal', `${ic(G.icon)}<span>${G.text}${G.sub ? `<small>${G.sub}</small>` : ''}${G.part != null ? `<i class="gbar"><u style="width:${Math.min(100, G.part * 100).toFixed(0)}%"></u></i>` : ''}</span>`); drawSigns(); guide?.draw();
   const won = checkMissions(R); if (won.length) { dirty = true; toast(won.length > 1 ? t('mi_many', { n: won.length }) : t('mi_ok', { x: t(`mi_${won[0]}`) }), 'good', [t('show'), () => act('open', 'defis')]); }
   const dot = Object.keys(TECHS).some((k) => C.techState(R, k) === 'prete'); $('tabs').children[2].classList.toggle('dot', dot); $('tabs').children[1].classList.toggle('dot', C.challenges(R).some((c) => c.ready) || missions(R).some((m) => m.ready)); $('tabs').children[3].classList.toggle('dot', R.stage >= LANDS.inde.from && Object.keys(LANDS).some((k) => C.landState(R, k) === 'pret' && R.credits >= LANDS[k].fee));
-  if (force) { for (const b of $('tabs').children) b.innerHTML = `${ic(b.dataset.v)}<span>${t(b.dataset.v)}</span>`; for (const b of $('camera').querySelectorAll('[data-a=turn]')) b.setAttribute('aria-label', t(b.dataset.v === '1' ? 'turnR' : 'turnL')); }
+  if (force) { for (const b of $('tabs').children) b.innerHTML = `${ic(b.dataset.v)}<span>${t(b.dataset.v)}</span><kbd>${[...$('tabs').children].indexOf(b) + 1}</kbd>`; for (const b of $('camera').querySelectorAll('[data-a=turn]')) b.setAttribute('aria-label', t(b.dataset.v === '1' ? 'turnR' : 'turnL')); }
 }
 
 /** But affiché en permanence : l'étape du chantier et son avancée. Toucher ouvre ses prérequis, rien d'autre. */
@@ -366,7 +367,8 @@ function act(a, v, w, el) {
     case 'prod': ui.prod = v; prepare(); draw(true); $('pbody').scrollTop = 0; play('click', 0.3); break; case 'tip': P.tip.on = v; play('click', 0.3); draw(true); hud(); break;
     case 'sign': ui.sign = ui.sign === v ? '' : v; P.tip.on = ''; play('click', 0.3); hud(); break; case 'see': { const b = C.find(S, +v); if (!b) break; if (!wide()) closePanel(); view.lookAt(b, Math.min(view.cam.td, 46)); view.pop(b.id); play('click', 0.3); hud(); break; }
     case 'mission': { const r = takeMission(R, v); if (after(r, 'coin')) toast(t('m_claim', { n: num(r.credits), m: r.pr }), 'good'); break; }
-    case 'cat': ui.cat = v; ui.prod = ''; ui.hint = ''; prepare(); draw(true); $('pbody').scrollTop = 0; break; case 'page': ui.page = v; ui.importing = false; draw(true); $('pbody').scrollTop = 0; break;
+    case 'cat': ui.cat = v; ui.prod = ''; ui.hint = ''; prepare(); draw(true); $('pbody').scrollTop = 0; break; case 'group': ui.page = P.pageIn(S, v, ui.last); ui.importing = false; play('click', 0.3); draw(true); $('pbody').scrollTop = 0; break; case 'dealopen': ui.deal = ui.deal === v ? '' : v; play('click', 0.3); draw(true); $('pbody').querySelector('.deal.open')?.scrollIntoView({ block: 'nearest' }); break;
+    case 'page': ui.page = v; ui.importing = false; draw(true); $('pbody').scrollTop = 0; break;
     case 'spage': ui.site = v; ui.hint = ''; draw(true); $('pbody').scrollTop = 0; break; case 'pays': if (S.land) visit(''); ui.site = 'pays'; ui.hint = v || ''; openPanel({ k: 'site' }); play('click', 0.3); break;
     case 'world': if (ui.panel?.k === 'world') { closePanel(); break; } ui.world = null; ui.hint = ''; openPanel({ k: 'world' }); play('click', 0.3); break; case 'wpick': ui.world = v === 'cadarache' ? '' : v; draw(true); play('click', 0.3); break;
     case 'prep': { const r = C.startPrep(S); if (after(r, 'done')) { toast(t(r.id === 'achat' ? 'pp_bought' : 'pp_started'), 'good'); view.lookSite(44); offer(); } break; }
@@ -460,6 +462,7 @@ function act(a, v, w, el) {
     case 'bookclear': if (ui.sure !== 'book') { ui.sure = 'book'; draw(true); break; } ui.sure = ''; for (const k of Object.keys(answers)) delete answers[k]; Store.prefs.set('carnet', answers); draw(true); break;
     case 'town': change(async () => { try { use(await townOf(v)); ui.hasTest = true; dirty = true; play('done', 0.4); toast(`${t('test_load')} : ${t(`tw_${v}`)}`, 'good'); } catch { toast(t('test_bad'), 'bad'); } }); break; case 'testresume': change(async () => { const r = await openSlot('test'); if (r) use(r.st, { seen: r.env.seen, sum: r.env.sum }); }); break;
     case 'cheat': { const r = cheat(R, v); if (r.error) { toast(t('test_stage_no'), 'bad'); break; } after({ ok: true }, 'coin'); if (v === 'season') toast(t(`sn_${r.season}`)); if (v === 'mats') toast(t('test_full'), 'good'); if (v === 'stage') closePanel(); break; }
+    case 'callnow': { const r = callNow(R, v); if (r.error) break; if (S.land) visit(''); dirty = true; closePanel(); play('coin', 0.3); hud(); toast(t('test_called', { x: t(`tc_${v}`) }), 'good'); break; }
     case 'libre': closeModal(); change(async () => { const r = await openSlot('libre'); use(r ? r.st : SANDBOX(), r ? { seen: r.env.seen, sum: r.env.sum } : {}); }); break;
     case 'trial': change(() => use(TRIALS[v].make())); break; case 'campaign': closeModal(); change(campaign); break;
     case 'kohello': hello(); break; case 'newgame': if (ui.sure !== 'new') { ui.sure = 'new'; draw(true); break; } hello(); break; case 'begin': { const mode = el?.dataset.m || 'normal'; if (!Store.prefs.get('vet')) { begin({ mode }); break; } ui.fresh = { mode }; play('click', 0.3); modal(Around.mapModal()); break; } case 'gift': closeModal(); hud(); break; case 'seepower': closeModal(); act('open', 'courant'); break; case 'seenews': closeModal(); act('open', 'services'); break; case 'closemodal': nextPlace = 0; closeModal(); break;
@@ -469,7 +472,10 @@ function act(a, v, w, el) {
   }
 }
 document.addEventListener('click', (e) => { const el = e.target.closest('[data-a]'); if (!el) return; if (el.getAttribute('aria-disabled') === 'true') { if (el.dataset.a === 'upgrade') fail(C.canUpgrade(S, C.find(S, +el.dataset.v))); else if (el.dataset.a === 'promote') { const b = C.find(S, +el.dataset.v); toast(t(`w_${E.promotionBlock(S, { ...b, lock: false }, S.flow, true) || 'pret'}`), 'bad'); } return; } act(el.dataset.a, el.dataset.v, el.dataset.w, el); });
-document.addEventListener('keydown', (e) => { if (/TEXTAREA|INPUT/.test(e.target.tagName)) return; if (e.key === 'Escape') { if (ui.place) endPlace(); else if (ui.road) endRoad(); else if (ui.panel) closePanel(); } else if (e.key === 'Enter' && e.target.matches('tr[data-a]')) act(e.target.dataset.a, e.target.dataset.v); else if (e.code === 'Space' && e.target === document.body && S) { e.preventDefault(); act('speed', R.speed ? 0 : 1); } else if (e.key === 'q' || e.key === 'a') view?.turn(-1); else if (e.key === 'e') view?.turn(1); });
+$('ptabs').addEventListener('scroll', () => { const e = $('ptabs'); e.classList.toggle('more', e.scrollLeft + e.clientWidth < e.scrollWidth - 8); }, { passive: true });
+/** Échap et clic droit : ferme ce qui est au-dessus. Une fenêtre qui attend une réponse reste ouverte. */
+function back() { if (modalOpen) { if (!$('modal').hidden && $('mbox').querySelector('[data-a=closemodal]')) act('closemodal'); } else if (ui.place) endPlace(); else if (ui.road) endRoad(); else if (ui.panel?.from) act('back'); else if (ui.panel) closePanel(); }
+listenKeys({ S: () => S, ui, act, view: () => view, modal: () => modalOpen, playing: () => !$('arcade').hidden || !$('film').hidden, speed: () => R.speed, back });
 
 // --- Paramètres ----------------------------------------------------------------------------------------------------
 let installer = null; addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installer = e; ui.can.install = true; draw(); });

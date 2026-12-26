@@ -19,7 +19,7 @@ export const BOOK = [
     ['route', ['Tracer les routes au doigt', 'Drawing roads with a finger'], [['Facile', 'Easy'], ['Ça demande un essai', 'Takes a try'], ['Pénible', 'Annoying']]],
     ['rythme1', ['Le rythme de la première heure', 'The pace of the first hour'], PACE],
     ['ecran', ['L’écran pendant que tu joues', 'The screen while you play'], [['Bien rempli', 'Well balanced'], ['Trop chargé', 'Too busy'], ['Il manque des infos', 'Missing information']]] ] },
-  { id: 'prod', town: 'debut', name: ['Production', 'Production'], do: [['Pose une usine à côté de son fournisseur et regarde le bonus « Bons voisins ».', 'Place a factory next to its supplier and check the “Good neighbours” bonus.'], ['Change la recette d’une cuisine ou d’une cimenterie.', 'Switch the recipe of a kitchen or a cement works.'], ['Recrute un responsable dans Gestion, Équipe, puis nomme-le sur un bâtiment.', 'Recruit a manager in Manage, Team, then appoint them to a building.']], q: [
+  { id: 'prod', town: 'debut', name: ['Production', 'Production'], do: [['Pose une usine à côté de son fournisseur et regarde le bonus « Bons voisins ».', 'Place a factory next to its supplier and check the “Good neighbours” bonus.'], ['Change la recette d’une cuisine ou d’une cimenterie.', 'Switch the recipe of a kitchen or a cement works.'], ['Recrute un responsable dans Gestion, Usines, Équipe, puis nomme-le sur un bâtiment.', 'Recruit a manager in Manage, Industry, Team, then appoint them to a building.']], q: [
     ['manque', ['Quand une production manque, trouves-tu pourquoi ?', 'When something is missing, can you find out why?'], EASE],
     ['voisin', ['Le bonus de voisinage', 'The neighbour bonus'], [['Me fait réfléchir', 'Makes me think'], ['Je ne l’ai pas remarqué', 'I did not notice it'], ['Inutile', 'Useless'], ['Trop fort', 'Too strong']]],
     ['recette', ['Les recettes au choix', 'The recipe choices'], [['Vrai choix intéressant', 'A real, interesting choice'], ['Toujours la même est meilleure', 'One is always better'], ['Je n’ai pas compris', 'I did not understand']]],
@@ -32,7 +32,7 @@ export const BOOK = [
     ['pousse', ['Les maisons arrivent…', 'Homes appear…'], [['Trop vite', 'Too fast'], ['Bien', 'Good'], ['Trop lentement', 'Too slowly']]],
     ['besoins', ['Les besoins des habitants', 'The needs of residents'], EASE],
     ['evolue', ['Les habitants qui évoluent tout seuls', 'Residents evolving on their own'], LIKE] ] },
-  { id: 'argent', town: 'anneau', name: ['Argent', 'Money'], do: [['Dans Gestion, Argent, bouge les deux impôts et regarde ce que tu gagnes.', 'In Manage, Money, move both taxes and see what you earn.'], ['Mets une marchandise en vente au comptoir et une autre à l’achat.', 'Put one good on sale at the counter and another to buy.'], ['Achète un navire et charge-le.', 'Buy a ship and load it.']], q: [
+  { id: 'argent', town: 'anneau', name: ['Argent', 'Money'], do: [['Dans Gestion, Ville, Argent, bouge les deux impôts et regarde ce que tu gagnes.', 'In Manage, Town, Money, move both taxes and see what you earn.'], ['Mets une marchandise en vente au comptoir et une autre à l’achat.', 'Put one good on sale at the counter and another to buy.'], ['Achète un navire et charge-le.', 'Buy a ship and load it.']], q: [
     ['dou', ['Sais-tu d’où vient ton argent ?', 'Do you know where your money comes from?'], EASE],
     ['impots', ['Les deux impôts', 'The two taxes'], [['Vrai choix', 'A real choice'], ['Je n’y touche jamais', 'I never touch them'], ['Je n’ai pas compris', 'I did not understand']]],
     ['comptoir', ['Le comptoir et les marchands', 'The counter and merchants'], LIKE],
@@ -57,6 +57,19 @@ export const BOOK = [
     ['missions', ['Les projets des pays', 'The country projects'], LIKE],
     ['villes', ['Les villes de l’énergie devraient être…', 'The energy cities should be…'], [['Comme maintenant', 'As they are'], ['De vraies villes à jouer', 'Real towns to play'], ['Plus courtes', 'Shorter']]],
     ['epilogue', ['La vraie fin du jeu', 'The real end of the game'], [['Satisfaisante', 'Satisfying'], ['Il manque quelque chose', 'Something is missing'], ['Pas atteinte', 'Not reached']]] ] },
+  { id: 'neuf7', town: 'villes', name: ['Nouveautés', 'New'], do: [['Pose une ferme de blé et peins ses champs au doigt.', 'Place a wheat farm and paint its fields with your finger.'], ['Dans Paramètres, Test, fais venir une promesse, une élection, une crise et une vague du marché.', 'In Settings, Test, call a promise, an election, a crisis and a market wave.'], ['Fais venir le chat perdu et trois mini-jeux.', 'Call the lost cat and three mini-games.'], ['Ouvre une exposition, puis un souvenir, dans Construire.', 'Open an exhibition, then a souvenir, in Build.']], q: [
+    ['champs', ['Peindre les champs de la ferme', 'Painting the farm’s fields'], [['Facile', 'Easy'], ['Ça demande un essai', 'Takes a try'], ['Pénible', 'Annoying']]],
+    ['tailles', ['Les nouvelles tailles des bâtiments', 'The new building sizes'], LIKE],
+    ['prix', ['Les prix qui bougent (nouvelles, saisons, vagues)', 'Moving prices (news, seasons, waves)'], [['Je m’en sers', 'I use them'], ['Je les regarde', 'I just watch them'], ['Je n’y comprends rien', 'I do not get it']]],
+    ['politique', ['Le cap, les promesses et les élections', 'The course, promises and elections'], LIKE],
+    ['voisins', ['Aider ou solliciter les maires voisins', 'Helping or asking the neighbouring mayors'], LIKE],
+    ['jeux', ['Les dix nouveaux mini-jeux', 'The ten new mini-games'], LIKE],
+    ['expos', ['Les expositions et les souvenirs', 'The exhibitions and souvenirs'], LIKE] ] },
+  { id: 'main', name: ['En main', 'In hand'], do: [['Joue dix minutes sur ton appareil habituel, puis tourne-le si c’est un téléphone ou une tablette.', 'Play ten minutes on your usual device, then rotate it if it is a phone or tablet.']], q: [
+    ['appareil', ['Tu joues sur…', 'You play on…'], [['Téléphone', 'Phone'], ['Tablette', 'Tablet'], ['Ordinateur', 'Computer']]],
+    ['boutons', ['Toucher les boutons', 'Tapping the buttons'], [['Facile', 'Easy'], ['Je rate parfois', 'I sometimes miss'], ['Trop petits', 'Too small']]],
+    ['gestion', ['Les quatre groupes de Gestion', 'The four Manage groups'], EASE],
+    ['appels', ['Le jeu t’interpelle…', 'The game calls on you…'], [['Trop souvent', 'Too often'], ['Bien', 'Good'], ['Pas assez', 'Not enough']]] ] },
   { id: 'image', name: ['Image et son', 'Look and sound'], do: [['Regarde passer une saison, une barge et un convoi.', 'Watch a season, a barge and a convoy go by.'], ['Joue 15 minutes et touche le dos du téléphone.', 'Play 15 minutes and feel the back of the phone.'], ['Dézoome sur toute la ville, puis tourne la vue.', 'Zoom out on the whole town, then turn the view.']], q: [
     ['fluide', ['Le jeu est-il fluide ?', 'Does the game run smoothly?'], [['Toujours', 'Always'], ['Il saccade parfois', 'It stutters sometimes'], ['Il saccade souvent', 'It stutters often']]],
     ['chauffe', ['Le téléphone chauffe-t-il ?', 'Does the phone get hot?'], [['Non', 'No'], ['Un peu', 'A little'], ['Beaucoup', 'A lot']]],

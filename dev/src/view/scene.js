@@ -628,6 +628,8 @@ export function createScene(host, models, hooks = {}) {
     lookAt(b, d) { const [x, z] = center(b); this.look(x, z, d ?? Math.min(cam.td, 40)); },
     lookZone(z, d = 60) { const [c, r] = zoneBox(z); this.look(wx(c + ZONE / 2), wx(r + ZONE / 2), d); }, overview() { this.look((bounds[0] + bounds[2]) / 2, (bounds[1] + bounds[3]) / 2, size.w < size.h ? 168 : 112); },
     lookSite(d = 40) { this.look(siteAt[0], siteAt[1], d); },
+    /** Glisse d'un pas à l'écran : `dx` vers la droite, `dy` vers le bas. */
+    slide(dx, dy) { const b = el.getBoundingClientRect(); const x = b.left + b.width / 2; const y = b.top + b.height / 2; const p = ground(x, y); const q = ground(x + dx * 90, y + dy * 90); cam.tx += q[0] - p[0]; cam.tz += q[1] - p[1]; cam.vx = 0; cam.vz = 0; },
     turn(k) { cam.tyaw += (k * Math.PI) / 2; }, zoom(f) { cam.td = Math.max(LIM.min, Math.min(LIM.max, cam.td * f)); },
     inset(right, bottom) { cam.tox = right / 2; cam.toy = bottom / 2; },
     /** Position à l'écran d'une case (ou du centre d'un bâtiment). */

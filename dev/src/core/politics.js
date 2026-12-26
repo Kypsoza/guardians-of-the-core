@@ -1,4 +1,5 @@
 // Politique de la ville (0.7) : cap choisi, promesses aux conseillers, élections, journal. Aucune défaite ne termine la partie.
+import { turn, took } from './calm.js';
 import { LAWS, LAW_KEYS, COUNCIL, COUNCIL_KEYS, lawsOpen, lawState, passed, trustOf, shift, balance } from './laws.js';
 import { NEWS, newsNow, waveNow } from './cycles.js';
 
@@ -44,8 +45,8 @@ export function edition(S, F = S.flow) {
 export function politics(S, F, dt, rand, ev) {
   if (!lawsOpen(S)) return;
   if (S.vow) { if (passed(S, S.vow.k)) { shift(S, S.vow.who, 1.5); ev.push({ type: 'promesse_tenue', who: S.vow.who }); S.vow = null; } else if (S.time >= S.vow.end) { S.grudge = { ...S.grudge, [S.vow.who]: S.time + VOW.grudge }; shift(S, S.vow.who, -1); ev.push({ type: 'promesse_rompue', who: S.vow.who }); S.vow = null; } }
-  S.nextPlea ??= S.time + 900; if (!S.vow && !pleaNow(S) && S.time >= S.nextPlea) { S.nextPlea = S.time + VOW.every[0] + rand() * (VOW.every[1] - VOW.every[0]); const p = S.ask || S.play ? null : newPlea(S, rand); if (p) { S.plea = { ...p, till: S.time + VOW.plea }; ev.push({ type: 'promesse', who: p.who, k: p.k }); } }
-  if (S.stage >= POLL.from) { S.poll ??= { at: S.time + POLL.first }; if (!S.poll.said && S.time >= S.poll.at - POLL.notice) { S.poll.said = true; ev.push({ type: 'election_bientot' }); } if (S.time >= S.poll.at) { elect(S, ev); S.poll = { at: S.time + POLL.every }; } }
+  S.nextPlea ??= S.time + 900; if (!S.vow && !pleaNow(S) && S.time >= S.nextPlea && turn(S, 'promesse')) { S.nextPlea = S.time + VOW.every[0] + rand() * (VOW.every[1] - VOW.every[0]); const p = S.ask || S.play ? null : newPlea(S, rand); if (p) { took(S, 'promesse'); S.plea = { ...p, till: S.time + VOW.plea }; ev.push({ type: 'promesse', who: p.who, k: p.k }); } }
+  if (S.stage >= POLL.from) { S.poll ??= { at: S.time + POLL.first }; if (!S.poll.said && S.time >= S.poll.at - POLL.notice) { S.poll.said = true; took(S, 'election'); ev.push({ type: 'election_bientot' }); } if (S.time >= S.poll.at) { elect(S, ev); S.poll = { at: S.time + POLL.every }; } }
   if (S.time - (S.paper?.at ?? -1e9) >= PAPER.every) { const first = !S.paper; S.paper = { n: (S.paper?.n || 0) + 1, at: S.time, list: edition(S, F) }; if (first) ev.push({ type: 'journal' }); }
 }
 /** Pendant une absence, aucune promesse ni élection n'arrive à son terme. */
