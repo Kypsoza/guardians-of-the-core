@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { N, SITE, FERTILE, BUILDINGS, STAGES, stageAt, PREP, OFF, ZONE, LANDS } from '../core/data.js';
 import { terrain, field, soilOf, key, inside, placeError, occupancy, around, roadError, railError, railKinds, mine, owns, zoneAt, zoneBox, zoneOpen, riverEdge, ZONES, wideOf, tallOf, areaOf, sideOf, network, PLOTS } from '../core/world.js';
 import { access, cellsOf } from '../core/town.js';
+import { layerCells, trailCells } from '../core/layers.js';
 import { airOf, awaited } from '../core/economy.js';
 import { SEASONS, seasonOf } from '../core/chapters.js';
 import { Shape, unpack, lights } from './geo.js';
@@ -465,6 +466,14 @@ export function createScene(host, models, hooks = {}) {
     m.forEach((a, i) => { if (a < 0.05) return; const x = wx(i % N) + 0.05; const z = wx(Math.floor(i / N)) + 0.05; const w = T - 0.1; const k = Math.min(1, a / 0.7); const hex = (Math.round(255 - 23 * k) << 16) | (Math.round(205 - 150 * k) << 8) | Math.round(60 - 20 * k); s.quad([x, 0.145, z + w], [x + w, 0.145, z + w], [x + w, 0.145, z], [x, 0.145, z], hex); n += 1; });
     if (n) { airMesh = new THREE.Mesh(s.geometry(), airMat); scene.add(airMesh); }
   }
+  // Calque choisi par le joueur, ou zone du bâtiment touché. Une pose en cours passe devant.
+  const tintMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.55, depthWrite: false }); const overMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.5, depthWrite: false, depthTest: false }); let tintMesh = null; let tintKey = ''; let layer = '';
+  function drawTint() {
+    const b = selected && S.buildings.find((x) => x.id === selected); const own = b && BUILDINGS[b.type].poll && layer !== 'air'; const list = ghost || pen ? [] : own ? trailCells(S, b) : layer ? layerCells(S, layer) : []; const key2 = list.length ? `${layer}|${list.join('|')}` : ''; if (key2 === tintKey) return; tintKey = key2;
+    if (tintMesh) { scene.remove(tintMesh); tintMesh.geometry.dispose(); tintMesh = null; } if (!list.length) return; const s = new Shape(); const over = !own && ['air', 'maisons', 'routes'].includes(layer); // en ville dense, le sol disparaît sous les bâtiments
+    for (const [k, hex] of list) { const x = wx(k % N) + 0.05; const z = wx(Math.floor(k / N)) + 0.05; const w = T - 0.1; s.quad([x, 0.145, z + w], [x + w, 0.145, z + w], [x + w, 0.145, z], [x, 0.145, z], hex); }
+    tintMesh = new THREE.Mesh(s.geometry(), over ? overMat : tintMat); tintMesh.renderOrder = over ? 5 : 0; scene.add(tintMesh);
+  }
   const tile = new THREE.Mesh(new THREE.PlaneGeometry(4, 4).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x35c46a, transparent: true, opacity: 0.55, depthWrite: false })); tile.visible = false; tile.position.y = 0.16; scene.add(tile);
   // Tracé des routes : un doigt dessine, deux doigts déplacent la carte.
   let pen = false; let lay = false; let pathMesh = null; // `pen` : le doigt trace ; `lay` : ce que l'on est en train d'aménager (true : routes, 'lots' : quartier)
@@ -495,7 +504,7 @@ export function createScene(host, models, hooks = {}) {
     for (const k of lots) { if (roads.has(k) || (occ.has(k) && !full) || !(full || near.has(k) || far.has(k))) continue; const x = wx(k % N) + 0.06; const z = wx(Math.floor(k / N)) + 0.06; const w = T - 0.12; s.quad([x, 0.15, z + w], [x + w, 0.15, z + w], [x + w, 0.15, z], [x, 0.15, z], near.has(k) || occ.has(k) ? 0x2fbf74 : 0xff8a1f); n += 1; }
     if (n) { lotMesh = new THREE.Mesh(s.geometry(), lotMat); scene.add(lotMesh); }
   }
-  let farm = 0; function setPen(on, what = on, id = 0) { pen = on; lay = what; farm = id; drawLots(); drag.stroke = null; drawAccess(); }
+  let farm = 0; function setPen(on, what = on, id = 0) { pen = on; lay = what; farm = id; drawLots(); drag.stroke = null; drawAccess(); drawTint(); }
   /** Un ouvrage du bord de l'eau se tourne vers la rivière. */
   const facing = (b, c = b.c, r = b.r) => (BUILDINGS[b.type].shore ? { ...b, side: sideOf(S.seed, { ...b, c, r }) } : b);
   function setGhost(g) { // { type, c, r, id, turn, size } ou null
@@ -510,7 +519,7 @@ export function createScene(host, models, hooks = {}) {
         field(S.seed, kind).forEach((v, i) => { const c = i % N; const r = (i - c) / N; if (!v || !mine(S, c, r)) return; const x = (v - FERTILE.low) / (FERTILE.high - FERTILE.low); if (x < 0.5) q.lerpColors(from, mid, x * 2); else q.lerpColors(mid, to, x * 2 - 1); const cx = wx(c); const cz = wx(r); s.quad([cx + m, 0.13, cz + T - m], [cx + T - m, 0.13, cz + T - m], [cx + T - m, 0.13, cz + m], [cx + m, 0.13, cz + m], q.getHex()); });
         zoneMesh = new THREE.Mesh(s.geometry(), airMat); scene.add(zoneMesh); }
     }
-    drawAir(g); sync(true); return ghost?.why ?? null;
+    drawAir(g); drawTint(); sync(true); return ghost?.why ?? null;
   }
   /** Un point par gisement : la case libre la plus proche de son milieu. Recalculé quand la carte ou la ville change. */
   let lodes = []; let lodeKey = '';
@@ -558,7 +567,7 @@ export function createScene(host, models, hooks = {}) {
     if (sig) for (const b of S.buildings) { const o = entities.get(b.id); if (!o) pop(b.id, 'new'); else if (o.look !== lookKey(b)) pop(b.id); }
     sig = s; for (const [id, e] of [...entities]) if (e.id && !S.buildings.some((b) => b.id === id)) entities.delete(id);
     for (const b of S.buildings) { const [x, z] = center(b); entities.set(b.id, { id: b.id, x, z, look: lookKey(b), off: entities.get(b.id)?.off, list: ghost?.id === b.id ? [] : full(b), scale: entities.get(b.id)?.scale }); }
-    drawDecor(); layout(); drawAccess(); drawLots();
+    drawDecor(); layout(); drawAccess(); drawLots(); drawTint();
   }
   function setState(next) { S = next; sig = ''; roadKey = ''; trackKey = ''; siteKey = ''; entities.clear(); trips.length = 0; people.length = 0; boat.dir = 0; boat.rest = 6; boat.x = null; farKey = '-'; ghost = null; pen = false; lay = false; tile.visible = false; selected = 0; roadSet = new Set(S.roads); landKey = ''; sync(true); sig ||= '-'; }
 
@@ -626,7 +635,9 @@ export function createScene(host, models, hooks = {}) {
     setQuality(mode) { quality.auto = mode === 'auto'; quality.i = mode === 'fluide' ? quality.steps.length - 1 : 0; quality.low = mode === 'fluide'; quality.bad = 0; resize(); },
     setState, stray, sync, frame, setGhost, setPen, drawLots, float, pop, quality, resize, cam, ground,
     get ghost() { return ghost; },
-    select(id) { selected = id || 0; if (id) pop(id); },
+    select(id) { selected = id || 0; if (id) pop(id); drawTint(); },
+    /** Calque affiché ('' : aucun). À rappeler quand la ville change : rien n'est refait si rien n'a bougé. */
+    setLayer(k) { layer = k; drawTint(); },
     look(x, z, d) { cam.tx = x; cam.tz = z; cam.vx = 0; cam.vz = 0; if (d) cam.td = d; },
     lookAt(b, d) { const [x, z] = center(b); this.look(x, z, d ?? Math.min(cam.td, 40)); },
     lookZone(z, d = 60) { const [c, r] = zoneBox(z); this.look(wx(c + ZONE / 2), wx(r + ZONE / 2), d); }, overview() { this.look((bounds[0] + bounds[2]) / 2, (bounds[1] + bounds[3]) / 2, size.w < size.h ? 168 : 112); },

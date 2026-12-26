@@ -34,6 +34,7 @@ import * as Gap from './gaps.js';
 import { sheet, soilText, sizeText } from './build.js';
 import * as X from '../core/exports.js';
 import { mapOf } from '../core/maps.js';
+import { touched } from '../core/layers.js';
 import { housePanel, peoplePage, moneyPage, counter } from './city.js';
 
 export const fmtTime = (s) => { const m = Math.round(s / 60); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} ${t('h')} ${String(m % 60).padStart(2, '0')}`; };
@@ -71,7 +72,7 @@ export { soilText };
 export const whyText = (w) => (w.startsWith('contre:') ? t('p_contre', { x: w.slice(7).split(',').map((k) => t(k)).join(', ') }) : w.startsWith('sol:') ? t(`p_sol_${w.slice(4)}`) : w.startsWith('espace:') ? t('p_espace') : w.startsWith('terrain:') ? t('p_terrain', { x: t(`z_${w.slice(8)}`) }) : t(`p_${w}`));
 /** Un manque expliqué. Le « ? » donne un conseil écrit, seulement si le joueur le demande : aucun menu ne s'ouvre à sa place. */
 export const tip = { on: '' };
-export const why = (S, key, text, fix, cls = 'warn') => { const h = fix ? hint(S, fix) : ''; const on = h && tip.on === key; return `<div class="why ${cls}"><p>${text}${on ? `<small class="tipt">${h}</small>` : ''}</p>${h && !on ? `<button type="button" class="ask" data-a="tip" data-v="${key}" aria-label="${t('tip')}">?</button>` : ''}</div>`; };
+export const why = (S, key, text, fix, cls = 'warn') => { const h = fix ? hint(S, fix) : ''; const on = h && tip.on === key; return `<div class="why ${cls}">${/warn|big/.test(cls) ? ic('souci') : ''}<p>${text}${on ? `<small class="tipt">${h}</small>` : ''}</p>${h && !on ? `<button type="button" class="ask" data-a="tip" data-v="${key}" aria-label="${t('tip')}">?</button>` : ''}</div>`; };
 export const iconOf = (b) => { const d = E.def(b); if (b.type === 'residence') return ['home', 'home2', 'home3', 'home4'][(b.act || 1) - 1]; if (d.expo) return 'monument'; if (d.cup) return 'trophy'; if (d.item) return 'souvenir'; if (d.monument) return d.monument; if (PLANT_ICON[b.type]) return PLANT_ICON[b.type]; if (d.out) return Object.keys(d.out)[0]; if (d.serv) return Object.keys(d.serv)[0]; if (d.start) return 'atome'; return { quai: 'port', hangar: 'stock', piste: 'aeroport', cuve: 'gaz', logistique: 'convoi', maison_pays: 'monde', musee: 'musee', cinema: 'cinema', plage: 'plage', stade: 'stade', decoupe: 'decoupe', promenade: 'tree', civil: 'outils', campus: 'pr', universite: 'savoirs', caserne: 'caserne', quantique: 'quantique', mairie: 'hall', marche: 'shop', parc: 'tree', labo: 'pr', institut: 'pr', entrepot: 'stock', depot: 'coffre', comptoir: 'credits', clinique: 'sante', ecole: 'savoirs', bus: 'bus', tramway: 'tramway', gare: 'gare', port: 'port', aeroport: 'aeroport' }[b.type]; };
 /** Tableaux des bulles du haut : ressources, services, vitesse du temps. */
 /** Gain par minute, entier. Un écart trop faible pour être compté s'affiche « stable ». */
@@ -150,6 +151,11 @@ function grow(S, b, ui, id, gain, word = 'upgrade') {
 }
 const pips = (b) => `<span class="pips l${lookOf(C.levelOf(b))}" aria-hidden="true">${Array.from({ length: MAX_LEVEL }, (_, i) => `<i class="${i < C.levelOf(b) ? 'on' : ''}"></i>`).join('')}</span>`;
 
+/** Ce que le bâtiment fait à l'air autour de lui : sa zone est en couleur sur la carte tant que la fiche est ouverte. */
+function airRow(S, b) {
+  const p = BUILDINGS[b.type].poll; if (!p) return ''; if (!E.running(b)) return p > 0 ? `<p class="hintt">${t('pl_off')}</p>` : ''; const n = touched(S, b);
+  if (p > 0 && n) return why(S, 'smoke', t(n > 1 ? 'pl_bad' : 'pl_bad1', { n: num(n) }), { text: 'h_smoke' }); return `<p class="hintt">${t(p > 0 ? 'pl_ok' : n > 1 ? 'pl_park' : n ? 'pl_park1' : 'pl_park0', { n: num(n) })}</p>`;
+}
 export function buildingPanel(S, id, ui) {
   const b = C.find(S, id); if (!b) return null; const d = E.def(b); const f = S.flow.b.get(id); const F = S.flow; let h = ''; const acts = [];
   if (b.trip) h += `<div class="why warn big"><p>${t('c_trip')}</p></div><div class="acts">${btn('repair', `${t('repair')} · ${num(REPAIR.cost)}`, { v: id, cls: 'main', icon: 'entretien', off: !!C.canPay(S, REPAIR.cost, REPAIR.mats).error })}</div><p class="meta">${Object.entries(REPAIR.mats).map(([r, q]) => `<span class="${S.stock[r] < q ? 'neg' : ''}">${ic(r)}${q}</span>`).join('')}</p>`;
@@ -165,7 +171,7 @@ export function buildingPanel(S, id, ui) {
     else if (d.cell) { const c = storageOf(b); const all = F.power; h += `<div class="facts">${fact(t('b_held'), num(all.size ? (all.held * c.size) / all.size : 0))}${fact(t('b_full'), num(c.size))}${fact(t('b_rate'), num(c.rate))}</div>`; }
     else if (d.serv?.courant) { const s = E.servOf(S, b); h += `<div class="facts two">${fact(t('b_now'), num(f?.rate || 0))}${fact(t('b_max'), num(s.q))}</div>${fuelText(S, b) ? `<p class="hintt">${fuelText(S, b)}</p>` : ''}`; }
     else if (d.service || d.serv || d.pr || d.store || d.safe) { h += '<div class="facts">'; if (d.service) h += fact(t('serves'), num(f?.rate || 0), t('pop').toLowerCase()); else if (d.serv) { const o = E.servOf(S, b); const v = F.serv[o.k]; h += `${fact(t('v_gives'), num(f?.rate || 0))}<div class="fact ${v.need > v.cap + 0.05 ? 'warn' : ''}"><small>${t('v_town')}</small><b>${v.need > v.cap + 0.05 ? t('sv_lack', { n: num(Math.ceil(v.need - v.cap)) }) : t('sv_left', { n: num(v.cap - v.need) })}</b></div>`; } else if (d.pr) h += fact(t('research'), signed(f?.rate || 0), t('permin')); else h += fact(t('store_add'), `+${num((d.store || d.safe) * storeOut(b.lvl))}`) + fact(t('store_all'), num(d.safe ? E.safeCap(S) : E.storeCap(S))); h += '</div>'; }
-    h += causeRows(S, b, f);
+    h += causeRows(S, b, f) + airRow(S, b);
     if (r && !d.partner && S.tax.e > TAX.base) h += why(S, 'taxe', t('c_taxe', { n: num((1 - E.taxDrag(S)) * 100) }), { text: 'h_taxe' });
     h += specBox(S, b, ui); const g = grow(S, b, ui, id, maxGain(S, b, r)); if (g.html) h += `<div class="box up">${g.html}${g.acts.length ? `<div class="acts">${g.acts.join('')}</div>` : ''}</div>`;
     if (!d.monument) {

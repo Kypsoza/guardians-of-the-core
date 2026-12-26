@@ -73,6 +73,8 @@ export const STEPS = [
   } },
   build('ferme', { prod: 'repas' }), FIELDS, build('cuisine', { prod: 'repas' }), build('marche', { cat: 'ville' }),
   menu('manage', 'camille'), menu('research', 'ines'), menu('site', 'marcel'),
+  { id: 'air', who: 'ines', menu: true, now: (S, ui) => (ui.panel ? { say: 'shut', at: q('#phead [data-a=close]') } : ui.layer === 'air' ? { say: 'in', ok: true } : { say: 'open', at: q('#layers') }) },
+  { id: 'propre', who: 'ines', menu: true, now: () => ({ say: 'in', ok: true }) },
   { id: 'haut', who: 'camille', menu: true, now: () => ({ say: 'in', ok: true, at: q('#goal') }) },
   { id: 'fin', who: 'ines', menu: true, now: () => ({ say: 'in', ok: true }) },
 ];
@@ -90,7 +92,7 @@ const DONE = 99;
 export function createTour({ get, view }) {
   const el = document.createElement('div'); el.id = 'finger'; el.hidden = true; el.innerHTML = HAND; const veil = document.createElement('div'); veil.id = 'veil'; veil.hidden = true; document.body.append(veil, el);
   shown = (c, r) => { const [x, y] = view.screenOf(c, r); const g = document.querySelector('#guide')?.getBoundingClientRect(); const p = q('#placebar')?.getBoundingClientRect(); const over = (e) => e?.width && x > e.left - 18 && x < e.right + 18 && y > e.top - 26 && y < e.bottom + 18; return x > 12 && y > 12 && x < innerWidth - 12 && y < innerHeight - 12 && !over(g) && !over(p) && !over(q('#camera')?.getBoundingClientRect()); };
-  let now = null; let box = null; let boxOf = null; let last = null; let clock = 0; let stamp = 0;
+  let now = null; let aimed = ''; let box = null; let boxOf = null; let last = null; let clock = 0; let stamp = 0;
   const live = () => { const { S, modal } = get(); return !!S && !modal && S.slot === 'campagne' && !S.land && S.flags.tuto === DONE && S.flags.tour < DONE; };
   const spot = () => { const { S } = get(); if (boxOf !== S.lots) { boxOf = S.lots; box = goodDistrict(S); } if (!box) return null; const [a, b, c, d] = box; const flat = d - b === 1;
     const seen2 = Array.from({ length: flat ? c - a + 1 : d - b + 1 }, (_, i) => i).filter((i) => (flat ? shown(a + i + 0.5, b + 0.5) && shown(a + i + 0.5, d + 0.5) : shown(a + 0.5, b + i + 0.5) && shown(c + 0.5, b + i + 0.5))); // la partie de la bande que rien ne recouvre
@@ -107,9 +109,18 @@ export function createTour({ get, view }) {
     if (node.closest('#guide, #modal, #film, [data-a=close]') || (now.free && node.closest('#placebar, #stage, #camera')) || sunk()) return true; if (now.at?.contains(node) && !now.ok) return true; return !!(now.path || now.say === 'here') && !!node.closest('#stage, #camera');
   }
   const stop = (e) => { if (allowed(e.target)) return; e.stopImmediatePropagation(); e.preventDefault(); };
+  /** Un tracé proposé doit se voir en entier : s'il passe sous une bulle ou sous les boutons, la caméra y va, une seule fois par tracé. */
+  function aim(ui) {
+    const l = now.path; if (!l?.length || !ui.road) { aimed = ''; return; } const id = `${l[0]}|${l[l.length - 1]}`; if (id === aimed) return; aimed = id;
+    const top = q('#guide')?.getBoundingClientRect().bottom || 0; const foot = q('#placebar')?.getBoundingClientRect(); const low = foot?.height ? foot.top : innerHeight; const wide = innerWidth > innerHeight && innerHeight < 480; const side = wide ? q('#guide')?.getBoundingClientRect().right || 0 : 0;
+    if (l.every(([c, r]) => { const [x, y] = view.screenOf(c, r); return x > side + 10 && x < innerWidth - 10 && (wide || y > top + 10) && y > 10 && y < low - 10; })) return;
+    if (!wide) view.inset(0, innerHeight - low - top); const mid = (i) => (Math.min(...l.map((p) => p[i])) + Math.max(...l.map((p) => p[i]))) / 2; view.look((mid(0) - N / 2) * 2, (mid(1) - N / 2) * 2, view.cam.td);
+  }
   document.addEventListener('click', stop, true); document.addEventListener('pointerdown', (e) => { if (e.target.closest?.('#stage')) stop(e); }, true); document.addEventListener('wheel', (e) => { if (e.target.closest?.('#stage')) stop(e); }, { capture: true, passive: false });
   return {
     get on() { return live(); },
+    /** Cette étape est-elle atteinte ? Un bouton présenté pendant la visite n'apparaît pas avant. */
+    sees(id) { return !live() || get().S.flags.tour >= STEPS.findIndex((s) => s.id === id); },
     /** Zone conseillée pour le premier quartier, tant qu'il n'est pas tracé. */
     get spot() { return live() && get().S.flags.tour === 0 && !housed(get().S) ? spot() : null; },
     /** Où proposer ce bâtiment pendant les premiers pas : la cuisine près de la ferme, le marché près des maisons. */
@@ -119,11 +130,11 @@ export function createTour({ get, view }) {
     /** Centre et recul de caméra pour voir tout le chemin qui manque à un bâtiment. */
     way(b) { const { S } = get(); const w = live() && b?.far && connection(S, b.c, b.r); if (!w?.length) return null; const c = [b.c, ...w.map((k) => k % N)]; const r = [b.r, ...w.map((k) => Math.floor(k / N))]; const mid = (l) => (Math.min(...l) + Math.max(...l)) / 2; const far = Math.max(Math.max(...c) - Math.min(...c), Math.max(...r) - Math.min(...r)); return { c: mid(c), r: mid(r), d: (40 + far * 4) * (innerWidth < innerHeight ? Math.max(1, 844 / innerHeight) : 1) }; },
     skip() { const { S } = get(); S.flags.tour = DONE; for (const k of ['construire', 'quartier', 'terrain']) S.flags[`le_${k}`] = true; now = null; },
-    ok() { const { S, ui } = get(); if (!live()) return; if (S.flags.tour === 0 && ui.road?.lots) { S.flags.pens = (S.flags.pens || 0) + 1; return; } if (!STEPS[S.flags.tour]?.menu) return; S.flags.tour += 1; if (S.flags.tour >= STEPS.length) this.skip(); },
+    ok() { const { S, ui } = get(); if (!live()) return; if (S.flags.tour === 0 && ui.road?.lots) { S.flags.pens = (S.flags.pens || 0) + 1; return; } if (!STEPS[S.flags.tour]?.menu) return; if (STEPS[S.flags.tour].id === 'propre') ui.layer = ''; S.flags.tour += 1; if (S.flags.tour >= STEPS.length) this.skip(); },
     /** Texte de la bulle, ou une chaîne vide quand la visite est finie. */
     html() {
       if (!live()) { now = null; return ''; } const { S, ui } = get(); const s = step(); now = { s, ...s.now(S, ui, spot) }; const list = STEPS.length;
-      if (now.at && now.at !== last && now.at.closest('#pbody')) now.at.scrollIntoView({ block: 'nearest' }); last = now.at;
+      if (now.at && now.at !== last && now.at.closest('#pbody')) now.at.scrollIntoView({ block: 'nearest' }); last = now.at; aim(ui);
       return `<div class="face">${FACES[s.who]}</div><div class="say"><b>${t(`tt_${s.id}`)}<i>${Math.min(S.flags.tour + 1, list)} / ${list}</i></b><p>${t(`tu_${s.id}_${now.say}`, { n: BUILDINGS[s.id]?.cost || 0 })}</p><div class="row">${now.ok ? `<button type="button" class="btn main small" data-a="guide-ok">${t(s.id === 'fin' ? 'in_go' : 'ok')}</button>` : ''}${s.id === 'fin' ? '' : `<button type="button" class="btn soft small" data-a="tour-skip">${t('tour_skip')}</button>`}</div></div>`;
     },
     /** Place le doigt à chaque image : sur un bouton, ou le long d'un tracé sur la carte. */

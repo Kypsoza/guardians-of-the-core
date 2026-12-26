@@ -105,11 +105,19 @@ export const wearOf = (b) => { const hp = b.hp ?? 1; return hp >= WEAR.ok ? 1 : 
 /** Pollution (0 à 1) de chaque case. `extra` : bâtiment en cours de pose. */
 /** Portée d'un parc ou d'une fumée, en cases. Un parc de haut niveau nettoie plus loin. */
 export const reachOf = (b) => (def(b).poll < 0 ? AIR.reach + (b.k > 1 ? 1 : b.k < 1 ? -1 : 0) + Math.floor((b.lvl || 1) / 3) + (spec(b, 'allees') ? 2 : 0) : AIR.reach);
+/** Ajoute à `m` la fumée d'un bâtiment, ou l'air propre d'un parc : fort à côté, nul à la limite de sa portée. */
+function puff(b, m, calm) {
+  const park = def(b).poll < 0; const p = b.paused || b.susp ? 0 : def(b).poll * gains(b).poll * (park ? (1 + 0.12 * ((b.lvl || 1) - 1)) * Math.sqrt(b.k || 1) : calm); if (!p) return; const R = reachOf(b); const w = wideOf(b); const h = tallOf(b);
+  for (let r = Math.max(0, b.r - R); r < Math.min(N, b.r + h + R); r += 1) for (let c = Math.max(0, b.c - R); c < Math.min(N, b.c + w + R); c += 1) { const d = Math.hypot(c + 0.5 - b.c - w / 2, r + 0.5 - b.r - h / 2); if (d < R) m[r * N + c] += p * (1 - d / R); }
+}
+const calmOf = (S) => (has(S, 'env3') ? 0.6 : 1) * (1 - perk(S, 'air'));
+/** Ce que ce seul bâtiment change dans l'air, case par case : positif s'il pollue, négatif s'il nettoie. */
+export function trailOf(S, b) { const m = new Float32Array(N * N); if (def(b).poll && !b.far) puff(b, m, calmOf(S)); return m; }
 let airKey = ''; let airMap = null;
 export function airOf(S, extra = null) {
-  const list = S.buildings.filter((b) => def(b).poll && !b.far && (!extra?.id || b.id !== extra.id)); if (extra && BUILDINGS[extra.type].poll) list.push(extra); const calm = (has(S, 'env3') ? 0.6 : 1) * (1 - perk(S, 'air'));
+  const list = S.buildings.filter((b) => def(b).poll && !b.far && (!extra?.id || b.id !== extra.id)); if (extra && BUILDINGS[extra.type].poll) list.push(extra); const calm = calmOf(S);
   const k = calm + list.map((b) => `${b.type}${b.c},${b.r},${b.alt ? 1 : 0}${gains(b).poll}${def(b).poll < 0 ? `${b.lvl}${b.k || ''}` : ''}${b.paused || b.susp ? 'z' : ''}`).join('|'); if (k === airKey) return airMap; const m = new Float32Array(N * N);
-  for (const b of list) { const park = def(b).poll < 0; const p = b.paused || b.susp ? 0 : def(b).poll * gains(b).poll * (park ? (1 + 0.12 * ((b.lvl || 1) - 1)) * Math.sqrt(b.k || 1) : calm); const R = reachOf(b); const w = wideOf(b); const h = tallOf(b); if (p) for (let r = Math.max(0, b.r - R); r < Math.min(N, b.r + h + R); r += 1) for (let c = Math.max(0, b.c - R); c < Math.min(N, b.c + w + R); c += 1) { const d = Math.hypot(c + 0.5 - b.c - w / 2, r + 0.5 - b.r - h / 2); if (d < R) m[r * N + c] += p * (1 - d / R); } }
+  for (const b of list) puff(b, m, calm);
   for (let i = 0; i < m.length; i += 1) m[i] = Math.min(1, Math.max(0, m[i])); airKey = k; airMap = m; return m;
 }
 export const AIR_LOSS = AIR.loss;
