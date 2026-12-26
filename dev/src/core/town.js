@@ -2,7 +2,7 @@
 // et changent de métier quand les biens et les services suivent. Aucun rendu ici.
 import { joyWait } from './mood.js';
 import { NEEDS, SIZE, N, TAX, LEAVE, JOBS, PEOPLE, CAMP, HOME_MATS } from './data.js';
-import { terrain, key, wideOf, inside, mine, network, linked, occupancy, placeError, roadError, footprint } from './world.js';
+import { terrain, wild, RAIL, key, wideOf, inside, mine, network, linked, occupancy, placeError, roadError, footprint } from './world.js';
 import { relink } from './commands.js';
 import { compute, fork, homesOf, keepOf, reserveOf } from './economy.js';
 
@@ -11,7 +11,7 @@ const homes = (S) => S.buildings.filter((b) => b.type === 'residence');
 
 /** Peint (on) ou efface des cases de quartier. Les maisons déjà bâties restent : on les démolit à part. */
 export function editLots(S, cells, on = true) {
-  const set = new Set(S.lots); const roads = new Set(S.roads); const busy = new Map(); for (const b of S.buildings) if (b.type !== 'residence') for (const [c, r] of footprint(b.c, b.r, wideOf(b))) busy.set(key(c, r), b.id);
+  const set = new Set(S.lots); const roads = new Set(S.roads); const busy = new Map(); for (const b of S.buildings) if (b.type !== 'residence') for (const [c, r] of footprint(b.c, b.r, wideOf(b))) busy.set(key(c, r), b.id); for (const k of S.rails || []) busy.set(k, RAIL);
   let n = 0; let why = null;
   for (const [c, r] of cells) {
     const k = key(c, r); if (!on) { if (set.delete(k)) n += 1; continue; }
@@ -24,7 +24,7 @@ export function editLots(S, cells, on = true) {
  *  On essaie chaque sens et chaque décalage, et on garde le plan qui loge le plus de maisons avec le moins de route. */
 export function planDistrict(S, [c0, r0, c1, r1]) {
   const occ = new Map(); for (const b of S.buildings) for (const [c, r] of footprint(b.c, b.r, wideOf(b))) occ.set(key(c, r), b.id);
-  const old = new Set(S.roads); const net = network(S.roads); const free = new Uint8Array(N * N); let why = null; // cases où l'on peut encore poser une route
+  for (const k of S.rails || []) occ.set(k, RAIL); const old = new Set(S.roads); const net = network(S.roads); const free = new Uint8Array(N * N); let why = null; // cases où l'on peut encore poser une route
   for (let r = 0; r < N; r += 1) for (let c = 0; c < N; c += 1) { const k = key(c, r); const e = old.has(k) ? 'route' : roadError(S, c, r, occ); if (!e) free[k] = 1; else if (c >= c0 && c <= c1 && r >= r0 && r <= r1) why ??= e; }
   const near = (k) => { const c = k % N; const r = (k - c) / N; const o = []; if (c) o.push(k - 1); if (c < N - 1) o.push(k + 1); if (r) o.push(k - N); if (r < N - 1) o.push(k + N); return o; };
   const cells = []; for (let r = r0; r <= r1; r += 1) for (let c = c0; c <= c1; c += 1) if (inside(c, r) && free[key(c, r)]) cells.push([c, r]); if (!cells.length) return { error: 'place', why: why || 'occupe' };
@@ -83,7 +83,7 @@ export function nextLot(S) {
   const lots = new Set(S.lots); if (!lots.size) return null; const occ = occupancy(S); const net = network(S.roads); const roads = new Set(S.roads); const t = terrain(S.seed); let best = null;
   const free = (c, r) => inside(c, r) && lots.has(key(c, r)) && !occ.has(key(c, r)) && !roads.has(key(c, r));
   for (const k of S.lots) {
-    const c = k % N; const r = (k - c) / N; const cells = footprint(c, r); if (!cells.every(([x, y]) => free(x, y) && mine(S, x, y) && t[key(x, y)] !== 'eau') || !linked(net, c, r)) continue;
+    const c = k % N; const r = (k - c) / N; const cells = footprint(c, r); if (!cells.every(([x, y]) => free(x, y) && mine(S, x, y) && !wild(t[key(x, y)])) || !linked(net, c, r)) continue;
     let snug = 0; for (let i = 0; i < SIZE; i += 1) for (const [x, y] of [[c + i, r - 1], [c + i, r + SIZE], [c - 1, r + i], [c + SIZE, r + i]]) if (!free(x, y)) snug += 1;
     const v = snug * 4 - Math.hypot(c - N / 2, r - N / 2) * 0.35; if (!best || v > best.v) best = { v, c, r };
   }

@@ -3,7 +3,7 @@
 
 import { MONUMENTS } from './chapters.js';
 
-export const VERSION = '0.6.8';
+export const VERSION = '0.6.9';
 // La carte fait 6 × 6 zones de 12 cases. Les quatre du centre sont offertes, les autres s'achètent de proche en proche.
 export const N = 72; export const ZONE = 12; export const OFF = 24; // OFF : décalage de l'ancienne carte de 24 cases
 export const RING = 12; // largeur de la couronne ajoutée autour de la carte de 48 cases (0.6.6)
@@ -143,9 +143,15 @@ export const BUILDINGS = {
   entrepot: { size: 3, cat: 'savoir', store: 100, cost: 150, mats: { bois: 10 }, jobs: { o: 1 }, upkeep: [2, 2] },
   depot: { size: 3, cat: 'savoir', from: 7, safe: 100, cost: 4000, mats: { beton: 60, acier: 40 }, jobs: { t: 2 }, use: { courant: 6 }, upkeep: [20, 10] },
   comptoir: { cat: 'savoir', trade: true, unique: true, cost: 150, mats: { bois: 10 }, jobs: { o: 1 }, upkeep: [2, 2] },
+  // Transports : `ride` est le nombre d'habitants emmenés, `perk` un avantage tant que le bâtiment est ouvert
+  bus: { size: 3, cat: 'transport', from: 3, ride: 160, cost: 500, mats: { beton: 15 }, jobs: { o: 4 }, use: { entretien: 3, courant: 4 }, upkeep: [8, 10] },
+  tramway: { size: 3, cat: 'transport', from: 5, ride: 320, line: 'tram', cost: 1600, mats: { beton: 30, acier: 20 }, jobs: { t: 4 }, use: { entretien: 4, courant: 14 }, upkeep: [14, 16] },
+  gare: { size: 3, cat: 'transport', from: 6, ride: 260, line: 'train', cost: 2200, mats: { beton: 40, poutre: 8 }, jobs: { t: 3 }, use: { entretien: 4, courant: 10 }, upkeep: [12, 14] },
+  port: { size: 3, cat: 'transport', from: 3, shore: true, unique: true, trade: true, perk: { ventes: 0.05 }, cost: 450, mats: { bois: 20 }, jobs: { o: 4 }, upkeep: [6, 6] },
+  aeroport: { size: 4, poll: 0.4, cat: 'transport', from: 6, unique: true, perk: { foyers: 0.04, savoir: 0.05 }, cost: 6000, mats: { beton: 120, acier: 40, electronique: 15 }, jobs: { t: 6 }, use: { entretien: 5, courant: 18, dechets: 3 }, upkeep: [40, 30] },
   ...MONUMENTS,
 };
-export const CATS = ['ville', 'vivres', 'services', 'energie', 'extraction', 'industrie', 'savoir', 'monuments'];
+export const CATS = ['ville', 'vivres', 'services', 'energie', 'extraction', 'industrie', 'savoir', 'transport', 'monuments'];
 export const SIZE = 2; // parcelle ordinaire de 2 × 2 cases ; `size` dans une fiche en demande une plus grande
 export const BASE_STORE = 20; // place pour chaque matière avant le premier entrepôt
 /** Ce qu'il faut pour agrandir une maison à la taille 2, 3 ou 4. La taille règle le nombre d'habitants, le métier règle qui y vit. */

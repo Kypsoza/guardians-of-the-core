@@ -22,6 +22,9 @@ import { moodBox, councilPage, gamesPage } from './life.js';
 import { lawsOpen } from '../core/laws.js';
 export { researchPanel } from './tree.js';
 import { tradePage, dealsPage } from './market.js';
+import { linesPage, linesOpen, mayorsPage, chiefsBox } from './around.js';
+import { mayorsOn } from '../core/mayors.js';
+import { byThePort } from '../core/maps.js';
 import { housePanel, peoplePage, moneyPage, counter } from './city.js';
 
 export const fmtTime = (s) => { const m = Math.round(s / 60); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} ${t('h')} ${String(m % 60).padStart(2, '0')}`; };
@@ -57,7 +60,7 @@ export const whyText = (w) => (w.startsWith('sol:') ? t(`p_sol_${w.slice(4)}`) :
 /** Un manque expliqué. Le « ? » donne un conseil écrit, seulement si le joueur le demande : aucun menu ne s'ouvre à sa place. */
 export const tip = { on: '' };
 export const why = (S, key, text, fix, cls = 'warn') => { const h = fix ? hint(S, fix) : ''; const on = h && tip.on === key; return `<div class="why ${cls}"><p>${text}${on ? `<small class="tipt">${h}</small>` : ''}</p>${h && !on ? `<button type="button" class="ask" data-a="tip" data-v="${key}" aria-label="${t('tip')}">?</button>` : ''}</div>`; };
-export const iconOf = (b) => { const d = E.def(b); if (b.type === 'residence') return ['home', 'home2', 'home3', 'home4'][(b.act || 1) - 1]; if (d.monument) return d.monument; if (PLANT_ICON[b.type]) return PLANT_ICON[b.type]; if (d.out) return Object.keys(d.out)[0]; if (d.serv) return Object.keys(d.serv)[0]; return { musee: 'musee', caserne: 'caserne', quantique: 'quantique', mairie: 'hall', marche: 'shop', parc: 'tree', labo: 'pr', institut: 'pr', entrepot: 'stock', depot: 'coffre', comptoir: 'credits', clinique: 'sante', ecole: 'savoirs' }[b.type]; };
+export const iconOf = (b) => { const d = E.def(b); if (b.type === 'residence') return ['home', 'home2', 'home3', 'home4'][(b.act || 1) - 1]; if (d.monument) return d.monument; if (PLANT_ICON[b.type]) return PLANT_ICON[b.type]; if (d.out) return Object.keys(d.out)[0]; if (d.serv) return Object.keys(d.serv)[0]; return { musee: 'musee', caserne: 'caserne', quantique: 'quantique', mairie: 'hall', marche: 'shop', parc: 'tree', labo: 'pr', institut: 'pr', entrepot: 'stock', depot: 'coffre', comptoir: 'credits', clinique: 'sante', ecole: 'savoirs', bus: 'bus', tramway: 'tramway', gare: 'gare', port: 'port', aeroport: 'aeroport' }[b.type]; };
 /** Tableaux des bulles du haut : ressources, services, vitesse du temps. */
 /** Gain par minute, entier. Un écart trop faible pour être compté s'affiche « stable ». */
 /** Ce qu'il faudrait produire en plus, quand la demande n'est pas couverte. */
@@ -90,7 +93,7 @@ function goodsPage(S, ui, thumb) {
     return open ? `<button type="button" class="good ${all ? 'ok' : ''}" data-a="prod" data-v="${r}">${ic(r)}<span><b>${t(`r_${r}`)}</b><small class="${all && f.demand > f.made + 0.5 ? 'neg' : ''}">${all ? flowOf(f.made) : now.has(r) ? t('bp_site') : t('bp_none')}</small></span>${all ? ic('check') : ''}</button>` : `<div class="good shut">${ic(r)}<span><b>${t(`r_${r}`)}</b><small>${A.laterText(S, k)}</small></span></div>`; }).join('')}</div>`).join('');
 }
 export function buildPanel(S, ui, thumb) {
-  const more = Array.from({ length: ZONES }, (_, z) => z).some((z) => zoneOpen(S, z)); const cats = S.land ? ['pays', 'produits', 'energie', 'services', 'ville'] : ['produits', 'energie', 'services', 'ville', 'monuments']; const list = buildTypes(S, ui).sort((a, b) => (ui.cat === 'energie' ? (a === 'biogaz') - (b === 'biogaz') : 0)); const open = list.filter((k) => C.available(S, k)); const later = list.filter((k) => !C.available(S, k));
+  const more = Array.from({ length: ZONES }, (_, z) => z).some((z) => zoneOpen(S, z)); const cats = S.land ? ['pays', 'produits', 'energie', 'services', 'ville'] : ['produits', 'energie', 'services', 'ville', ...(linesOpen(S) || byThePort(S) ? ['transport'] : []), 'monuments']; const list = buildTypes(S, ui).sort((a, b) => (ui.cat === 'energie' ? (a === 'biogaz') - (b === 'biogaz') : 0)); const open = list.filter((k) => C.available(S, k)); const later = list.filter((k) => !C.available(S, k));
   const tools = `<div class="tools"><button type="button" class="card" data-a="quarter">${ic('home')}<span><b>${t('quarter')}</b><small>${t('free')}</small></span></button><button type="button" class="card" data-a="roads">${ic('route')}<span><b>${t('roads')}</b><small>${t('free')}</small></span></button>${more ? `<button type="button" class="card" data-a="zones">${ic('map')}<span><b>${t('zones')}</b><small>${ic('credits')}${num(C.nextZonePrice(S))}</small></span></button>` : ''}</div>`;
   return { title: t('build'), tabs: cats.map((c) => ['cat', c, t(`cat_${c}`)]), tab: ui.cat, body: ui.cat === 'produits' ? (ui.prod ? '' : tools) + goodsPage(S, ui, thumb) : `${tools}<div class="cards">${open.map((k) => buildCard(S, ui, thumb, k)).join('')}</div>${later.length ? `<h3>${t('soon')}</h3><ul class="rows soon">${later.map((k) => `<li>${ic(iconOf({ type: k, act: 1, lvl: 1 }))}<span>${t(k)}</span><small>${A.laterText(S, k)}</small></li>`).join('')}</ul>` : ''}` };
 }
@@ -180,7 +183,7 @@ const PAGES = {
     const cap = E.storeCap(S);
     return `<div class="storage"><span>${t('storage', { b: num(cap) })}</span></div>${E.storeCap(S) > BASE_STORE * (S.land ? 3 : 1) ? '' : `<p class="hintt">${t('store_no')}</p>`}<table class="grid"><thead><tr><th>${t('h_res')}</th><th>${t('h_stock')}</th><th>${t('h_gain')}</th></tr></thead><tbody>${knownRes(S).map((r) => { const g = gainOf(S, r); return `<tr data-a="res" data-v="${r}" tabindex="0"><td>${ic(r)}<b>${t(`r_${r}`)}</b></td><td>${num(Math.floor(S.stock[r]))}${RES[r].part ? '' : ` / ${num(E.capFor(S, r))}${bar(S.stock[r] / Math.max(1, E.capFor(S, r)), S.stock[r] >= E.capFor(S, r) - 0.5 ? 'warn' : '')}`}</td><td class="${g.cls}">${g.text}</td></tr>`; }).join('')}</tbody></table>`;
   },
-  equipe: (S) => A.crewPage(S), courant: (S) => powerPage(S), batiments: (S, ui) => listPage(S, ui),
+  equipe: (S) => chiefsBox(S) + A.crewPage(S), transports: (S) => linesPage(S), voisins: (S, ui) => mayorsPage(S, ui), courant: (S) => powerPage(S), batiments: (S, ui) => listPage(S, ui),
   defis(S) {
     const list = C.challenges(S).sort((a, b) => b.ready - a.ready || (a.at >= a.all) - (b.at >= b.all)); const M = missions(S); const rank = (m) => (m.ready ? 0 : 1); const end = M.filter((m) => m.done);
     return `<p class="hintt">${t('defis_d')}</p>${eventCard(S)}${M.filter((m) => !m.done).sort((a, b) => rank(a) - rank(b)).map((m) => `<div class="order chal ${m.ready ? 'ready' : ''}">${ic(m.icon)}<div><b>${t(`mi_${m.k}`)}</b>${m.n > 1 ? bar(m.v / m.n) : ''}<small>${m.n > 1 ? `${num(Math.floor(m.v))} / ${num(m.n)} · ` : ''}${ic('credits')}${num(m.pay[0])}${m.pay[1] ? ` ${ic('pr')}${m.pay[1]}` : ''}</small></div>${m.ready ? btn('mission', t('claim'), { v: m.k, cls: 'main' }) : ''}</div>`).join('')}${end.length ? `<p class="hintt">${t('mi_done', { n: end.length })} : ${end.map((m) => t(`mi_${m.k}`)).join(', ')}</p>` : ''}<h3>${t('mi_long')}</h3>${list.map((c) => `<div class="order chal ${c.ready ? 'ready' : ''}">${ic(c.at >= c.all ? 'check' : 'trophy')}<div><b>${t(`c_${c.k}`)}</b>${c.goal == null ? `<small>${t('c_done')}</small>` : `${bar(c.v / c.goal)}<small>${num(Math.min(Math.floor(c.v), c.goal))} / ${num(c.goal)} · ${ic('credits')}${num(c.pay[0])} ${ic('pr')}${c.pay[1]}</small>`}</div>${c.ready ? btn('claim', t('claim'), { v: c.k, cls: 'main' }) : `<em>${c.at} / ${c.all}</em>`}</div>`).join('')}`;
@@ -197,7 +200,7 @@ export const EVENT_ICON = { canicule: 'canicule', froid: 'froid', fete: 'fete', 
 /** Évènement annoncé ou en cours : son nom, son délai, ce qu'il demande. */
 export function eventText(S) { const e = S.event; if (!e) return null; const on = S.time >= e.at; const n = Math.max(1, Math.ceil(((on ? e.end : e.at) - S.time) / 60)); return { on, need: EVENTS[e.id].need, icon: EVENT_ICON[e.id], title: t(on ? 'ev_now' : 'ev_soon', { x: t(`ev_${e.id}`), n }), text: t(`ev_${e.id}_d`, { x: e.res ? t(`r_${e.res}`).toLowerCase() : '' }) }; }
 const eventCard = (S) => { const e = eventText(S); return e ? `<div class="box evt">${ic(e.icon)}<div><b>${e.title}</b><p>${e.text}</p></div></div>` : ''; };
-export const managePanel = (S, ui) => { const pages = ['bilan', 'habitants', 'batiments', 'courant', 'stocks', ...(S.land ? [] : ['defis', 'commerce', ...(S.stage >= 2 ? ['contrats'] : []), ...(lawsOpen(S) ? ['conseil'] : []), ...(S.stage >= 2 ? ['jeux'] : [])]), 'services', ...(S.land ? [] : ['equipe'])]; const page = pages.includes(ui.page) ? ui.page : 'bilan'; return { tall: page === 'conseil' || page === 'jeux', title: t('manage'), sub: S.land ? t(S.land) : '', tabs: pages.map((k) => ['page', k, t(k === 'courant' ? 'page_courant' : k)]), tab: page, body: PAGES[page](S, ui) }; };
+export const managePanel = (S, ui) => { const pages = ['bilan', 'habitants', 'batiments', 'courant', 'stocks', ...(S.land ? [] : ['defis', 'commerce', ...(S.stage >= 2 ? ['contrats'] : []), ...(linesOpen(S) ? ['transports'] : []), ...(mayorsOn(S) ? ['voisins'] : []), ...(lawsOpen(S) ? ['conseil'] : []), ...(S.stage >= 2 ? ['jeux'] : [])]), 'services', ...(S.land ? [] : ['equipe'])]; const page = pages.includes(ui.page) ? ui.page : 'bilan'; return { tall: ['conseil', 'jeux', 'voisins'].includes(page), title: t('manage'), sub: S.land ? t(S.land) : '', tabs: pages.map((k) => ['page', k, t(k === 'courant' ? 'page_courant' : k)]), tab: page, body: PAGES[page](S, ui) }; };
 
 // --- Paramètres --------------------------------------------------------------------------------------------------
 const seg = (a, list, cur) => `<div class="seg">${list.map(([v, n]) => `<button type="button" data-a="${a}" data-v="${v}" aria-pressed="${cur === v}">${n}</button>`).join('')}</div>`;
@@ -296,7 +299,7 @@ export function worldPanel(R, ui, here) {
 }
 export const LODE = { champ: 'ble', foret: 'bois' };
 export function zonePanel(S, z) {
-  if (!zoneOpen(S, z)) return null; const has = Object.entries(zoneContent(S.seed, z)).filter(([k, n]) => k !== 'eau' && n >= 4).sort((a, b) => b[1] - a[1]); const cost = C.nextZonePrice(S);
+  if (!zoneOpen(S, z)) return null; const has = Object.entries(zoneContent(S.seed, z)).filter(([k, n]) => k !== 'eau' && k !== 'roc' && n >= 4).sort((a, b) => b[1] - a[1]); const cost = C.nextZonePrice(S);
   return { title: t('zone_t'), icon: 'map', body: `<h3>${t('zone_in')}</h3>${has.length ? `<div class="gains">${has.map(([k]) => `<span>${ic(LODE[k] || k)}${t(`z_${k}`)}</span>`).join('')}</div>` : ''}<p class="hintt">${t('zone_empty')}</p><p class="fore">${t('m_net')} : ${signed(S.flow.net)}</p>${S.credits < cost ? `<p class="lack">${t('e_credits', { n: num(Math.ceil(cost - S.credits)) })}</p>` : ''}<div class="acts">${btn('buyzone', `${t('zone_buy')} · ${num(cost)}`, { v: z, cls: 'main', icon: 'check', off: S.credits < cost })}</div>` };
 }
 export { short };

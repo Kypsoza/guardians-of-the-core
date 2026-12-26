@@ -1,6 +1,6 @@
 // Vie de la ville : bonheur, conseil et lois, décisions, salle de jeux.
 import { ic } from './icons.js';
-import { FACES, crewFace, councilFace } from './faces.js';
+import { FACES, crewFace, councilFace, mayorFace } from './faces.js';
 import { btn, fmtTime } from './panels.js';
 import { t, num, getLang } from '../core/i18n.js';
 import * as Mood from '../core/mood.js';
@@ -9,6 +9,7 @@ import { ASKS, gainsOf, canPick } from '../core/choices.js';
 import { GAMES, GAME_KEYS, PRIZES, prizeOf, paid } from '../core/games.js';
 import { wordOf } from '../core/research.js';
 import { BUILDINGS } from '../core/data.js';
+import { MAYORS } from '../core/mayors.js';
 
 // --- Effets écrits en clair : vert ce qui aide, rouge ce qui coûte
 const DOWN = { charges: 1, equipe: 1, conso: 1, air: 1 }; const BAD_UP = { table: 1, usure: 1 };
@@ -42,10 +43,10 @@ export function councilPage(S, ui) {
 }
 
 // --- Décisions
-export const whoFace = (k) => FACES[k] || crewFace(k) || councilFace(k);
+export const whoFace = (k) => FACES[k] || crewFace(k) || councilFace(k) || mayorFace(k);
 function deal(S, o) {
-  const g = gainsOf(S, o); const cash = g.cr ? `<span class="fx ${g.cr > 0 ? 'up' : 'dn'}">${ic('credits')}${g.cr > 0 ? '+' : '−'}${num(Math.abs(g.cr))}</span>` : ''; const pr = g.pr ? `<span class="fx up">${ic('pr')}+${num(g.pr)}</span>` : ''; const mats = Object.entries(g.stock).map(([r, q]) => `<span class="fx ${q > 0 ? 'up' : 'dn'}">${ic(r)}${q > 0 ? '+' : '−'}${num(Math.abs(q))}</span>`).join('');
-  const all = `${cash}${pr}${mats}${effects(g.perk)}${g.min ? `<small>${t('as_for', { n: g.min })}</small>` : ''}`; return all || `<small>${t('as_free')}</small>`;
+  const g = gainsOf(S, o); const cash = g.cr ? `<span class="fx ${g.cr > 0 ? 'up' : 'dn'}">${ic('credits')}${g.cr > 0 ? '+' : '−'}${num(Math.abs(g.cr))}</span>` : ''; const pr = g.pr ? `<span class="fx up">${ic('pr')}+${num(g.pr)}</span>` : ''; const rel = Object.entries(g.rel).map(([k, n]) => `<span class="fx ${n > 0 ? 'up' : 'dn'}">${t(MAYORS[k].who).split(' ')[0]} ${n > 0 ? '+' : '−'}${num(Math.abs(n))}</span>`).join(''); const mats = Object.entries(g.stock).map(([r, q]) => `<span class="fx ${q > 0 ? 'up' : 'dn'}">${ic(r)}${q > 0 ? '+' : '−'}${num(Math.abs(q))}</span>`).join('');
+  const all = `${cash}${pr}${mats}${rel}${effects(g.perk)}${g.min ? `<small>${t('as_for', { n: g.min })}</small>` : ''}`; return all || `<small>${t('as_free')}</small>`;
 }
 /** Fenêtre d'une décision : qui parle, ce qui se passe, et ce que coûte chaque réponse avant de choisir. */
 export function askModal(S) {

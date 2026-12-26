@@ -3,11 +3,14 @@
 // ombres recalculées seulement quand la ville change, netteté ajustée à la vitesse mesurée.
 import * as THREE from 'three';
 import { N, SITE, FERTILE, BUILDINGS, STAGES, stageAt, PREP, OFF, ZONE, LANDS } from '../core/data.js';
-import { terrain, field, soilOf, key, inside, placeError, occupancy, around, roadError, mine, owns, zoneAt, zoneBox, zoneOpen, riverEdge, ZONES, wideOf, spanOf, shoreOf } from '../core/world.js';
+import { terrain, field, soilOf, key, inside, placeError, occupancy, around, roadError, railError, railKinds, mine, owns, zoneAt, zoneBox, zoneOpen, riverEdge, ZONES, wideOf, spanOf, shoreOf } from '../core/world.js';
 import { airOf, awaited } from '../core/economy.js';
 import { SEASONS, seasonOf } from '../core/chapters.js';
 import { Shape, unpack, lights } from './geo.js';
 import { hourOf, windOf } from '../core/power.js';
+import { createTraffic, tracks } from './traffic.js';
+import { mapOf } from '../core/maps.js';
+import { LINES } from '../core/transit.js';
 import { CUSTOM, parts, rotor, smokeOf, coil, sample, FLAG } from './buildings.js';
 
 const T = 2; const HALF = (N * T) / 2;
@@ -51,7 +54,8 @@ export function createScene(host, models, hooks = {}) {
   // Feuillages : même matériau, dont la teinte suit la saison.
   const leaf = new THREE.MeshLambertMaterial({ vertexColors: true }); const leafy = (name) => /^nat\/(Tree|Bush)|^p\/plane$/.test(name);
   const SEASON = { printemps: { leaf: [1.08, 1.1, 0.9], ground: 0xb6e06a, k: 0.35 }, ete: { leaf: [1, 1, 1], ground: 0xd3cc62, k: 0.22 }, automne: { leaf: [3.1, 0.66, 0.3], ground: 0xd0b058, k: 0.36 }, hiver: { leaf: [2, 1.4, 3.6], ground: 0xeef3f3, k: 0.8 } };
-  const seasonNow = () => (hooks.decor?.() === false ? 'ete' : SEASONS[seasonOf(S)]);
+  const place0 = () => (S.land ? S.land : mapOf(S.seed)); // pays, ou carte choisie au départ
+  const seasonNow = () => (hooks.decor?.() === false || place0() === 'desert' ? 'ete' : SEASONS[seasonOf(S)]);
   const camera = new THREE.PerspectiveCamera(28, 1, 4, 260);
 
   // --- Lots de pièces -------------------------------------------------------------------------------
@@ -92,11 +96,19 @@ export function createScene(host, models, hooks = {}) {
   // --- Terrain ---------------------------------------------------------------------------------------
   let S = null; let landMesh = null; const landGroup = new THREE.Group(); scene.add(landGroup);
   const edgeOf = (r) => riverEdge(S.seed, r);
-  const kindAt = (c, r) => (inside(c, r) ? terrain(S.seed)[key(c, r)] : c >= edgeOf(r) && c < edgeOf(r) + 5 ? 'eau' : 'herbe');
-  const GRASS = { inde: 0xc9c25a, russie: 0xe3ecf2, coree: 0x9fce74, japon: 0xb4d780, usa: 0xe0b878, chine: 0xb9cd6b, allemagne: 0x93c65a }; const WOOD = { russie: 0xb7cfc4, usa: 0xb9a562 }; // chaque pays a sa terre
-  const TINT = { herbe: 0xa9d160, foret: 0x7db64c, eau: 0xe9dcbc }; // un gisement ne se voit qu'à son rocher, ou en plaçant un bâtiment qui en a besoin
-  const tintOf = (k) => (k === 'herbe' && GRASS[S.land]) || (k === 'foret' && WOOD[S.land]) || TINT[k];
-  function hill(c, r) { const d = Math.max(-c, -r, r - N, c - N, 0); return d <= 0 ? 0 : smooth(0, 9, d) * (1.5 + noise(c / 5, r / 5, S.seed) * 7.5) + noise(c / 2, r / 2, S.seed) * Math.min(0.5, d * 0.2); }
+  const kindAt = (c, r) => (inside(c, r) ? terrain(S.seed)[key(c, r)] : place0() === 'ile' ? 'eau' : c >= edgeOf(r) && c < edgeOf(r) + 5 ? 'eau' : 'herbe');
+  const GRASS = { inde: 0xc9c25a, russie: 0xe3ecf2, coree: 0x9fce74, japon: 0xb4d780, usa: 0xe0b878, chine: 0xb9cd6b, allemagne: 0x93c65a, ile: 0xb3d96a, montagne: 0x9cc76a, desert: 0xe8c78a }; const WOOD = { russie: 0xb7cfc4, usa: 0xb9a562, montagne: 0x6fa85a, desert: 0xb7b46c }; // chaque pays a sa terre
+  const TINT = { herbe: 0xa9d160, foret: 0x7db64c, eau: 0xe9dcbc, roc: 0x98a1ad }; // un gisement ne se voit qu'à son rocher, ou en plaçant un bâtiment qui en a besoin
+  const tintOf = (k) => (k === 'herbe' && GRASS[place0()]) || (k === 'foret' && WOOD[place0()]) || TINT[k];
+  /** Hauteur des sommets rocheux à chaque coin de case : plus on est loin du bord, plus c'est haut. */
+  let peaks = null; let peakKey = -1;
+  function peak(c, r) {
+    if (place0() !== 'montagne' || c < 1 || r < 1 || c >= N || r >= N) return 0;
+    if (peakKey !== S.seed) { peakKey = S.seed; const t = terrain(S.seed); peaks = new Uint8Array((N + 1) * (N + 1)); const roc = (x, y) => x > 0 && y > 0 && x < N && y < N && t[key(x, y)] === 'roc' && t[key(x - 1, y)] === 'roc' && t[key(x, y - 1)] === 'roc' && t[key(x - 1, y - 1)] === 'roc'; for (let k = 1; k < 6; k += 1) for (let y = 1; y < N; y += 1) for (let x = 1; x < N; x += 1) if (k === 1 ? roc(x, y) : peaks[y * (N + 1) + x] === k - 1 && [[1, 0], [-1, 0], [0, 1], [0, -1]].every(([a, b]) => peaks[(y + b) * (N + 1) + x + a] >= k - 1)) peaks[y * (N + 1) + x] = k; }
+    const k = peaks[r * (N + 1) + c]; return k ? k * 1.75 + noise(c * 1.3, r * 1.3, S.seed) * 1.3 : 0;
+  }
+  const RISE = { ile: 0, desert: 0.55, montagne: 1.75 };
+  function hill(c, r) { const d = Math.max(-c, -r, r - N, c - N, 0); return d <= 0 ? peak(c, r) : (smooth(0, 9, d) * (1.5 + noise(c / 5, r / 5, S.seed) * 7.5) + noise(c / 2, r / 2, S.seed) * Math.min(0.5, d * 0.2)) * (RISE[place0()] ?? 1); }
   /** Limite du terrain constructible : muret de pierre sur la terre, bouées sur la Durance. Elle suit les zones achetées. */
   function limits() {
     const g = new Shape(); const o = -HALF;
@@ -122,14 +134,14 @@ export function createScene(host, models, hooks = {}) {
   /** Avant le premier travail, le futur chantier n'est qu'un terrain vague : herbe, buissons et un panneau. */
   const vague = () => S.prep <= 1;
   function drawLand() {
-    for (const o of [...landGroup.children]) { landGroup.remove(o); o.geometry.dispose(); } const sn = SEASON[seasonNow()]; leaf.color.setRGB(...sn.leaf); const hue = {}; const turf = new THREE.Color(sn.ground); for (const k of Object.keys(TINT)) { hue[k] = new THREE.Color(tintOf(k)); if (k === 'herbe' || k === 'foret') hue[k].lerp(turf, k !== 'foret' ? sn.k : sn.k * 0.7); }
-    const pad = 18; const a = -pad; const b = N + pad; const w = b - a + 1; const pos = []; const col = []; const idx = []; const cc = new THREE.Color(); const c2 = new THREE.Color();
+    for (const o of [...landGroup.children]) { landGroup.remove(o); o.geometry.dispose(); } const sn = SEASON[seasonNow()]; leaf.color.setRGB(...sn.leaf); const hue = {}; const turf = new THREE.Color(sn.ground); for (const k of Object.keys(TINT)) { hue[k] = new THREE.Color(tintOf(k)); if (k === 'herbe' || k === 'foret') if (place0() !== 'desert') hue[k].lerp(turf, k !== 'foret' ? sn.k : sn.k * 0.7); }
+    const rocky = place0() === 'montagne'; water.scale.x = place0() === 'ile' ? 17 : 1; water.position.x = place0() === 'ile' ? 0 : wx(OFF + 24.5); const pad = 18; const a = -pad; const b = N + pad; const w = b - a + 1; const pos = []; const col = []; const idx = []; const cc = new THREE.Color(); const c2 = new THREE.Color();
     for (let r = a; r <= b; r += 1) for (let c = a; c <= b; c += 1) {
       const near = [[c, r], [c - 1, r], [c, r - 1], [c - 1, r - 1]].map(([x, y]) => kindAt(x, y)); const wet = near.filter((k) => k === 'eau').length; const jx = !inside(c, r) || wet ? hash(c, r, 3) * 0.7 - 0.35 : 0;
       const h = wet === 4 ? -1.5 : wet ? -0.12 : hill(c, r); pos.push(wx(c) + jx * T * 0.5, h, wx(r) + jx * 0.6);
       cc.setRGB(0, 0, 0); for (const k of near) { const q = hue[k] || hue.herbe; cc.r += q.r / 4; cc.g += q.g / 4; cc.b += q.b / 4; }
       if (vague() && c >= SITE.c && r >= SITE.r && c <= SITE.c + SITE.size && r <= SITE.r + SITE.size) cc.lerp(c2.set(0xc9a468), 0.25 + noise(c / 1.7, r / 1.7, 8) * 0.7); // terre sèche du terrain vague
-      if (wet) cc.set(0xf0e4c6); const v = 0.9 + noise(c / 2.6, r / 2.6, 5) * 0.2 - (h > 3 ? 0.05 : 0); if (h > 6.2) cc.lerp(c2.set(0xe9dcbc), 0.75); const own = [[c, r], [c - 1, r], [c, r - 1], [c - 1, r - 1]].filter(([x, y]) => mine(S, x, y)).length; if (own < 4) cc.lerp(c2.set(0x5f7f74), (inside(c, r) ? 0.42 : 0.55) * (1 - own / 4)); // hors de la ville, le sol s'éteint
+      if (wet) cc.set(0xf0e4c6); const v = 0.9 + noise(c / 2.6, r / 2.6, 5) * 0.2 - (h > 3 ? 0.05 : 0); if (rocky) { const snow = h + noise(c, r, 6); if (h > 2.6 || (h > 0.5 && inside(c, r))) cc.lerp(c2.set(0x98a1ad), Math.min(1, h / 3)); if (snow > (inside(c, r) ? 4.1 : 7.4)) cc.lerp(c2.set(0xffffff), 0.92); } else if (h > 6.2) cc.lerp(c2.set(0xe9dcbc), 0.75); const own = [[c, r], [c - 1, r], [c, r - 1], [c - 1, r - 1]].filter(([x, y]) => mine(S, x, y)).length; if (own < 4) cc.lerp(c2.set(0x5f7f74), (inside(c, r) ? 0.42 : 0.55) * (1 - own / 4)); // hors de la ville, le sol s'éteint
       col.push(cc.r * v, cc.g * v, cc.b * v * 0.98);
     }
     for (let r = a; r < b; r += 1) for (let c = a; c < b; c += 1) {
@@ -177,25 +189,32 @@ export function createScene(host, models, hooks = {}) {
     const k = `${S.seed}|${S.roads.length}|${S.roads.reduce((a, b) => (a * 31 + b) % 1e9, 7)}`; if (k === roadKey) return false; roadKey = k;
     if (roadMesh) { scene.remove(roadMesh); roadMesh.geometry.dispose(); }
     const g = roadShape(S.roads); // la route du pont continue sur l'autre rive
-    for (let c = N; c < N + 16; c += 1) { const wet = kindAt(c, SITE.r - 1) === 'eau'; const x = mid(c); const z = mid(SITE.r - 1); const y = wet ? 0 : Math.max(0, hill(c + 0.5, SITE.r - 0.5)); g.box(x, y - 0.1, z, T, 0.16, T, 0x47546c).box(x, y + 0.05, z, 0.7, 0.02, 0.09, 0xfff4d6); for (const s of [-1, 1]) { g.box(x, y, z + s * 0.9, T, wet ? 0.62 : 0.11, 0.2, wet ? 0xe6d7b4 : 0xf1e7d2); if (wet) g.box(x, -1.6, z + s * 0.8, 0.5, 1.5, 0.35, 0xe1d0a8); } }
+    for (let c = N; c < N + (place0() === 'ile' ? 46 : 16); c += 1) { const wet = kindAt(c, SITE.r - 1) === 'eau'; const x = mid(c); const z = mid(SITE.r - 1); const y = wet ? 0 : Math.max(0, hill(c + 0.5, SITE.r - 0.5)); g.box(x, y - 0.1, z, T, 0.16, T, 0x47546c).box(x, y + 0.05, z, 0.7, 0.02, 0.09, 0xfff4d6); for (const s of [-1, 1]) { g.box(x, y, z + s * 0.9, T, wet ? 0.62 : 0.11, 0.2, wet ? 0xe6d7b4 : 0xf1e7d2); if (wet) g.box(x, -1.6, z + s * 0.8, 0.5, 1.5, 0.35, 0xe1d0a8); } }
     roadMesh = new THREE.Mesh(lights(g.geometry()), solid); roadMesh.receiveShadow = true; roadMesh.castShadow = true; scene.add(roadMesh); drawPools(); return true;
+  }
+
+  // --- Voies de train et de tram
+  let trackMesh = null; let trackKey = ''; const traffic = createTraffic({ put: (...a) => putMover(...a), path: (a, b) => path(a, b), door: (b) => doorOf(b) });
+  function drawTracks() {
+    const sum = (l) => (l || []).reduce((a, b) => (a * 31 + b) % 1e9, 7); const k = `${S.seed}|${sum(S.rails)}|${sum(S.trams)}|${S.trams?.length || S.rails?.length ? S.roads.length : 0}|${S.rails?.length ? S.buildings.reduce((n, b) => (n * 31 + b.c * N + b.r) % 1e9, 7) : 0}`; traffic.refresh(S); if (k === trackKey) return false; trackKey = k; if (trackMesh) { scene.remove(trackMesh); trackMesh.geometry.dispose(); trackMesh = null; }
+    if (!S.land && (S.rails?.length || S.trams?.length)) { trackMesh = new THREE.Mesh(tracks(S).geometry(), solid); trackMesh.receiveShadow = true; scene.add(trackMesh); } return true;
   }
 
   // --- Décor -----------------------------------------------------------------------------------------
   /** Le rocher qui marque le secteur d'un gisement : un seul par gisement. */
   const ROCK = { pierre: ['nat/Rock_3_A_Color1', { w: 2 }], fer: ['nat/Rock_3_K_Color1', { w: 1.9 }, 'res/Iron_Nuggets', { w: 0.8 }], cuivre: ['p/orecu', { s: 1.7 }], charbon: ['p/orech', { s: 1.7 }], sable: ['p/dune', { s: 1.6 }], gaz: ['p/vent', { s: 1.6 }], uranium: ['p/oreur', { s: 1.7 }], bauxite: ['p/oreba', { s: 1.7 }], lithium: ['p/oreli', { s: 1.7 }], niobium: ['p/orenb', { s: 1.7 }], tungstene: ['p/orew', { s: 1.7 }] };
   function drawDecor() {
-    const TALL = S.land === 'usa' ? 'p/cactus' : S.land === 'japon' || S.land === 'coree' ? 'p/cherry' : 'p/cypress';
+    const dry = place0() === 'desert'; const TALL = S.land === 'usa' || dry ? 'p/cactus' : S.land === 'japon' || S.land === 'coree' ? 'p/cherry' : 'p/cypress';
     const list = []; const occ = occupancy(S); const roads = new Set(S.roads); const land = terrain(S.seed); if (ghost) for (let y = 0; y < ghost.w; y += 1) for (let x = 0; x < ghost.w; x += 1) occ.set(key(ghost.c + x, ghost.r + y), -1);
     const busy = (c, r) => !inside(c, r) || occ.has(key(c, r)) || roads.has(key(c, r)) || (!vague() && c >= SITE.c - 0 && r >= SITE.r && c < SITE.c + SITE.size && r < SITE.r + SITE.size);
     const [x0, z0, x1, z1] = bounds.map((v) => (v + HALF) / T); const beyond = (c, r) => c < x0 - 14 || r < z0 - 14 || c > x1 + 14 || r > z1 + 14; // trop loin de la ville : rien à dessiner
     const put = (m, c, r, o, j = 0.45) => list.push([m, mid(c) + (hash(c, r, 1) - 0.5) * 2 * j, mid(r) + (hash(c, r, 2) - 0.5) * 2 * j, { rot: hash(c, r, 4) * 6.3, ...o }]);
     for (let r = 0; r < N; r += 1) for (let c = 0; c < N; c += 1) {
-      if (busy(c, r) || beyond(c, r)) continue; const h = hash(c, r, S.seed); const k = land[key(c, r)]; if (k === 'eau') continue; const own = mine(S, c, r); if (!own && hash(c, r, 77) > 0.55) continue; // les zones voisines restent légères
+      if (busy(c, r) || beyond(c, r)) continue; const h = hash(c, r, S.seed); const k = land[key(c, r)]; if (k === 'eau' || k === 'roc') continue; const own = mine(S, c, r); if (!own && hash(c, r, 77) > 0.55) continue; // les zones voisines restent légères
       if (vague() && c >= SITE.c - 1 && r >= SITE.r && c <= SITE.c + SITE.size && r <= SITE.r + SITE.size && !(c > SITE.c && c < SITE.c + 4 && r === SITE.r)) { if (S.prep === 1 && S.paid && (r - SITE.r) * 6 + c - SITE.c < Math.round(36 * siteStep)) continue; const w = hash(c, r, 21); if (w < 0.3) put('nat/Bush_1_A_Color1', c, r, { w: 0.6 + w * 2 }, 0.8); else if (w < 0.38) put('nat/Rock_1_J_Color1', c, r, { w: 0.7 }); else if (w < 0.44) put('nat/Tree_2_A_Color1', c, r, { h: 1.8 }); continue; }
-      if (k === 'foret') { put(`nat/Tree_${1 + Math.floor(h * 3.99)}_A_Color1`, c, r, { h: 1.7 + h * 0.9 }); if (h > 0.6) put('nat/Bush_1_A_Color1', c, r, { w: 0.6, y: 0 }, 0.9); } else { if (h < 0.05) put('p/olive', c, r, { s: 1 }); else if (h < 0.09) put(TALL, c, r, { s: 0.85 }); else if (h < 0.115) put('p/plane', c, r, { s: 0.95 }); else if (h < 0.19) put('nat/Bush_3_A_Color1', c, r, { w: 0.5 }); else if (h < 0.215) put('nat/Rock_1_A_Color1', c, r, { w: 0.5 }); }
+      if (dry) { if (k === 'foret') { put(h < 0.5 ? 'p/palm' : 'p/olive', c, r, { s: 0.9 + h * 0.5 }); if (h > 0.7) put('nat/Bush_1_A_Color1', c, r, { w: 0.6 }, 0.9); } else if (h < 0.045) put('p/cactus', c, r, { s: 0.8 + h * 6 }); else if (h < 0.07) put('p/palm', c, r, { s: 1.1 }); else if (h < 0.12) put('nat/Rock_1_A_Color1', c, r, { w: 0.6 }); } else if (k === 'foret') { put(`nat/Tree_${1 + Math.floor(h * 3.99)}_A_Color1`, c, r, { h: 1.7 + h * 0.9 }); if (h > 0.6) put('nat/Bush_1_A_Color1', c, r, { w: 0.6, y: 0 }, 0.9); } else { if (h < 0.05) put('p/olive', c, r, { s: 1 }); else if (h < 0.09) put(TALL, c, r, { s: 0.85 }); else if (h < 0.115) put('p/plane', c, r, { s: 0.95 }); else if (h < 0.19) put('nat/Bush_3_A_Color1', c, r, { w: 0.5 }); else if (h < 0.215) put('nat/Rock_1_A_Color1', c, r, { w: 0.5 }); }
     }
-    for (let r = -9; r < N + 9; r += 1) for (let c = -9; c < N + 9; c += 1) { if (inside(c, r) || kindAt(c, r) === 'eau' || kindAt(c - 1, r) === 'eau' || Math.abs(r - SITE.r + 1) < 2 || beyond(c, r)) continue; const h = hash(c, r, S.seed + 9); if (h > 0.16) continue; put(h < 0.08 ? TALL : h < 0.13 ? 'p/plane' : 'p/olive', c, r, { s: 0.9 + h * 2, y: hill(c + 0.5, r + 0.5) - 0.15 }); }
+    for (let r = -9; r < N + 9; r += 1) for (let c = -9; c < N + 9; c += 1) { if (inside(c, r) || kindAt(c, r) === 'eau' || kindAt(c - 1, r) === 'eau' || Math.abs(r - SITE.r + 1) < 2 || beyond(c, r)) continue; const h = hash(c, r, S.seed + 9); if (h > 0.16) continue; put(h < 0.08 ? TALL : h < 0.13 && !dry ? 'p/plane' : dry ? 'p/palm' : 'p/olive', c, r, { s: 0.9 + h * 2, y: hill(c + 0.5, r + 0.5) - 0.15 }); }
     findLodes(); for (const l of lodes) { const k = ROCK[l.kind]; if (!k) continue; list.push([k[0], l.x, l.z, { rot: 0.6, ...k[1] }]); if (k[2]) list.push([k[2], l.x + 1, l.z + 0.7, { rot: 2, ...k[3] }]); }
     entities.set('decor', { x: 0, z: 0, list, flat: true });
   }
@@ -366,7 +385,7 @@ export function createScene(host, models, hooks = {}) {
   }
   function animate(dt, now, live) {
     for (const k of movers.values()) k.n = 0; windy(dt, live); daylight(dt);
-    sail(dt, now, live); weather(dt, now, live); if (!quality.low && hooks.decor?.() !== false) gather(now);
+    sail(dt, now, live); weather(dt, now, live); if (!quality.low && hooks.decor?.() !== false) gather(now); traffic.tick(dt, now, live, { low: quality.low, calm: hooks.calm?.(), cam, decor: hooks.decor?.() !== false });
     if (live) { tripClock -= dt; const max = Math.min(quality.low ? 6 : 12, 2 + Math.floor(S.buildings.length / 2)); if (tripClock <= 0 && trips.length < max) { tripClock = 1.1; newTrip(); } }
     if (S.paid && S.prep <= 2) { const a = now * 0.0003; for (const [r, d, m] of [[3.6, 0, 'car/tractor-shovel'], [2, 2.4, 'car/truck']]) putMover(m, siteAt[0] + Math.cos(a + d) * r, 0.12, siteAt[1] + Math.sin(a + d) * r, -a - d, 0.8 / models[m].s[0], 12); } // engins au travail
     for (let i = trips.length - 1; i >= 0; i -= 1) {
@@ -426,9 +445,18 @@ export function createScene(host, models, hooks = {}) {
   const tile = new THREE.Mesh(new THREE.PlaneGeometry(4, 4).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x35c46a, transparent: true, opacity: 0.55, depthWrite: false })); tile.visible = false; tile.position.y = 0.16; scene.add(tile);
   // Tracé des routes : un doigt dessine, deux doigts déplacent la carte.
   let pen = false; let lay = false; let pathMesh = null; // `pen` : le doigt trace ; `lay` : ce que l'on est en train d'aménager (true : routes, 'lots' : quartier)
-  function drawAccess() { // bords possibles des bâtiments qui attendent une route
-    if (pathMesh) { scene.remove(pathMesh); pathMesh.geometry.dispose(); pathMesh = null; } if (lay !== true) return; const s = new Shape(); const occ = occupancy(S); let n = 0;
-    for (const b of S.buildings) if (b.far) for (const [c, r] of around(b.c, b.r, wideOf(b))) if (!roadError(S, c, r, occ) && !roadSet.has(key(c, r))) { const x = wx(c) + 0.15; const z = wx(r) + 0.15; const w = T - 0.3; s.quad([x, 0.13, z + w], [x + w, 0.13, z + w], [x + w, 0.13, z], [x, 0.13, z], 0xffffff); n += 1; }
+  const deepMat = new THREE.MeshBasicMaterial({ color: 0x2f7dea, transparent: true, opacity: 0.75, depthTest: false }); let deepMesh = null;
+  /** Pendant le tracé d'une voie : ses tunnels se voient à travers les bâtiments. */
+  function drawDeep() {
+    if (deepMesh) { scene.remove(deepMesh); deepMesh.geometry.dispose(); deepMesh = null; } if (lay !== 'train' || !S.rails?.length) return; const s = new Shape(); let n = 0;
+    for (const [k, kind] of railKinds(S)) if (kind === 'tunnel') { const x = wx(k % N) + 0.45; const z = wx(Math.floor(k / N)) + 0.45; const w = T - 0.9; s.quad([x, 0.2, z + w], [x + w, 0.2, z + w], [x + w, 0.2, z], [x, 0.2, z], 0xffffff); n += 1; }
+    if (n) { deepMesh = new THREE.Mesh(s.geometry(), deepMat); deepMesh.renderOrder = 6; scene.add(deepMesh); }
+  }
+  function drawAccess() { drawDeep(); // bords possibles des bâtiments qui attendent une route
+    if (pathMesh) { scene.remove(pathMesh); pathMesh.geometry.dispose(); pathMesh = null; } if (!lay || lay === 'lots') return; const s = new Shape(); const occ = occupancy(S); let n = 0;
+    if (LINES[lay]) { // là où une ligne peut toucher ses arrêts
+      for (const b of S.buildings) if (b.type === LINES[lay].stop) for (const [c, r] of around(b.c, b.r, wideOf(b))) { const k = key(c, r); if (lay === 'tram' ? !roadSet.has(k) || S.trams.includes(k) : S.rails.includes(k) || railError(S, c, r)) continue; const x = wx(c) + 0.15; const z = wx(r) + 0.15; const w = T - 0.3; s.quad([x, 0.13, z + w], [x + w, 0.13, z + w], [x + w, 0.13, z], [x, 0.13, z], 0xffffff); n += 1; }
+    } else for (const b of S.buildings) if (b.far) for (const [c, r] of around(b.c, b.r, wideOf(b))) if (!roadError(S, c, r, occ) && !roadSet.has(key(c, r))) { const x = wx(c) + 0.15; const z = wx(r) + 0.15; const w = T - 0.3; s.quad([x, 0.13, z + w], [x + w, 0.13, z + w], [x + w, 0.13, z], [x, 0.13, z], 0xffffff); n += 1; }
     if (n) { pathMesh = new THREE.Mesh(s.geometry(), zoneMat); scene.add(pathMesh); }
   }
   // Quartiers dessinés : une nappe verte pendant le dessin, à peine visible ensuite, là où il reste de la place.
@@ -459,7 +487,7 @@ export function createScene(host, models, hooks = {}) {
   function findLodes() {
     const id = `${S.seed}|${S.zones.length}|${S.buildings.length}|${S.roads.length}|${S.land || ''}`; if (id === lodeKey) return; lodeKey = id; lodes = []; const t = terrain(S.seed); const occ = occupancy(S); const roads = new Set(S.roads); const seen = new Set();
     for (let i = 0; i < t.length; i += 1) {
-      if (seen.has(i) || /herbe|eau|champ/.test(t[i])) continue; const q = [i]; seen.add(i); const open = []; const near = (c, r) => mine(S, c, r) || zoneOpen(S, zoneAt(c, r));
+      if (seen.has(i) || /herbe|eau|champ|roc/.test(t[i])) continue; const q = [i]; seen.add(i); const open = []; const near = (c, r) => mine(S, c, r) || zoneOpen(S, zoneAt(c, r));
       for (let j = 0; j < q.length; j += 1) { const c = q[j] % N; const r = (q[j] - c) / N; if (near(c, r) && !occ.has(q[j]) && !roads.has(q[j])) open.push([c, r]); for (const [x, y] of [[c + 1, r], [c - 1, r], [c, r + 1], [c, r - 1]]) { const k = key(x, y); if (inside(x, y) && !seen.has(k) && t[k] === t[i]) { seen.add(k); q.push(k); } } }
       if (open.length < 4) continue; const mc = open.reduce((n, [c]) => n + c, 0) / open.length; const mr = open.reduce((n, [, r]) => n + r, 0) / open.length; const [c, r] = open.sort((a, b) => (a[0] - mc) ** 2 + (a[1] - mr) ** 2 - (b[0] - mc) ** 2 - (b[1] - mr) ** 2)[0]; lodes.push({ kind: t[i], x: wx(c) + T / 2, z: wx(r) + T / 2 });
     }
@@ -485,14 +513,14 @@ export function createScene(host, models, hooks = {}) {
   function pop(id, kind = 'pop') { anims.set(id, { t: 0, kind }); }
   const lookKey = (b) => `${b.lvl}${b.act || ''}${b.size || ''}`;
   function sync(force = false) {
-    if (!S) return; const lk = `${S.seed}|${S.zones.length}|${seasonNow()}|${vague()}`; const grown = lk !== landKey; if (grown) { landKey = lk; frameZones(); drawLand(); } const st = drawSite(); const r = drawRoads() || grown || (st && vague()); if (r) roadSet = new Set(S.roads);
+    if (!S) return; const lk = `${S.seed}|${S.zones.length}|${seasonNow()}|${vague()}`; const grown = lk !== landKey; if (grown) { landKey = lk; frameZones(); drawLand(); } const st = drawSite(); const rails = drawTracks(); const r = drawRoads() || rails || grown || (st && vague()); if (r) roadSet = new Set(S.roads);
     const s = S.buildings.map((b) => `${b.id}${b.type}${b.c},${b.r},${lookKey(b)}`).join('|'); if (!force && !r && s === sig) { if (st) gl.shadowMap.needsUpdate = true; return; }
     if (sig) for (const b of S.buildings) { const o = entities.get(b.id); if (!o) pop(b.id, 'new'); else if (o.look !== lookKey(b)) pop(b.id); }
     sig = s; for (const [id, e] of [...entities]) if (e.id && !S.buildings.some((b) => b.id === id)) entities.delete(id);
     for (const b of S.buildings) { const [x, z] = center(b); entities.set(b.id, { id: b.id, x, z, look: lookKey(b), off: entities.get(b.id)?.off, list: ghost?.id === b.id ? [] : parts(facing(b)), scale: entities.get(b.id)?.scale }); }
     drawDecor(); layout(); drawAccess(); drawLots();
   }
-  function setState(next) { S = next; sig = ''; roadKey = ''; siteKey = ''; entities.clear(); trips.length = 0; people.length = 0; boat.dir = 0; boat.rest = 6; boat.x = null; farKey = '-'; ghost = null; pen = false; lay = false; tile.visible = false; selected = 0; roadSet = new Set(S.roads); landKey = ''; sync(true); sig ||= '-'; }
+  function setState(next) { S = next; sig = ''; roadKey = ''; trackKey = ''; siteKey = ''; entities.clear(); trips.length = 0; people.length = 0; boat.dir = 0; boat.rest = 6; boat.x = null; farKey = '-'; ghost = null; pen = false; lay = false; tile.visible = false; selected = 0; roadSet = new Set(S.roads); landKey = ''; sync(true); sig ||= '-'; }
 
   // --- Caméra -----------------------------------------------------------------------------------------
   const cam = { x: 0, z: 9, d: 50, yaw: Math.PI / 4, tx: 0, tz: 9, td: 50, tyaw: Math.PI / 4, vx: 0, vz: 0, ox: 0, oy: 0, tox: 0, toy: 0, tilt: 0 }; const size = { w: 1, h: 1 }; const LIM = { min: 20, max: 175 };
@@ -509,7 +537,7 @@ export function createScene(host, models, hooks = {}) {
   const ray = new THREE.Raycaster(); const ndc = new THREE.Vector2();
   function ground(px, py, y = 0) { const b = gl.domElement.getBoundingClientRect(); ndc.set(((px - b.left) / b.width) * 2 - 1, 1 - ((py - b.top) / b.height) * 2); ray.setFromCamera(ndc, camera); const o = ray.ray.origin; const d = ray.ray.direction; const t = (y - o.y) / d.y; return [o.x + d.x * t, o.z + d.z * t]; }
   const cellAt = (px, py, y) => { const [x, z] = ground(px, py, y); return [Math.floor((x + HALF) / T), Math.floor((z + HALF) / T)]; };
-  function pick(px, py) { const occ = occupancy(S); for (const y of [1.7, 0.9, 0]) { const [c, r] = cellAt(px, py, y); if (!inside(c, r)) continue; const id = occ.get(key(c, r)); if (id) return { id }; if (c >= SITE.c && r >= SITE.r && c < SITE.c + SITE.size && r < SITE.r + SITE.size) return { site: true }; } const [c, r] = cellAt(px, py, 0); const z = zoneAt(c, r); if (zoneOpen(S, z)) return { zone: z }; const k = inside(c, r) && mine(S, c, r) ? terrain(S.seed)[key(c, r)] : 'herbe'; return inside(c, r) && S.lots.includes(key(c, r)) ? { lot: true } : /herbe|eau|champ/.test(k) ? {} : { land: k }; }
+  function pick(px, py) { const occ = occupancy(S); for (const y of [1.7, 0.9, 0]) { const [c, r] = cellAt(px, py, y); if (!inside(c, r)) continue; const id = occ.get(key(c, r)); if (id > 0) return { id }; if (c >= SITE.c && r >= SITE.r && c < SITE.c + SITE.size && r < SITE.r + SITE.size) return { site: true }; } const [c, r] = cellAt(px, py, 0); const z = zoneAt(c, r); if (zoneOpen(S, z)) return { zone: z }; const k = inside(c, r) && mine(S, c, r) ? terrain(S.seed)[key(c, r)] : 'herbe'; return inside(c, r) && S.lots.includes(key(c, r)) ? { lot: true } : /herbe|eau|champ|roc/.test(k) ? {} : { land: k }; }
 
   // Gestes : un doigt déplace, deux doigts zooment ; un appui court sélectionne.
   const drag = { on: false, pts: new Map(), moved: 0, ghost: false, last: null, t: 0 }; const el = gl.domElement; el.style.touchAction = 'none';
