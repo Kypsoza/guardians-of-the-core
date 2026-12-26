@@ -16,7 +16,9 @@ import * as T from './transit.js';
 import * as My from './mayors.js';
 import * as Chief from './chiefs.js';
 import { compute, has, saleGain, roomFor, capFor, tradeOpen, promotionBlock, running, def, attach, clone } from './economy.js';
-import { PROJECTS, PROJECT_KEYS, MISSIONS_FOR_CITIES, CITIES_FOR_END, SITES, SITE_KEYS, SITE_GAIN, ALTS, NEAR, CREW, CREW_MAX, crewPrice } from './chapters.js';
+import { PROJECTS, PROJECT_KEYS, MISSIONS_FOR_CITIES, CITIES_FOR_END, SITE_KEYS, DECOM_KEYS, ALTS, NEAR, CREW, CREW_MAX, crewPrice } from './chapters.js';
+import { fire, FILL, repairCost, repairNeed, repairTime, note } from './shots.js';
+import { newDecom, sendConvoy, siteFree, parkLeft, STEP_COST, PARK_COST } from './decom.js';
 
 const err = (error, data) => ({ error, ...data });
 const zero = () => Object.fromEntries(RES_KEYS.map((r) => [r, 0]));
@@ -281,19 +283,32 @@ export function train(S, k) { const m = S.crew?.[k]; if (!m || m.lvl >= CREW_MAX
 const doneIn = (S, ch) => PROJECT_KEYS.filter((k) => PROJECTS[k].ch === ch && S.done.includes(k)).length;
 /** 'fini', 'cours', 'pret', ou 'ferme' avec la raison lisible. */
 export function projectState(S, id) {
-  const p = PROJECTS[id]; if (S.done.includes(id)) return 'fini'; if (S.project === id) return 'cours'; if (chapterLock(S, p.ch) || (p.after && !p.after.every((k) => S.done.includes(k)))) return 'ferme';
+  const p = PROJECTS[id]; if (S.done.includes(id)) return 'fini'; if (p.ch === 'essais') return 'ferme'; if (S.project === id) return 'cours'; if (chapterLock(S, p.ch) || (p.after && !p.after.every((k) => S.done.includes(k)))) return 'ferme';
   if (p.land && p.land !== 'france' && !S.partners[p.land]) return 'ferme'; return 'pret';
 }
 /** Ce qu'il reste à faire pour ouvrir un chapitre, ou null s'il est ouvert. */
 export function chapterLock(S, ch) {
-  if (S.stage < 12) return { why: 'tokamak' }; if (ch === 'essais') return null; if (!S.done.includes('derniere')) return { why: 'derniere' }; if (ch === 'reconversion') return null;
-  const left = SITE_KEYS.filter((k) => !S.sites[k]).length; if (left) return { why: 'sites', n: left }; if (ch === 'projets') return null;
+  if (S.stage < 12) return { why: 'tokamak' }; if (ch === 'essais') return null; if (!S.done.includes('derniere')) return { why: 'derniere' }; if (ch === 'demontage') return null;
+  if (!siteFree(S) && !SITE_KEYS.every((k) => S.sites[k])) return { why: 'demontage', n: DECOM_KEYS.filter((k) => !S.done.includes(k)).length }; if (ch === 'projets') return null;
   const m = MISSIONS_FOR_CITIES - doneIn(S, 'projets'); if (m > 0) return { why: 'missions', n: m }; if (ch === 'villes') return null;
   const c = CITIES_FOR_END - doneIn(S, 'villes'); return c > 0 ? { why: 'villes', n: c } : null;
 }
 /** Lance un projet. En changer garde de côté ce qui a déjà été livré et tenu. */
 export function startProject(S, id, way = 'a') {
-  if (S.land || projectState(S, id) !== 'pret') return err('type'); S.shelf ||= {}; if (S.project) S.shelf[S.project] = { site: S.site, hold: S.hold };
+  if (S.land || projectState(S, id) !== 'pret') return err('type'); if (PROJECTS[id].ch === 'demontage' && !S.shelf?.[id]) { const c = stepCost(S); if (S.credits < c.own) return err('credits', { lack: Math.ceil(c.own - S.credits) }); S.credits -= c.own; if (S.iter) S.iter.fund -= c.fund; S.decom ??= newDecom(); if (S.iter) S.iter.charge = 0; } S.shelf ||= {}; if (S.project) S.shelf[S.project] = { site: S.site, hold: S.hold };
   const old = S.shelf[id]; delete S.shelf[id]; S.project = id; if (PROJECTS[id].ways) { if (!old) S.ways[id] = way; } S.site = old?.site || {}; S.hold = old?.hold || 0; S.feedSite = true; S.flow = compute(S); return { ok: true };
 }
-export function convert(S, k, use) { if (chapterLock(S, 'reconversion') || S.sites[k] || !SITES[k]?.[use]) return err('type'); S.sites[k] = use; S.credits += SITE_GAIN; S.flow = compute(S); return { ok: true, last: SITE_KEYS.every((x) => S.sites[x]) }; }
+/** Une étape de démontage est payée par le fonds rempli pendant les essais ; la ville ajoute ce qui manque. */
+export function stepCost(S) { const fund = Math.min(STEP_COST, Math.max(0, S.iter?.fund || 0)); return { fund, own: STEP_COST - fund }; }
+/** Tir de plasma. `stars` : pilotage du joueur, ou null si l'équipe s'en charge. */
+export function shoot(S, id, style, stars = null) { if (S.land || !S.iter) return err('type'); const r = fire(S, id, style, stars); if (r.ok) S.flow = compute(S); return r; }
+export function fillMode(S, mode) { if (!S.iter || !FILL[mode] && mode !== 'non') return err('type'); S.iter.off = mode === 'non'; if (mode !== 'non') S.iter.mode = mode; S.flow = compute(S); return { ok: true }; }
+/** Répare la machine : du matériel, de l'argent et un peu de temps. */
+export function mend(S) {
+  const I = S.iter; if (!I || S.decom || S.land || I.wear < 1 || I.fix > S.time) return err('type'); const cost = repairCost(S); const need = repairNeed(S); const short = Object.keys(need).find((r) => S.stock[r] < need[r]); if (short) return err('matiere', { res: short, lack: Math.ceil(need[short] - S.stock[short]) }); if (S.credits < cost) return err('credits', { lack: Math.ceil(cost - S.credits) });
+  const time = repairTime(S); S.credits -= cost; for (const [r, q] of Object.entries(need)) S.stock[r] -= q; I.wear = 0; I.fix = S.time + time; S.flow = compute(S); return { ok: true, time };
+}
+export function convoy(S, stars = null) { return S.land ? err('type') : sendConvoy(S, stars); }
+export function autoConvoy(S) { if (!S.decom || S.decom.trips < 2) return err('type'); S.decom.auto = !S.decom.auto; return { ok: true }; }
+/** Le terrain rendu dort un moment, puis la ville peut y ouvrir un parc autour de l'anneau. */
+export function openPark(S) { if (S.land || S.decom?.park || parkLeft(S) > 0) return err('type'); if (S.credits < PARK_COST) return err('credits', { lack: Math.ceil(PARK_COST - S.credits) }); S.credits -= PARK_COST; S.decom.park = true; note(S, 'parc', 'parc'); S.flow = compute(S); return { ok: true }; }

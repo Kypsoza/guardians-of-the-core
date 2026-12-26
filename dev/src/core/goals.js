@@ -2,6 +2,7 @@
 import { BUILDINGS, NEEDS, SERVICES, SERVICE_KEYS, JOBS, PARTS, LANDS, SCIENTISTS, N, RES, RES_KEYS } from './data.js';
 import { terrain, mine, zoneOpen, zoneContent, zoneBox, ZONES } from './world.js';
 import { PROJECTS, SITE_KEYS, MISSIONS_FOR_CITIES, CITIES_FOR_END } from './chapters.js';
+import { siteFree } from './decom.js';
 import { capFor, safeCap, running, def, reserveOf, steady } from './economy.js';
 
 const SOON = 12; // minutes de repas restantes avant de prévenir
@@ -26,7 +27,7 @@ export const GOALS = [
   built('mecanique'), folk('inge', 3), signed('inde'), { id: 'cuivre', zone: 'cuivre', done: (S) => hasLand(S, 'cuivre') }, built('mine_cuivre'), { id: 'charbon', zone: 'charbon', done: (S) => hasLand(S, 'charbon') }, built('mine_charbon'), built('fonderie'), signed('russie'), stage(6),
   { id: 'sable', zone: 'sable', done: (S) => hasLand(S, 'sable') }, built('sabliere'), built('verrerie'), built('electronique'), signed('japon'), signed('coree'), stage(7),
   signed('usa'), built('ecole'), built('institut'), folk('savant', 4), stage(8), signed('chine'), signed('allemagne'), built('mine_niobium'), stage(9), built('mine_tungstene'), built('puits_gaz'), built('usine_he'), stage(10), stage(11), built('mine_lithium'), stage(12),
-  aim('essais', (S) => ['continuite', 'matiere', 'coordination'].every((k) => S.done.includes(k))), aim('derniere', (S) => S.done.includes('derniere')), aim('sites', (S) => SITE_KEYS.every((k) => S.sites[k]), 'sites'),
+  aim('derniere', (S) => S.done.includes('derniere'), 'iter'), aim('demontage', (S) => siteFree(S) || SITE_KEYS.every((k) => S.sites[k]), 'iter'),
   aim('projets', (S) => made(S, 'projets') >= MISSIONS_FOR_CITIES), built('assemblage'), built('fusion'), aim('villes', (S) => made(S, 'villes') >= CITIES_FOR_END), aim('releve', (S) => S.done.includes('releve')),
 ];
 export function currentGoal(S) { while (S.goal < GOALS.length && GOALS[S.goal].done(S)) S.goal += 1; return GOALS[S.goal] || null; }

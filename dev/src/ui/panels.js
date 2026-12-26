@@ -12,6 +12,7 @@ import { guidePage } from './guide.js';
 import { ic } from './icons.js';
 import { TRIALS } from '../core/trials.js';
 import { PROJECTS } from '../core/chapters.js';
+import { iterPage } from './iter.js';
 import * as A from './after.js';
 import { powerPage, PLANT_ICON, fuelText } from './power.js';
 import { specBox, listPage } from './levels.js';
@@ -156,6 +157,7 @@ export function buildingPanel(S, id, ui) {
     }
     if (!d.monument) acts.push(E.running(b) ? btn('pause', t('pauseb'), { v: id, cls: 'soft', icon: 'pause' }) : btn('pause', t('resume'), { v: id, cls: 'main', icon: 'play' }));
   }
+  if (b.type === 'musee' && !S.land) acts.unshift(btn('museum', t('mu_go'), { cls: 'main', icon: 'musee' }));
   if (!d.fixed) acts.push(...(d.homes ? [] : [btn('move', t('move'), { v: id, cls: 'soft', icon: 'move' })]), btn('demolish', ui.sure === `d${id}` ? t('demolish2', { n: num(C.scrapOf(b)) }) : t('demolish'), { v: id, cls: 'danger', icon: 'trash' }));
   return { title: t(b.type), icon: iconOf(b), sub: d.fixed || b.type === 'residence' ? (b.type === 'residence' ? '' : S.land ? t(S.land) : 'Cadarache') : d.poll < 0 || d.monument ? '' : t('level10', { n: C.levelOf(b) }), body: `${h}<div class="acts">${acts.join('')}</div>` };
 }
@@ -283,7 +285,7 @@ export function sitePanel(S, ui) {
   const plan = () => `<ol class="steps">${STAGES.map((s, i) => `<li class="${i < S.stage ? 'done' : i === S.stage ? 'now' : ''}">${i < S.stage ? ic('check') : `<i>${i + 1}</i>`}<span>${t(`s_${s.id}`)}</span></li>`).join('')}</ol>`;
   const order = (k) => { const s = C.landState(S, k); return s === 'pret' ? 0 : s === 'plus_tard' ? 3 : landDone(S, k) && S.partners[k].mode === 'dir' ? 4 : LANDS[k].lines.some((r) => E.stageLeft(S, r) > 0) ? 1 : 2; }; // d'abord ceux qui comptent maintenant
   const lands = () => `<div class="acts">${btn('world', t('world_t'), { cls: 'soft', icon: 'monde' })}</div><p class="hintt">${t(S.stage < LANDS.inde.from ? 'pays_none' : 'pays_d')}</p>${[...LAND_KEYS].sort((a, b) => order(a) - order(b)).map((k) => landCard(S, k, ui)).join('')}`;
-  return { title: t('site'), tabs: (S.stage >= STAGES.length ? ['etape', 'sites', 'pays', 'plan'] : ['etape', 'pays', 'plan']).map((k) => ['spage', k, t(k === 'etape' && S.stage >= STAGES.length ? 'page_projets' : `page_${k}`)]), tab: page, body: page === 'sites' ? A.sitesPage(S, ui) : page === 'pays' ? lands() : page === 'plan' ? plan() : stagePage(S) };
+  return { title: t('site'), tabs: (S.stage >= STAGES.length ? ['iter', 'etape', 'pays', 'plan'] : ['etape', 'pays', 'plan']).map((k) => ['spage', k, t(k === 'etape' && S.stage >= STAGES.length ? 'page_projets' : `page_${k}`)]), tab: page, body: page === 'iter' && S.stage >= STAGES.length ? iterPage(S, ui) : page === 'pays' ? lands() : page === 'plan' ? plan() : stagePage(S) };
 }
 // Carte du monde. Position des pastilles (centre, unités de la carte) : écartées des pays trop serrés, reliées par un trait.
 const PINS = { usa: [90, 165, 90, 165], allemagne: [285, 78, 397, 116], cadarache: [285, 236, 385, 143], russie: [600, 72, 600, 72], chine: [650, 212, 650, 212], japon: [748, 315, 765, 169], coree: [618, 350, 736, 167], inde: [478, 345, 593, 213] };
