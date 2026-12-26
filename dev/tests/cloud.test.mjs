@@ -63,3 +63,9 @@ test('Se déconnecter tient, même pendant une synchronisation, et tout geste à
   const D = drive(); const a = start(phone(D, 'tel', { token: '' }), 4); a.play(200); const run = a.sync(); a.cloud.disconnect(); await run; assert.equal(a.cloud.state.on, false); assert.equal(a.mem.cloud.on, false); assert.equal(a.mem.cloud.token, ''); assert.deepEqual(a.mem.cloud.last, {}); assert.ok(a.saves.campagne, 'la partie reste sur l’appareil');
   const src = (await import('node:fs')).readFileSync(new URL('../src/main.js', import.meta.url), 'utf8'); const list = /const CONFIRM = \[(.*?)\]/.exec(src)[1]; const asks = [...src.matchAll(/case '([\w-]+)':(?:(?!case ')[^])*?ui\.sure !==/g)].map((m) => m[1]); assert.ok(asks.length > 8); for (const k of asks) assert.ok(list.includes(`'${k}'`), k);
 });
+test('En ligne : une demande sans réponse est abandonnée et ne bloque pas les suivantes', async () => {
+  const D = drive(); const a = start(phone(D, 'tel'), 4); a.play(300); let dead = true;
+  const net = (url, o = {}) => (dead ? new Promise((_, no) => { o.signal?.addEventListener('abort', () => no(new Error('coupé'))); }) : D.net(url, o));
+  const cloud = createCloud({ store: { read: async (k) => a.saves[k] || null, write: async () => ({ ok: true }), open: Save.open }, get: () => a.mem.cloud, set: () => {}, net, limit: 60 });
+  assert.deepEqual(await cloud.sync(['campagne']), []); assert.equal(cloud.state.busy, false); assert.equal(cloud.state.err, 'reseau'); dead = false; assert.equal((await cloud.sync(['campagne']))[0].did, 'push');
+});
