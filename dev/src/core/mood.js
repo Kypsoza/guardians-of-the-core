@@ -7,7 +7,7 @@ export const HAPPY = 70; export const SAD = 35; export const ANGRY = 20; export 
 export const FEST = { joy: 55, length: 300, every: 1500, meal: 0.4, cost: 2 };
 const STRIKE = { after: 180, length: 60, rest: 1200 }; const SMOOTH = 90;
 const cut = (v, a, b) => Math.max(a, Math.min(b, v));
-const on = (b) => !b.far && !b.paused && !b.susp;
+const on = (b) => !b.far && !b.paused && !b.susp && !b.raw;
 /** Places de loisirs et habitants protégés, bâtiments ouverts seulement. */
 export const placesOf = (S, k) => S.buildings.reduce((n, b) => { const q = k === 'fun' ? BUILDINGS[b.type] && funOf(S, b.type) : BUILDINGS[b.type]?.[k]; return q && on(b) ? n + q * LEVEL.out(b.lvl) : n; }, 0);
 /** Moins d'une maison sur six gênée par les fumées. */
@@ -18,7 +18,7 @@ export const moodOn = (S) => !S.land && S.prep == null && (S.flow?.pop || 0) >= 
 export function causesOf(S, F = S.flow) {
   const pop = Math.max(1, F.pop); const cov = Math.min(S.sat.repas, S.sat.eau, F.power?.groups ? F.power.groups.maisons.v : 1); const out = {};
   out.besoins = Math.round(cov > 0.98 ? 14 : 14 - (1 - cov) * 70);
-  const parks = S.buildings.reduce((n, b) => n + (b.type === 'parc' && on(b) ? 1 : 0), 0); const homes = S.buildings.reduce((n, b) => n + (BUILDINGS[b.type]?.homes ? 1 : 0), 0) || 1;
+  const parks = S.buildings.reduce((n, b) => n + (b.type === 'parc' && on(b) ? b.k || 1 : 0), 0); const homes = S.buildings.reduce((n, b) => n + (BUILDINGS[b.type]?.homes ? 1 : 0), 0) || 1;
   out.air = Math.round(cut(parks / homes / 0.2, 0, 1) * 8 - Math.min(1, (F.airHomes || 0) / homes) * 22);
   const fun = placesOf(S, 'fun') / pop; out.loisirs = Math.round(cut(fun, 0, 1) * 20 - (open(S, 'musee') ? 9 : 0) + variety(S));
   out.securite = open(S, 'caserne') ? Math.round(cut(placesOf(S, 'guard') / pop, 0, 1) * 13 - 6) : 0;

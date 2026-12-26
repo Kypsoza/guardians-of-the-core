@@ -1,11 +1,11 @@
 // Trois situations courtes du GDD (page 38), jouables à part de la campagne.
 import * as C from './commands.js';
-import { suggest, connection } from './world.js';
+import { suggest, connection, areaOf } from './world.js';
 import { compute } from './economy.js';
 
 function put(S, type, extra = {}) {
-  const p = suggest(S, type); if (!p) return null; S.roads.push(...connection(S, p.c, p.r));
-  const b = { id: S.nextId++, type, c: p.c, r: p.r, lvl: 1, ...(type === 'residence' ? { act: 1 } : {}), ...extra }; S.buildings.push(b); return b;
+  const p = suggest(S, type); if (!p) return null; S.roads.push(...connection(S, p.c, p.r, undefined, ...areaOf(S, type, 0, p.turn ?? null)));
+  const b = Object.assign(C.make(S, type, p.c, p.r, p.turn ?? null), extra); S.buildings.push(b); C.relink(S); return C.pave(S, b);
 }
 const lockAll = (S) => S.buildings.forEach((b) => { if (b.type === 'residence' && b.lvl === 1) b.lock = true; });
 const done = (S) => { S.relief = 1e9; /* un seul problème à la fois : les services sont offerts */ C.relink(S); S.flow = compute(S); C.refreshOrders(S); return S; };

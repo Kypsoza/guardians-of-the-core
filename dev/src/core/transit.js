@@ -1,7 +1,7 @@
 // Transports : le joueur trace les voies, le reste se gère tout seul. Bus, trams et trains emmènent les habitants ;
 // les trains et les trams portent aussi le fret des usines qu'ils longent. Aucun transport n'est obligatoire.
 import { BUILDINGS, LEVEL, N } from './data.js';
-import { wideOf, around, key, railError, railKinds } from './world.js';
+import { wideOf, tallOf, gapOf, around, key, railError, railKinds } from './world.js';
 
 /** `price` : crédits par case. `near` : distance servie, en cases. `fret` : gain des usines servies. */
 export const LINES = { train: { price: 30, deep: 3, near: 6, fret: 0.08, from: 6, stop: 'gare' }, tram: { price: 20, near: 3, fret: 0.04, from: 5, stop: 'tramway' } };
@@ -19,27 +19,27 @@ export function linesOf(S) {
     const all = new Set(trackOf(S, k)); const seen = new Set(); const stops = S.buildings.filter((b) => b.type === LINES[k].stop);
     for (const a of all) {
       if (seen.has(a)) continue; const cells = [a]; seen.add(a); for (let i = 0; i < cells.length; i += 1) for (const n of beside(cells[i])) if (all.has(n) && !seen.has(n)) { seen.add(n); cells.push(n); }
-      const on = new Set(cells); const at = stops.filter((b) => open(b) && around(b.c, b.r, wideOf(b)).some(([c, r]) => on.has(key(c, r)))); out.push({ k, cells, stops: at.map((b) => b.id), on: k === 'train' ? at.length > 1 : at.length > 0 && cells.length >= 6 });
+      const on = new Set(cells); const at = stops.filter((b) => open(b) && around(b.c, b.r, wideOf(b), tallOf(b)).some(([c, r]) => on.has(key(c, r)))); out.push({ k, cells, stops: at.map((b) => b.id), on: k === 'train' ? at.length > 1 : at.length > 0 && cells.length >= 6 });
     }
   }
   return out;
 }
 /** Distance d'un bâtiment à la case la plus proche d'une liste. */
-const gapTo = (b, cells) => { const w = wideOf(b); let d = 99; for (const k of cells) { const c = k % N; const r = (k - c) / N; d = Math.min(d, Math.max(b.c - c, c - b.c - w + 1, b.r - r, r - b.r - w + 1)); if (d <= 1) break; } return d; };
+const gapTo = (b, cells) => { let d = 99; for (const k of cells) { const c = k % N; const r = (k - c) / N; d = Math.min(d, gapOf(b, c, r, 1, 1) + 1); if (d <= 1) break; } return d; };
 const FREIGHT = new Set(['vivres', 'extraction', 'industrie']);
 /** Relit le réseau après une pose, un tracé ou une pause : quelles usines et quelles maisons sont servies. */
 export function settleLines(S) {
   if (S.land) return; const lines = linesOf(S); const live = lines.filter((l) => l.on); S.lines = live.map((l) => ({ k: l.k, n: l.cells.length, stops: l.stops }));
-  const spots = live.map((l) => [l.k, l.k === 'train' ? l.stops.flatMap((id) => { const b = S.buildings.find((x) => x.id === id); return around(b.c, b.r, wideOf(b)).map(([c, r]) => key(c, r)); }) : l.cells]);
+  const spots = live.map((l) => [l.k, l.k === 'train' ? l.stops.flatMap((id) => { const b = S.buildings.find((x) => x.id === id); return around(b.c, b.r, wideOf(b), tallOf(b)).map(([c, r]) => key(c, r)); }) : l.cells]);
   for (const b of S.buildings) {
     const cat = BUILDINGS[b.type].cat; const homes = BUILDINGS[b.type].homes; if (!homes && !FREIGHT.has(cat)) continue; let best = 0; let ride = ''; for (const [k, cells] of spots) if (gapTo(b, cells) <= LINES[k].near) { if (homes) ride = k === 'train' || !ride ? k : ride; else best = Math.max(best, LINES[k].fret); }
     if (best) b.fret = best; else delete b.fret; if (ride) b.ride = ride; else delete b.ride;
   }
 }
 /** Habitants transportés, par moyen. */
-export function riders(S, live) {
+export function riders(S, live, boost = 1) {
   const pop = { train: 0, tram: 0, all: 0 }; for (const b of S.buildings) if (BUILDINGS[b.type].homes) { const n = live(S, b); pop.all += n; if (b.ride) pop[b.ride] += n; }
-  const cap = (type) => S.buildings.reduce((n, b) => n + (b.type === type && open(b) ? BUILDINGS[type].ride * LEVEL.out(b.lvl) : 0), 0);
+  const cap = (type) => S.buildings.reduce((n, b) => n + (b.type === type && open(b) ? BUILDINGS[type].ride * LEVEL.out(b.lvl) : 0), 0) * boost;
   const on = (k) => (S.lines || []).some((l) => l.k === k); const train = on('train') ? Math.min(pop.train, cap('gare')) : 0; const tram = on('tram') ? Math.min(pop.tram + pop.train - train, cap('tramway')) : 0; const bus = Math.min(pop.all - train - tram, cap('bus'));
   const moved = train + tram + bus; return { train, tram, bus, moved, pop: pop.all, cov: pop.all ? moved / pop.all : 0 };
 }

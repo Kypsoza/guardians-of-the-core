@@ -2,9 +2,9 @@
 // Rien n'est obligatoire : sans choix, la partie continue comme avant.
 import { BUILDINGS, STAGES, WAYS, stageAt, N } from './data.js';
 import { seasonOf } from './chapters.js';
-import { key, wideOf, footprint } from './world.js';
+import { key, wideOf, tallOf, footprint } from './world.js';
 
-const no = (error, data) => ({ error, ...data }); const on = (b) => !b.far && !b.paused && !b.susp;
+const no = (error, data) => ({ error, ...data }); const on = (b) => !b.far && !b.paused && !b.susp && !b.raw;
 
 // --- Façon de bâtir une étape du chantier : se choisit au début, puis reste jusqu'au bout
 export const WAY_UNTIL = 0.25; // au-delà de cette part livrée, il est trop tard pour changer de méthode
@@ -63,7 +63,7 @@ export const funOf = (S, type) => (BUILDINGS[type].fun || 0) * (BUILDINGS[type].
 export const variety = (S) => Math.min(6, Math.max(0, new Set(S.buildings.filter((b) => BUILDINGS[b.type]?.fun && on(b)).map((b) => (BUILDINGS[b.type].start ? 'machine' : b.type))).size - 1) * 2);
 
 // --- Habitants : chacun a son histoire, une demande, puis des nouvelles une fois aidé
-const count = (S, type) => S.buildings.filter((b) => b.type === type && on(b)).length; const near = (S, b, type, d) => S.buildings.some((x) => x.type === type && on(x) && Math.hypot(x.c + wideOf(x) / 2 - b.c - 1, x.r + wideOf(x) / 2 - b.r - 1) <= d);
+const count = (S, type) => S.buildings.filter((b) => b.type === type && on(b)).length; const near = (S, b, type, d) => S.buildings.some((x) => x.type === type && on(x) && Math.hypot(x.c + wideOf(x) / 2 - b.c - 1, x.r + tallOf(x) / 2 - b.r - 1) <= d);
 /** `if` : quand la demande a un sens ; `ok` : ce qui la satisfait ; `give` : ce qu'il faut offrir soi-même ; `cr`, `pr` : remerciement. */
 export const FOLK = {
   lea: { from: 1, ok: (S, b) => near(S, b, 'parc', 7), build: 'parc', cr: 3 },
@@ -77,21 +77,33 @@ export const FOLK = {
   marin: { from: 4, ok: (S) => count(S, 'plage') > 0, build: 'plage', cr: 6 },
   olga: { from: 7, give: { electronique: 40, outils: 40 }, pr: 9 },
 };
+/** Leur histoire continue (0.7) : un deuxième puis un troisième chapitre, plus tard. */
+export const FOLK_NEXT = {
+  lea: [{ from: 6, ok: (S) => count(S, 'ecole') > 0, build: 'ecole', cr: 5 }, { from: 9, give: { mobilier: 40, verre: 30 }, pr: 6 }], paulette: [{ from: 4, ok: (S) => count(S, 'marche') >= 2, build: 'marche', cr: 5 }, { from: 7, give: { repas: 150, ble: 100 }, cr: 9 }],
+  nadia: [{ from: 6, give: { medicaments: 15 }, cr: 7 }, { from: 8, ok: (S) => S.buildings.some((b) => b.type === 'clinique' && b.lvl >= 6 && on(b)), cr: 12 }], hugo: [{ from: 5, give: { acier: 60, outils: 20 }, pr: 5 }, { from: 8, ok: (S) => (S.scores?.levage?.[0] || 0) >= 2, game: 'levage', pr: 8 }],
+  gaston: [{ from: 5, give: { bois: 80, pierre: 80 }, cr: 5 }, { from: 8, ok: (S) => (S.joy ?? 0) >= 80, cr: 10 }], sami: [{ from: 8, ok: (S) => count(S, 'institut') > 0, build: 'institut', pr: 8 }, { from: 10, ok: (S) => S.techs.includes('quantique1'), pr: 10 }],
+  rose: [{ from: 6, give: { vetements: 60, mobilier: 30 }, cr: 7 }, { from: 9, ok: (S) => (S.scores?.artifice?.[0] || 0) >= 2, game: 'artifice', cr: 12 }], enzo: [{ from: 7, ok: (S) => (S.scores?.penalty?.[0] || 0) >= 2, game: 'penalty', cr: 8 }, { from: 9, give: { vetements: 80, medicaments: 15 }, cr: 14 }],
+  marin: [{ from: 6, give: { bois: 60, plastique: 30 }, cr: 7 }, { from: 8, ok: (S) => count(S, 'quai') > 0, build: 'quai', cr: 10 }], olga: [{ from: 9, give: { pieces: 30, terres: 20 }, pr: 10 }, { from: 11, ok: (S) => count(S, 'institut') >= 2, build: 'institut', pr: 14 }],
+};
+export const FOLK_REST = 2400;
+/** Chapitre en cours d'un habitant (1 à 3) et ce qu'il demande. */
+export const chapterOf = (S, k) => S.folk?.[k]?.ch || 1; export const wantOf = (S, k) => (chapterOf(S, k) > 1 ? FOLK_NEXT[k][chapterOf(S, k) - 2] : FOLK[k]);
 export const FOLK_KEYS = Object.keys(FOLK); export const FOLK_EVERY = 1500; const JOY = 1; // bonheur gagné pour toujours, par habitant aidé
 export const homeOf = (S, k) => { const f = S.folk?.[k]; return f && (S.buildings.find((b) => b.id === f.home) || S.buildings.find((b) => b.type === 'residence')); };
 export const folkNow = (S) => (S.folk ? FOLK_KEYS.find((k) => S.folk[k] && !S.folk[k].done) : null) || null;
-const met = (S, k, b) => !!(FOLK[k].ok && FOLK[k].ok(S, b));
+const met = (S, k, b, d = wantOf(S, k)) => !!(d.ok && d.ok(S, b));
 /** La demande peut-elle être close maintenant ? */
-export function folkState(S, k) { const d = FOLK[k]; const f = S.folk?.[k]; if (!f) return 'loin'; if (f.done) return 'aide'; if (d.give) return Object.entries(d.give).every(([r, q]) => S.stock[r] >= q) ? 'pret' : 'attend'; const b = homeOf(S, k); return b && met(S, k, b) ? 'pret' : 'attend'; }
+export function folkState(S, k) { const d = wantOf(S, k); const f = S.folk?.[k]; if (!f) return 'loin'; if (f.done) return 'aide'; if (d.give) return Object.entries(d.give).every(([r, q]) => S.stock[r] >= q) ? 'pret' : 'attend'; const b = homeOf(S, k); return b && met(S, k, b) ? 'pret' : 'attend'; }
 /** Un habitant se présente : jamais pour demander ce qui existe déjà. */
 export function folkComes(S, rand) {
   if (S.land || folkNow(S) || S.time < (S.nextFolk ??= S.time + 600)) return null; const homes = S.buildings.filter((b) => b.type === 'residence' && !b.far); if (homes.length < HOOD_MIN) return null; const home = homes[Math.floor(rand() * homes.length)];
-  const k = FOLK_KEYS.find((x) => !S.folk?.[x] && S.stage >= FOLK[x].from && !met(S, x, home) && (x !== 'marin' || S.buildings.length > 20)); if (!k) { S.nextFolk = S.time + 300; return null; }
+  const k = FOLK_KEYS.find((x) => !S.folk?.[x] && S.stage >= FOLK[x].from && !met(S, x, home) && (x !== 'marin' || S.buildings.length > 20)); const old = FOLK_KEYS.find((x) => { const f = S.folk?.[x]; const n = f?.done && FOLK_NEXT[x][chapterOf(S, x) - 1]; return n && S.stage >= n.from && S.time >= f.done + FOLK_REST && !met(S, x, homeOf(S, x), n); });
+  if (old && (!k || (S.folkTurn = !S.folkTurn))) { const f = S.folk[old]; S.folk[old] = { at: S.time, home: f.home, ch: chapterOf(S, old) + 1, n: f.n || 1 }; return old; } if (!k) { S.nextFolk = S.time + 300; return null; }
   S.folk = { ...S.folk, [k]: { at: S.time, home: home.id } }; return k;
 }
 export function helpFolk(S, k, unit) {
-  if (folkState(S, k) !== 'pret') return no('type'); const d = FOLK[k]; for (const [r, q] of Object.entries(d.give || {})) S.stock[r] -= q; const cr = Math.round((d.cr || 0) * unit); const pr = d.pr ? d.pr * (3 + 3 * S.stage) : 0; S.credits += cr; S.pr += pr; S.folk[k] = { ...S.folk[k], done: S.time }; S.nextFolk = S.time + FOLK_EVERY; return { ok: true, cr, pr };
+  if (folkState(S, k) !== 'pret') return no('type'); const d = wantOf(S, k); for (const [r, q] of Object.entries(d.give || {})) S.stock[r] -= q; const cr = Math.round((d.cr || 0) * unit); const pr = d.pr ? d.pr * (3 + 3 * S.stage) : 0; S.credits += cr; S.pr += pr; S.folk[k] = { ...S.folk[k], done: S.time, n: chapterOf(S, k) }; S.nextFolk = S.time + FOLK_EVERY; return { ok: true, cr, pr };
 }
-const folkPerks = (S) => { const n = S.folk ? FOLK_KEYS.filter((k) => S.folk[k]?.done).length : 0; return n ? [{ joie: n * JOY }] : []; };
+const folkPerks = (S) => { const n = S.folk ? FOLK_KEYS.reduce((a, k) => a + (S.folk[k]?.n || (S.folk[k]?.done ? 1 : 0)), 0) : 0; return n ? [{ joie: n * JOY }] : []; };
 export const gapPerks = (S) => (S.land ? [] : [...wayPerks(S), ...hoodPerks(S), ...folkPerks(S)]);
-export const cellsOf = (b) => footprint(b.c, b.r, wideOf(b));
+export const cellsOf = (b) => footprint(b.c, b.r, wideOf(b), tallOf(b));
