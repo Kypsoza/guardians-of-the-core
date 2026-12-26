@@ -101,7 +101,7 @@ Démontage et recettes (0.6.14, `core/crews.js`, `ui/crews.js`) : trois prépara
 - `core/politics.js` : cap de la ville, promesses aux conseillers, élection toutes les deux heures, journal. `core/mayors.js` : demandes avec quatre arguments, crises des voisins à secourir.
 - `core/choices.js` : `back` (suite une heure plus tard), `big` (la partie attend la réponse), `find` (le chat à retrouver sur la carte).
 - `core/exports.js` : dix-sept clients, deux contrats à la fois après une recherche. `core/objects.js` : souvenirs, trophées et huit monuments des expositions universelles, montés en trois livraisons (`core/works.js`).
-- `core/shots.js` : sept expériences facultatives de plus et le choix de la paroi. `core/research.js` : dix arbres. `ui/games/more.js` : dix mini-jeux de plus, dont la difficulté suit le joueur.
+- `core/shots.js` : six expériences facultatives de plus et le choix de la paroi. `core/research.js` : dix arbres. `ui/games/more.js` : dix mini-jeux de plus, dont la difficulté suit le joueur.
 - Écrans : `ui/build.js`, `ui/politics.js`. Dessins : `view/plots.js`, `view/late.js`. Textes : `texts19.js` à `texts21.js`. Tests : `rythmes.test.mjs`.
 - Pendant une absence, les échéances reculent d'autant (`cyclesWait`, `politicsWait`) : rien ne se dégrade.
 
