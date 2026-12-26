@@ -11,6 +11,7 @@ import { suggest, walled, terrain, footprint, key, zoneOpen, zoneContent, ZONES 
 import { pending, choices } from '../src/core/levels.js';
 import { SHOT_KEYS, machineOn, shotOpen, shotBlock, repairNeed } from '../src/core/shots.js';
 import { HIGH_MAX } from '../src/core/decom.js';
+import { prepOn, prepDone, prepState, PREP_KEYS, staffLeft, TRADE_KEYS } from '../src/core/crews.js';
 import * as Nat from '../src/core/nations.js';
 import { PROJECTS, PROJECT_KEYS, CREW, CREW_KEYS } from '../src/core/chapters.js';
 import { editLots, setTax, nextLot } from '../src/core/town.js';
@@ -61,6 +62,8 @@ function after(S) {
     if (I.wear >= 50) return C.mend(S); const id = SHOT_KEYS.find((k) => !I.done[k] && shotOpen(S, k)); return shotBlock(S, id) ? null : C.shoot(S, id, 'normal');
   }
   if (S.decom?.soil?.st === 'sale') C.soil(S, 'laver'); if (S.decom?.high >= HIGH_MAX * 0.7) C.convoy(S);
+  if (S.decom && prepOn(S) && !prepDone(S)) for (const k of PREP_KEYS) if (prepState(S, k) === 'faire') { const r = C.prepare(S, k); if (r.ok) return r; if (r.error === 'matiere') { C.buy(S, r.res, r.lack); return null; } }
+  if (staffLeft(S) > 0) C.retrain(S, TRADE_KEYS[staffLeft(S) - 1]);
   if (!S.project) { const id = PROJECT_KEYS.find((k) => C.projectState(S, k) === 'pret'); return id ? C.startProject(S, id, 'a') : null; }
   for (const c of E.meets(S, PROJECTS[S.project])) {
     if (c.ok) continue; let r = null;

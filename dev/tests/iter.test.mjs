@@ -6,7 +6,8 @@ import * as C from '../src/core/commands.js';
 import * as E from '../src/core/economy.js';
 import { PROJECTS, DECOM_KEYS } from '../src/core/chapters.js';
 import { SHOTS, SHOT_KEYS, STYLES, CELL_MAX, FUND_GOAL, WORN, odds, oddsWord, openIter, shotBlock, machineOn, newIter } from '../src/core/shots.js';
-import { HIGH_MAX, LOW_MAX, WASTE, PARK_WAIT, siteFree, decomAt } from '../src/core/decom.js';
+import { PREP_KEYS } from '../src/core/crews.js';
+import { HIGH_MAX, LOW_MAX, WASTE, PARK_WAIT, siteFree, decomAt, newDecom } from '../src/core/decom.js';
 import { TEXTS } from '../src/core/i18n.js';
 import { ready } from '../src/core/tests.js';
 import { migrate, pack, open } from '../src/core/save.js';
@@ -32,17 +33,18 @@ test('Tirs : ce qui bloque est clair, la machine se répare, et le but final ouv
   const S = await town('apres'); assert.equal(shotBlock(S, 'dix').why, 'avant'); assert.equal(shotBlock(S, 'allumage').why, 'charge'); load(S); S.iter.wear = WORN; assert.equal(shotBlock(S, 'allumage').why, 'usure'); S.stock.outils = 0; assert.equal(C.mend(S).error, 'matiere'); S.stock.outils = 20; S.stock.pieces = 10; assert.ok(C.mend(S).ok); assert.equal(shotBlock(S, 'allumage').why, 'repare'); run(S, 200); assert.equal(shotBlock(S, 'allumage'), null);
   let n = 0; while (!S.done.includes('derniere') && n < 200) { const id = SHOT_KEYS.find((k) => !S.iter.done[k] && !['avant'].includes(shotBlock(S, k)?.why)); load(S); const r = C.shoot(S, id, 'normal'); assert.ok(r.ok, id); n += 1; assert.ok(!/undefined|NaN/.test(shotEnd(S, id, r, 2))); } assert.ok(n < 40, `${n} tirs`); for (const k of ['continuite', 'matiere', 'coordination']) assert.ok(S.done.includes(k)); assert.ok(S.perk.entretien > 0); assert.ok(S.iter.fund > FUND_GOAL * 0.6 && S.iter.fund < FUND_GOAL * 1.3, `${S.iter.fund}`); assert.equal(C.chapterLock(S, 'demontage'), null); assert.equal(shotBlock(S, 'allumage').why, 'froid');
 });
+const prepped = (S) => { S.decom.prep = Object.fromEntries(PREP_KEYS.map((k) => [k, S.time])); };
 test('Démontage : deux heures, des convois, puis le terrain rendu et le parc', async () => {
   const S = await town('reconversion'); const at = S.time; const seen = new Set(); let trips = 0; let last = 13; assert.equal(C.chapterLock(S, 'projets').why, 'demontage');
   for (const id of DECOM_KEYS) {
-    const c = S.iter.fund + S.credits; assert.ok(C.startProject(S, id, 'b').ok, id); assert.ok(S.iter.fund + S.credits <= c - 19999); assert.equal(shotBlock(S, 'allumage').why, 'fini'); let n = 0;
+    if (id === 'd_coeur') prepped(S); const c = C.stepCost(S); const cash = S.credits; const fund = S.iter.fund; assert.ok(C.startProject(S, id, 'b').ok, id); assert.equal(S.credits, cash); assert.equal(S.iter.fund, fund - c.fund); assert.equal(shotBlock(S, 'allumage').why, 'fini'); let n = 0;
     while (!S.done.includes(id) && n < 6000) { for (const r of Object.keys(PROJECTS[id].ways.b.need)) S.stock[r] = Math.max(S.stock[r], 30); S.stock.beton = Math.max(S.stock.beton, 10); if (S.decom.soil?.st === 'sale') C.soil(S, 'laver'); run(S, 20); n += 20; const d = decomAt(S); const v = d.n + d.part; assert.ok(v >= 0 && v <= 6); if (S.decom.high >= HIGH_MAX && C.convoy(S, trips % 4).ok) trips += 1; assert.ok(S.decom.high < HIGH_MAX + 1 && S.decom.low <= LOW_MAX + 1); } assert.ok(S.done.includes(id), id); seen.add(id); last = n;
   }
   const h = (S.time - at) / 3600; assert.ok(h > 1.9 && h < 3, `${h} h`); assert.ok(trips >= 3 && trips <= 7, `${trips} convois`); assert.ok(siteFree(S) && last); assert.equal(C.chapterLock(S, 'projets'), null); assert.ok(C.openPark(S).error); const ev = run(S, PARK_WAIT + 20, 10); assert.ok(ev.some((e) => e.type === 'terrain_libre')); const f = S.perk.foyers || 0; assert.ok(C.openPark(S).ok); assert.ok(S.perk.foyers > f); assert.ok(C.openPark(S).error);
   const T = open(pack(S, 'a')); assert.ok(T.decom.park && T.iter.done.dix && T.diary.length);
 });
 test('Démontage : les déchets arrêtent le travail sans rien perdre, et les convois peuvent partir seuls', async () => {
-  const S = await town('reconversion'); S.done.push('d_vider'); assert.ok(C.startProject(S, 'd_coeur', 'a').ok); S.decom.high = HIGH_MAX; run(S, 30); assert.equal(S.hold, 0); assert.ok(C.convoy(S).ok); assert.ok(C.convoy(S).error, 'un convoi à la fois'); run(S, 90); assert.ok(S.hold > 60 && !S.decom.road); assert.ok(C.autoConvoy(S).error); S.decom.trips = 2; assert.ok(C.autoConvoy(S).ok); S.decom.high = 10; run(S, 3); assert.ok(S.decom.high < 1); for (const w of Object.values(WASTE)) assert.ok(w.low >= 0 && w.high >= 0);
+  const S = await town('reconversion'); S.done.push('d_vider'); S.decom = newDecom(); prepped(S); assert.ok(C.startProject(S, 'd_coeur', 'a').ok); S.decom.high = HIGH_MAX; run(S, 30); assert.equal(S.hold, 0); assert.ok(C.convoy(S).ok); assert.ok(C.convoy(S).error, 'un convoi à la fois'); run(S, 90); assert.ok(S.hold > 60 && !S.decom.road); assert.ok(C.autoConvoy(S).error); S.decom.trips = 2; assert.ok(C.autoConvoy(S).ok); S.decom.high = 10; run(S, 3); assert.ok(S.decom.high < 1); for (const w of Object.values(WASTE)) assert.ok(w.low >= 0 && w.high >= 0);
 });
 test('Parties en cours : rien ne se perd, et l’ancienne reconversion garde ses droits', async () => {
   const old = C.newGame({ village: true, seed: 5 }); old.stage = 12; old.time = 9999; old.done = ['continuite']; old.project = 'matiere'; old.site = { acier: 100 }; old.hold = 50; old.shelf = { coordination: { site: { electronique: 10 }, hold: 3 } }; const cash = old.credits; const S = migrate(JSON.parse(JSON.stringify(old)));

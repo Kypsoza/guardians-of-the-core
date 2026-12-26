@@ -17,7 +17,7 @@ const add = (S, type, c, r) => { const p = c == null ? suggest(S, type) : { c, r
 
 test('Après le tokamak : les chapitres s’ouvrent dans l’ordre, jusqu’à la relève', () => {
   const S = rich(); assert.equal(C.startProject(S, 'continuite').error, 'type'); S.stage = STAGES.length; for (const id of LAND_KEYS) S.partners[id] = { mode: 'dir', lvl: 1 }; S.flow = E.compute(S);
-  const finish = (id, way) => { assert.ok(C.startProject(S, id, way).ok, id); const p = E.stageOf(S); for (const [r, q] of Object.entries(p.need)) S.site[r] = q; S.hold = p.hold; const ev = E.step(S, 1); assert.ok(ev.some((e) => e.type === 'projet' && e.id === id)); };
+  const finish = (id, way) => { if (id === 'd_coeur') S.decom.prep = { robots: 0, equipes: 0, depots: 0 }; assert.ok(C.startProject(S, id, way).ok, id); const p = E.stageOf(S); for (const [r, q] of Object.entries(p.need)) S.site[r] = q; S.hold = p.hold; const ev = E.step(S, 1); assert.ok(ev.some((e) => e.type === 'projet' && e.id === id)); };
   assert.equal(C.startProject(S, 'continuite').error, 'type', 'les essais sont des tirs'); assert.equal(C.chapterLock(S, 'demontage').why, 'derniere'); openIter(S); S.done.push('continuite', 'matiere', 'coordination', 'derniere');
   assert.equal(C.chapterLock(S, 'projets').n, 6); for (const id of DECOM_KEYS) finish(id, 'a');
   assert.equal(C.projectState(S, 'solaris'), 'ferme'); assert.equal(C.startProject(S, 'maree', 'b').error, 'type', 'les anciens projets des pays laissent la place aux centrales'); S.nat = { ...newNat(), done: ['chine', 'inde', 'japon'] }; for (const id of ['solaris', 'ferrum', 'verde', 'releve']) finish(id);

@@ -16,11 +16,12 @@ import { byThePort, seedFor, BOONS } from './maps.js';
 import * as T from './transit.js';
 import * as My from './mayors.js';
 import * as Chief from './chiefs.js';
-import { compute, has, saleGain, roomFor, capFor, tradeOpen, promotionBlock, running, def, attach, clone } from './economy.js';
+import { compute, has, saleGain, roomFor, capFor, tradeOpen, promotionBlock, running, def, attach, clone, perksOf } from './economy.js';
 import { PROJECTS, PROJECT_KEYS, MISSIONS_FOR_CITIES, CITIES_FOR_END, SITE_KEYS, DECOM_KEYS, ALTS, NEAR, CREW, CREW_MAX, crewPrice } from './chapters.js';
 import { fire, FILL, repairCost, repairNeed, repairTime, note } from './shots.js';
-import { newDecom, sendConvoy, siteFree, parkLeft, STEP_COST, PARK_COST, cleanSoil } from './decom.js';
+import { newDecom, sendConvoy, siteFree, parkLeft, STEP_COST, PARK_COST, cleanSoil, robotsOn } from './decom.js';
 import * as G from './gaps.js';
+import { prepDone, startPrep as getReady, drill, train as teach, paceFor } from './crews.js';
 
 const err = (error, data) => ({ error, ...data });
 const zero = () => Object.fromEntries(RES_KEYS.map((r) => [r, 0]));
@@ -140,7 +141,7 @@ export function demolish(S, id) {
   return { ok: true };
 }
 /** Un bâtiment apparaît dans le menu quand l'étape du chantier qui le demande est finie. */
-export const available = (S, type) => { const d = BUILDINGS[type]; if (byThePort(S)) { if (type === 'comptoir') return false; if (type === 'port') return true; } if (S.land && d.cat === 'transport') return false; if (d.nation) return S.land === d.land && !!(natOf(S) || natDone(S.root, S.land)); if (d.decom) return S.slot === 'libre' || (!!S.decom || S.done.includes('derniere')) && !S.land && !siteFree(S); if (d.start) { const s = S.starts?.[d.start]; return !!s?.on && (s.stake > 0 || s.own); } if ((d.tech && !has(S, d.tech)) || S.stage < (d.from || 0) || (d.after && !S.done.includes(d.after))) return false; return !d.monument || (!S.land && (d.monument === 'france' || !!S.partners[d.monument])); };
+export const available = (S, type) => { const d = BUILDINGS[type]; if (byThePort(S)) { if (type === 'comptoir') return false; if (type === 'port') return true; } if (S.land && d.cat === 'transport') return false; if (d.nation) return S.land === d.land && !!(natOf(S) || natDone(S.root, S.land)); if (d.decom) return S.slot === 'libre' || (!!S.decom || S.done.includes('derniere')) && !S.land && !siteFree(S); if (d.start) { const s = S.starts?.[d.start]; return !!s?.on && (s.stake > 0 || s.own); } if ((d.tech && !has(S, d.tech)) || S.stage < (d.from || 0) || (d.after && S.slot !== 'libre' && !S.done.includes(d.after))) return false; return !d.monument || (!S.land && (d.monument === 'france' || !!S.partners[d.monument])); };
 export const levelOf = (b) => b.lvl;
 export const scrapOf = (b) => { let n = def(b).cost; for (let l = 2; l <= levelOf(b); l += 1) n += levelCost(b.type, l).cost; return Math.round(n * SCRAP); };
 export const upgradePrice = (b) => levelCost(b.type, levelOf(b) + 1).cost;
@@ -291,7 +292,7 @@ export function train(S, k) { const m = S.crew?.[k]; if (!m || m.lvl >= CREW_MAX
 const doneIn = (S, ch) => PROJECT_KEYS.filter((k) => PROJECTS[k].ch === ch && S.done.includes(k)).length;
 /** 'fini', 'cours', 'pret', ou 'ferme' avec la raison lisible. */
 export function projectState(S, id) {
-  const p = PROJECTS[id]; if (S.done.includes(id)) return 'fini'; if (p.ch === 'essais' || p.ch === 'projets') return 'ferme'; /* les projets de pays sont remplacés par les centrales */ if (S.project === id) return 'cours'; if (chapterLock(S, p.ch) || (p.after && !p.after.every((k) => S.done.includes(k)))) return 'ferme';
+  const p = PROJECTS[id]; if (S.done.includes(id)) return 'fini'; if (p.ch === 'essais' || p.ch === 'projets') return 'ferme'; /* les projets de pays sont remplacés par les centrales */ if (S.project === id) return 'cours'; if (id === 'd_coeur' && !prepDone(S)) return 'ferme'; if (chapterLock(S, p.ch) || (p.after && !p.after.every((k) => S.done.includes(k)))) return 'ferme';
   if (p.land && p.land !== 'france' && !S.partners[p.land]) return 'ferme'; return 'pret';
 }
 /** Ce qu'il reste à faire pour ouvrir un chapitre, ou null s'il est ouvert. */
@@ -303,11 +304,14 @@ export function chapterLock(S, ch) {
 }
 /** Lance un projet. En changer garde de côté ce qui a déjà été livré et tenu. */
 export function startProject(S, id, way = 'a') {
-  if (S.land || projectState(S, id) !== 'pret') return err('type'); if (PROJECTS[id].ch === 'demontage' && !S.shelf?.[id]) { const c = stepCost(S); if (S.credits < c.own) return err('credits', { lack: Math.ceil(c.own - S.credits) }); S.credits -= c.own; if (S.iter) S.iter.fund -= c.fund; S.decom ??= newDecom(); if (S.iter) S.iter.charge = 0; } S.shelf ||= {}; if (S.project) S.shelf[S.project] = { site: S.site, hold: S.hold };
+  if (S.land || projectState(S, id) !== 'pret') return err('type'); if (PROJECTS[id].ch === 'demontage' && !S.shelf?.[id]) { const c = stepCost(S); if (S.iter) S.iter.fund -= c.fund; S.decom ??= newDecom(); if (c.pace < 1) S.decom.pace = { ...S.decom.pace, [id]: c.pace }; if (S.iter) S.iter.charge = 0; } S.shelf ||= {}; if (S.project) S.shelf[S.project] = { site: S.site, hold: S.hold };
   const old = S.shelf[id]; delete S.shelf[id]; S.project = id; if (PROJECTS[id].ways) { if (!old) S.ways[id] = way; } S.site = old?.site || {}; S.hold = old?.hold || 0; S.feedSite = true; S.flow = compute(S); return { ok: true };
 }
-/** Une étape de démontage est payée par le fonds rempli pendant les essais ; la ville ajoute ce qui manque. */
-export function stepCost(S) { const fund = Math.min(STEP_COST, Math.max(0, S.iter?.fund || 0)); return { fund, own: STEP_COST - fund }; }
+/** Une étape de démontage est payée par le fonds rempli pendant les essais ; s'il est trop petit, elle avance plus lentement. */
+export function stepCost(S) { const fund = Math.min(STEP_COST, Math.max(0, S.iter?.fund || 0)); return { fund, price: STEP_COST, pace: paceFor(fund, STEP_COST) }; }
+export function prepare(S, k) { if (S.land) return err('type'); const r = getReady(S, k, robotsOn(S)); if (r.ok) S.flow = compute(S); return r; }
+export function practise(S, stars) { return S.land ? err('type') : drill(S, stars); }
+export function retrain(S, k) { if (S.land) return err('type'); const r = teach(S, k); if (r.ok) { S.perk = perksOf(S); S.flow = compute(S); } return r; }
 /** Tir de plasma. `stars` : pilotage du joueur, ou null si l'équipe s'en charge. */
 export function shoot(S, id, style, stars = null) { if (S.land || !S.iter) return err('type'); const r = fire(S, id, style, stars); if (r.ok) S.flow = compute(S); return r; }
 export function fillMode(S, mode) { if (!S.iter || !FILL[mode] && mode !== 'non') return err('type'); S.iter.off = mode === 'non'; if (mode !== 'non') S.iter.mode = mode; S.flow = compute(S); return { ok: true }; }

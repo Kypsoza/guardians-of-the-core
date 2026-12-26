@@ -77,6 +77,18 @@ export const ALTS = {
   electronique: { tech: 'sci2', in: { cuivre: 3, silicium: 3 }, jobs: { i: 14 } },
   gaz: { tech: 'env2', fuel: { hydrogene: 5 }, poll: 0 },
   usine_comb: { tech: 'env3', in: { uranium: 2, usee: 0.4 } },
+  atelier: { tech: 'ind1', in: { acier: 2, bois: 5 } },
+  outillage: { tech: 'aut2', in: { alliage: 3 }, out: { outils: 6 } },
+  usine_alu: { tech: 'env2', in: { bauxite: 3 }, out: { aluminium: 3 }, poll: 0.3, use: { entretien: 6, courant: 14, eau: 4 } },
+  plasturgie: { tech: 'env1', in: { ble: 6 }, out: { plastique: 3 }, poll: 0.1 },
+  usine_he: { tech: 'env3', in: { gaz: 1 }, out: { helium: 1 }, use: { entretien: 5, courant: 10 } },
+  impression: { tech: 'ind3', in: { aluminium: 2, plastique: 1 } },
+  biogaz: { tech: 'env2', in: {}, out: { gaz: 3 }, serv: { dechets: 12 }, poll: 0.3 },
+  electrolyseur: { tech: 'en3', in: { uranium: 1 }, use: { entretien: 4, courant: 25, eau: 8 } },
+  serre: { tech: 'aut1', out: { fibres: 10 } },
+  usine_d: { tech: 'en3', in: { hydrogene: 2 }, use: { entretien: 5, courant: 14, eau: 6, dechets: 1 } },
+  usine_t: { tech: 'ind3', in: { deuterium: 1, lithium: 3 } },
+  assemblage: { tech: 'aut3', jobs: { i: 5 }, use: { entretien: 9, courant: 34, eau: 4, dechets: 3 } },
 };
 
 // Bonus de placement : fournisseur ou client de la même chaîne à deux cases ou moins, deux au plus.

@@ -28,6 +28,7 @@ import { natStage, natTrait, natPace, natCost, natCut, natHome, natPerks, natOf,
 import { startPerks, startupsTick, centreNeed } from './startups.js';
 import { wasteStep, wasteOk, haul, PARK_PERK, soilOk, robotsOn, ROBOTS } from './decom.js';
 import { gapPerks } from './gaps.js';
+import { paceNow, pilotGain, tradePerks } from './crews.js';
 
 const ALT = Object.fromEntries(Object.entries(ALTS).map(([k, a]) => [k, { ...BUILDINGS[k], ...a }]));
 /** Fiche d'un bâtiment, avec la recette choisie par le joueur. */
@@ -45,7 +46,7 @@ export const perkOf = (S, id) => { const d = PROJECTS[id]; return d.ways ? d.way
 export function perksOf(S) {
   const p = {}; const add = (o, k = 1) => { for (const [n, v] of Object.entries(o || {})) p[n] = (p[n] || 0) + v * k; };
   for (const id of S.done || []) add(perkOf(S, id)); for (const [k, u] of Object.entries(S.sites || {})) add(SITES[k][u]); for (const b of S.buildings) if (BUILDINGS[b.type].perk && !b.far && !b.paused && !b.susp) add(BUILDINGS[b.type].perk); for (const k of S.deals?.gifts || []) add(CLIENTS[k].gift); if (S.decom?.park) add(PARK_PERK);
-  for (const o of [...techPerks(S), ...lawPerks(S), ...boostPerks(S), joyPerk(S), ...mapPerks(S), movePerk(S), ...mayorPerks(S), ...natPerks(S), ...startPerks(S), ...gapPerks(S)]) add(o);
+  for (const o of [...techPerks(S), ...lawPerks(S), ...boostPerks(S), joyPerk(S), ...mapPerks(S), movePerk(S), ...mayorPerks(S), ...natPerks(S), ...startPerks(S), ...gapPerks(S), ...tradePerks(S)]) add(o);
   return p;
 }
 export const perk = (S, k) => (S.root || S).perk?.[k] || 0;
@@ -411,7 +412,7 @@ export function step(S, dt = 1, opts = {}) {
   const st = stageOf(S);
   if (S.land) nationTick(S, dt, ev, away);
   else if (st?.ch) { // projet : la condition doit être tenue pendant un certain temps ; diriger soi-même le pays va deux fois plus vite
-    if ((S.hold || 0) < st.hold) { S.flow = F; if (meets(S, st).every((c) => c.ok)) { const quick = st.ch === 'demontage' && robotsOn(S) ? ROBOTS.speed : 1; S.hold = Math.min(st.hold, (S.hold || 0) + dt * quick * (placeOf(S, st) === S ? 1 : 2)); if (st.ch === 'demontage') wasteStep(S, st.id, dt * quick, (r) => capFor(S, r) - S.stock[r]); } }
+    if ((S.hold || 0) < st.hold) { S.flow = F; if (meets(S, st).every((c) => c.ok)) { const quick = st.ch === 'demontage' ? (robotsOn(S) ? ROBOTS.speed : 1) * pilotGain(S) * paceNow(S) : 1; S.hold = Math.min(st.hold, (S.hold || 0) + dt * quick * (placeOf(S, st) === S ? 1 : 2)); if (st.ch === 'demontage') wasteStep(S, st.id, dt * quick, (r) => capFor(S, r) - S.stock[r]); } }
     if (S.hold >= st.hold && Object.keys(st.need).every((r) => stageLeft(S, r) < 1e-6)) { S.done.push(st.id); S.project = null; S.site = {}; S.hold = 0; S.credits += st.credits; S.pr += st.pr; S.perk = perksOf(S); push(ev, 'projet', { id: st.id, credits: st.credits, pr: st.pr }); note(S, 'projet', st.id); }
   } else if (S.prep != null) {
     if (st && Object.keys(st.need).every((r) => stageLeft(S, r) < 1e-6)) { if (st.id === 'acces') { S.roads = [...new Set([...S.roads, ...ringRoads()])]; relink(S); } S.site = {}; S.paid = false; if (S.prep + 1 < PREP.length) S.prep += 1; else { delete S.prep; delete S.paid; } push(ev, 'travaux', { id: st.id }); }
@@ -419,7 +420,7 @@ export function step(S, dt = 1, opts = {}) {
     S.stage += 1; S.site = {}; S.credits += st.credits; S.pr += st.pr; push(ev, 'jalon', { id: st.id, credits: st.credits, pr: st.pr }); note(S, 'jalon', st.id); openIter(S);
   }
   if (st && !S.land && !st.ch && S.prep == null && S.stage >= 4 && stageOf(S) === st) quarter(S, st, ev);
-  if (S.decom && !S.land) haul(S, dt, ev); if (!S.land) startupsTick(S, F, dt, ev, away);
+  if (S.decom && !S.land) haul(S, dt, ev, away); if (!S.land) startupsTick(S, F, dt, ev, away);
   for (const o of S.orders.filter((x) => x.on && x.got >= x.qty - 1e-6)) { S.credits += o.credits; S.ordersDone += 1; push(ev, 'commande', { res: o.res, credits: o.credits }); S.orders.splice(S.orders.indexOf(o), 1); }
   if (S.redress > 0) { S.redress -= dt; if (S.redress <= 0) { S.redress = 0; S.credits += MODES[S.mode].redress; push(ev, 'redressement', { credits: MODES[S.mode].redress }); } }
 

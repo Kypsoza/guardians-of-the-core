@@ -18,7 +18,7 @@ const wayPerks = (S) => { const l = []; if (S.plan) STAGES.forEach((st, i) => { 
 /** `need` : ce qu'il faut à côté ; `perk` : effet si toute la ville vit dans ce genre de quartier. */
 export const HOODS = {
   industriel: { need: 1, near: (b) => BUILDINGS[b.type].cat === 'industrie', perk: { usines: 0.12, extraction: 0.06, joie: -8 } },
-  etudiant: { need: 1, near: (b) => ['ecole', 'labo', 'institut'].includes(b.type), perk: { savoir: 0.3, usines: -0.03 } },
+  etudiant: { need: 1, near: (b) => ['ecole', 'labo', 'institut', 'universite', 'campus'].includes(b.type), perk: { savoir: 0.3, usines: -0.03 } },
   calme: { need: 2, near: (b) => b.type === 'parc', perk: { joie: 12, ventes: -0.04 } },
 };
 export const HOOD_KEYS = Object.keys(HOODS); export const HOOD_FROM = 2; export const HOOD_MIN = 3; const REACH = 12;
@@ -53,7 +53,9 @@ export function setHood(S, at, kind) {
   S.hoods = Object.fromEntries(Object.entries(S.hoods || {}).filter(([k]) => !h.cells.has(+k))); if (kind) S.hoods[h.at] = kind; if (!Object.keys(S.hoods).length) delete S.hoods; return { ok: true };
 }
 export const scaled = (p, n) => Object.fromEntries(Object.entries(p).map(([k, v]) => [k, v * n]));
-function hoodPerks(S) { if (!S.hoods) return []; const out = []; for (const h of hoodsOf(S)) { const kind = kindOf(S, h); if (!kind) continue; const i = hoodInfo(S, h, kind); if (i.ok) out.push(scaled(HOODS[kind].perk, i.share)); } return out; }
+/** Effet d'un quartier selon sa part de la ville. L'université double les quartiers étudiants. */
+export const hoodGain = (S, kind, share) => scaled(HOODS[kind].perk, share * (kind === 'etudiant' && count(S, 'universite') ? 2 : 1));
+function hoodPerks(S) { if (!S.hoods) return []; const out = []; for (const h of hoodsOf(S)) { const kind = kindOf(S, h); if (!kind) continue; const i = hoodInfo(S, h, kind); if (i.ok) out.push(hoodGain(S, kind, i.share)); } return out; }
 
 // --- Loisirs : une plage plaît surtout en été, et des lieux variés plaisent plus qu'un seul en grand
 const SUN = [1.1, 1.7, 0.8, 0.4]; // printemps, été, automne, hiver

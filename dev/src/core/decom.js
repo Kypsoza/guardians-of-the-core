@@ -1,6 +1,7 @@
 // Démontage d'ITER : six étapes, trois sortes de déchets, des convois, puis un terrain rendu avec un anneau de pierre.
 // Chaque étape est un projet (chapters.js) : ce fichier ajoute les déchets et ce qui se passe après.
 import { DECOM_KEYS } from './chapters.js';
+import { crewTick } from './crews.js';
 
 export const STEP_COST = 20000; export const LOW_MAX = 20; export const HIGH_MAX = 12; export const ROAD = 75; // un convoi reste 75 secondes sur la route
 export const PARK_WAIT = 1800; export const PARK_COST = 5000; export const PARK_PERK = { foyers: 0.05, joie: 3 };
@@ -37,8 +38,8 @@ export function wasteStep(S, id, dt, room) {
   const w = WASTE[id]; const D = S.decom; if (!w || !D) return; const k = dt / STEP_TIME; D.low += w.low * k; D.high += w.high * k * (robotsOn(S) ? ROBOTS.high : 1); for (const [r, q] of Object.entries(w.back)) { D.normal += q * k; const x = Math.min(q * k, room(r)); if (x > 0) S.stock[r] += x; }
 }
 /** Emballage dans le béton et arrivée des convois : continue même quand rien ne se démonte. */
-export function haul(S, dt, ev) {
-  const D = S.decom; if (!D) return; soilTick(S, dt, ev); if (D.low > 0 && S.stock.beton > 0) { const x = Math.min(D.low, (PACK * dt) / 60, S.stock.beton / BOX); D.low -= x; D.boxed += x; S.stock.beton -= x * BOX; }
+export function haul(S, dt, ev, away) {
+  const D = S.decom; if (!D) return; crewTick(S, dt, ev, away); soilTick(S, dt, ev); if (D.low > 0 && S.stock.beton > 0) { const x = Math.min(D.low, (PACK * dt) / 60, S.stock.beton / BOX); D.low -= x; D.boxed += x; S.stock.beton -= x * BOX; }
   if (D.road && S.time >= D.road) { D.road = 0; ev.push({ type: 'convoi_ok', n: D.on }); D.on = 0; } if (D.auto && D.high >= HIGH_MAX * 0.75) sendConvoy(S);
   if (siteFree(S)) { D.free ??= S.time; if (!D.told && S.time >= D.free + PARK_WAIT) { D.told = true; ev.push({ type: 'terrain_libre' }); } }
 }
