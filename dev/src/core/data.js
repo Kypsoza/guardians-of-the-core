@@ -4,7 +4,7 @@
 import { MONUMENTS } from './chapters.js';
 import { NATIONS, NATION_KEYS } from './atlas.js';
 
-export const VERSION = '0.6.14';
+export const VERSION = '0.6.15';
 // La carte fait 6 × 6 zones de 12 cases. Les quatre du centre sont offertes, les autres s'achètent de proche en proche.
 export const N = 72; export const ZONE = 12; export const OFF = 24; // OFF : décalage de l'ancienne carte de 24 cases
 export const RING = 12; // largeur de la couronne ajoutée autour de la carte de 48 cases (0.6.6)

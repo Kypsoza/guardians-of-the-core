@@ -14,6 +14,8 @@ export const MORE18 = {
   // Lieux à bâtir en ville
   promenade: ['Promenade du chantier', 'Site promenade'], d_promenade: ['Une allée d’arbres et de pièces d’ITER. Les habitants adorent s’y retrouver.', 'An avenue of trees and ITER parts. Residents love to meet there.'], civil: ['Atelier civil', 'Civil workshop'], d_civil: ['Les outils du chantier servent maintenant à toutes tes usines.', 'The site’s tools now serve all your factories.'], campus: ['Campus de la fusion', 'Fusion campus'], d_campus: ['Les chercheurs d’ITER s’y installent.', 'ITER’s researchers move in.'], universite: ['Université', 'University'], d_universite: ['Tes quartiers étudiants comptent double.', 'Your student districts count double.'],
   pl_new: ['Tu peux maintenant bâtir en ville : {x}.', 'You can now build in town: {x}.'], pl_later: ['Pendant le démontage d’ITER', 'While ITER is being dismantled'],
+  // Google
+  google_bye: ['Compte Google déconnecté. Tes parties restent sur cet appareil.', 'Google account signed out. Your games stay on this device.'],
   // Recettes
   alt_atelier: ['Bois et acier', 'Wood and steel'], alt_outillage: ['Outils en alliage', 'Alloy tools'], alt_usine_alu: ['Aluminium recyclé', 'Recycled aluminium'], alt_plasturgie: ['Plastique de blé', 'Wheat plastic'], alt_usine_he: ['Hélium récupéré', 'Recovered helium'], alt_impression: ['Poudre d’aluminium', 'Aluminium powder'], alt_biogaz: ['Déchets de la ville', 'Town waste'], alt_electrolyseur: ['Chaleur nucléaire', 'Nuclear heat'], alt_serre: ['Serre à fibres', 'Fibre greenhouse'], alt_usine_d: ['Depuis l’hydrogène', 'From hydrogen'], alt_usine_t: ['Depuis le lithium', 'From lithium'], alt_assemblage: ['Chaîne automatique', 'Automated line'],
 };

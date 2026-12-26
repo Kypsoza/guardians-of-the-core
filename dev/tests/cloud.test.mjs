@@ -58,3 +58,8 @@ test('Petit serveur : il chiffre la clé, refuse les autres sites et ne la montr
     assert.equal((await worker.fetch(new Request('https://s.dev/'), {})).status, 503); assert.equal((await worker.fetch(new Request('https://s.dev/'), env)).status, 200);
   } finally { globalThis.fetch = real; }
 });
+
+test('Se déconnecter tient, même pendant une synchronisation, et tout geste à confirmer garde sa demande', async () => {
+  const D = drive(); const a = start(phone(D, 'tel', { token: '' }), 4); a.play(200); const run = a.sync(); a.cloud.disconnect(); await run; assert.equal(a.cloud.state.on, false); assert.equal(a.mem.cloud.on, false); assert.equal(a.mem.cloud.token, ''); assert.deepEqual(a.mem.cloud.last, {}); assert.ok(a.saves.campagne, 'la partie reste sur l’appareil');
+  const src = (await import('node:fs')).readFileSync(new URL('../src/main.js', import.meta.url), 'utf8'); const list = /const CONFIRM = \[(.*?)\]/.exec(src)[1]; const asks = [...src.matchAll(/case '([\w-]+)':(?:(?!case ')[^])*?ui\.sure !==/g)].map((m) => m[1]); assert.ok(asks.length > 8); for (const k of asks) assert.ok(list.includes(`'${k}'`), k);
+});

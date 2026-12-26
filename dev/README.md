@@ -93,6 +93,8 @@ Mesure sur l'appareil : `ui/device.js` (Paramètres, Test) promène la caméra 3
 
 Démontage et recettes (0.6.14, `core/crews.js`, `ui/crews.js`) : trois préparations avant d'ouvrir le cœur, une étape ralentie quand le fonds est trop petit (`paceFor`, la ville ne paie plus), quatre groupes de dix personnes à former en 20 minutes, quatre bâtiments débloqués un par étape (`after: 'd_…'`), et une deuxième recette pour chaque usine (`ALTS`).
 
+0.6.15 : les gestes à confirmer d'un deuxième toucher sont listés dans `CONFIRM` (`main.js`). Trois manquaient et ne marchaient jamais : se déconnecter de Google, rendre un pays, abandonner un contrat.
+
 ## Numéros de version
 
 Le jeu reste en 0.x tant qu'il est en développement. Les anciens numéros (5.1 à 9.2) étaient des numéros d'essai : la 9.2.0 devient la base de la 0.6.
