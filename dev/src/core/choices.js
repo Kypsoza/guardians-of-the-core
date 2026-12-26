@@ -1,6 +1,7 @@
 // Imprévus et dilemmes : un toutes les 10 à 15 minutes, jamais deux à la fois. Sans réponse, le choix prudent est pris.
 import { seasonOf } from './chapters.js';
 import { GAMES, GAME_KEYS } from './games.js';
+import { shift, mayorsOn } from './mayors.js';
 
 export const PACE = { first: 420, every: [600, 900], remind: 180, wait: 420 };
 const own = (type) => (S) => S.buildings.some((b) => b.type === type && !b.far && !b.paused); const from = (n) => (S) => S.stage >= n;
@@ -27,6 +28,12 @@ export const ASKS = {
   peintre: { who: 'camille', if: from(1), safe: 0, opts: [{ perk: { joie: 6 }, min: 12 }, { cr: -3, perk: { joie: 12 }, min: 12 }, {}] },
   salaire: { who: 'marcel', if: from(2), safe: 0, opts: [{ cr: -5, perk: { joie: 6 }, min: 12 }, { perk: { usines: -0.12, joie: -8 }, min: 8 }, { perk: { usines: -0.05, equipe: 0.05, joie: 4 }, min: 10 }] },
   champion: { who: 'camille', if: from(2), safe: 1, opts: [{ cr: -4, perk: { joie: 11 }, min: 10 }, {}, { risk: 0.5, win: { cr: 7, perk: { joie: 14 }, min: 10 }, lose: { cr: -3, perk: { joie: -3 }, min: 6 } }] },
+  // Voisins : `rel` change l'avis d'un ou deux maires
+  fumees: { who: 'rosalie', if: (S) => mayorsOn(S), safe: 1, opts: [{ cr: -5, rel: { valclair: 14 } }, { rel: { valclair: -4 } }, { rel: { valclair: -12, aurore: 5 }, perk: { usines: 0.08 }, min: 10 }] },
+  dette: { who: 'baptiste', if: (S) => mayorsOn(S), safe: 2, opts: [{ cr: -7, rel: { montrude: 16 } }, { risk: 0.6, win: { cr: 6, rel: { montrude: 10 } }, lose: { cr: -7, rel: { montrude: 4 } } }, { rel: { montrude: -7 } }] },
+  statue: { who: 'hector', if: (S) => mayorsOn(S), safe: 1, opts: [{ cr: -4, rel: { aurore: 16, belrive: -4 }, perk: { joie: -4 }, min: 10 }, { rel: { aurore: -7 }, perk: { joie: 4 }, min: 8 }, { rel: { aurore: -3, belrive: 9 }, perk: { joie: 5 }, min: 8 }] },
+  tournee: { who: 'isadora', if: (S) => mayorsOn(S), safe: 2, opts: [{ cr: -5, rel: { belrive: 14 }, perk: { joie: 12 }, min: 12 }, { cr: 5, rel: { belrive: -8 } }, { rel: { belrive: -3 } }] },
+  querelle: { who: 'baptiste', if: (S) => mayorsOn(S) && S.stage >= 5, safe: 2, opts: [{ rel: { montrude: 12, valclair: -10 } }, { rel: { montrude: -10, valclair: 12 } }, { cr: -6, rel: { montrude: 6, valclair: 6 } }] },
   // Moments du chantier : ils arrivent quand l'étape atteint une part donnée
   cuve: { who: 'marcel', at: [5, 0.2], safe: 0, opts: [{ perk: { chantier: -0.1, joie: 4 }, min: 5 }, { risk: 0.6, win: { perk: { chantier: 0.4 }, min: 10 }, lose: { cr: -7, perk: { chantier: -0.3 }, min: 6 } }] },
   ministre: { who: 'camille', at: [5, 0.6], safe: 1, opts: [{ cr: -5, perk: { joie: 10, ventes: 0.1 }, min: 12 }, { perk: { joie: 2 }, min: 5 }, { pr: 4, perk: { chantier: -0.15 }, min: 6 }] },
@@ -39,10 +46,10 @@ export const ASK_KEYS = Object.keys(ASKS);
 export const unit = (S) => Math.max(60, Math.round((S.flow?.pop || 0) * 1.1 / 10) * 10);
 const prOf = (S, n) => n * (3 + 3 * S.stage);
 /** Ce qu'une réponse coûte ou rapporte, en vraies quantités. */
-export function gainsOf(S, o) { return { cr: Math.round((o.cr || 0) * unit(S)), pr: o.pr ? prOf(S, o.pr) : 0, stock: o.stock || {}, perk: o.perk || {}, min: o.min || 0 }; }
+export function gainsOf(S, o) { return { cr: Math.round((o.cr || 0) * unit(S)), pr: o.pr ? prOf(S, o.pr) : 0, stock: o.stock || {}, perk: o.perk || {}, min: o.min || 0, rel: o.rel || {} }; }
 export function canPick(S, o) { const g = gainsOf(S, o); if (g.cr < 0 && S.credits < -g.cr) return { error: 'credits', lack: -g.cr - S.credits }; for (const [r, q] of Object.entries(g.stock)) if (q < 0 && S.stock[r] < -q) return { error: 'matiere', res: r }; return { ok: true }; }
 export const boost = (S, id, perk, min) => { (S.boosts ??= []).push({ id, perk, end: S.time + min * 60 }); };
-function apply(S, id, o) { const g = gainsOf(S, o); S.credits = Math.max(0, S.credits + g.cr); S.pr += g.pr; for (const [r, q] of Object.entries(g.stock)) S.stock[r] = Math.max(0, S.stock[r] + q); if (g.min) boost(S, id, g.perk, g.min); }
+function apply(S, id, o) { const g = gainsOf(S, o); S.credits = Math.max(0, S.credits + g.cr); S.pr += g.pr; for (const [r, q] of Object.entries(g.stock)) S.stock[r] = Math.max(0, S.stock[r] + q); for (const [k, n] of Object.entries(g.rel)) shift(S, k, n); if (g.min) boost(S, id, g.perk, g.min); }
 /** Le joueur répond. Renvoie la suite : `won` vaut null quand il n'y avait pas de risque. */
 export function answer(S, n, rand) {
   const A = S.ask; const o = A && ASKS[A.id].opts[n]; if (!o) return { error: 'type' }; const can = canPick(S, o); if (can.error) return can; let won = null;

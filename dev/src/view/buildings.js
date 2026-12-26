@@ -2,6 +2,7 @@
 // Une pièce : [modèle, x, z, { w: largeur, h: hauteur, s: échelle, rot, y, sq: étirement }].
 import { Shape } from './geo.js';
 import { lookOf, BUILDINGS } from '../core/data.js';
+import { MODELS, transportParts } from './traffic.js';
 
 const WALL = [0xf3d69d, 0xeec28c, 0xf7e6c4, 0xf0b98d]; const TILE = [0xd8663a, 0xc95a33, 0xe07a45]; const BLUE = 0x2f74c8;
 const wood = 0x8a5a36;
@@ -216,7 +217,7 @@ const MADE = { 'p/oreba': orePile(0xb5583a, 0xd97a4c, 0x8f4028), 'p/oreli': oreP
 const ENERGY = { 'p/gasplant': gasPlant, 'p/mast': mast, 'p/dam': dam, 'p/damhouse': damHouse, 'p/tidemill': tideMill, 'p/cells': cells, 'p/gaswell': gasWell, 'p/digesters': digesters, 'p/fuelworks': fuelWorks, 'p/hydrogas': hydroGas, 'p/reactor': reactor, 'p/basin': basin, 'p/sunhut': sunHut, 'p/pylon': pylon, 'p/mineur': shaft(0x8d8468, 0xa79c7a, 0x9ccf3a), ...Object.fromEntries([0, 1, 2, 3].flatMap((k) => [[`p/plotL${k || ''}`, () => large(k, 0xe2d7c1)], [`p/gardenL${k || ''}`, () => large(k, 0x9ccb57)]])) };
 
 export const CUSTOM = {
-  ...ENERGY, ...MADE,
+  ...ENERGY, ...MADE, ...MODELS,
   'p/fusion': fusionPlant, 'p/modhall': moduleHall, 'p/s_module': () => sample('module'), ...Object.fromEntries(Object.entries(LAND_MARKS).map(([k, f]) => [`p/m_${k}`, f])),
   'p/vault': vault, 'p/museum': museum, 'p/firehouse': firehouse, 'p/firetruck': firetruck, 'p/qlab': qlab, 'p/gas_d': () => gasworks(0x56c4ee), 'p/gas_t': () => gasworks(0x6fd08c), 'p/trade': tradeHouse, 'p/garage': garage, 'p/tools': tools, 'p/park': parkGround,
   ...Object.fromEntries([0, 1, 2, 3].flatMap((k) => [[`p/plot${k || ''}`, () => plot(k)], [`p/garden${k || ''}`, () => garden(k)]])),
@@ -305,9 +306,10 @@ export function parts(b) {
     case 'fusion': if (wide > 2) { add('p/plotL', 0, 0); add('p/fusion', -0.3, -0.5, { s: 1.85 }); add('p/pylon', 3.0, 3.0); add('p/pylon', 3.0, 0.8, { s: 0.85 }); add('p/modhall', -2.0, 2.9, { s: 0.75 }); add('ind/detail-tank-large', 1.2, 3.0, { h: 1.3 }); add('ind/detail-tank-large', 0.3, 3.0, { h: 1.3 }); add('p/cypress', -3.4, -3.3, { s: 0.8 }); add('p/cypress', 3.4, -3.3, { s: 0.8 }); break; }
       add('p/plot', 0, 0); add('p/fusion', 0, 0); add('p/cypress', -1.5, 1.4, { s: 0.75 }); add('p/olive', -0.6, 1.45, { s: 0.7 }); if (up) add('ind/detail-tank-large', 1.4, -1.35, { h: 1.1 }); break;
     case 'assemblage': add('p/plot', 0, 0); add('p/modhall', 0, -0.1); add('p/s_module', -1.1, 1.2, { s: 0.9 }); add('fac/robot-arm-a', 0.35, 1.25, { h: 1.2 }); add('car/truck-flat', 1.35, 1.2, { w: 0.62, rot: Math.PI }); if (up) add('p/s_module', -1.1, 1.2, { s: 0.6, y: 0.7 }); break;
+    case 'bus': case 'tramway': case 'gare': case 'port': case 'aeroport': transportParts(b, add, up); break;
     default: { if (BUILDINGS[b.type]?.monument) { const m = BUILDINGS[b.type].monument; add('p/garden', 0, 0); add(`p/m_${m}`, 0, m === 'allemagne' || m === 'coree' ? -0.3 : -0.15); add('p/lavender', -1.15, 1.45, { s: 0.36 }); add('p/lavender', 1.15, 1.45, { s: 0.36 }); break; } add('p/plot', 0, 0); const d = BUILDINGS[b.type]; const r = b.type.slice(2); if (d?.land || d?.partner) { add(`p/w_${d.land || d.partner}`, 0, 0); add(`p/s_${r}`, -0.7, 1.2, { s: 0.85 }); if (up) add('fac/crane', 0.75, 0.9, { h: 1.7 }); } }
   }
-  if (wide > 2 && !P.some(([m]) => /^p\/(plot|garden)L/.test(m))) spread(P, wide, b);
+  if (wide > 2 && !P.some(([m]) => /^p\/(plot|garden)[ML]/.test(m))) spread(P, wide, b);
   if (b.side === -1) for (const p of P) { p[1] = -p[1]; p[2] = -p[2]; p[3] = { ...p[3], rot: (p[3].rot || 0) + Math.PI }; } // rivière à l'ouest : tout regarde de l'autre côté
   return P;
 }

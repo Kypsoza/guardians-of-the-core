@@ -37,7 +37,7 @@ export const groundOf = (type) => BUILDINGS[type].terrain || (BUILDINGS[type].fi
 export function hasLand(S, kind) { const t = terrain(S.seed); for (let i = 0; i < t.length; i += 1) if (t[i] === kind && mine(S, i % N, Math.floor(i / N))) return true; return false; }
 /** Zone à acheter pour obtenir ce gisement (ou de la place si `kind` est vide) : la mieux fournie, sinon celle qui y mène. */
 export function zoneFor(S, kind) {
-  const all = Array.from({ length: ZONES }, (_, z) => ({ z, n: zoneContent(S.seed, z), box: zoneBox(z) })); const rich = (o) => (typeof kind === 'string' ? o.n[kind] || 0 : 144 - (o.n.eau || 0)); const far = all.filter((o) => rich(o) >= 6).map((o) => o.box);
+  const all = Array.from({ length: ZONES }, (_, z) => ({ z, n: zoneContent(S.seed, z), box: zoneBox(z) })); const rich = (o) => (typeof kind === 'string' ? o.n[kind] || 0 : 144 - (o.n.eau || 0) - (o.n.roc || 0)); const far = all.filter((o) => rich(o) >= 6).map((o) => o.box);
   return all.filter((o) => zoneOpen(S, o.z)).map((o) => ({ z: o.z, v: rich(o) >= 6 ? 1000 + rich(o) : -Math.min(...far.map((f) => Math.hypot(f[0] - o.box[0], f[1] - o.box[1])), 999) })).sort((a, b) => b.v - a.v)[0]?.z ?? -1;
 }
 /** Bâtiment à ajouter en premier pour produire davantage d'une ressource : remonte jusqu'au vrai maillon faible. */

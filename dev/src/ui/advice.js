@@ -13,7 +13,7 @@ const low = (k) => t(k).toLowerCase(); const list = (l) => l.map((n) => low(`n_$
 const pace = (n) => `${num(Math.max(1, Math.round(n)))} ${t('permin')}`;
 
 /** Où trouver un bâtiment dans le menu Construire. */
-export const shelf = (type) => { const d = BUILDINGS[type]; return d.out ? { product: Object.keys(d.out)[0] } : { cat: d.cat === 'energie' ? 'energie' : d.cat === 'services' ? 'services' : d.monument ? 'monuments' : 'ville' }; };
+export const shelf = (type) => { const d = BUILDINGS[type]; return d.out ? { product: Object.keys(d.out)[0] } : { cat: ['energie', 'services', 'transport'].includes(d.cat) ? d.cat : d.monument ? 'monuments' : 'ville' }; };
 /** Conseil écrit, à partir du remède calculé par le jeu. */
 export function hint(S, f) {
   if (!f) return ''; if (f.text) return t(f.text); if (f.roads) return t('h_roads'); if (f.quarter || f.build === 'residence') return t('h_quarter');

@@ -29,3 +29,21 @@ const COUNCIL_FACES = {
   amar: face({ bg: '#bfe8df', skin: '#7a4a2e', suit: '#fff', hair: '<path d="M21 30c-2-22 32-22 30 0-3-6-8-8-15-8s-12 2-15 8z" fill="#2a2230"/>', extra: '<path d="M24 40c1 15 23 15 24 0-3 4-8 3-12 3s-9 1-12-3z" fill="#2a2230"/><path d="M32 45q4 2 8 0" fill="none" stroke="#e8a98a"/><path d="M27 55c0 9 6 12 9 12s9-3 9-12" fill="none" stroke="#2678dc" stroke-width="3"/>' }),
 };
 export const councilFace = (k) => COUNCIL_FACES[k] || '';
+
+// Maires des villes voisines.
+const MAYOR_FACES = {
+  hector: face({ bg: '#ffcf8a', skin: '#f3c19a', suit: '#8a2d3b', hair: `${mop('#3a2417')}<path d="M22 15h28v-9H22z" fill="#24324c"/><path d="M15 17h42" stroke-width="6"/>`, extra: '<path d="M36 40c-5-4-13-2-15 3 6 2 12 1 15-1 3 2 9 3 15 1-2-5-10-7-15-3z" fill="#3a2417"/><path d="M24 56l24 16" stroke="#ffd23f" stroke-width="5"/>' }),
+  rosalie: face({ bg: '#cfeeb8', skin: '#f6d3b3', suit: '#5a8f45', back: long('#d9d4c8'), hair: `${mop('#d9d4c8')}<path d="M14 25c8-5 36-5 44 0" stroke-width="7"/><path d="M14 25c8-5 36-5 44 0" stroke="#e6c65c" stroke-width="4"/><path d="M23 22c0-15 26-15 26 0z" fill="#e6c65c"/><circle cx="46" cy="20" r="4" fill="#e85d75"/>` }),
+  baptiste: face({ bg: '#d3dbe6', skin: '#dba47c', suit: '#5f4a3a', hair: '<path d="M20 30c-2-22 34-22 32 0-3-6-8-8-16-8s-13 2-16 8z" fill="#8b8f98"/>', extra: '<path d="M21 36c-1 24 31 24 30 0-4 5-9 4-15 4s-11 1-15-4z" fill="#8b8f98"/><path d="M31 45h10" stroke="#f3c19a"/><path d="M26 29l7 2M46 29l-7 2" stroke-width="3.400"/>' }),
+  isadora: face({ bg: '#f5c6e6', skin: '#c98d62', suit: '#7b57c4', back: '<path d="M13 32c-3-32 49-32 46 0 4 12 0 22-6 26H19c-6-4-10-14-6-26z" fill="#c23b74"/>', hair: '<path d="M20 33c0-22 32-22 32 0-6-3-10-7-12-11-5 7-13 9-20 11z" fill="#c23b74"/>', extra: '<circle cx="20" cy="43" r="3.400" fill="#ffd23f"/><circle cx="52" cy="43" r="3.400" fill="#ffd23f"/><path d="M24 57c8 6 16 6 24 0" fill="none" stroke="#ffd23f" stroke-width="4"/>' }),
+};
+export const mayorFace = (k) => MAYOR_FACES[k] || '';
+// Directeurs de filière : tenue sombre et cravate, pour les distinguer des responsables.
+const tie = (c) => `<path d="M30 55l6 5 6-5M36 60l-3 4 3 9 3-9z" fill="${c}"/>`;
+const CHIEF_FACES = {
+  recolte: face({ bg: '#d8ecae', skin: '#efb48c', suit: '#2f4a38', back: long('#c0502e'), hair: mop('#c0502e'), extra: tie('#ffd23f') }),
+  usines: face({ bg: '#ffd2a8', skin: '#e2ab82', suit: '#33415c', hair: mop('#d9b26a'), extra: `${tie('#e8823a')}<path d="M28 41q8-5 16 0" fill="none" stroke="#a87b34" stroke-width="3.600"/>` }),
+  reseaux: face({ bg: '#b9e4f2', skin: '#8d5a3a', suit: '#24324c', back: '<circle cx="36" cy="17" r="12" fill="#1d1a26"/>', hair: '<path d="M20 31c0-22 32-22 32 0-3-7-9-10-16-10s-13 3-16 10z" fill="#1d1a26"/>', extra: tie('#4b9cf0') }),
+  ville: face({ bg: '#e3d3f7', skin: '#f3c19a', suit: '#4a3a6b', hair: mop('#6b4a2e'), extra: `${tie('#35b08d')}<circle cx="29" cy="35" r="6" fill="none"/><circle cx="43" cy="35" r="6" fill="none"/><path d="M35 34h2" fill="none"/>` }),
+};
+export const chiefFace = (k) => CHIEF_FACES[k] || '';
