@@ -60,7 +60,7 @@ export const eventNow = (S) => (S.event && S.time >= S.event.at ? EVENTS[S.event
 /** Un impôt élevé sur les entreprises ralentit les usines, un impôt bas les encourage. */
 export const taxDrag = (S) => { const d = (S.tax?.e ?? TAX.base) - TAX.base; return 1 - d * (d > 0 ? TAX.drag : TAX.push); };
 /** Rendement du sol sous un bâtiment. `ground` : bâti avant la 0.6.3, il ne perd rien. */
-export const richOf = (S, b) => (b.c == null || b.id === 'x' ? 1 : digOf(S, b) * (farms(b) ? plotRich(S, b) : b.type === 'scierie' && wideOf(b) === sizeOf('scierie') ? b.trees ?? woodRich(treesAt(S, b.c, b.r, b.id)) : Math.max(b.ground || 0, richAt(S.seed, b.type, b.c, b.r, wideOf(b), tallOf(b)))));
+export const richOf = (S, b) => (b.c == null || b.id === 'x' ? 1 : digOf(S, b) * (farms(b) ? plotRich(S, b) : b.trees != null ? b.trees : Math.max(b.ground || 0, richAt(S.seed, b.type, b.c, b.r, wideOf(b), tallOf(b)))));
 export function pace(S, b) {
   const c = def(b).cat; const k = c === 'extraction' || c === 'vivres' ? 'extraction' : 'usines'; const more = c === 'vivres' ? 1 : program(S, k) * best(S, k) * (1 + perk(S, k));
   return outOf(b) * richOf(S, b) * MODES[S.mode].yield * (b.boost || 1) * more * localGain(S, b) * (b.boost || def(b).partner ? 1 : taxDrag(S)) * natPace(S, b);
@@ -181,7 +181,7 @@ export function compute(S, dt = 1, opts = {}) {
   if (open) for (const r of RES_KEYS) if (S.autosell[r]) ask(r, 'vente', RES[r].sale); if (open && !S.land) for (const s of S.ships || []) if (s.res) ask(s.res, 'navire', SHIP.load * Math.max(1, RES[s.res].sale / 4));
 
   // --- Remontée de la demande, puis partage des équipes (deux passes : une usine freinée demande moins d'amont)
-  const makers = {}; for (const b of list) for (const r of Object.keys(def(b).out || {})) (makers[r] ||= []).push(b);
+  const makers = {}; const eaters = {}; for (const b of list) { const d = def(b); for (const r in d.out) (makers[r] ||= []).push(b); for (const r in d.in) (eaters[r] ||= []).push(b); }
   const staff = new Map();
   const serv = new Map(); const worn = (b) => Math.min(b.cold > 0 ? 0.3 : 1, def(b).use?.entretien ? wearOf(b) : 1); const limit = (b) => Math.min(staff.get(b.id) ?? 1, serv.get(b.id)?.v ?? 1, worn(b));
   const regime = new Map(); const wish = new Map(); let ideal = null;
@@ -235,8 +235,8 @@ export function compute(S, dt = 1, opts = {}) {
       F.b.set(b.id, { cap: capOf(S, b), rate: q / m, x, want: want * capOf(S, b), causes, res: r });
     }
     for (const who of ['habitants', 'centrales', 'recettes', 'chantier', 'commande', 'contrat', 'pays', 'navire', 'vente']) {
-      if (who === 'recettes') {
-        const users = list.filter((b) => def(b).in?.[r]); let sum = 0; let sure = 0;
+      if (!direct[r] && !eaters[r]) break; if (who === 'recettes') {
+        const users = eaters[r]; if (!users) continue; let sum = 0; let sure = 0;
         for (const b of users) { const q = def(b).in[r] * paceOf(b) * m; const x = regime.get(b.id) || 0; sum += q * x; sure += q * Math.min(x, must(b)); }
         const have = Math.max(0, stock[r] - (set[r] || 0)); const others = (direct[r] || []).reduce((n, [w, q]) => n + (w === 'chantier' || w === 'commande' || w === 'contrat' || w === 'pays' ? q * m : 0), 0);
         const r1 = sure > EPS ? Math.min(1, have / sure) : 1; const extra = sum - sure; const r2 = extra > EPS ? Math.min(1, Math.max(0, have - sure - others) / extra) : 1; // le surplus ne prend que ce qui reste après le chantier
@@ -244,7 +244,7 @@ export function compute(S, dt = 1, opts = {}) {
         const q = sure * r1 + extra * r2; if (sum > EPS) { stock[r] -= q; F.r[r].hold = q; } // réservé aux usines, rendu juste après
         continue;
       }
-      for (const [w, rate, land] of direct[r] || []) if (w === who) {
+      if (!direct[r]) continue; for (const [w, rate, land] of direct[r]) if (w === who) {
         const keep = who === 'vente' || who === 'navire' ? kept(r) : r === 'repas' || who === 'centrales' ? 0 : set[r] || 0; // vendre ne touche pas à la réserve
         const q = Math.min(rate * m, Math.max(0, stock[r] - keep)); F.r[r].use[who] = (F.r[r].use[who] || 0) + take(r, q) / m;
         if (land) (F.ship[land] ||= {})[r] = q; if (who === 'habitants') F.cov[r] = q / (rate * m);

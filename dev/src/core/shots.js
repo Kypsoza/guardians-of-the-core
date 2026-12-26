@@ -19,12 +19,12 @@ export const SHOTS = {
   equipes: { need: 500, base: 74, wear: 8, cr: 6000, pr: 200, fund: 10000, after: ['long'], opens: 'coordination', main: true },
   tritium: { need: 800, base: 60, wear: 12, cr: 9000, pr: 180, fund: 14000, after: ['chaud'], opens: 'matiere', main: true },
   alpha: { need: 800, base: 54, wear: 14, cr: 8000, pr: 260, fund: 12000, after: ['chaud'], help: 'chance' },
-  laser: { need: 350, base: 86, wear: 4, cr: 3000, pr: 240, fund: 7000, after: ['allumage'] },
-  marathon: { need: 1100, base: 66, wear: 16, cr: 9000, pr: 240, fund: 14000, after: ['long'], help: 'charge' },
-  tempete: { need: 600, base: 72, wear: 22, cr: 5000, pr: 280, fund: 11000, after: ['allumage'], help: 'calme' },
-  mur: { need: 700, base: 70, wear: 6, cr: 7000, pr: 200, fund: 12000, after: ['chaleur'], pick: true },
-  pilote: { need: 650, base: 76, wear: 8, cr: 8000, pr: 260, fund: 12000, after: ['long'], tool: 'quantique', help: 'chance' },
-  poire: { need: 750, base: 52, wear: 14, cr: 9000, pr: 260, fund: 13000, after: ['chaud'], help: 'chance' },
+  laser: { need: 350, base: 86, wear: 4, cr: 3000, pr: 240, fund: 3000, after: ['allumage'] },
+  marathon: { need: 1100, base: 66, wear: 16, cr: 9000, pr: 240, fund: 6000, after: ['long'], help: 'charge' },
+  tempete: { need: 600, base: 72, wear: 22, cr: 5000, pr: 280, fund: 4000, after: ['allumage'], help: 'calme' },
+  mur: { need: 700, base: 70, wear: 6, cr: 7000, pr: 200, fund: 5000, after: ['chaleur'], pick: true },
+  pilote: { need: 650, base: 76, wear: 8, cr: 8000, pr: 260, fund: 5000, after: ['long'], tool: 'quantique', help: 'chance' },
+  poire: { need: 750, base: 52, wear: 14, cr: 9000, pr: 260, fund: 5000, after: ['chaud'], help: 'chance' },
   dix: { need: 1500, base: 45, wear: 24, cr: 25000, pr: 500, fund: 24000, after: ['long', 'chaud', 'equipes', 'tritium'], opens: 'derniere' },
 };
 export const SHOT_KEYS = Object.keys(SHOTS);

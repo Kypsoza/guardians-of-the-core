@@ -45,7 +45,7 @@ test('Une partie 6.2 s’ouvre, se rejoue et s’enregistre avec les nouveautés
   const old = JSON.parse(JSON.stringify(C.newGame({ village: true, seed: 5 }))); for (const k of ['done', 'sites', 'ways', 'crew', 'project', 'hold', 'perk']) delete old[k]; delete old.stock.module; old.stage = 12; const S = migrate(old); C.relink(S); S.flow = E.compute(S); for (let i = 0; i < 50; i += 1) E.step(S); assert.ok(S.iter); S.done.push('derniere'); S.credits = 1e5; assert.ok(C.startProject(S, 'd_vider').ok); const T = open(pack(S, 'a')); assert.equal(T.project, 'd_vider'); assert.ok(T.iter && T.decom); for (const r of RES_KEYS) assert.ok(T.stock[r] >= 0);
 });
 test('Bac à sable et ville de test : tout est ouvert, et les outils refusent la campagne', () => {
-  const S = SANDBOX(); for (let i = 0; i < 30; i += 1) E.step(S); for (const k of Object.keys(BUILDINGS)) if (!BUILDINGS[k].land && !BUILDINGS[k].partner) assert.ok(C.available(S, k), k); assert.ok(cheat(C.newGame({ village: true, seed: 7 }), 'cash').error);
+  const S = SANDBOX(); for (let i = 0; i < 30; i += 1) E.step(S); for (const k of Object.keys(BUILDINGS)) if (!BUILDINGS[k].land && !BUILDINGS[k].partner && !BUILDINGS[k].sea) assert.ok(C.available(S, k), k); assert.ok(cheat(C.newGame({ village: true, seed: 7 }), 'cash').error);
   const L = ready(JSON.parse(JSON.stringify(C.newGame({ village: true, seed: 7 })))); L.flow = E.compute(L); const n = L.stage; assert.ok(cheat(L, 'stage').ok); E.step(L); assert.equal(L.stage, n + 1); cheat(L, 'season'); assert.ok(L.time > 1800);
 });
 test('Textes de la suite et carnet : tout est écrit', () => {

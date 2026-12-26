@@ -32,7 +32,7 @@ const uid = () => (globalThis.crypto?.randomUUID?.() || `g${Date.now().toString(
 /** Une campagne commence sur un terrain vague : une route, de l'argent, ni matière ni chantier. `village` ajoute une petite ville, pour les pays, les essais et le bac à sable. */
 export function newGame({ village = false, mode = 'normal', map = 'provence', boon = '', seed = seedFor(map), slot = 'campagne', id = uid() } = {}) {
   const S = {
-    v: 2, life: 1, gaps: 1, id, slot, seed, mode, time: 0, credits: MODES[mode].start + (village ? 0 : EMPTY.credits), pr: 0, advance: 0, redress: 0, stage: 0, site: {}, feedSite: true,
+    v: 2, life: 1, gaps: 1, seven: 1, id, slot, seed, mode, time: 0, credits: MODES[mode].start + (village ? 0 : EMPTY.credits), pr: 0, advance: 0, redress: 0, stage: 0, site: {}, feedSite: true,
     stock: { ...zero(), pierre: village ? 20 : 0, bois: village ? 10 : 0, repas: village ? 40 : 0 }, reserve: Object.fromEntries(RES_KEYS.map((r) => [r, RES[r].reserve])), autosell: {},
     buildings: [], nextId: 1, roads: startRoads(village), sat: { repas: 1, commerce: 1, eau: 1, courant: 1, mobilier: 1, dechets: 1, entretien: 1, vetements: 1, electronique: 1, sante: 1, savoirs: 1 }, relief: 0, gv: 2, occ: 1, hunger: 0, restore: 0, promo: 0,
     techs: [], seenTech: [], orders: [], ordersDone: 0, orderSeq: 0, priority: 'equilibre', speed: 1, goal: 0, flags: {}, made: {}, hist: [], wide: N, zones: [], partners: {}, lands: {}, prog: {}, chal: {}, held: 0, event: null, done: [], sites: {}, ways: {}, project: null, hold: 0, crew: {}, tax: newTax(), lots: [], each: true, grid: newGrid(), order: [...GROUPS], charge: 0, autobuy: {}, ships: [], merchant: null, mis: {}, rails: [], trams: [],
@@ -40,7 +40,7 @@ export function newGame({ village = false, mode = 'normal', map = 'provence', bo
   if (BOONS[boon]) { S.boon = boon; S.credits += BOONS[boon].cash || 0; }
   if (!village) { S.flags.vide = true; S.prep = 0; refreshOrders(S); S.flow = compute(S); return S; }
   const put = (type, c, r) => { const b = make(S, type, c, r); S.buildings.push(b); return b; };
-  for (const [type, c, r] of [['mairie', 12, 16], ['residence', 9, 16], ['residence', 9, 18], ['residence', 12, 18], ['marche', 14, 16]]) put(type, OFF + c, OFF + r);
+  for (const [type, c, r] of [['mairie', 12, 16], ['residence', 9, 16], ['residence', 9, 18], ['residence', 12, 19], ['marche', 15, 16]]) put(type, OFF + c, OFF + r);
   const q = suggest(S, 'carriere', OFF + 8, OFF + 6); S.roads.push(...connection(S, q.c, q.r, undefined, ...areaOf(S, 'carriere'))); put('carriere', q.c, q.r); relink(S); S.lots = lotsOf(S);
   refreshOrders(S); S.flow = compute(S);
   return S;
@@ -51,7 +51,7 @@ export const lotsOf = (S) => S.buildings.filter((b) => b.type === 'residence').f
 export const sizesOf = (type) => (BUILDINGS[type].sizes ? Object.keys(BUILDINGS[type].sizes).map(Number) : []);
 export const scaleOf = (type, size = 0) => BUILDINGS[type].sizes?.[size || sizeOf(type)] || 1;
 export const priceOf = (type, size = 0) => { const d = BUILDINGS[type]; const k = scaleOf(type, size); return k === 1 ? { cost: d.cost, mats: d.mats } : { cost: Math.round((d.cost * k) / 5) * 5, mats: Object.fromEntries(Object.entries(d.mats || {}).map(([r, q]) => [r, Math.max(1, Math.round(q * k))])) }; };
-export function make(S, type, c, r, turn = null, size = 0) { const b = { id: S.nextId++, type, c, r, lvl: 1 }; const [w, h] = areaOf(S, type, 0, turn, size); if (w !== SIZE || h !== SIZE) b.w = w; if (h !== w) b.h = h; const k = scaleOf(type, size); if (k !== 1) b.k = k; if (BUILDINGS[type].homes) b.act = 1; return b; }
+export function make(S, type, c, r, turn = null, size = 0) { const b = { id: S.nextId++, type, c, r, lvl: 1 }; const [w, h] = areaOf(S, type, 0, turn, size); if (w !== SIZE || h !== SIZE) b.w = w; if (h !== w) b.h = h; const k = scaleOf(type, size); if (k !== 1) b.k = k; if (BUILDINGS[type].plots) b.plots = []; if (type === 'scierie') b.trees = 0; if (BUILDINGS[type].homes) b.act = 1; return b; }
 /** Met à jour l'accès de chaque bâtiment : sans route reliée au chantier, il attend. */
 export function relink(S) { const net = network(S.roads); for (const b of S.buildings) if (linked(net, b.c, b.r, wideOf(b), tallOf(b))) delete b.far; else b.far = true; settleNear(S); settleWood(S); T.trimTrams(S); T.settleLines(S); }
 /** Voisins utiles d'une usine : même chaîne (l'un fournit l'autre), assez près, deux au plus. */
@@ -61,7 +61,7 @@ export function nearBy(S, b) {
 }
 export function settleNear(S) { for (const b of S.buildings) { const n = def(b).out ? Math.min(NEAR.max, nearBy(S, b).length) : 0; if (n) b.near = n; else delete b.near; } }
 /** Bois à portée de chaque cabane, recompté quand la carte change. */
-function settleWood(S) { let occ = null; for (const b of S.buildings) if (b.type === 'scierie' && wideOf(b) === sizeOf('scierie')) b.trees = Math.round(woodRich(treesAt(S, b.c, b.r, b.id, occ ??= occupancy(S))) * 100) / 100; }
+function settleWood(S) { let occ = null; for (const b of S.buildings) if (b.trees != null) b.trees = Math.round(woodRich(treesAt(S, b.c, b.r, b.id, occ ??= occupancy(S))) * 100) / 100; }
 export const find = (S, id) => S.buildings.find((b) => b.id === id);
 
 export function canPay(S, credits, mats = {}) {
@@ -155,7 +155,9 @@ export function editPlots(S, id, cells, on = true, keepUndo = false) {
 export function move(S, id, c, r, turn = null) {
   const b = find(S, id); if (!b || def(b).fixed) return err('type'); const plots = b.plots; delete b.plots; const side = turn ?? (tallOf(b) > wideOf(b) ? 1 : 0); const box = areaOf(S, b.type, id, side);
   const p = placeError(S, b.type, c, r, id, undefined, box); if (p) { if (plots) b.plots = plots; return err('place', { why: p }); }
-  b.c = c; b.r = r; if (box[0] !== box[1]) { [b.w, b.h] = box; } delete b.ground; relink(S); S.undo = null; S.flow = compute(S);
+  const dc = c - b.c; const dr = r - b.r; b.c = c; b.r = r; if (box[0] !== box[1]) { [b.w, b.h] = box; } delete b.ground;
+  if (plots) { b.plots = []; const occ = occupancy(S); const set = new Set(); let left = plots.map((k) => [(k % N) + dc, Math.floor(k / N) + dr]); for (let more = true; more;) { more = false; left = left.filter(([x, y]) => { if (plotError(S, b, x, y, occ, set)) return true; set.add(key(x, y)); more = true; return false; }); } b.plots = [...set]; } // les champs suivent la ferme, là où le sol le permet
+  relink(S); S.undo = null; S.flow = compute(S);
   return { ok: true, b };
 }
 export function demolish(S, id) {

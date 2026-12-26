@@ -3,9 +3,10 @@ import { t } from '../../core/i18n.js';
 import { ic } from '../icons.js';
 import * as Hands from './hands.js';
 import * as Heads from './heads.js';
+import * as More from './more.js';
 import { plasma } from './plasma.js';
 
-const PLAY = { ...Hands, ...Heads, plasma }; const START = 3; // un court décompte, pour lire la consigne
+const PLAY = { ...Hands, ...Heads, ...More, plasma }; const START = 3; // un court décompte, pour lire la consigne
 export const starsOf = (n) => (n >= 0.88 ? 3 : n >= 0.65 ? 2 : n >= 0.35 ? 1 : 0);
 /** `more` : réglages propres au jeu. `done(étoiles, score)` à la fin ; `quit()` si le joueur sort avant. */
 export function openGame(id, { box, sound, done, quit, rand = Math.random, more = {} }) {

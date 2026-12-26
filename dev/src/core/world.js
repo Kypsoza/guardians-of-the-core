@@ -190,7 +190,7 @@ export const gapOf = (a, c, r, w, h) => Math.max(a.c - c - w, c - a.c - wideOf(a
 /** Bois autour d'une cabane : chaque case de forêt libre compte, et se partage entre les cabanes voisines. */
 export const WOOD = { reach: 4, full: 22, min: 6 };
 export function treesAt(S, c, r, id = 0, occ = null, roads = roadCells(S.roads)) {
-  const t = terrain(S.seed); const o = occ || occupancy(S, id); const huts = S.buildings.filter((b) => b.type === 'scierie' && b.id !== id && wideOf(b) === sizeOf('scierie') && gapOf(b, c, r, 2, 2) < WOOD.reach * 2); let n = 0; const near = (b, x, y) => Math.hypot(x - b.c - 0.5, y - b.r - 0.5) <= WOOD.reach + 1;
+  const t = terrain(S.seed); const o = occ || occupancy(S, id); const huts = S.buildings.filter((b) => b.trees != null && b.id !== id && gapOf(b, c, r, 2, 2) < WOOD.reach * 2); let n = 0; const near = (b, x, y) => Math.hypot(x - b.c - 0.5, y - b.r - 0.5) <= WOOD.reach + 1;
   for (let y = Math.max(0, r - 5); y < Math.min(N, r + 7); y += 1) for (let x = Math.max(0, c - 5); x < Math.min(N, c + 7); x += 1) { const k = key(x, y); if (t[k] !== 'foret' || roads.has(k) || o.has(k) || (x >= c && x < c + 2 && y >= r && y < r + 2) || !near({ c, r }, x, y)) continue; n += 1 / (1 + huts.reduce((q, b) => q + (near(b, x, y) ? 1 : 0), 0)); }
   return n;
 }
@@ -198,7 +198,8 @@ export const woodRich = (n) => Math.min(FERTILE.high, Math.max(0.1, n / WOOD.ful
 /** Champs peints autour d'une ferme : `full` cases donnent la pleine récolte, `max` est la limite. */
 export const PLOTS = { full: 12, max: 16, reach: 6, wild: 0.2 };
 /** Une nouvelle ferme vit de ses champs. Celles d'avant la 0.7 ont déjà les leurs dans leur parcelle. */
-export const farms = (b) => !!BUILDINGS[b.type].plots && wideOf(b) === sizeOf(b.type);
+/** Une ferme de la 0.7 a ses champs ; une ferme plus ancienne garde sa cour et ses cultures d'un seul tenant. */
+export const farms = (b) => !!b.plots;
 export const plotRich = (S, b) => { const f = field(S.seed, 'champ'); return Math.max(PLOTS.wild, (b.plots || []).reduce((n, k) => n + f[k], 0) / PLOTS.full); };
 /** Peut-on semer cette case pour cette ferme ? */
 export function plotError(S, b, c, r, occ = occupancy(S), set = new Set(b.plots || [])) {
