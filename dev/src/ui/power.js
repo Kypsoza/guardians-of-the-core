@@ -1,4 +1,5 @@
 // Page Électricité : ce que la ville produit, ce qu'elle demande, qui passe en premier, et l'échange avec les voisins.
+import { centresBox } from './nations.js';
 import { BUILDINGS, SERVICES } from '../core/data.js';
 import * as E from '../core/economy.js';
 import { GROUPS, LINE, linePrice, hourOf, homeCurve, sunAt, windOf } from '../core/power.js';
@@ -39,7 +40,7 @@ export function powerPage(S) {
     <h3>${t('el_plants')}</h3>${plantRows(S)}<div class="acts">${btn('energy', t('build'), { cls: short ? 'main' : 'soft', icon: 'build' })}</div>
     <h3>${t('el_day')}</h3>${dayChart(S)}
     <h3>${t('el_order')}</h3><p class="hintt">${t('el_order_d')}</p><ul class="rows order4">${o.map((g, i) => { const x = P.groups[g]; const off = g === 'chantier' && (S.land || x.need < 0.01); return `<li><i>${i + 1}</i>${ic({ maisons: 'home', vital: 'sante', usines: 'usine', chantier: 'site' }[g])}<span>${t(`gr_${g}`)}<small class="${x.v < 0.98 ? 'neg' : ''}">${off ? num(0) : `${num(x.got)} / ${num(x.need)}`}</small></span>${i ? `<button type="button" class="round" data-a="first" data-v="${g}" aria-label="${t('el_up')} : ${t(`gr_${g}`)}">${ic('up')}</button>` : ''}</li>`; }).join('')}</ul>
-    <h3>${t('el_line')}</h3><p class="hintt">${t('el_cap', { n: num(P.line) })} ${t(`el_p${cheap}`)}. ${money > 0.5 ? t('el_gain', { n: num(money) }) : money < -0.5 ? t('el_cost', { n: num(-money) }) : ''}</p>${sw('grid', G.buy, t('el_buy'), '', 'buy')}${sw('grid', G.sell, t('el_sell'), '', 'sell')}${G.lvl < LINE.max ? btn('growline', `${t('el_grow', { n: num(P.line + LINE.step) })} · ${num(linePrice(S))}`, { cls: 'soft wide', icon: 'up', off: S.credits < linePrice(S) }) : ''}`;
+    <h3>${t('el_line')}</h3><p class="hintt">${t('el_cap', { n: num(P.line) })} ${t(`el_p${cheap}`)}. ${money > 0.5 ? t('el_gain', { n: num(money) }) : money < -0.5 ? t('el_cost', { n: num(-money) }) : ''}</p>${sw('grid', G.buy, t('el_buy'), '', 'buy')}${sw('grid', G.sell, t('el_sell'), '', 'sell')}${G.lvl < LINE.max ? btn('growline', `${t('el_grow', { n: num(P.line + LINE.step) })} · ${num(linePrice(S))}`, { cls: 'soft wide', icon: 'up', off: S.credits < linePrice(S) }) : ''}${centresBox(S)}`;
 }
 /** Faut-il montrer l'heure et le vent en jeu ? Dès que la ville a une centrale. */
 export const skyOn = (S) => S.buildings.some((b) => E.def(b).serv?.courant && !b.far);

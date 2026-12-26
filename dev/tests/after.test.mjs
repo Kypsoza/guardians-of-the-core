@@ -1,3 +1,4 @@
+import { newNat, nationState } from '../src/core/nations.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as C from '../src/core/commands.js';
@@ -19,12 +20,12 @@ test('Après le tokamak : les chapitres s’ouvrent dans l’ordre, jusqu’à l
   const finish = (id, way) => { assert.ok(C.startProject(S, id, way).ok, id); const p = E.stageOf(S); for (const [r, q] of Object.entries(p.need)) S.site[r] = q; S.hold = p.hold; const ev = E.step(S, 1); assert.ok(ev.some((e) => e.type === 'projet' && e.id === id)); };
   assert.equal(C.startProject(S, 'continuite').error, 'type', 'les essais sont des tirs'); assert.equal(C.chapterLock(S, 'demontage').why, 'derniere'); openIter(S); S.done.push('continuite', 'matiere', 'coordination', 'derniere');
   assert.equal(C.chapterLock(S, 'projets').n, 6); for (const id of DECOM_KEYS) finish(id, 'a');
-  assert.equal(C.projectState(S, 'solaris'), 'ferme'); finish('maree', 'b'); assert.equal(S.ways.maree, 'b'); finish('mousson', 'a'); finish('seconde_vie', 'a'); for (const id of ['solaris', 'ferrum', 'verde', 'releve']) finish(id);
+  assert.equal(C.projectState(S, 'solaris'), 'ferme'); assert.equal(C.startProject(S, 'maree', 'b').error, 'type', 'les anciens projets des pays laissent la place aux centrales'); S.nat = { ...newNat(), done: ['chine', 'inde', 'japon'] }; for (const id of ['solaris', 'ferrum', 'verde', 'releve']) finish(id);
   const p = E.perksOf(S); assert.ok(p.usines > 0.2 && p.foyers > 0.1, JSON.stringify(p)); assert.equal(S.project, null);
 });
 test('Projet : la condition se tient, attend si elle manque, et changer de projet ne perd rien', () => {
-  const S = rich(); S.partners.allemagne = { mode: 'dir', lvl: 1 }; S.stage = 12; S.done.push('derniere', 'd_terrain'); S.flow = E.compute(S); C.startProject(S, 'helice'); S.sat.eau = 1; for (let i = 0; i < 60; i += 1) E.step(S); const h = S.hold; assert.ok(h > 0, 'la mairie suffit au début'); for (let i = 0; i < 4; i += 1) add(S, 'mine_fer'); add(S, 'scierie'); E.step(S); const ok = E.meets(S, PROJECTS.helice).every((c) => c.ok); const h2 = S.hold; for (let i = 0; i < 30; i += 1) E.step(S); assert.ok(ok ? S.hold > h2 : S.hold === h2, `${ok} ${h2} ${S.hold}`);
-  S.site.outils = 12; const keep = S.hold; C.startProject(S, 'seconde_vie'); assert.equal(S.hold, 0); C.startProject(S, 'helice'); assert.equal(S.hold, keep); assert.equal(S.site.outils, 12);
+  const own = PROJECTS.ferrum.cond; PROJECTS.ferrum.cond = PROJECTS.helice.cond; const S = rich(); S.partners.allemagne = { mode: 'dir', lvl: 1 }; S.stage = 12; S.done.push('derniere', 'd_terrain'); S.nat = { ...newNat(), done: ['chine', 'inde', 'japon'] }; S.flow = E.compute(S); C.startProject(S, 'ferrum'); S.sat.eau = 1; for (let i = 0; i < 60; i += 1) E.step(S); const h = S.hold; assert.ok(h > 0, 'la mairie suffit au début'); for (let i = 0; i < 4; i += 1) add(S, 'mine_fer'); add(S, 'scierie'); E.step(S); const ok = E.meets(S, PROJECTS.ferrum).every((c) => c.ok); const h2 = S.hold; for (let i = 0; i < 30; i += 1) E.step(S); assert.ok(ok ? S.hold > h2 : S.hold === h2, `${ok} ${h2} ${S.hold}`);
+  const r0 = Object.keys(PROJECTS.ferrum.need)[0]; S.site[r0] = 3; const keep = S.hold; C.startProject(S, 'verde'); assert.equal(S.hold, 0); C.startProject(S, 'ferrum'); assert.equal(S.hold, keep); assert.equal(S.site[r0], 3); PROJECTS.ferrum.cond = own;
 });
 test('Recettes : chaque variante reste jouable, s’ouvre par la recherche et change vraiment les besoins', () => {
   for (const [k, a] of Object.entries(ALTS)) { assert.ok(BUILDINGS[k].out || BUILDINGS[k].serv?.courant, k); assert.ok(Object.keys(a).length >= (BUILDINGS[k].out ? 2 : 1), k); }
@@ -51,8 +52,8 @@ test('Textes de la suite et carnet : tout est écrit', () => {
   const need = [...PROJECT_KEYS.flatMap((k) => [`x_${k}`, `xd_${k}`, ...Object.keys(PROJECTS[k].ways || {}).map((w) => `way_${k}_${w}`)]), ...SITE_KEYS.flatMap((k) => [`st_${k}`, ...Object.keys(SITES[k]).map((u) => `use_${u}`)]), ...Object.keys(ALTS).map((k) => `alt_${k}`), ...CREW_KEYS, ...[...PROJECT_KEYS.flatMap((k) => (PROJECTS[k].ways ? Object.values(PROJECTS[k].ways) : [PROJECTS[k]])), ...SITE_KEYS.flatMap((k) => Object.values(SITES[k]).map((perk) => ({ perk })))].flatMap((o) => Object.keys(o.perk).map((k) => `k_${k}`))]; for (const k of need) assert.ok(TEXTS[k], k);
   const ids = BOOK.flatMap((g) => g.q.map(([k]) => `${g.id}.${k}`)); assert.equal(new Set(ids).size, ids.length); const A = Object.fromEntries(ids.map((k) => [k, 0])); A['bilan.note'] = '<b>'; assert.ok(bookText(A, 'x').split('\n').length > ids.length); for (const g of [...BOOK.map((x) => x.id), 'envoi']) assert.ok(!bookPanel(A, { book: g }).body.includes('<b>\n') && !/undefined/.test(bookPanel(A, { book: g }).body)); console.log(ids.length, 'questions');
 });
-test('Villes du mode test : les huit s’ouvrent au bon moment et tournent', async () => {
-  const { readFile } = await import('node:fs/promises'); const { TOWNS } = await import('../src/ui/after.js'); const at = { debut: 4, pays: 6, anneau: 8, plasma: 11, apres: 12, reconversion: 12, villes: 12, releve: 12 };
+test('Villes du mode test : toutes s’ouvrent au bon moment et tournent', async () => {
+  const { readFile } = await import('node:fs/promises'); const { TOWNS } = await import('../src/ui/after.js'); const at = { debut: 4, pays: 6, anneau: 8, plasma: 11, apres: 12, reconversion: 12, villes: 12, nations: 12, releve: 12 };
   for (const id of TOWNS) { const S = ready(JSON.parse(await readFile(new URL(`../assets/tests/${id}.json`, import.meta.url)))); S.flow = E.compute(S); assert.equal(S.stage, at[id], id); for (let i = 0; i < 600 || (S.flow.net <= 0 && i < 3600); i += 1) E.step(S); assert.ok(S.credits > 1000 && S.flow.net > 0 && S.flow.pop > 100, `${id} ${S.flow.net}`); }
-  const open1 = async (id) => ready(JSON.parse(await readFile(new URL(`../assets/tests/${id}.json`, import.meta.url)))); assert.equal(C.chapterLock(await open1('reconversion'), 'demontage'), null); assert.equal(C.chapterLock(await open1('villes'), 'villes'), null); assert.equal(C.chapterLock(await open1('releve'), 'releve'), null);
+  const open1 = async (id) => ready(JSON.parse(await readFile(new URL(`../assets/tests/${id}.json`, import.meta.url)))); assert.equal(C.chapterLock(await open1('reconversion'), 'demontage'), null); assert.equal(nationState(await open1('villes'), 'japon'), 'pret'); assert.equal(nationState(await open1('nations'), 'japon'), 'cours'); assert.equal(C.chapterLock(await open1('releve'), 'releve'), null);
 });

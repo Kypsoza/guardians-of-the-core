@@ -1,4 +1,5 @@
 // Mode test et bac à sable : des parties à part, qui ne touchent jamais à la campagne.
+import { natStage } from './nations.js';
 import { LAND_KEYS, RES, RES_KEYS, TECHS, STAGES } from './data.js';
 import { ZONES, owns } from './world.js';
 import { PROJECT_KEYS, PROJECTS, SEASONS, SEASON_LENGTH, seasonOf } from './chapters.js';
@@ -21,7 +22,7 @@ export function cheat(S, k) {
   if (S.slot !== 'test') return { error: 'type' };
   if (k === 'cash') S.credits += 50000; if (k === 'pr') S.pr += 1000;
   if (k === 'mats') { const list = RES_KEYS.filter((r) => !RES[r].part && (S.flow.r[r].made > 0 || S.stock[r] > 0)); const room = Math.max(0, E.storeCap(S) - E.stockTotal(S)); for (const r of list) S.stock[r] += room / list.length; }
-  if (k === 'stage') { if (S.prep != null) { S.prep = Math.max(1, S.prep); S.paid = true; } const st = E.stageOf(S); if (!st && machineOn(S)) { Object.assign(S.iter, { charge: CELL_MAX, wear: 0, rest: 0, fix: 0 }); S.flow = E.compute(S); return { ok: true }; } if (!st) return { error: 'type' }; for (const [r, q] of Object.entries(st.need)) S.site[r] = q; if (st.ch) S.hold = st.hold; else if (!E.serviceReady(S, st)) S.waive = S.stage; }
+  if (k === 'stage') { const L = S.land ? S : S.nat?.now && S.lands[S.nat.now]; const ns = L && natStage(L); if (ns) { for (const [r, q] of Object.entries(ns.need)) L.site[r] = q; L.hold = ns.hold || 0; L.flow = E.compute(L); return { ok: true }; } if (S.prep != null) { S.prep = Math.max(1, S.prep); S.paid = true; } const st = E.stageOf(S); if (!st && machineOn(S)) { Object.assign(S.iter, { charge: CELL_MAX, wear: 0, rest: 0, fix: 0 }); S.flow = E.compute(S); return { ok: true }; } if (!st) return { error: 'type' }; for (const [r, q] of Object.entries(st.need)) S.site[r] = q; if (st.ch) S.hold = st.hold; else if (!E.serviceReady(S, st)) S.waive = S.stage; }
   if (k === 'event') { S.event = null; S.nextEv = S.time; }
   if (k === 'season') { S.time = (Math.floor(S.time / SEASON_LENGTH) + 1) * SEASON_LENGTH + 1; return { ok: true, season: SEASONS[seasonOf(S)] }; }
   S.flow = E.compute(S); return { ok: true };

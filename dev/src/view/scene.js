@@ -14,6 +14,8 @@ import { createTraffic, tracks } from './traffic.js';
 import { mapOf } from '../core/maps.js';
 import { LINES } from '../core/transit.js';
 import { CUSTOM, parts, rotor, smokeOf, coil, sample, FLAG } from './buildings.js';
+import { NATION_MODELS, PLANTS, plantShape, isHome, styledHome } from './nations.js';
+import { natPart } from '../core/nations.js';
 
 const T = 2; const HALF = (N * T) / 2;
 export const wx = (c) => c * T - HALF; // bord ouest de la case
@@ -30,7 +32,7 @@ export async function loadModels(onProgress) {
   if (reader) { const dec = new TextDecoder(); let got = 0; for (;;) { const { done, value } = await reader.read(); if (done) break; got += value.length; text += dec.decode(value, { stream: true }); onProgress?.(Math.min(0.9, got / total)); } } else text = await res.text();
   const models = {}; const raw = JSON.parse(text);
   for (const k of Object.keys(raw)) { models[k] = unpack(raw[k]); lights(models[k].g); }
-  for (const [k, make] of Object.entries(CUSTOM)) { const g = lights(make().geometry()); g.computeBoundingBox(); const s = new THREE.Vector3(); g.boundingBox.getSize(s); models[k] = { g, s: [s.x, s.y, s.z] }; }
+  for (const [k, make] of Object.entries({ ...CUSTOM, ...NATION_MODELS })) { const g = lights(make().geometry()); g.computeBoundingBox(); const s = new THREE.Vector3(); g.boundingBox.getSize(s); models[k] = { g, s: [s.x, s.y, s.z] }; }
   models['p/rotor'] = { g: rotor().geometry(), s: [5, 5, 0.3] }; onProgress?.(1); return models;
 }
 
@@ -324,7 +326,7 @@ export function createScene(host, models, hooks = {}) {
   }
   // Démontage : la construction rejouée à l'envers, un petit pas à la fois, puis l'anneau de pierre.
   const BACK = [12, 11, 8, 6, 4, 2, 0]; const undone = () => { const d = S.land ? null : decomAt(S); if (!d) return null; const a = BACK[d.n]; const b = BACK[Math.min(6, d.n + 1)]; return Math.round((a + (b - a) * d.part) * STEPS) / STEPS; };
-  const aglow = () => !S.land && S.stage >= STAGES.length && !S.decom; const giant = () => (S.iter && !S.land ? Math.min(6, Math.floor((S.iter.charge / CELL_MAX) * 6 + 0.02)) : -1);
+  const plantOn = () => !!S.land && !!S.root?.nat?.done.includes(S.land); const aglow = () => plantOn() || !S.land && S.stage >= STAGES.length && !S.decom; const giant = () => (S.iter && !S.land ? Math.min(6, Math.floor((S.iter.charge / CELL_MAX) * 6 + 0.02)) : -1);
   /** Le terrain rendu : prairie ou jeune forêt, et un anneau de pierre de la taille du tokamak. `f` : part déjà plantée et posée. */
   function ringShape(wood, park, f = 1) {
     const g = new Shape(); const H = SITE.size; const PI2 = Math.PI * 2; const R = 4.35; g.box(0, -0.1, 0, H * 2, 0.2, H * 2, wood ? 0x7fb552 : 0x94c65c); if (f < 1) g.box(0, 0.1 - 0.02, -H * f, H * 2, 0.05, H * 2 * (1 - f), 0xc79f6c); g.ring(0.1, R - 0.42, R + 0.42, 0.06, 0xd9cfb8, 60);
@@ -338,9 +340,9 @@ export function createScene(host, models, hooks = {}) {
   }
   function drawSite() {
     drawCities();
-    if (S.land) { if (siteKey === S.land) return false; siteKey = S.land; } const st = S.land ? null : S.prep != null ? (S.paid ? PREP[S.prep] : null) : stageAt(S); const part = st ? Object.keys(st.need).reduce((n, r) => n + Math.min(1, (S.site[r] || 0) / st.need[r]), 0) / Object.keys(st.need).length : 0; const q = Math.floor(part * STEPS + 1e-6) / STEPS; siteStep = q; if (!S.land) { const k = `${S.prep}|${S.paid}|${S.stage}|${q}|${Object.values(S.sites || {})}|${undone() ?? giant()}|${S.decom?.park}`; if (k === siteKey) return false; siteKey = k; } plasma.visible = aglow(); const up = S.prep === 4 ? (S.paid ? q : 0) : 1; const off = undone(); crane.visible = !S.land && (S.stage < 5 || off > 0.5 && off < 11.5) && !(S.prep < 4) && up > 0; crane.scale.y = 0.1 + 0.9 * up;
+    const nat = S.land && S.root?.nat?.at[S.land] ? { step: S.root.nat.at[S.land].step, part: Math.floor(natPart(S) * STEPS + 1e-6) / STEPS } : null; if (S.land) { const k = nat ? `${S.land}|${nat.step}|${nat.part}` : S.land; if (siteKey === k) return false; siteKey = k; } const st = S.land ? null : S.prep != null ? (S.paid ? PREP[S.prep] : null) : stageAt(S); const part = st ? Object.keys(st.need).reduce((n, r) => n + Math.min(1, (S.site[r] || 0) / st.need[r]), 0) / Object.keys(st.need).length : 0; const q = Math.floor(part * STEPS + 1e-6) / STEPS; siteStep = q; if (!S.land) { const k = `${S.prep}|${S.paid}|${S.stage}|${q}|${Object.values(S.sites || {})}|${undone() ?? giant()}|${S.decom?.park}`; if (k === siteKey) return false; siteKey = k; } plasma.visible = aglow(); const up = S.prep === 4 ? (S.paid ? q : 0) : 1; const off = undone(); if (nat && plasma.visible) { plasma.position.y = 1.75 * PLANTS[S.land].tall; plasma.children.forEach((o) => { o.visible = false; }); } else { plasma.position.y = 0.25; plasma.children.forEach((o) => { o.visible = true; }); } crane.visible = nat ? nat.step < 5 : !S.land && (S.stage < 5 || off > 0.5 && off < 11.5) && !(S.prep < 4) && up > 0; crane.scale.y = 0.1 + 0.9 * up;
     if (siteMesh) { scene.remove(siteMesh); siteMesh.geometry.dispose(); }
-    siteMesh = new THREE.Mesh(lights((S.land ? dockShape(S.land) : vague() ? lotShape(S.prep, S.prep && S.paid ? q : 0) : S.prep != null ? siteShape(0, 0, S.paid ? q : 0) : off != null ? off < 1 ? ringShape(S.ways?.d_terrain === 'b', S.decom?.park, 1 - off) : off >= 12 ? siteShape(12, 0) : siteShape(Math.floor(off), off % 1) : siteShape(S.stage, q)).geometry()), solid); siteMesh.position.set(siteAt[0], 0, siteAt[1]); siteMesh.castShadow = true; siteMesh.receiveShadow = true; scene.add(siteMesh); return true;
+    siteMesh = new THREE.Mesh(lights((nat ? plantShape(S.land, nat.step, nat.part, SITE.size) : S.land ? dockShape(S.land) : vague() ? lotShape(S.prep, S.prep && S.paid ? q : 0) : S.prep != null ? siteShape(0, 0, S.paid ? q : 0) : off != null ? off < 1 ? ringShape(S.ways?.d_terrain === 'b', S.decom?.park, 1 - off) : off >= 12 ? siteShape(12, 0) : siteShape(Math.floor(off), off % 1) : siteShape(S.stage, q)).geometry()), solid); siteMesh.position.set(siteAt[0], 0, siteAt[1]); siteMesh.castShadow = true; siteMesh.receiveShadow = true; scene.add(siteMesh); return true;
   }
 
   // --- Véhicules, passants, fumée : purement décoratifs ---------------------------------------------------
@@ -423,7 +425,7 @@ export function createScene(host, models, hooks = {}) {
     if (film || bursts.length || mood.heat < 1) filming(dt, now);
     for (const k of movers.values()) { k.m.count = k.n; k.m.instanceMatrix.needsUpdate = true; }
     if (live) { jib.rotation.y = Math.sin(now * 0.00016) * 1.5 + 2.4; hookY = 2.6 + Math.sin(now * 0.0005) * 1.4; } load.userData.cable.scale.y = hookY; load.userData.cable.position.y = -hookY; load.userData.beam.position.y = -hookY - 0.35; load.userData.beam.visible = S.stage < STAGES.length || !!S.decom;
-    if (plasma.visible && !hooks.calm?.()) { const k = 1 + Math.sin(now * 0.004) * 0.05; plasma.scale.set(k, 1 + Math.sin(now * 0.007) * 0.12, k); plasma.material.color.setHSL(0.86 + Math.sin(now * 0.0009) * 0.06, 1, 0.72); glow.color.setHSL(0.87 + Math.sin(now * 0.0009) * 0.05, 1, 0.66 + Math.sin(now * 0.005) * 0.06); }
+    if (plasma.visible && !hooks.calm?.()) { const mine = S.land && PLANTS[S.land]; const k = (1 + Math.sin(now * 0.004) * 0.05) * (mine ? mine.s : 1); plasma.scale.set(k, 1 + Math.sin(now * 0.007) * 0.12, k); plasma.material.color.setHSL((mine ? mine.hue : 0.86) + Math.sin(now * 0.0009) * (mine ? 0.02 : 0.06), 1, mine ? 0.5 : 0.72); glow.color.setHSL(0.87 + Math.sin(now * 0.0009) * 0.05, 1, 0.66 + Math.sin(now * 0.005) * 0.06); }
   }
 
   // --- Scène de fin : nuit, plasma qui monte, foule et feux d'artifice ----------------------------------------
@@ -444,7 +446,7 @@ export function createScene(host, models, hooks = {}) {
   }
   function filming(dt, now) {
     const ease = 1 - Math.exp(-dt * 1.6); const heat = film ? film.heat : 1;
-    mood.heat += (heat - mood.heat) * ease; if (Math.abs(heat - mood.heat) < 0.01) mood.heat = heat; if (aglow()) { plasma.visible = mood.heat > 0.03; if (mood.heat < 1) { plasma.scale.setScalar(0.35 + 0.65 * mood.heat); plasma.material.opacity = 0.8 * mood.heat; } else plasma.material.opacity = 0.8; }
+    mood.heat += (heat - mood.heat) * ease; if (Math.abs(heat - mood.heat) < 0.01) mood.heat = heat; if (aglow()) { plasma.visible = mood.heat > 0.03; if (mood.heat < 1) { plasma.scale.setScalar((0.35 + 0.65 * mood.heat) * (S.land ? PLANTS[S.land].s : 1)); plasma.material.opacity = 0.8 * mood.heat; } else plasma.material.opacity = 0.8; }
     if (film?.crowd) for (let i = 0; i < 54; i += 1) { const a = i * 2.39996; const r = 5.35 + (i % 3) * 0.42; putMover(['p/person', 'p/person2', 'p/person3'][i % 3], siteAt[0] + Math.cos(a) * r, 0.1 + Math.abs(Math.sin(now * 0.007 + i * 1.7)) * 0.16, siteAt[1] + Math.sin(a) * r, -a - Math.PI / 2, 0.72); }
     fireworks(dt);
   }
@@ -529,13 +531,15 @@ export function createScene(host, models, hooks = {}) {
   // --- Synchronisation avec l'état ---------------------------------------------------------------------
   const anims = new Map(); let sig = '';
   function pop(id, kind = 'pop') { anims.set(id, { t: 0, kind }); }
-  const lookKey = (b) => `${b.lvl}${b.act || ''}${b.size || ''}`;
+  const styleNow = () => S.land || S.root?.style || S.style || ''; const lookKey = (b) => `${b.lvl}${b.act || ''}${b.size || ''}${b.act ? styleNow() : ''}`;
+  /** Pièces d'un bâtiment, avec les maisons au style du pays, ou à celui choisi pour Cadarache. */
+  function dressed(b) { const l = parts(facing(b)); const k = b.act ? styleNow() : ''; if (!k) return l; return l.map(([m, ...o]) => { if (!isHome(m)) return [m, ...o]; const name = `${m}~${k}`; if (!models[name]) { const g = lights(styledHome(m, k).geometry()); g.computeBoundingBox(); const s = new THREE.Vector3(); g.boundingBox.getSize(s); models[name] = { g, s: [s.x, s.y, s.z] }; } return [name, ...o]; }); }
   function sync(force = false) {
     if (!S) return; const lk = `${S.seed}|${S.zones.length}|${seasonNow()}|${vague()}`; const grown = lk !== landKey; if (grown) { landKey = lk; frameZones(); drawLand(); } const st = drawSite(); const rails = drawTracks(); const r = drawRoads() || rails || grown || (st && vague()); if (r) roadSet = new Set(S.roads);
     const s = S.buildings.map((b) => `${b.id}${b.type}${b.c},${b.r},${lookKey(b)}`).join('|'); if (!force && !r && s === sig) { if (st) gl.shadowMap.needsUpdate = true; return; }
     if (sig) for (const b of S.buildings) { const o = entities.get(b.id); if (!o) pop(b.id, 'new'); else if (o.look !== lookKey(b)) pop(b.id); }
     sig = s; for (const [id, e] of [...entities]) if (e.id && !S.buildings.some((b) => b.id === id)) entities.delete(id);
-    for (const b of S.buildings) { const [x, z] = center(b); entities.set(b.id, { id: b.id, x, z, look: lookKey(b), off: entities.get(b.id)?.off, list: ghost?.id === b.id ? [] : parts(facing(b)), scale: entities.get(b.id)?.scale }); }
+    for (const b of S.buildings) { const [x, z] = center(b); entities.set(b.id, { id: b.id, x, z, look: lookKey(b), off: entities.get(b.id)?.off, list: ghost?.id === b.id ? [] : dressed(b), scale: entities.get(b.id)?.scale }); }
     drawDecor(); layout(); drawAccess(); drawLots();
   }
   function setState(next) { S = next; sig = ''; roadKey = ''; trackKey = ''; siteKey = ''; entities.clear(); trips.length = 0; people.length = 0; boat.dir = 0; boat.rest = 6; boat.x = null; farKey = '-'; ghost = null; pen = false; lay = false; tile.visible = false; selected = 0; roadSet = new Set(S.roads); landKey = ''; sync(true); sig ||= '-'; }

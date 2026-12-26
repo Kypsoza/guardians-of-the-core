@@ -1,4 +1,6 @@
 // Écrans de la suite du jeu : projets après le tokamak, reconversion, équipe, monuments, mode test.
+import { nationsPart } from './nations.js';
+import { nationsOpen } from '../core/nations.js';
 import { BUILDINGS, RES, LANDS, STAGES } from '../core/data.js';
 import { PROJECTS, PROJECT_KEYS, CHAPTERS, DECOM_KEYS, ALTS, NEAR, CREW, CREW_KEYS, CREW_MAX, crewGain, crewPrice } from '../core/chapters.js';
 import { SHOT_KEYS } from '../core/shots.js';
@@ -41,7 +43,7 @@ function projectCard(S, id) {
 const lockText = (l) => t(`lk_${l.why}`, { n: l.n });
 export function projectsPage(S) {
   const end = S.done.includes('releve'); const head = S.project && PROJECTS[S.project].ch !== 'demontage' ? currentProject(S) : end ? `<div class="why good"><p><b>${t('pj_all')}</b><br>${t('pj_all_d')}</p></div>` : `<div class="why"><p>${t('pj_pick')}</p></div>`;
-  return `${head}${CHAPTERS.map((ch) => { const lock = C.chapterLock(S, ch); const title = `<h3>${t(`ch_${ch}`)}</h3>`; if (lock) return `${title}<p class="lockt">${ic('cadenas')}${lockText(lock)}</p>`; if (ch === 'essais' || ch === 'demontage') { const all = ch === 'essais' ? SHOT_KEYS.length : DECOM_KEYS.length; const n = ch === 'essais' ? SHOT_KEYS.filter((k) => S.iter?.done[k]).length : DECOM_KEYS.filter((k) => S.done.includes(k)).length; return `${title}<div class="acts">${btn('spage', `${t('page_iter')} · ${n} / ${all}`, { v: 'iter', cls: n === all ? 'soft' : 'main', icon: 'site' })}</div>`; } const l = PROJECT_KEYS.filter((k) => PROJECTS[k].ch === ch); const rank = (k) => ({ pret: 0, cours: 0, ferme: 1, fini: 2 }[C.projectState(S, k)]); return title + l.sort((a, b) => rank(a) - rank(b)).map((k) => projectCard(S, k)).join(''); }).join('')}${S.decom ? '' : `<div class="acts">${btn('film', t('fin_again'), { cls: 'soft', icon: 'play' })}</div>`}`;
+  const far = nationsOpen(S); const list = far ? ['projets', ...CHAPTERS.filter((c) => c !== 'projets')] : CHAPTERS; return `${far && !S.project && !end ? '' : head}${list.map((ch) => { const lock = C.chapterLock(S, ch); const title = `<h3>${t(`ch_${ch}`)}</h3>`; if (lock) return `${title}<p class="lockt">${ic('cadenas')}${lockText(lock)}</p>`; if (ch === 'essais' || ch === 'demontage') { const all = ch === 'essais' ? SHOT_KEYS.length : DECOM_KEYS.length; const n = ch === 'essais' ? SHOT_KEYS.filter((k) => S.iter?.done[k]).length : DECOM_KEYS.filter((k) => S.done.includes(k)).length; return `${title}<div class="acts">${btn('spage', `${t('page_iter')} · ${n} / ${all}`, { v: 'iter', cls: n === all ? 'soft' : 'main', icon: 'site' })}</div>`; } if (ch === 'projets') return title + nationsPart(S); const l = PROJECT_KEYS.filter((k) => PROJECTS[k].ch === ch); const rank = (k) => ({ pret: 0, cours: 0, ferme: 1, fini: 2 }[C.projectState(S, k)]); return title + l.sort((a, b) => rank(a) - rank(b)).map((k) => projectCard(S, k)).join(''); }).join('')}${S.decom ? '' : `<div class="acts">${btn('film', t('fin_again'), { cls: 'soft', icon: 'play' })}</div>`}`;
 }
 /** Ligne ajoutée à la fiche d'un pays une fois le tokamak terminé. */
 export function missionLine(R, land) { if (R.stage < STAGES.length) return ''; const id = PROJECT_KEYS.find((k) => PROJECTS[k].land === land); const st = C.projectState(R, id); return `<p class="lockt">${ic(st === 'fini' ? 'check' : 'target')}${t(`x_${id}`)}${st === 'fini' ? ` · ${t('pj_done')}` : ''}</p>`; }
@@ -62,7 +64,7 @@ export function extras(S, b, ui) {
   return h;
 }
 export function crewPage(S) {
-  return `<p class="hintt">${t('crew_d')}</p>${CREW_KEYS.map((k) => {
+  return `<p class="hintt">${t('crew_d')}</p>${CREW_KEYS.filter((k) => S.crew[k] || !CREW[k].expert).map((k) => {
     const st = C.crewState(S, k); const m = S.crew[k]; const at = S.buildings.find((b) => b.who === k); const field = t('crew_field', { x: CREW[k].cat.map((c) => t(`cat_${c}`)).join(', ') });
     return `<div class="order crew ${st}"><span class="cf">${crewFace(k)}</span><div><b>${t(k)}</b><small>${field}</small>${m ? `<small><b>${t('crew_lvl', { n: m.lvl })}</b> · ${t('crew_gain', { n: num(crewGain(m.lvl) * 100) })}</small><small>${at ? t('crew_at', { x: t(at.type) }) : t('crew_free')}</small>` : `<small>${st === 'pret' ? t('crew_gain', { n: num(crewGain(1) * 100) }) : t('crew_from', { n: CREW[k].from })}</small>`}</div><div class="cb">${m ? `${m.lvl < CREW_MAX ? btn('train', num(crewPrice(m.lvl)), { v: k, cls: 'soft small', icon: 'pr', off: S.pr < crewPrice(m.lvl) }) : ''}${at ? btn('select', t('show'), { v: at.id, cls: 'soft small' }) : ''}` : st === 'pret' ? btn('hire', num(CREW[k].cost), { v: k, cls: S.credits >= CREW[k].cost ? 'main small' : 'soft small', icon: 'credits', off: S.credits < CREW[k].cost }) : ic('cadenas')}</div></div>`;
   }).join('')}`;
@@ -73,7 +75,7 @@ export function laterText(S, k) { const d = BUILDINGS[k]; if (d.after) return t(
 export function nearHint(S, p) { const l = C.nearBy(S, { id: 0, ...p }); return l.length ? t('near_here', { n: num(Math.min(NEAR.max, l.length) * NEAR.gain * 100), x: [...new Set(l.map((b) => t(b.type).toLowerCase()))].slice(0, 2).join(', ') }) : ''; }
 
 // --- Mode test
-export const TOWNS = ['debut', 'pays', 'anneau', 'plasma', 'apres', 'reconversion', 'villes', 'releve'];
+export const TOWNS = ['debut', 'pays', 'anneau', 'plasma', 'apres', 'reconversion', 'villes', 'nations', 'releve'];
 export function testPage(S, ui) {
   const on = S.slot === 'test'; const card = (a, k, icon) => `<button type="button" class="card row" data-a="${a}" data-v="${k}"><span class="ct"><b>${t(`tw_${k}`)}</b><small>${t(`tw_${k}_d`)}</small></span>${ic(icon)}</button>`;
   return `<p class="hintt">${t('test_d')}</p>${btn('device', t('dv_t'), { cls: 'main wide', icon: 'play' })}<p class="hintt">${t('dv_d')}</p>${ui.probe?.hosted ? btn('devlive', t(ui.live ? 'dv_live_on' : 'dv_live'), { cls: `${ui.live ? 'main' : 'soft'} wide`, icon: ui.live ? 'check' : 'up' }) : ''}${btn('book', t('test_book'), { cls: 'soft wide', icon: 'check' })}${on ? `<h3>${t('test_tools')}</h3><div class="tools2">${btn('speed', t('test_fast'), { v: S.speed === 10 ? 1 : 10, cls: S.speed === 10 ? 'main' : 'soft', icon: 'fast' })}${[['cash', 'credits'], ['pr', 'pr'], ['mats', 'stock'], ['stage', 'check'], ['season', 'tree'], ['event', 'fete']].map(([k, i]) => btn('cheat', t(`test_${k}`), { v: k, cls: 'soft', icon: i })).join('')}</div>${btn('campaign', t('back_campaign'), { cls: 'soft wide', icon: 'back' })}` : ''}<h3>${t('test_towns')}</h3><p class="hintt">${t('test_towns_d')}</p>${!on && ui.hasTest ? btn('testresume', t('test_resume'), { cls: 'soft wide', icon: 'play' }) : ''}<div class="trials">${TOWNS.map((k) => card('town', k, 'chevron')).join('')}</div>`;

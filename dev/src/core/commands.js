@@ -7,6 +7,7 @@ import { takePrize } from './games.js';
 import { techState, research, dropStudy, switchTech } from './research.js';
 export { techState, research, dropStudy, switchTech };
 import { moved, slide } from './market.js';
+import { natOf, natDone } from './nations.js';
 import { BUILDINGS, BUY_FACTOR, RES, RES_KEYS, MODES, MONEY, newTax, SHIP, TECHS, ORDERS, EMPTY, MAX_LEVEL, HOME_MATS, LEVEL_CAP, SCRAP, SIZE, OFF, N, LANDS, LAND_KEYS, PROGRAMS, PROGRAMS_FROM, CHALLENGES, CHALLENGE_PAY, PREP, levelPrice, levelMats, branchOf, programPrice, zonePrice } from './data.js';
 import { rng, startRoads, placeError, connection, suggest, network, linked, fixedRoad, roadError, occupancy, footprint, key, zoneOpen, sizeOf, wideOf } from './world.js';
 import { levelCost, choices, worthOf, GROUP, SPEC_AT } from './levels.js';
@@ -138,7 +139,7 @@ export function demolish(S, id) {
   return { ok: true };
 }
 /** Un bâtiment apparaît dans le menu quand l'étape du chantier qui le demande est finie. */
-export const available = (S, type) => { const d = BUILDINGS[type]; if (byThePort(S)) { if (type === 'comptoir') return false; if (type === 'port') return true; } if (S.land && d.cat === 'transport') return false; if ((d.tech && !has(S, d.tech)) || S.stage < (d.from || 0) || (d.after && !S.done.includes(d.after))) return false; return !d.monument || (!S.land && (d.monument === 'france' || !!S.partners[d.monument])); };
+export const available = (S, type) => { const d = BUILDINGS[type]; if (byThePort(S)) { if (type === 'comptoir') return false; if (type === 'port') return true; } if (S.land && d.cat === 'transport') return false; if (d.nation) return S.land === d.land && !!(natOf(S) || natDone(S.root, S.land)); if ((d.tech && !has(S, d.tech)) || S.stage < (d.from || 0) || (d.after && !S.done.includes(d.after))) return false; return !d.monument || (!S.land && (d.monument === 'france' || !!S.partners[d.monument])); };
 export const levelOf = (b) => b.lvl;
 export const scrapOf = (b) => { let n = def(b).cost; for (let l = 2; l <= levelOf(b); l += 1) n += levelCost(b.type, l).cost; return Math.round(n * SCRAP); };
 export const upgradePrice = (b) => levelCost(b.type, levelOf(b) + 1).cost;
@@ -187,7 +188,7 @@ export function setLock(S, id, on) { find(S, id).lock = !!on; return { ok: true 
 export function promote(S, id) { const b = find(S, id); const why = promotionBlock(S, b, S.flow, true); if (why) return err('promotion', { why }); b.lvl += 1; b.act = b.lvl; S.flow = compute(S); return { ok: true, b }; }
 
 export function sell(S, r, q) { if (RES[r].danger) return err('danger'); if (!tradeOpen(S)) return err('comptoir'); const x = Math.min(q, Math.floor(S.stock[r])); if (x <= 0) return err('stock'); S.stock[r] -= x; const gain = x * saleGain(S, r) * slide(S, r, x); S.credits += gain; moved(S, r, x); return { ok: true, q: x, gain }; }
-export function buy(S, r, q) { if (RES[r].danger) return err('danger');
+export function buy(S, r, q) { if (RES[r].danger) return err('danger'); if (RES[r].nation || natOf(S)) return err('sur_place');
   if (!tradeOpen(S)) return err('comptoir'); const x = Math.min(q, Math.floor(roomFor(S, r))); if (x <= 0) return err('entrepot');
   const cost = x * RES[r].price * BUY_FACTOR * slide(S, r, -x); if (S.credits < cost) return err('credits', { lack: Math.ceil(cost - S.credits) });
   S.credits -= cost; S.stock[r] += x; moved(S, r, -x); return { ok: true, q: x, cost };
@@ -257,7 +258,7 @@ export function takeLand(S, id) { const P = S.partners[id]; if (!P) return err('
 export function leaveLand(S, id) { const P = S.partners[id]; if (!P || P.mode !== 'self') return err('type'); P.keep = { ...(P.keep || {}) }; for (const [r, q] of Object.entries(P.avg || {})) P.keep[r] = Math.max(P.keep[r] || 0, q); P.mode = 'dir'; S.flow = compute(S); return { ok: true }; }
 function makeLand(S, id) {
   const G = newGame({ village: true, mode: S.mode, seed: (S.seed + 1013 * (LAND_KEYS.indexOf(id) + 1)) % 1e9, slot: `pays-${id}`, id: `${S.id}-${id}` });
-  const L = { ...G, land: id }; for (const k of ['credits', 'pr', 'techs', 'seenTech', 'mode', 'stage', 'prog', 'partners', 'lands', 'chal', 'held', 'event', 'done', 'sites', 'ways', 'project', 'hold', 'crew', 'perk', 'joy', 'mayors', 'chiefs', 'boon', 'lines', 'move', 'rails', 'trams', 'laws', 'voices', 'boosts', 'ask', 'play', 'study', 'know', 'scores', 'tax', 'ships', 'merchant', 'flow', 'gv', 'goal', 'site']) delete L[k]; L.orders = []; attach(S, L);
+  const L = { ...G, land: id }; for (const k of ['credits', 'pr', 'techs', 'seenTech', 'mode', 'stage', 'prog', 'partners', 'lands', 'chal', 'held', 'event', 'done', 'sites', 'ways', 'project', 'hold', 'crew', 'perk', 'joy', 'mayors', 'chiefs', 'boon', 'lines', 'move', 'rails', 'trams', 'laws', 'voices', 'boosts', 'ask', 'play', 'study', 'know', 'scores', 'tax', 'ships', 'merchant', 'flow', 'gv', 'goal', 'site', 'nat', 'starts', 'dc']) delete L[k]; L.orders = []; attach(S, L);
   const put = (type, extra = {}) => { const p = suggest(L, type); if (!p) return; const b = Object.assign(make(L, type, p.c, p.r), extra); L.roads = [...L.roads, ...connection(L, p.c, p.r)]; L.buildings.push(b); relink(L); };
   for (const type of ['ferme', 'cuisine', 'pompe', 'scierie', 'biomasse', 'biomasse', 'ferme', 'cuisine', 'tri', 'maintenance', 'entrepot']) put(type, { lvl: 2 }); for (let i = 0; i < 4; i += 1) put('residence', { lvl: 2, act: 2 }); put('marche', { lvl: 2 }); for (let i = 0; i < 2; i += 1) put('residence'); L.stay = { o: true };
   for (const [r, q] of Object.entries({ pierre: 80, beton: 60, acier: 30, bois: 60, repas: 60 })) L.stock[r] = q; relink(L); L.lots = lotsOf(L); return L;
@@ -272,7 +273,7 @@ export function claim(S, k) { const c = challenge(S, k); if (!c.ready) return er
 export const altOpen = (S, type) => !!ALTS[type] && has(S, ALTS[type].tech);
 export function setAlt(S, id, on) { const b = find(S, id); if (!b || !ALTS[b.type]) return err('type'); if (on && !altOpen(S, b.type)) return err('recherche', { tech: ALTS[b.type].tech }); if (on) b.alt = true; else delete b.alt; S.undo = null; relink(S); S.flow = compute(S); return { ok: true, b }; }
 export const forecastAlt = (S, id) => forecast(S, (T) => { const b = find(T, id); b.alt = !b.alt; for (const i of Object.keys(def(b).in || {})) T.stock[i] = Math.max(T.stock[i], 5); return id; });
-export const crewState = (S, k) => (S.crew[k] ? 'la' : S.stage >= CREW[k].from ? 'pret' : 'plus_tard');
+export const crewState = (S, k) => (S.crew[k] ? 'la' : CREW[k].expert ? 'pays' : S.stage >= CREW[k].from ? 'pret' : 'plus_tard');
 export function hire(S, k) { if (S.land || crewState(S, k) !== 'pret') return err('type'); const can = canPay(S, CREW[k].cost); if (can.error) return can; S.credits -= CREW[k].cost; S.crew[k] = { lvl: 1 }; return { ok: true }; }
 export const canLead = (k, b) => CREW[k].cat.includes(BUILDINGS[b.type].cat) && !BUILDINGS[b.type].fixed;
 /** Confie un bâtiment à un responsable (id vide : le libère). Un responsable par bâtiment, un bâtiment par responsable. */
@@ -283,14 +284,14 @@ export function train(S, k) { const m = S.crew?.[k]; if (!m || m.lvl >= CREW_MAX
 const doneIn = (S, ch) => PROJECT_KEYS.filter((k) => PROJECTS[k].ch === ch && S.done.includes(k)).length;
 /** 'fini', 'cours', 'pret', ou 'ferme' avec la raison lisible. */
 export function projectState(S, id) {
-  const p = PROJECTS[id]; if (S.done.includes(id)) return 'fini'; if (p.ch === 'essais') return 'ferme'; if (S.project === id) return 'cours'; if (chapterLock(S, p.ch) || (p.after && !p.after.every((k) => S.done.includes(k)))) return 'ferme';
+  const p = PROJECTS[id]; if (S.done.includes(id)) return 'fini'; if (p.ch === 'essais' || p.ch === 'projets') return 'ferme'; /* les projets de pays sont remplacés par les centrales */ if (S.project === id) return 'cours'; if (chapterLock(S, p.ch) || (p.after && !p.after.every((k) => S.done.includes(k)))) return 'ferme';
   if (p.land && p.land !== 'france' && !S.partners[p.land]) return 'ferme'; return 'pret';
 }
 /** Ce qu'il reste à faire pour ouvrir un chapitre, ou null s'il est ouvert. */
 export function chapterLock(S, ch) {
   if (S.stage < 12) return { why: 'tokamak' }; if (ch === 'essais') return null; if (!S.done.includes('derniere')) return { why: 'derniere' }; if (ch === 'demontage') return null;
   if (!siteFree(S) && !SITE_KEYS.every((k) => S.sites[k])) return { why: 'demontage', n: DECOM_KEYS.filter((k) => !S.done.includes(k)).length }; if (ch === 'projets') return null;
-  const m = MISSIONS_FOR_CITIES - doneIn(S, 'projets'); if (m > 0) return { why: 'missions', n: m }; if (ch === 'villes') return null;
+  const m = MISSIONS_FOR_CITIES - doneIn(S, 'projets') - (S.nat?.done.length || 0); if (m > 0) return { why: 'missions', n: m }; if (ch === 'villes') return null;
   const c = CITIES_FOR_END - doneIn(S, 'villes'); return c > 0 ? { why: 'villes', n: c } : null;
 }
 /** Lance un projet. En changer garde de côté ce qui a déjà été livré et tenu. */

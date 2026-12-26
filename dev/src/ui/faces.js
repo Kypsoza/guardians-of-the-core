@@ -18,6 +18,13 @@ const CREW_FACES = {
   ravi: face({ bg: '#a9d9f5', skin: '#a9693f', suit: '#0b7d73', hair: mop('#1d1a26'), extra: '<path d="M28 41q8-5 16 0" fill="none" stroke="#1d1a26" stroke-width="3.6"/>' }),
   elena: face({ bg: '#e4d0f0', skin: '#f6cfae', suit: '#c8321f', back: long('#e6c65c'), hair: mop('#e6c65c') }),
   mei: face({ bg: '#ffd0dc', skin: '#f2c79c', suit: '#33415c', back: '<path d="M16 30c-1 14 0 20 3 24h34c3-4 4-10 3-24z" fill="#17141f"/>', hair: '<path d="M20 33c-2-26 34-26 32 0l-3-8H23z" fill="#17141f"/>', extra: '<path d="M50 34v8l-6 4" fill="none" stroke-width="3"/>' }),
+  li: face({ bg: '#ffd6c8', skin: '#f2c79c', suit: '#c8321f', hair: '<path d="M20 32c-2-25 34-25 32 0-6-5-9-9-10-12-4 6-14 8-22 12z" fill="#17141f"/><path d="M27 12h18" stroke="#f2c14e" stroke-width="4"/>' }),
+  kenji: face({ bg: '#e6ebf2', skin: '#efc39a', suit: '#46505f', hair: '<path d="M19 30l3-14 6 4 3-9 7 7 6-7 3 9 6-1-1 11c-8-6-24-6-33 0z" fill="#23202b"/>', extra: '<path d="M22 32h28v7H22z" fill="#7cc4e6"/>' }),
+  jisoo: face({ bg: '#c8f0e2', skin: '#f6d0a8', suit: '#1f3f63', back: '<path d="M16 30c-1 16 1 22 4 26h32c3-4 5-10 4-26z" fill="#4a2f2a"/>', hair: '<path d="M20 31c-1-24 33-24 32 0-10-4-22-4-32 0z" fill="#4a2f2a"/>', extra: '<circle cx="29" cy="35" r="5.500" fill="none"/><circle cx="43" cy="35" r="5.500" fill="none"/><path d="M35 34h2" fill="none"/>' }),
+  irina: face({ bg: '#d3e6f7', skin: '#f6d9bf', suit: '#3f7fae', back: long('#d9b36a'), hair: '<path d="M17 28c-2-22 40-22 38 0-4 3-34 3-38 0z" fill="#f4f1ea"/><path d="M17 28c10 4 28 4 38 0" fill="none"/>' }),
+  anjali: face({ bg: '#ffe2b0', skin: '#b5794c', suit: '#d8568a', back: '<path d="M16 30c-2 16 0 24 4 28h32c4-4 6-12 4-28z" fill="#1d1a26"/>', hair: '<path d="M20 33c-1-26 33-26 32 0-3-8-9-13-16-14-7 1-13 6-16 14z" fill="#1d1a26"/>', extra: '<circle cx="36" cy="27" r="1.800" fill="#c8321f" stroke="none"/>' }),
+  cole: face({ bg: '#e5dcc6', skin: '#e2a878', suit: '#3c5a9e', hair: '<path d="M12 26c8-3 40-3 48 0-2 4-46 4-48 0z" fill="#9a6b45"/><path d="M21 25c0-19 30-19 30 0z" fill="#b8855a"/>', extra: '<path d="M27 41c3-3 6-3 9-1 3-2 6-2 9 1-4 3-14 3-18 0z" fill="#7a4b2a"/>' }),
+  greta: face({ bg: '#cfe8cf', skin: '#f3c9a8', suit: '#ff8a3c', back: '<path d="M14 32c-2 14 2 18 6 18M58 32c2 14-2 18-6 18" fill="none" stroke="#e6b85c" stroke-width="7"/>', hair: `${mop('#e6b85c')}${helmet('#fff')}` }),
 };
 export const crewFace = (k) => CREW_FACES[k] || '';
 // Conseil : cinq habitants, un trait marquant chacun.

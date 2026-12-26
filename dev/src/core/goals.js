@@ -28,7 +28,7 @@ export const GOALS = [
   { id: 'sable', zone: 'sable', done: (S) => hasLand(S, 'sable') }, built('sabliere'), built('verrerie'), built('electronique'), signed('japon'), signed('coree'), stage(7),
   signed('usa'), built('ecole'), built('institut'), folk('savant', 4), stage(8), signed('chine'), signed('allemagne'), built('mine_niobium'), stage(9), built('mine_tungstene'), built('puits_gaz'), built('usine_he'), stage(10), stage(11), built('mine_lithium'), stage(12),
   aim('derniere', (S) => S.done.includes('derniere'), 'iter'), aim('demontage', (S) => siteFree(S) || SITE_KEYS.every((k) => S.sites[k]), 'iter'),
-  aim('projets', (S) => made(S, 'projets') >= MISSIONS_FOR_CITIES), built('assemblage'), built('fusion'), aim('villes', (S) => made(S, 'villes') >= CITIES_FOR_END), aim('releve', (S) => S.done.includes('releve')),
+  aim('projets', (S) => made(S, 'projets') + (S.nat?.done.length || 0) >= MISSIONS_FOR_CITIES), built('assemblage'), built('fusion'), aim('villes', (S) => made(S, 'villes') >= CITIES_FOR_END), aim('releve', (S) => S.done.includes('releve')),
 ];
 export function currentGoal(S) { while (S.goal < GOALS.length && GOALS[S.goal].done(S)) S.goal += 1; return GOALS[S.goal] || null; }
 
@@ -54,7 +54,7 @@ export function serviceFix(S, k) { const off = S.buildings.find((b) => def(b).se
 /** Centrale qui convient à ce moment de la partie : celle dont la ville produit déjà le combustible, sans dépasser ce qu'elle récolte. */
 export function plantFor(S) { const F = S.flow; const rich = (r, n) => F.r[r].cap > F.r[r].demand + n || S.stock[r] > 60 && F.r[r].cap > 0; if (S.stage >= 7 && rich('combustible', 0.3)) return 'nucleaire'; if (S.stage >= 6 && rich('gaz', 3)) return 'gaz'; if (S.stage >= 5 && rich('charbon', 3)) return 'centrale'; return 'biomasse'; }
 /** Produits dont la place est prise et que la ville n'utilise pas assez vite : leurs usines ralentissent. */
-export const fullOf = (S) => RES_KEYS.filter((r) => !RES[r].part && capFor(S, r) && S.stock[r] >= capFor(S, r) - 0.5 && S.flow.r[r].cap > S.flow.r[r].demand + 0.5);
+export const fullOf = (S) => RES_KEYS.filter((r) => { if (RES[r].part || S.flow.r[r].cap <= S.flow.r[r].demand + 0.5 || S.stock[r] < 0.5) return false; const top = capFor(S, r); return top > 0 && S.stock[r] >= top - 0.5; });
 /** Courant : une coupure tout de suite, un combustible qui manque, ou une ville qui vit surtout de l'achat. */
 function powerAlerts(S, F, A) {
   const P = F.power; const dry = Object.keys(P.dry)[0]; const trip = S.buildings.find((b) => b.trip); if (trip) A.push({ id: 'reacteur', big: true, n: 1, at: trip.id, fix: { idle: trip.id } });

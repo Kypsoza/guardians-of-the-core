@@ -8,6 +8,7 @@ import { levelCost } from './levels.js';
 import { newGrid, GROUPS } from './power.js';
 import { zoneOld } from './world.js';
 import { openIter } from './shots.js';
+import { PROJECTS } from './chapters.js';
 
 export const FORMAT = 'gotc-v5'; export const VERSION = 5;
 const DB = 'gotc-v5'; const LS = 'gotc5_';
@@ -61,6 +62,9 @@ export function migrate(S) { // ajoute ici chaque évolution de format, sans jam
   // 0.6.11 : les essais d'ITER deviennent des tirs. Un ancien essai en cours s'arrête, et ce qui lui avait été livré est remboursé.
   for (const id of ['continuite', 'matiere', 'coordination', 'derniere']) { const site = S.project === id ? S.site : S.shelf?.[id]?.site; if (!site) continue; for (const [r, q] of Object.entries(site)) S.credits += Math.round(q * RES[r].price); if (S.project === id) { S.project = null; S.site = {}; S.hold = 0; } else delete S.shelf[id]; }
   if (!S.iter && S.stage >= STAGES.length) { openIter(S); if (S.time > 60 && !S.done.includes('releve')) S.flags.tirs = true; }
+  // 0.6.12 : une centrale par pays remplace les huit projets. Les projets finis gardent leur avantage ; un projet commencé est remboursé.
+  for (const id of Object.keys(PROJECTS).filter((k) => PROJECTS[k].ch === 'projets')) { const on = S.project === id; const site = on ? S.site : S.shelf?.[id]?.site; if (!site) continue; for (const [r, q] of Object.entries(site)) S.credits += Math.round(q * RES[r].price); if (on) { S.project = null; S.site = {}; S.hold = 0; } else delete S.shelf[id]; }
+  if (!S.nat && S.stage >= STAGES.length) { S.nat = { now: null, at: {}, done: [], gifts: {}, convoy: null, trips: 0 }; if (S.time > 60 && (S.done.includes('d_terrain') || Object.keys(S.sites).length)) S.flags.pays = true; }
   return attachAll(S);
 }
 /** Compare deux révisions : 'same', 'left', 'right' (la plus récente contient l'autre) ou 'conflict' (les deux ont évolué). */
