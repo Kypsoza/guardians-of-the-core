@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as C from '../src/core/commands.js';
 import * as E from '../src/core/economy.js';
 import { BUILDINGS, N, STAGES, SITE } from '../src/core/data.js';
-import { suggest, terrain, field, key, around, wideOf, railError, railKinds, zoneOpen, ZONES } from '../src/core/world.js';
+import { suggest, terrain, field, key, around, wideOf, tallOf, railError, railKinds, zoneOpen, ZONES } from '../src/core/world.js';
 import { MAP_KEYS, mapOf, seedFor, threeBoons, BOONS, byThePort } from '../src/core/maps.js';
 import { linesOf, editLine, settleLines, riders, lackOf, LINES, BACK } from '../src/core/transit.js';
 import * as M from '../src/core/mayors.js';
@@ -14,7 +14,7 @@ import { sumUp, verdictOf } from '../src/core/measure.js';
 const rich = (seed = 7) => { const S = C.newGame({ village: true, seed }); S.relief = 1e9; S.credits = 1e7; S.pr = 1e5; S.stage = 8; S.prep = null; for (let z = 0; z < ZONES; z += 1) if (zoneOpen(S, z)) C.buyZone(S, z); for (const r of Object.keys(S.stock)) S.stock[r] = 5000; return S; };
 const add = (S, type, c, r) => { const p = suggest(S, type, c, r); assert.ok(p, type); const x = C.build(S, type, p.c, p.r); assert.ok(x.ok, `${type} ${JSON.stringify(x)}`); C.pave(S, x.b); return x.b; };
 const span = (S, a, b) => { // chemin le plus court, sans passer par le chantier
-  const from = new Map(); const q = []; for (const [c, r] of around(a.c, a.r, wideOf(a))) if (!railError(S, c, r)) { from.set(key(c, r), -1); q.push(key(c, r)); } const goal = new Set(around(b.c, b.r, wideOf(b)).map(([c, r]) => key(c, r)));
+  const from = new Map(); const q = []; for (const [c, r] of around(a.c, a.r, wideOf(a), tallOf(a))) if (!railError(S, c, r)) { from.set(key(c, r), -1); q.push(key(c, r)); } const goal = new Set(around(b.c, b.r, wideOf(b), tallOf(b)).map(([c, r]) => key(c, r)));
   for (const k of q) { if (goal.has(k)) { const p = []; for (let x = k; x !== -1; x = from.get(x)) p.push([x % N, Math.floor(x / N)]); return p; } for (const n of [k + 1, k - 1, k + N, k - N]) if (!from.has(n) && !railError(S, n % N, Math.floor(n / N))) { from.set(n, k); q.push(n); } } return null;
 };
 

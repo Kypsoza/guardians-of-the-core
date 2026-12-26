@@ -1,4 +1,4 @@
-// Page de recherche : six arbres. On descend dans l'arbre, une découverte à la fois.
+// Page de recherche : dix arbres. On descend dans l'arbre, une découverte à la fois.
 import { TECHS, BRANCHES, STAGES, PROGRAMS, PROGRAMS_FROM } from '../core/data.js';
 import * as R from '../core/research.js';
 import * as C from '../core/commands.js';
@@ -7,7 +7,7 @@ import { ic } from './icons.js';
 import { btn, bar, fmtTime } from './panels.js';
 import { effects } from './life.js';
 
-const ICON = { ind1: 'usine', ind2: 'usine', ind3: 'usine', aut1: 'convoi', aut2: 'convoi', aut3: 'gear', robots: 'gear', compagnons: 'o', alliages: 'alliage', en1: 'lune', en2: 'courant', en3: 'home', turbines: 'vent', sobriete: 'home2', supra: 'courant', env1: 'air', env2: 'eau', env3: 'air', filtres: 'air', tri2: 'dechets', foret2: 'tree', pluie: 'eau', hab1: 'pop', hab2: 'repas', hab3: 'shop', hab4: 'home4', familles: 'home3', affaires: 'credits', sci1: 'research', sci2: 'research', sci3: 'research', methode: 'livre', quantique1: 'quantique', ouverte: 'savoirs', com1: 'gift', com2: 'etoile', com3: 'stock', luxe: 'trophy', volume: 'stock' };
+const ICON = { ind1: 'usine', ind2: 'usine', ind3: 'usine', aut1: 'convoi', aut2: 'convoi', aut3: 'gear', robots: 'gear', compagnons: 'o', alliages: 'alliage', en1: 'lune', en2: 'courant', en3: 'home', turbines: 'vent', sobriete: 'home2', supra: 'courant', env1: 'air', env2: 'eau', env3: 'air', filtres: 'air', tri2: 'dechets', foret2: 'tree', pluie: 'eau', hab1: 'pop', hab2: 'repas', hab3: 'shop', hab4: 'home4', familles: 'home3', affaires: 'credits', sci1: 'research', sci2: 'research', sci3: 'research', methode: 'livre', quantique1: 'quantique', ouverte: 'savoirs', com1: 'gift', com2: 'etoile', com3: 'stock', luxe: 'trophy', volume: 'stock', filon: 'fer', toits_sol: 'soleil', chaleur_terre: 'canicule', large: 'vent', eau_cycle: 'eau', recyclage: 'dechets', meteo: 'mistral', tr1: 'bus', tr2: 'convoi', tr3: 'credits', deux_contrats: 'gift', tr_elec: 'batterie', tr_vite: 'fast', tr4: 'gare', cu1: 'fete', cu2: 'musee', cu3: 'visite', festival: 'fete', patrimoine: 'hall', cu4: 'monde', sa1: 'sante', sa2: 'pop', biotechno: 'medicaments', sa3: 'sante', sa4: 'sante', bat1: 'livre', beton2: 'beton', bois_maisons: 'bois', toits_verts: 'tree', bat3: 'convoi', bat4: 'home3' };
 const parents = (k) => [TECHS[k].after].flat().filter(Boolean); const depth = (k) => (parents(k).length ? 1 + Math.max(...parents(k).map(depth)) : 0);
 /** Place de chaque découverte : colonne choisie, ligne selon la profondeur, décalée si la case est prise. */
 const layouts = {};

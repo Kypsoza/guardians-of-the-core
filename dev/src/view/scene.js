@@ -6,10 +6,11 @@ import { kindAt as hoodStyle } from '../core/gaps.js';
 import { CELL_MAX } from '../core/shots.js';
 import * as THREE from 'three';
 import { N, SITE, FERTILE, BUILDINGS, STAGES, stageAt, PREP, OFF, ZONE, LANDS } from '../core/data.js';
-import { terrain, field, soilOf, key, inside, placeError, occupancy, around, roadError, railError, railKinds, mine, owns, zoneAt, zoneBox, zoneOpen, riverEdge, ZONES, wideOf, spanOf, shoreOf } from '../core/world.js';
+import { terrain, field, soilOf, key, inside, placeError, occupancy, around, roadError, railError, railKinds, mine, owns, zoneAt, zoneBox, zoneOpen, riverEdge, ZONES, wideOf, tallOf, areaOf, sideOf, network, PLOTS } from '../core/world.js';
 import { airOf, awaited } from '../core/economy.js';
 import { SEASONS, seasonOf } from '../core/chapters.js';
 import { Shape, unpack, lights } from './geo.js';
+import { need } from './late.js';
 import { hourOf, windOf } from '../core/power.js';
 import { createTraffic, tracks } from './traffic.js';
 import { mapOf } from '../core/maps.js';
@@ -21,7 +22,7 @@ import { natPart } from '../core/nations.js';
 const T = 2; const HALF = (N * T) / 2;
 export const wx = (c) => c * T - HALF; // bord ouest de la case
 const mid = (c) => wx(c) + T / 2;
-const center = (b) => [wx(b.c) + wideOf(b), wx(b.r) + wideOf(b)];
+const center = (b) => [wx(b.c) + wideOf(b), wx(b.r) + tallOf(b)];
 const hash = (a, b, s = 0) => { let h = (a * 374761393 + b * 668265263 + s * 974711) >>> 0; h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 const smooth = (a, b, t) => { const x = Math.min(1, Math.max(0, (t - a) / (b - a))); return x * x * (3 - 2 * x); };
 const noise = (x, y, s) => { const i = Math.floor(x); const j = Math.floor(y); const u = smooth(0, 1, x - i); const v = smooth(0, 1, y - j); return (hash(i, j, s) * (1 - u) + hash(i + 1, j, s) * u) * (1 - v) + (hash(i, j + 1, s) * (1 - u) + hash(i + 1, j + 1, s) * u) * v; };
@@ -210,7 +211,7 @@ export function createScene(host, models, hooks = {}) {
   const ROCK = { pierre: ['nat/Rock_3_A_Color1', { w: 2 }], fer: ['nat/Rock_3_K_Color1', { w: 1.9 }, 'res/Iron_Nuggets', { w: 0.8 }], cuivre: ['p/orecu', { s: 1.7 }], charbon: ['p/orech', { s: 1.7 }], sable: ['p/dune', { s: 1.6 }], gaz: ['p/vent', { s: 1.6 }], uranium: ['p/oreur', { s: 1.7 }], bauxite: ['p/oreba', { s: 1.7 }], lithium: ['p/oreli', { s: 1.7 }], niobium: ['p/orenb', { s: 1.7 }], tungstene: ['p/orew', { s: 1.7 }] };
   function drawDecor() {
     const dry = place0() === 'desert'; const TALL = S.land === 'usa' || dry ? 'p/cactus' : S.land === 'japon' || S.land === 'coree' ? 'p/cherry' : 'p/cypress';
-    const list = []; const occ = occupancy(S); const roads = new Set(S.roads); const land = terrain(S.seed); if (ghost) for (let y = 0; y < ghost.w; y += 1) for (let x = 0; x < ghost.w; x += 1) occ.set(key(ghost.c + x, ghost.r + y), -1);
+    const list = []; const occ = occupancy(S); const roads = new Set(S.roads); const land = terrain(S.seed); if (ghost) for (let y = 0; y < ghost.h; y += 1) for (let x = 0; x < ghost.w; x += 1) occ.set(key(ghost.c + x, ghost.r + y), -1);
     const busy = (c, r) => !inside(c, r) || occ.has(key(c, r)) || roads.has(key(c, r)) || (!vague() && c >= SITE.c - 0 && r >= SITE.r && c < SITE.c + SITE.size && r < SITE.r + SITE.size);
     const [x0, z0, x1, z1] = bounds.map((v) => (v + HALF) / T); const beyond = (c, r) => c < x0 - 14 || r < z0 - 14 || c > x1 + 14 || r > z1 + 14; // trop loin de la ville : rien à dessiner
     const put = (m, c, r, o, j = 0.45) => list.push([m, mid(c) + (hash(c, r, 1) - 0.5) * 2 * j, mid(r) + (hash(c, r, 2) - 0.5) * 2 * j, { rot: hash(c, r, 4) * 6.3, ...o }]);
@@ -378,7 +379,7 @@ export function createScene(host, models, hooks = {}) {
     sky2.geometry.setDrawRange(0, n); P.needsUpdate = true;
   }
   let convoyAt = 0; const trips = []; const people = []; const puffs = []; let roadSet = new Set(); let tripClock = 0;
-  const doorOf = (b) => { for (const [x, y] of around(b.c, b.r, wideOf(b))) if (roadSet.has(key(x, y))) return key(x, y); return -1; };
+  const doorOf = (b) => { for (const [x, y] of around(b.c, b.r, wideOf(b), tallOf(b))) if (roadSet.has(key(x, y))) return key(x, y); return -1; };
   function path(a, b) { if (a < 0 || b < 0) return null; const from = new Map([[a, -1]]); const q = [a]; for (let i = 0; i < q.length; i += 1) { const k = q[i]; if (k === b) { const out = []; let p = k; while (p !== -1) { out.unshift(p); p = from.get(p); } return out; } const x = k % N; const y = (k - x) / N; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nk = key(x + dx, y + dy); if (inside(x + dx, y + dy) && roadSet.has(nk) && !from.has(nk)) { from.set(nk, k); q.push(nk); } } } return null; }
   const TRUCK = { pierre: 'car/truck', bois: 'car/truck-flat', fer: 'car/truck', ble: 'car/tractor', repas: 'car/van', mobilier: 'car/delivery', beton: 'car/garbage-truck', acier: 'car/truck-flat', poutre: 'car/truck-flat', fibres: 'car/tractor', vetements: 'car/delivery', electronique: 'car/van', silicium: 'car/delivery', outils: 'car/van' };
   /** Habitants qui s'arrêtent : marché, parc, école, monument. Ils se balancent sur place, tournés vers le centre. */
@@ -399,12 +400,12 @@ export function createScene(host, models, hooks = {}) {
   let spun = 0; let gust = 2; const E3 = new THREE.Euler(); const puffMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.3, depthWrite: false }); const STREAKS = 14; let breeze = null; const waft = Array.from({ length: STREAKS }, () => [Math.random(), Math.random(), 0.7 + Math.random() * 0.6, Math.random()]);
   function windy(dt, live) {
     const force = windOf(S); gust += (force - gust) * Math.min(1, dt * 0.4); if (live) spun -= dt * (0.5 + gust * 0.75); const mills = S.buildings.filter((b) => b.type === 'eolienne'); if (ghost?.type === 'eolienne') mills.push({ ...ghost, id: 0 });
-    if (mills.length) { const k = mover('p/rotor', 90); for (const b of mills) { if (k.n >= k.max || (ghost?.id && ghost.id === b.id)) continue; const [x, z] = b.id ? center(b) : [wx(b.c) + 2, wx(b.r) + 2]; const s = entities.get(b.id)?.scale ?? 1; Q.setFromEuler(E3.set(0, 0, b.far || b.paused ? 0.4 : spun + b.id * 0.7)); k.m.setMatrixAt(k.n, M.compose(V.set(x, 6.62 * s + (b.id ? 0 : 0.18), z + 0.42), Q, W.set(s, s, s))); k.n += 1; } }
+    if (mills.length) { const k = mover('p/rotor', 90); for (const b of mills) { if (k.n >= k.max || (ghost?.id && ghost.id === b.id)) continue; const [x, z] = center(b); const s = entities.get(b.id)?.scale ?? 1; Q.setFromEuler(E3.set(0, 0, b.far || b.paused ? 0.4 : spun + b.id * 0.7)); k.m.setMatrixAt(k.n, M.compose(V.set(x, 6.62 * s + (b.id ? 0 : 0.18), z + 0.42), Q, W.set(s, s, s))); k.n += 1; } }
     const show = mills.length > 0 && !quality.low && !hooks.calm?.() && cam.d < 110; if (!show) { if (breeze) breeze.visible = false; return; } if (!breeze) { breeze = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 0.07).rotateX(-Math.PI / 2), puffMat, STREAKS); breeze.frustumCulled = false; breeze.renderOrder = 4; scene.add(breeze); }
     breeze.visible = true; const n = [0, 5, 9, 14][force]; const w = cam.d * 1.2; for (let i = 0; i < n; i += 1) { const f = waft[i]; if (live) { f[0] += (dt * gust * 3.2 * f[2]) / w; f[3] += dt; if (f[0] > 1) { f[0] -= 1; f[1] = Math.random(); } } const x = (((f[0] * w - cam.x) % w) + w) % w; const z = (((f[1] * w - cam.z) % w) + w) % w; const e = Math.sin(Math.PI * (x / w)); Q.identity(); breeze.setMatrixAt(i, M.compose(V.set(cam.x + x - w / 2, 2.6 + f[2] * 2.2 + Math.sin(f[3] * 1.3 + i) * 0.35, cam.z + z - w / 2 + Math.sin(f[3] + i) * 0.4), Q, W.set((1.4 + gust * 1.1) * e, 1, e))); } breeze.count = n; breeze.instanceMatrix.needsUpdate = true;
   }
   function animate(dt, now, live) {
-    for (const k of movers.values()) k.n = 0; windy(dt, live); daylight(dt);
+    for (const k of movers.values()) k.n = 0; drawCat(now); windy(dt, live); daylight(dt);
     sail(dt, now, live); weather(dt, now, live); if (!quality.low && hooks.decor?.() !== false) gather(now); traffic.tick(dt, now, live, { low: quality.low, calm: hooks.calm?.(), cam, decor: hooks.decor?.() !== false });
     if (live) { tripClock -= dt; const max = Math.min(quality.low ? 6 : 12, 2 + Math.floor(S.buildings.length / 2)); if (tripClock <= 0 && trips.length < max) { tripClock = 1.1; newTrip(); } }
     if (S.paid && S.prep <= 2) { const a = now * 0.0003; for (const [r, d, m] of [[3.6, 0, 'car/tractor-shovel'], [2, 2.4, 'car/truck']]) putMover(m, siteAt[0] + Math.cos(a + d) * r, 0.12, siteAt[1] + Math.sin(a + d) * r, -a - d, 0.8 / models[m].s[0], 12); } // engins au travail
@@ -475,9 +476,14 @@ export function createScene(host, models, hooks = {}) {
   }
   function drawAccess() { drawDeep(); // bords possibles des bâtiments qui attendent une route
     if (pathMesh) { scene.remove(pathMesh); pathMesh.geometry.dispose(); pathMesh = null; } if (!lay || lay === 'lots') return; const s = new Shape(); const occ = occupancy(S); let n = 0;
+    if (lay === 'field') { // la terre que cette ferme peut semer : orange (pauvre), jaune, puis vert (riche)
+      const b = S.buildings.find((x) => x.id === farm); if (!b) return; const f = field(S.seed, 'champ'); const roads = network(S.roads); const R = PLOTS.reach; const q = new THREE.Color(); const [lo, mid, hi] = [0xff8a2c, 0xffe14d, 0x1fae4b].map((x) => new THREE.Color(x)); const w = T - 0.14;
+      for (let r = b.r - R; r < b.r + tallOf(b) + R; r += 1) for (let c = b.c - R; c < b.c + wideOf(b) + R; c += 1) { if (!inside(c, r)) continue; const k = key(c, r); if (!f[k] || occ.has(k) || roads.has(k) || !mine(S, c, r)) continue; const v = (f[k] - FERTILE.low) / (FERTILE.high - FERTILE.low); if (v < 0.5) q.lerpColors(lo, mid, v * 2); else q.lerpColors(mid, hi, v * 2 - 1); const x = wx(c) + 0.07; const z = wx(r) + 0.07; s.quad([x, 0.14, z + w], [x + w, 0.14, z + w], [x + w, 0.14, z], [x, 0.14, z], q.getHex()); n += 1; }
+      if (n) { pathMesh = new THREE.Mesh(s.geometry(), airMat); scene.add(pathMesh); } return;
+    }
     if (LINES[lay]) { // là où une ligne peut toucher ses arrêts
-      for (const b of S.buildings) if (b.type === LINES[lay].stop) for (const [c, r] of around(b.c, b.r, wideOf(b))) { const k = key(c, r); if (lay === 'tram' ? !roadSet.has(k) || S.trams.includes(k) : S.rails.includes(k) || railError(S, c, r)) continue; const x = wx(c) + 0.15; const z = wx(r) + 0.15; const w = T - 0.3; s.quad([x, 0.13, z + w], [x + w, 0.13, z + w], [x + w, 0.13, z], [x, 0.13, z], 0xffffff); n += 1; }
-    } else for (const b of S.buildings) if (b.far) for (const [c, r] of around(b.c, b.r, wideOf(b))) if (!roadError(S, c, r, occ) && !roadSet.has(key(c, r))) { const x = wx(c) + 0.15; const z = wx(r) + 0.15; const w = T - 0.3; s.quad([x, 0.13, z + w], [x + w, 0.13, z + w], [x + w, 0.13, z], [x, 0.13, z], 0xffffff); n += 1; }
+      for (const b of S.buildings) if (b.type === LINES[lay].stop) for (const [c, r] of around(b.c, b.r, wideOf(b), tallOf(b))) { const k = key(c, r); if (lay === 'tram' ? !roadSet.has(k) || S.trams.includes(k) : S.rails.includes(k) || railError(S, c, r)) continue; const x = wx(c) + 0.15; const z = wx(r) + 0.15; const w = T - 0.3; s.quad([x, 0.13, z + w], [x + w, 0.13, z + w], [x + w, 0.13, z], [x, 0.13, z], 0xffffff); n += 1; }
+    } else for (const b of S.buildings) if (b.far) for (const [c, r] of around(b.c, b.r, wideOf(b), tallOf(b))) if (!roadError(S, c, r, occ) && !roadSet.has(key(c, r))) { const x = wx(c) + 0.15; const z = wx(r) + 0.15; const w = T - 0.3; s.quad([x, 0.13, z + w], [x + w, 0.13, z + w], [x + w, 0.13, z], [x, 0.13, z], 0xffffff); n += 1; }
     if (n) { pathMesh = new THREE.Mesh(s.geometry(), zoneMat); scene.add(pathMesh); }
   }
   // Quartiers dessinés : une nappe verte pendant le dessin, à peine visible ensuite, là où il reste de la place.
@@ -486,16 +492,16 @@ export function createScene(host, models, hooks = {}) {
     if (lotMesh) { scene.remove(lotMesh); lotMesh.geometry.dispose(); lotMesh = null; } const full = lay === 'lots'; if (!(S.lots.length || box)) return; const occ = full ? null : occupancy(S); lotMat.opacity = full ? 0.5 : 0.17; const s = new Shape(); if (box) { const [a, b, c, r] = box; const x = wx(a); const z = wx(b); const w = (c - a + 1) * T; const h = (r - b + 1) * T; s.quad([x, 0.17, z + h], [x + w, 0.17, z + h], [x + w, 0.17, z], [x, 0.17, z], 0xffffff); }
     for (const k of S.lots) { if (occ?.has(k)) continue; const x = wx(k % N) + 0.06; const z = wx(Math.floor(k / N)) + 0.06; const w = T - 0.12; s.quad([x, 0.15, z + w], [x + w, 0.15, z + w], [x + w, 0.15, z], [x, 0.15, z], 0xffffff); } lotMesh = new THREE.Mesh(s.geometry(), lotMat); scene.add(lotMesh);
   }
-  function setPen(on, what = on) { pen = on; lay = what; drawLots(); drag.stroke = null; drawAccess(); }
+  let farm = 0; function setPen(on, what = on, id = 0) { pen = on; lay = what; farm = id; drawLots(); drag.stroke = null; drawAccess(); }
   /** Un ouvrage du bord de l'eau se tourne vers la rivière. */
-  const facing = (b, c = b.c, r = b.r) => (BUILDINGS[b.type].shore ? { ...b, side: shoreOf(S.seed, c, r, wideOf(b)) || 1 } : b);
-  function setGhost(g) { // { type, c, r, id } ou null
-    const same = g && ghost && g.type === ghost.type; ghost = g ? { ...g, w: spanOf(S, g.type, g.id) } : null; tile.visible = !!g;
+  const facing = (b, c = b.c, r = b.r) => (BUILDINGS[b.type].shore ? { ...b, side: sideOf(S.seed, { ...b, c, r }) } : b);
+  function setGhost(g) { // { type, c, r, id, turn, size } ou null
+    const same = g && ghost && g.type === ghost.type; const box = g && areaOf(S, g.type, g.id, g.turn, g.size); ghost = g ? { ...g, w: box[0], h: box[1] } : null; tile.visible = !!g;
     if (zoneMesh && !same) { scene.remove(zoneMesh); zoneMesh.geometry.dispose(); zoneMesh = null; } entities.delete('ghost');
     for (const e of entities.values()) if (e.id) e.hide = !!g?.id && e.id === g.id;
     if (g) {
-      const why = placeError(S, g.type, g.c, g.r, g.id); ghost.why = why; const w = ghost.w; const x = wx(g.c) + w; const z = wx(g.r) + w; tile.scale.set(w / 2, 1, w / 2); tile.position.x = x; tile.position.z = z; tile.material.color.set(why ? 0xf0503c : 0x35c46a);
-      const src = g.id ? S.buildings.find((b) => b.id === g.id) : { id: S.nextId, type: g.type, lvl: 1, act: 1, w }; entities.set('ghost', { x, z, list: parts(facing(src, g.c, g.r)), lift: 0.18 });
+      const why = placeError(S, g.type, g.c, g.r, g.id, undefined, box); ghost.why = why; const { w, h } = ghost; const x = wx(g.c) + w; const z = wx(g.r) + h; tile.scale.set(w / 2, 1, h / 2); tile.position.x = x; tile.position.z = z; tile.material.color.set(why ? 0xf0503c : 0x35c46a);
+      const src = { ...(g.id ? S.buildings.find((b) => b.id === g.id) : { id: S.nextId, type: g.type, lvl: 1, act: 1, ...(BUILDINGS[g.type].plots ? { plots: [] } : {}), ...(BUILDINGS[g.type].expo ? { raw: 1 } : {}) }), w, h, c: g.c, r: g.r }; const list = parts(facing(src)); for (const p of list) need(models, p[0]); entities.set('ghost', { x, z, list, lift: 0.18 });
       const kind = soilOf(g.type); if (kind && !zoneMesh) { // le sol dont ce bâtiment a besoin : orange (peu), jaune, puis vert (beaucoup) ; ailleurs rien
         const s = new Shape(); const from = new THREE.Color(0xff8a2c); const mid = new THREE.Color(0xffe14d); const to = new THREE.Color(0x1fae4b); const q = new THREE.Color(); const m = 0.05;
         field(S.seed, kind).forEach((v, i) => { const c = i % N; const r = (i - c) / N; if (!v || !mine(S, c, r)) return; const x = (v - FERTILE.low) / (FERTILE.high - FERTILE.low); if (x < 0.5) q.lerpColors(from, mid, x * 2); else q.lerpColors(mid, to, x * 2 - 1); const cx = wx(c); const cz = wx(r); s.quad([cx + m, 0.13, cz + T - m], [cx + T - m, 0.13, cz + T - m], [cx + T - m, 0.13, cz + m], [cx + m, 0.13, cz + m], q.getHex()); });
@@ -521,7 +527,7 @@ export function createScene(host, models, hooks = {}) {
     scene.fog.near = Math.max(70, cam.d); scene.fog.far = Math.max(150, cam.d + 90); // vue d'ensemble : la brume recule avec la caméra
     labels.classList.toggle('far', cam.d > 58);
     for (const t of tags.values()) t.on = false;
-    if (!ghost && hooks.tagOf) for (const b of S.buildings) { const h = hooks.tagOf(b); if (h) { const [x, z] = center(b); const t = tag(b.id, h.cls, h.html); place(t.el, x, BUILDINGS[b.type].monument ? 5.2 : wideOf(b) > 2 ? 4.2 : 2.9, z); } }
+    if (!ghost && hooks.tagOf) for (const b of S.buildings) { const h = hooks.tagOf(b); if (h) { const [x, z] = center(b); const t = tag(b.id, h.cls, h.html); place(t.el, x, BUILDINGS[b.type].monument ? 5.2 : wideOf(b) > 2 ? 4.2 : wideOf(b) < 2 ? 2.1 : 2.9, z); } }
     const bx = (bounds[0] + bounds[2]) / 2; const bz = (bounds[1] + bounds[3]) / 2; if (!ghost && !lay && hooks.zoneTag) for (let z = 0; z < ZONES; z += 1) if (zoneOpen(S, z)) { const h = hooks.zoneTag(z); if (!h) break; const [c, r] = zoneBox(z); const t = tag(`z${z}`, h.cls, h.html); const k = 0.76; /* étiquette rapprochée de la ville, pour rester à l'écran */ place(t.el, bx + (wx(c + ZONE / 2) - bx) * k, 1, bz + (wx(r + ZONE / 2) - bz) * k); }
     const wait = !ghost && !lay && hooks.lotTag?.(); if (wait) { const t = tag('lots', 'lots', wait.html); place(t.el, wx(wait.c) + T, 1.2, wx(wait.r) + T); }
     for (const [id, t] of tags) if (!t.on) { t.el.remove(); tags.delete(id); }
@@ -533,15 +539,22 @@ export function createScene(host, models, hooks = {}) {
   const anims = new Map(); let sig = '';
   function pop(id, kind = 'pop') { anims.set(id, { t: 0, kind }); }
   const styleNow = () => S.land || S.root?.style || S.style || ''; /** Une maison prend le style du pays choisi, sinon celui de la spécialité de son quartier. */
-  const homeStyle = (b) => (b.act ? styleNow() || hoodStyle(S, b) : ''); const lookKey = (b) => `${b.lvl}${b.act || ''}${b.size || ''}${homeStyle(b)}`;
+  const homeStyle = (b) => (b.act ? styleNow() || hoodStyle(S, b) : ''); const lookKey = (b) => `${b.lvl}${b.act || ''}${b.size || ''}${b.raw ? `r${b.raw}` : ''}${b.plots?.length ?? ''}${b.plots?.at(-1) ?? ''}${homeStyle(b)}`;
   /** Pièces d'un bâtiment, avec les maisons au style du pays, ou à celui choisi pour Cadarache. */
-  function dressed(b) { const l = parts(facing(b)); const k = homeStyle(b); if (!k) return l; return l.map(([m, ...o]) => { if (!isHome(m)) return [m, ...o]; const name = `${m}~${k}`; if (!models[name]) { const g = lights(styledHome(m, k).geometry()); g.computeBoundingBox(); const s = new THREE.Vector3(); g.boundingBox.getSize(s); models[name] = { g, s: [s.x, s.y, s.z] }; } return [name, ...o]; }); }
+  function dressed(b) { const l = parts(facing(b)); for (const p of l) need(models, p[0]); const k = homeStyle(b); if (!k) return l; return l.map(([m, ...o]) => { if (!isHome(m)) return [m, ...o]; const name = `${m}~${k}`; if (!models[name]) { const g = lights(styledHome(m, k).geometry()); g.computeBoundingBox(); const s = new THREE.Vector3(); g.boundingBox.getSize(s); models[name] = { g, s: [s.x, s.y, s.z] }; } return [name, ...o]; }); }
+  /** Le bâtiment, plus ce qui l'entoure : ses champs, ou les souches laissées par les bûcherons. */
+  function full(b) {
+    const l = dressed(b); const [x, z] = center(b);
+    if (b.plots?.length) for (const k of b.plots) { const c = k % N; const r = (k - c) / N; const m = `p/f_${b.type === 'ferme' ? 'ble' : 'fib'}${(c + r) % 2}`; need(models, m); l.push([m, mid(c) - x, mid(r) - z, { s: 1, y: -0.08 }]); }
+    if (b.trees != null && !S.land) { need(models, 'p/stump'); const occ = occupancy(S); const roads = new Set(S.roads); const land = terrain(S.seed); let n = 0; for (let r = b.r - 2; r < b.r + tallOf(b) + 2; r += 1) for (let c = b.c - 2; c < b.c + wideOf(b) + 2; c += 1) { if (!inside(c, r) || land[key(c, r)] !== 'foret' || occ.has(key(c, r)) || roads.has(key(c, r)) || hash(c, r, 55) > 0.62) continue; if ((n += 1) > 7) break; l.push(['p/stump', mid(c) - x + (hash(c, r, 3) - 0.5), mid(r) - z + (hash(c, r, 8) - 0.5), { s: 1, y: -0.1, rot: hash(c, r, 4) * 6 }]); } }
+    return l;
+  }
   function sync(force = false) {
     if (!S) return; const lk = `${S.seed}|${S.zones.length}|${seasonNow()}|${vague()}`; const grown = lk !== landKey; if (grown) { landKey = lk; frameZones(); drawLand(); } const st = drawSite(); const rails = drawTracks(); const r = drawRoads() || rails || grown || (st && vague()); if (r) roadSet = new Set(S.roads);
     const s = S.buildings.map((b) => `${b.id}${b.type}${b.c},${b.r},${lookKey(b)}`).join('|'); if (!force && !r && s === sig) { if (st) gl.shadowMap.needsUpdate = true; return; }
     if (sig) for (const b of S.buildings) { const o = entities.get(b.id); if (!o) pop(b.id, 'new'); else if (o.look !== lookKey(b)) pop(b.id); }
     sig = s; for (const [id, e] of [...entities]) if (e.id && !S.buildings.some((b) => b.id === id)) entities.delete(id);
-    for (const b of S.buildings) { const [x, z] = center(b); entities.set(b.id, { id: b.id, x, z, look: lookKey(b), off: entities.get(b.id)?.off, list: ghost?.id === b.id ? [] : dressed(b), scale: entities.get(b.id)?.scale }); }
+    for (const b of S.buildings) { const [x, z] = center(b); entities.set(b.id, { id: b.id, x, z, look: lookKey(b), off: entities.get(b.id)?.off, list: ghost?.id === b.id ? [] : full(b), scale: entities.get(b.id)?.scale }); }
     drawDecor(); layout(); drawAccess(); drawLots();
   }
   function setState(next) { S = next; sig = ''; roadKey = ''; trackKey = ''; siteKey = ''; entities.clear(); trips.length = 0; people.length = 0; boat.dir = 0; boat.rest = 6; boat.x = null; farKey = '-'; ghost = null; pen = false; lay = false; tile.visible = false; selected = 0; roadSet = new Set(S.roads); landKey = ''; sync(true); sig ||= '-'; }
@@ -561,18 +574,25 @@ export function createScene(host, models, hooks = {}) {
   const ray = new THREE.Raycaster(); const ndc = new THREE.Vector2();
   function ground(px, py, y = 0) { const b = gl.domElement.getBoundingClientRect(); ndc.set(((px - b.left) / b.width) * 2 - 1, 1 - ((py - b.top) / b.height) * 2); ray.setFromCamera(ndc, camera); const o = ray.ray.origin; const d = ray.ray.direction; const t = (y - o.y) / d.y; return [o.x + d.x * t, o.z + d.z * t]; }
   const cellAt = (px, py, y) => { const [x, z] = ground(px, py, y); return [Math.floor((x + HALF) / T), Math.floor((z + HALF) / T)]; };
-  function pick(px, py) { const occ = occupancy(S); for (const y of [1.7, 0.9, 0]) { const [c, r] = cellAt(px, py, y); if (!inside(c, r)) continue; const id = occ.get(key(c, r)); if (id > 0) return { id }; if (c >= SITE.c && r >= SITE.r && c < SITE.c + SITE.size && r < SITE.r + SITE.size) return { site: true }; } const [c, r] = cellAt(px, py, 0); const z = zoneAt(c, r); if (zoneOpen(S, z)) return { zone: z }; const k = inside(c, r) && mine(S, c, r) ? terrain(S.seed)[key(c, r)] : 'herbe'; return inside(c, r) && S.lots.includes(key(c, r)) ? { lot: true, at: key(c, r) } : /herbe|eau|champ|roc/.test(k) ? {} : { land: k }; }
+  /** Le chat perdu : toujours au même endroit pendant qu'on le cherche, au bord d'un bâtiment. */
+  let catKey = -1; let catAt = null; function stray() {
+    if (!S.cat || S.land) { catKey = -1; return null; } if (catKey === S.cat.n) return catAt; catKey = S.cat.n; const occ = occupancy(S); const roads = network(S.roads); const l = S.buildings.filter((b) => !b.far && !BUILDINGS[b.type].monument);
+    for (let i = 0; i < l.length; i += 1) { const b = l[(S.cat.n + i * 7) % l.length]; const free = around(b.c, b.r, wideOf(b), tallOf(b)).filter(([c, r]) => inside(c, r) && mine(S, c, r) && !occ.has(key(c, r)) && !roads.has(key(c, r)) && !['eau', 'roc'].includes(terrain(S.seed)[key(c, r)]) && (c >= b.c + wideOf(b) || r >= b.r + tallOf(b)) && [1, 2, 3].every((n) => !occ.has(key(c + n, r + n)))); if (free.length) { const [c, r] = free[S.cat.n % free.length]; return (catAt = [wx(c) + T / 2, wx(r) + T / 2]); } }
+    return (catAt = [wx(OFF + 11) + 1, wx(OFF + 11) + 1]);
+  }
+  function drawCat(now) { const at = stray(); if (!at) return; need(models, 'p/cat'); const k = mover('p/cat', 1); Q.setFromEuler(E3.set(0, 0.8 + Math.sin(now * 0.0006) * 0.7, 0)); const hop = Math.max(0, Math.sin(now * 0.0021)) ** 8 * 0.25; k.m.setMatrixAt(0, M.compose(V.set(at[0], 0.05 + hop, at[1]), Q, W.set(1.25, 1.25, 1.25))); k.n = 1; }
+  function pick(px, py) { const cat = stray(); if (cat) { const [x, z] = ground(px, py, 0.4); if (Math.hypot(x - cat[0], z - cat[1]) < Math.max(1.1, cam.d * 0.028)) return { cat: true }; } const occ = occupancy(S); for (const y of [1.7, 0.9, 0]) { const [c, r] = cellAt(px, py, y); if (!inside(c, r)) continue; const id = occ.get(key(c, r)); if (id > 0) return { id }; if (c >= SITE.c && r >= SITE.r && c < SITE.c + SITE.size && r < SITE.r + SITE.size) return { site: true }; } const [c, r] = cellAt(px, py, 0); const z = zoneAt(c, r); if (zoneOpen(S, z)) return { zone: z }; const k = inside(c, r) && mine(S, c, r) ? terrain(S.seed)[key(c, r)] : 'herbe'; return inside(c, r) && S.lots.includes(key(c, r)) ? { lot: true, at: key(c, r) } : /herbe|eau|champ|roc/.test(k) ? {} : { land: k }; }
 
   // Gestes : un doigt déplace, deux doigts zooment ; un appui court sélectionne.
   const drag = { on: false, pts: new Map(), moved: 0, ghost: false, last: null, t: 0 }; const el = gl.domElement; el.style.touchAction = 'none';
-  const aside = (c, r) => hooks.onGhost?.(Math.max(0, Math.min(N - ghost.w, c - ghost.w / 2)), Math.max(0, Math.min(N - ghost.w, r - ghost.w / 2)));
+  const mid0 = (v, w) => Math.round(v - w / 2); const aside = (c, r) => hooks.onGhost?.(Math.max(0, Math.min(N - ghost.w, mid0(c, ghost.w))), Math.max(0, Math.min(N - ghost.h, mid0(r, ghost.h))));
   const spread = () => { const [a, b] = [...drag.pts.values()]; return { d: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; };
-  el.addEventListener('pointerdown', (e) => { try { el.setPointerCapture(e.pointerId); } catch { /* pointeur déjà relâché */ } drag.pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); cam.vx = 0; cam.vz = 0; if (drag.pts.size === 1) { drag.on = true; drag.moved = 0; drag.multi = false; drag.stroke = null; drag.start = cellAt(e.clientX, e.clientY, 0); drag.last = ground(e.clientX, e.clientY); if (ghost) { const [c, r] = cellAt(e.clientX, e.clientY, 0.5); drag.ghost = c >= ghost.c - 1 && c <= ghost.c + ghost.w && r >= ghost.r - 1 && r <= ghost.r + ghost.w; } else drag.ghost = false; } else { drag.multi = true; drag.pinch = spread(); } cam.tx = cam.x; cam.tz = cam.z; });
+  el.addEventListener('pointerdown', (e) => { try { el.setPointerCapture(e.pointerId); } catch { /* pointeur déjà relâché */ } drag.pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); cam.vx = 0; cam.vz = 0; if (drag.pts.size === 1) { drag.on = true; drag.moved = 0; drag.multi = false; drag.stroke = null; drag.start = cellAt(e.clientX, e.clientY, 0); drag.last = ground(e.clientX, e.clientY); if (ghost) { const [c, r] = cellAt(e.clientX, e.clientY, 0.5); drag.ghost = c >= ghost.c - 1 && c <= ghost.c + ghost.w && r >= ghost.r - 1 && r <= ghost.r + ghost.h; } else drag.ghost = false; } else { drag.multi = true; drag.pinch = spread(); } cam.tx = cam.x; cam.tz = cam.z; });
   el.addEventListener('pointermove', (e) => {
     const p = drag.pts.get(e.pointerId); if (!p) return; drag.moved += Math.hypot(e.clientX - p.x, e.clientY - p.y); p.x = e.clientX; p.y = e.clientY;
     if (drag.pts.size >= 2) { const s = spread(); const a = ground(drag.pinch.x, drag.pinch.y); const b = ground(s.x, s.y); cam.tx = cam.x += a[0] - b[0]; cam.tz = cam.z += a[1] - b[1]; cam.td = cam.d = Math.max(LIM.min, Math.min(LIM.max, (cam.d * drag.pinch.d) / Math.max(20, s.d))); drag.pinch = s; aim(0); return; }
     if (pen && !drag.multi) { if (drag.moved >= 8) trace(e.clientX, e.clientY); return; }
-    if (drag.moved < 8 || !drag.last) return; if (drag.ghost && ghost) { const [c, r] = cellAt(e.clientX, e.clientY, 0); if (c - ghost.w / 2 !== ghost.c || r - ghost.w / 2 !== ghost.r) aside(c, r); return; }
+    if (drag.moved < 8 || !drag.last) return; if (drag.ghost && ghost) { const [c, r] = cellAt(e.clientX, e.clientY, 0); if (mid0(c, ghost.w) !== ghost.c || mid0(r, ghost.h) !== ghost.r) aside(c, r); return; }
     const g = ground(e.clientX, e.clientY); const dx = drag.last[0] - g[0]; const dz = drag.last[1] - g[1]; const now = performance.now(); const dt = Math.max(8, now - drag.t) / 1000; drag.t = now; cam.tx = cam.x += dx; cam.tz = cam.z += dz; cam.vx = cam.vx * 0.6 + (dx / dt) * 0.4; cam.vz = cam.vz * 0.6 + (dz / dt) * 0.4; aim(0); drag.last = ground(e.clientX, e.clientY);
   });
   function trace(px, py) { // relie la dernière case touchée à la nouvelle, sans diagonale
@@ -591,7 +611,7 @@ export function createScene(host, models, hooks = {}) {
     if (!S || lost) return; aim(dt); water.material.uniforms.t.value = now / 1000;
     for (const [id, a] of anims) { const e = entities.get(id); a.t += dt / 0.55; if (!e || !e.slots) { anims.delete(id); continue; } const k = Math.min(1, a.t); e.scale = a.kind === 'new' ? 1 - (1 - k) ** 3 * Math.cos(k * 9) : 1 + Math.sin(k * Math.PI * 3) * (1 - k) * 0.16; if (k >= 1) { e.scale = 1; anims.delete(id); gl.shadowMap.needsUpdate = true; } refresh(e); }
     animate(dt, now, live);
-    const sel = S.buildings.find((b) => b.id === selected); ring.visible = !!sel && !ghost; if (sel) { const [x, z] = center(sel); ring.position.set(x, 0, z); const p = 1 + Math.sin(now * 0.006) * 0.012; ring.scale.set((p * wideOf(sel)) / 2, 1, (p * wideOf(sel)) / 2); }
+    const sel = S.buildings.find((b) => b.id === selected); ring.visible = !!sel && !ghost; if (sel) { const [x, z] = center(sel); ring.position.set(x, 0, z); const p = 1 + Math.sin(now * 0.006) * 0.012; ring.scale.set((p * wideOf(sel)) / 2, 1, (p * tallOf(sel)) / 2); }
     if (live) { floatClock -= dt; if (floatClock <= 0) { floatClock = 1.4; if (!hooks.calm?.()) hooks.onPulse?.(); } }
     for (let i = pool.length - 1; i >= 0; i -= 1) { const f = pool[i]; f.t += dt / 1.5; f.el.style.opacity = String(Math.min(1, (1 - f.t) * 3)); if (f.t >= 1) { f.el.remove(); pool.splice(i, 1); } }
     blinkClock -= dt; if (blinkClock <= 0) { blinkClock = 0.5; blackout(); } if (poolMesh) poolMesh.visible = lit.value > 0.02 && street.value > 0;
@@ -601,7 +621,7 @@ export function createScene(host, models, hooks = {}) {
   return {
     /** auto : s'adapte à la vitesse mesurée ; belle : netteté maximale ; fluide : plus légère, sans fumée. */
     setQuality(mode) { quality.auto = mode === 'auto'; quality.i = mode === 'fluide' ? quality.steps.length - 1 : 0; quality.low = mode === 'fluide'; quality.bad = 0; resize(); },
-    setState, sync, frame, setGhost, setPen, drawLots, float, pop, quality, resize, cam, ground,
+    setState, stray, sync, frame, setGhost, setPen, drawLots, float, pop, quality, resize, cam, ground,
     get ghost() { return ghost; },
     select(id) { selected = id || 0; if (id) pop(id); },
     look(x, z, d) { cam.tx = x; cam.tz = z; cam.vx = 0; cam.vz = 0; if (d) cam.td = d; },

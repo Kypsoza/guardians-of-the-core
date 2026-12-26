@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 import * as C from '../src/core/commands.js';
 import * as E from '../src/core/economy.js';
 import { PROJECTS, DECOM_KEYS } from '../src/core/chapters.js';
-import { SHOTS, SHOT_KEYS, STYLES, CELL_MAX, FUND_GOAL, WORN, odds, oddsWord, openIter, shotBlock, machineOn, newIter } from '../src/core/shots.js';
+import { SHOTS, SHOT_KEYS, STYLES, CELL_MAX, FUND_GOAL, WORN, odds, oddsWord, openIter, toolOk, shotBlock, machineOn, newIter } from '../src/core/shots.js';
 import { PREP_KEYS } from '../src/core/crews.js';
 import { HIGH_MAX, LOW_MAX, WASTE, PARK_WAIT, siteFree, decomAt, newDecom } from '../src/core/decom.js';
 import { TEXTS } from '../src/core/i18n.js';
@@ -31,6 +31,7 @@ test('Tirs : les chances annoncées sont tenues, un échec aide le suivant et ne
 });
 test('Tirs : ce qui bloque est clair, la machine se répare, et le but final ouvre le démontage', async () => {
   const S = await town('apres'); assert.equal(shotBlock(S, 'dix').why, 'avant'); assert.equal(shotBlock(S, 'allumage').why, 'charge'); load(S); S.iter.wear = WORN; assert.equal(shotBlock(S, 'allumage').why, 'usure'); S.stock.outils = 0; assert.equal(C.mend(S).error, 'matiere'); S.stock.outils = 20; S.stock.pieces = 10; assert.ok(C.mend(S).ok); assert.equal(shotBlock(S, 'allumage').why, 'repare'); run(S, 200); assert.equal(shotBlock(S, 'allumage'), null);
+  assert.ok(!toolOk(S, 'pilote'), 'il faut un ordinateur quantique'); S.buildings.push({ id: 99999, type: 'quantique', c: 0, r: 0, lvl: 1, w: 3 });
   let n = 0; while (!S.done.includes('derniere') && n < 200) { const id = SHOT_KEYS.find((k) => !S.iter.done[k] && !['avant'].includes(shotBlock(S, k)?.why)); load(S); const r = C.shoot(S, id, 'normal'); assert.ok(r.ok, id); n += 1; assert.ok(!/undefined|NaN/.test(shotEnd(S, id, r, 2))); } assert.ok(n < 40, `${n} tirs`); for (const k of ['continuite', 'matiere', 'coordination']) assert.ok(S.done.includes(k)); assert.ok(S.perk.entretien > 0); assert.ok(S.iter.fund > FUND_GOAL * 0.6 && S.iter.fund < FUND_GOAL * 1.3, `${S.iter.fund}`); assert.equal(C.chapterLock(S, 'demontage'), null); assert.equal(shotBlock(S, 'allumage').why, 'froid');
 });
 const prepped = (S) => { S.decom.prep = Object.fromEntries(PREP_KEYS.map((k) => [k, S.time])); };

@@ -1,5 +1,5 @@
 // Fiches de la ville : maisons, habitants, argent et commerce. Tout tient en « ce qu'il faut » et « ce qui manque ».
-import { JOBS, NEEDS, RES, RES_KEYS, SERVICES, TAX, SHIP, MONEY, MODES, AIR, HOME_MATS } from '../core/data.js';
+import { JOBS, NEEDS, RES, RES_KEYS, SERVICES, TAX, SHIP, MONEY, MODES, AIR, homeMats } from '../core/data.js';
 import * as E from '../core/economy.js';
 import * as C from '../core/commands.js';
 import { t, num, signed } from '../core/i18n.js';
@@ -16,7 +16,7 @@ const tiles = (S, i) => LISTS.slice(0, i + 1).flat().map((n) => tile(n, S.sat[n]
 
 /** Taille d'une maison : combien de monde elle loge, ce que coûte la suivante, et son verrou. */
 function sizeBox(S, b) {
-  const n = b.size || 1; const mats = HOME_MATS[n + 1]; const pips = `<span class="pips">${[1, 2, 3, 4].map((i) => `<i class="${i <= n ? 'on' : ''}"></i>`).join('')}</span>`; let h = `<h3>${t('size_t')}</h3><div class="lvl">${pips}<small>${t('size_n', { n: num(E.homesOf(b)) })}</small></div>`;
+  const n = b.size || 1; const mats = homeMats(S, n + 1); const pips = `<span class="pips">${[1, 2, 3, 4].map((i) => `<i class="${i <= n ? 'on' : ''}"></i>`).join('')}</span>`; let h = `<h3>${t('size_t')}</h3><div class="lvl">${pips}<small>${t('size_n', { n: num(E.homesOf(b)) })}</small></div>`;
   if (!mats) return `${h}<p class="hintt">${t('size_max')}</p>`; const can = C.canEnlarge(S, b);
   h += `<p class="meta mats"><span>${t('size_next', { n: num(E.homesOf({ ...b, size: n + 1, room: 0 })) })}</span>${Object.entries(mats).map(([r, q]) => `<button type="button" class="${S.stock[r] < q ? 'neg' : ''}" data-a="res" data-v="${r}">${ic(r)}${num(Math.min(q, Math.floor(S.stock[r])))} / ${q}</button>`).join('')}</p>`;
   return `${h}${btn('enlarge', t('size_go'), { v: b.id, cls: can.error ? 'soft wide' : 'main wide', icon: 'up', off: !!can.error })}${sw('hold', !!b.hold, t('hold_t'), t('hold_d'), b.id)}`;

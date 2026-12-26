@@ -11,6 +11,13 @@ export const LAWS = {
   taxe_air: { tags: { nature: 1, argent: 1, travail: -1 }, perk: { usines: -0.05, joie: 2 }, tax: 6 },
   marche_nuit: { tags: { fete: 2, argent: 1, nature: -1 }, perk: { ventes: 0.07, joie: 4, conso: -0.06 }, not: 'nuit_noire' },
   apprentis: { from: 4, tags: { science: 1, travail: 1, argent: -1 }, perk: { equipe: 0.08, charges: -0.08, joie: 2 } },
+  logement: { from: 3, tags: { social: 2, argent: -2 }, perk: { joie: 10, foyers: -0.08 } },
+  piece_locale: { from: 4, tags: { social: 1, argent: 1, travail: 1 }, perk: { usines: 0.06, foyers: 0.03, ventes: -0.12 } },
+  service_civique: { from: 4, tags: { travail: 1, social: 1, science: -2 }, perk: { chantier: 0.14, savoir: -0.12 } },
+  transports_gratuits: { from: 5, tags: { nature: 2, social: 1, argent: -2 }, perk: { air: 0.2, joie: 5, trajets: 0.1, charges: -0.06 } },
+  budget_participatif: { from: 5, tags: { social: 2, fete: 1, argent: -1 }, perk: { joie: 6, charges: -0.04 } },
+  sans_ecran: { from: 5, tags: { fete: 1, nature: 1, science: -2 }, perk: { joie: 7, conso: 0.05, savoir: -0.1 } },
+  couvre_feu: { from: 4, tags: { social: 1, nature: 1, travail: -2 }, perk: { joie: 6, air: 0.05, chantier: -0.12 } },
 };
 export const LAW_KEYS = Object.keys(LAWS); export const LAWS_FROM = 2; export const WAIT = 180; export const FORCE = 12;
 /** Cinq habitants, chacun avec son caractère. */
@@ -20,16 +27,19 @@ export const passed = (S, k) => !!S.laws?.includes(k);
 export const lawsOpen = (S) => !S.land && S.prep == null && S.stage >= LAWS_FROM;
 /** Équilibre politique : ce que défendent les lois déjà votées. Un camp trop servi lasse ceux qui aiment autre chose. */
 export function balance(S) { const n = { social: 0, nature: 0, argent: 0, travail: 0, science: 0, fete: 0 }; for (const k of S.laws || []) for (const [g, v] of Object.entries(LAWS[k].tags)) n[g] += v; return n; }
-const trustOf = (S, who) => S.voices?.[who] || 0;
+export const trustOf = (S, who) => S.voices?.[who] || 0;
+/** Une promesse non tenue : ce conseiller vote contre tout pendant un moment. */
+export const angry = (S, who) => (S.grudge?.[who] || 0) > S.time;
 /** Avis d'un conseiller : ce que la loi défend, sa confiance, et la lassitude quand un camp gagne tout le temps. */
 export function opinion(S, who, k) {
   const like = COUNCIL[who]; const B = balance(S); let n = 0.2; for (const [g, v] of Object.entries(LAWS[k].tags)) { n += (like[g] || 0) * v; if (B[g] >= 3 && v > 0 && (like[g] || 0) <= 0) n -= 1; }
+  if (angry(S, who)) return -9; const way = { verte: 'nature', savante: 'science', industrielle: 'travail', festive: 'fete' }[S.course?.k]; if (way && LAWS[k].tags[way] > 0) n += 0.6; // le cap de la ville aide les lois qui vont dans son sens
   return n + trustOf(S, who) * 0.7 + ((S.joy ?? 60) - 55) / 30;
 }
 export const votes = (S, k) => COUNCIL_KEYS.map((who) => ({ who, yes: opinion(S, who, k) > 0 }));
 export const wins = (S, k) => votes(S, k).filter((v) => v.yes).length >= 3;
 export function lawState(S, k) { const L = LAWS[k]; if (!L || !lawsOpen(S)) return 'ferme'; if (passed(S, k)) return 'votee'; if (S.stage < (L.from || 0)) return 'plus_tard'; if (L.not && passed(S, L.not)) return 'contraire'; if ((S.nextVote || 0) > S.time) return 'attente'; return 'pret'; }
-const shift = (S, who, n) => { S.voices = { ...S.voices, [who]: Math.max(-3, Math.min(3, trustOf(S, who) + n)) }; };
+export const shift = (S, who, n) => { S.voices = { ...S.voices, [who]: Math.max(-3, Math.min(3, trustOf(S, who) + n)) }; };
 /** Vote du conseil. `force` : passer malgré un non. Cela coûte du bonheur et la confiance de ceux qui ont dit non. */
 export function vote(S, k, force = false) {
   if (lawState(S, k) !== 'pret') return { error: 'type' }; const list = votes(S, k); const ok = wins(S, k); if (!ok && !force) return { error: 'vote', list };

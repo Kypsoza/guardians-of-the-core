@@ -12,7 +12,7 @@ import { machineOn, openIter, CELL_MAX } from './shots.js';
 
 /** Ville toute prête, enregistrée à un moment précis d'une partie jouée par le joueur automatique (tools/make-towns.mjs). */
 export async function townOf(id) { const r = await fetch(`assets/tests/${id}.json`); if (!r.ok) throw new Error(`${id} ${r.status}`); return ready(await r.json()); }
-export function ready(raw) { const S = migrate(raw); S.slot = 'test'; S.id = `test-${Date.now().toString(36)}`; S.speed = 1; S.flags.tuto = 99; S.flags.film = S.stage >= STAGES.length; delete S.flags.news; delete S.flags.tirs; delete S.flags.villes; relink(S); return S; }
+export function ready(raw) { const S = migrate(raw); S.slot = 'test'; S.id = `test-${Date.now().toString(36)}`; S.speed = 1; S.flags.tuto = 99; S.flags.film = S.stage >= STAGES.length; delete S.flags.news; delete S.flags.tirs; delete S.flags.villes; delete S.flags.sept; relink(S); return S; }
 /** Tout est ouvert, sans objectif. */
 export function SANDBOX() {
   const S = newGame({ village: true, slot: 'libre', mode: 'detente' }); Object.assign(S, { stage: STAGES.length, credits: 1e6, pr: 5000, techs: Object.keys(TECHS), done: [...PROJECT_KEYS] }); S.flags.film = true; S.flags.tuto = 99; openIter(S); S.decom = { ...newDecom(), free: -1e4, told: true }; S.starts = Object.fromEntries(Object.entries(newStarts()).map(([k, s]) => [k, { ...s, prog: 100, on: true, own: true }]));

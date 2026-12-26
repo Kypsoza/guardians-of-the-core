@@ -1,8 +1,8 @@
 // La ville vit toute seule : le joueur dessine des quartiers, les habitants y bâtissent leurs maisons,
 // et changent de métier quand les biens et les services suivent. Aucun rendu ici.
 import { joyWait } from './mood.js';
-import { NEEDS, SIZE, N, TAX, LEAVE, JOBS, PEOPLE, CAMP, HOME_MATS } from './data.js';
-import { terrain, wild, RAIL, key, wideOf, inside, mine, network, linked, occupancy, placeError, roadError, footprint } from './world.js';
+import { NEEDS, SIZE, N, TAX, LEAVE, JOBS, PEOPLE, CAMP, homeMats } from './data.js';
+import { terrain, wild, RAIL, key, landOf, inside, mine, network, linked, occupancy, placeError, roadError, footprint } from './world.js';
 import { relink } from './commands.js';
 import { compute, fork, homesOf, keepOf, reserveOf } from './economy.js';
 
@@ -11,7 +11,7 @@ const homes = (S) => S.buildings.filter((b) => b.type === 'residence');
 
 /** Peint (on) ou efface des cases de quartier. Les maisons déjà bâties restent : on les démolit à part. */
 export function editLots(S, cells, on = true) {
-  const set = new Set(S.lots); const roads = new Set(S.roads); const busy = new Map(); for (const b of S.buildings) if (b.type !== 'residence') for (const [c, r] of footprint(b.c, b.r, wideOf(b))) busy.set(key(c, r), b.id); for (const k of S.rails || []) busy.set(k, RAIL);
+  const set = new Set(S.lots); const roads = new Set(S.roads); const busy = new Map(); for (const b of S.buildings) if (b.type !== 'residence') for (const [c, r] of landOf(b)) busy.set(key(c, r), b.id); for (const k of S.rails || []) busy.set(k, RAIL);
   let n = 0; let why = null;
   for (const [c, r] of cells) {
     const k = key(c, r); if (!on) { if (set.delete(k)) n += 1; continue; }
@@ -23,7 +23,7 @@ export function editLots(S, cells, on = true) {
 /** Trace les rues d'un quartier rectangulaire : deux rangées de maisons entre deux rues, le tout relié au chantier.
  *  On essaie chaque sens et chaque décalage, et on garde le plan qui loge le plus de maisons avec le moins de route. */
 export function planDistrict(S, [c0, r0, c1, r1]) {
-  const occ = new Map(); for (const b of S.buildings) for (const [c, r] of footprint(b.c, b.r, wideOf(b))) occ.set(key(c, r), b.id);
+  const occ = new Map(); for (const b of S.buildings) for (const [c, r] of landOf(b)) occ.set(key(c, r), b.id);
   for (const k of S.rails || []) occ.set(k, RAIL); const old = new Set(S.roads); const net = network(S.roads); const free = new Uint8Array(N * N); let why = null; // cases où l'on peut encore poser une route
   for (let r = 0; r < N; r += 1) for (let c = 0; c < N; c += 1) { const k = key(c, r); const e = old.has(k) ? 'route' : roadError(S, c, r, occ); if (!e) free[k] = 1; else if (c >= c0 && c <= c1 && r >= r0 && r <= r1) why ??= e; }
   const near = (k) => { const c = k % N; const r = (k - c) / N; const o = []; if (c) o.push(k - 1); if (c < N - 1) o.push(k + 1); if (r) o.push(k - N); if (r < N - 1) o.push(k + N); return o; };
@@ -104,7 +104,7 @@ export const jobless = (S) => (S.flow && !S.land && tooIdle(S) ? Math.floor(S.fl
 /** Prochaine maison à agrandir, payée avec le surplus : jamais avec ce que le joueur garde en réserve. `res` : ce qui manque. */
 function nextSize(S) {
   const b = homes(S).filter((x) => !x.far && !x.hold && (x.size || 1) < 4).sort((x, y) => (x.size || 1) - (y.size || 1))[0]; if (!b) return { why: 'max' };
-  const mats = HOME_MATS[(b.size || 1) + 1]; for (const [r, q] of Object.entries(mats)) if (S.stock[r] - (S.aside?.[r] || 0) < q + reserveOf(S, r) * 0.5) return { why: 'matiere', res: r, b }; return { b, mats };
+  const mats = homeMats(S, (b.size || 1) + 1); for (const [r, q] of Object.entries(mats)) if (S.stock[r] - (S.aside?.[r] || 0) < q + reserveOf(S, r) * 0.5) return { why: 'matiere', res: r, b }; return { b, mats };
 }
 const bigger = (b) => ({ ...b, size: (b.size || 1) + 1, room: 0 });
 /** Les premiers habitants viennent sans rien attendre : sans eux, personne ne pourrait tenir la première cuisine. */

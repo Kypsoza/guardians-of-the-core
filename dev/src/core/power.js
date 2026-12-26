@@ -26,9 +26,9 @@ const windAt = (S, at) => { const n = Math.floor(at / BREATH); const k = Math.mi
 export const riverAt = (S, at = clock(S)) => WET[seasonAt(at)];
 /** Part de la puissance disponible à cet instant pour une source gratuite, et sa moyenne sur une journée. */
 export function sourceNow(S, b, at = clock(S)) {
-  const k = BUILDINGS[b.type].source; if (k === 'soleil') return sunAt(hourOf(S, at)) * SUNNY[seasonAt(at)]; if (k === 'vent') return Math.max(spec(b, 'brise') ? 0.5 : 0, windAt(S, at)); if (k === 'riviere') return riverAt(S, at); return 1;
+  const k = BUILDINGS[b.type].source; if (k === 'soleil') return sunAt(hourOf(S, at)) * SUNNY[seasonAt(at)]; if (k === 'vent') return Math.max(spec(b, 'brise') ? 0.5 : 0, windAt(S, at)); if (k === 'large') return 0.55 + 0.45 * windAt(S, at); if (k === 'riviere') return riverAt(S, at); return 1;
 }
-const MEAN = { soleil: 0.36, vent: 0.65, riviere: 0.95 };
+const MEAN = { soleil: 0.36, vent: 0.65, riviere: 0.95, large: 0.85 };
 export const sourceMean = (b) => (BUILDINGS[b.type].source === 'vent' && spec(b, 'brise') ? 0.75 : MEAN[BUILDINGS[b.type].source] ?? 1);
 
 // --- Réserves et ligne vers les voisins

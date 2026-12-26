@@ -90,7 +90,7 @@ test('Commerce : aucun aller-retour achat puis vente n’est rentable', () => {
 test('Cartes : 300 graines offrent une place pour chaque bâtiment de départ', () => {
   for (let seed = 1; seed <= 300; seed += 1) { const S = C.newGame({ village: false, seed }); S.credits = 1e6; for (const r of BASE) S.stock[r] = 100;
     for (const t of ['ferme', 'cuisine', 'residence', 'residence', 'residence', 'scierie', 'menuiserie', 'mine_fer', 'cimenterie', 'acierie', 'atelier', 'labo', 'entrepot', 'residence', 'residence', 'ferme', 'mine_fer', 'cuisine']) { const p = suggest(S, t); assert.ok(p, `graine ${seed} ${t}`); const x = C.build(S, t, p.c, p.r); assert.ok(x.ok, JSON.stringify(x)); C.pave(S, x.b); }
-    for (const b of S.buildings) assert.equal(connection(S, b.c, b.r, undefined, b.w || 2)?.length, 0); }
+    for (const b of S.buildings) assert.equal(connection(S, b.c, b.r, undefined, b.w || 2, b.h || b.w || 2)?.length, 0); }
 });
 
 test('Annuler une pose rembourse tout ; déplacer garde stock et niveau', () => {

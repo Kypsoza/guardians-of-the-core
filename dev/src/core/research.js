@@ -1,7 +1,7 @@
 // Recherche en arbres : chaque découverte prend du temps, une à la fois. Certaines ferment une autre voie, d'autres peuvent rater.
 import { TECHS, BUILDINGS, LEVEL } from './data.js';
 
-export const TREES = ['industrie', 'energie', 'environnement', 'habitants', 'sciences', 'commerce'];
+export const TREES = ['industrie', 'energie', 'environnement', 'habitants', 'sciences', 'commerce', 'transports', 'culture', 'sante', 'batiment'];
 export const REOPEN = 4; // changer de voie coûte quatre fois le prix
 export const LEARN = 0.2; // ce qu'un essai raté apprend pour le suivant
 const has = (S, id) => S.techs.includes(id); const root = (S) => S.root || S;

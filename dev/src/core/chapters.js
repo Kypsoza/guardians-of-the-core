@@ -88,6 +88,10 @@ export const ALTS = {
   serre: { tech: 'aut1', out: { fibres: 10 } },
   usine_d: { tech: 'en3', in: { hydrogene: 2 }, use: { entretien: 5, courant: 14, eau: 6, dechets: 1 } },
   usine_t: { tech: 'ind3', in: { deuterium: 1, lithium: 3 } },
+  recyclerie: { tech: 'aut2', out: { cuivre: 7 } },
+  cimenterie_v: { tech: 'env3', in: { pierre: 5 }, use: { entretien: 4, eau: 3, courant: 15, dechets: 1 } },
+  biotech: { tech: 'env3', in: { fibres: 4, verre: 1 } },
+  vitrerie: { tech: 'env2', in: { sable: 5 }, poll: 0.2, use: { entretien: 3, courant: 17, dechets: 1 } },
   assemblage: { tech: 'aut3', jobs: { i: 5 }, use: { entretien: 9, courant: 34, eau: 4, dechets: 3 } },
 };
 

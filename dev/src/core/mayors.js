@@ -1,7 +1,7 @@
 // Maires des villes voisines : chacun a son caractère, un avis sur le joueur (0 à 100), et des raisons de changer d'avis.
 // Aucune dispute ne fait perdre la partie : une amitié aide, une brouille coûte un peu.
 import { TOWNS } from './market.js';
-import { CLIENT_KEYS, clientState, trustOf } from './exports.js';
+import { CLIENT_KEYS, clientState, trustOf, runsOf, runOf } from './exports.js';
 import { RES, BUILDINGS } from './data.js';
 import { boost, unit } from './choices.js';
 
@@ -30,7 +30,7 @@ export function opinion(S, k) {
   add('vend', Math.min(12, sells * 4)); if (buys) add('achete', Math.min(10, buys * 5));
   if (k === 'aurore') { add('jaloux', -Math.min(18, Object.values(S.deals?.done || {}).reduce((a, b) => a + b, 0) * 3)); add('usines', Math.min(10, count(S, (b) => BUILDINGS[b.type].cat === 'industrie') / 2)); }
   if (k === 'valclair') { add('fumee', -Math.min(22, count(S, (b) => BUILDINGS[b.type].poll >= 0.8) * 3)); add('parcs', Math.min(12, count(S, (b) => b.type === 'parc') * 2)); add('propre', laws.includes('energie_propre') ? 10 : 0); }
-  if (k === 'montrude') { const t = CLIENT_KEYS.reduce((n, c) => n + trustOf(S, c), 0); add('parole', Math.min(14, t * 2)); add('retard', S.deals?.run?.late ? -14 : 0); add('mines', Math.min(8, count(S, (b) => BUILDINGS[b.type].cat === 'extraction') / 2)); }
+  if (k === 'montrude') { const t = CLIENT_KEYS.reduce((n, c) => n + trustOf(S, c), 0); add('parole', Math.min(14, t * 2)); add('retard', runsOf(S).some((r) => r.late) ? -14 : 0); add('mines', Math.min(8, count(S, (b) => BUILDINGS[b.type].cat === 'extraction') / 2)); }
   if (k === 'belrive') { const j = S.joy ?? 60; add('visages', cut((j - 55) / 2, -18, 14)); add('musee', count(S, (b) => b.type === 'musee') ? 8 : 0); add('fete', S.fest > S.time ? 5 : 0); }
   return o;
 }
@@ -48,6 +48,33 @@ export function wish(S, k) {
   const l = (MAYORS[k].wants || TOWNS[k].wants).filter((r) => S.stock[r] >= 1 || S.made[r] > 0); const list = l.length ? l : ['repas']; const r = list[Math.floor(S.time / 1800) % list.length]; const q = Math.max(5, Math.round((unit(S) * 2.5) / RES[r].price / 5) * 5); return { r, q: Math.min(q, 150) };
 }
 export function gift(S, k) { if (!MAYORS[k] || !mayorsOn(S) || waitOf(S, k, 'gift')) return { error: 'type' }; const { r, q } = wish(S, k); if (S.stock[r] < q) return { error: 'matiere', res: r, lack: Math.ceil(q - S.stock[r]), need: q, top: Infinity }; S.stock[r] -= q; box(S).gift[k] = S.time + PAUSE.gift; return { ok: true, n: shift(S, k, 9), r, q }; }
+// --- Diplomatie (0.7) : on choisit une demande, puis un argument. Le maire peut refuser.
+/** `hard` : ce que la demande coûte à l'amitié. `perk` pendant `min` minutes. `aid` : matières envoyées. `only` : réservé à un maire. */
+export const REQUESTS = {
+  visite: { hard: 0, perk: { joie: 5, foyers: 0.04 }, min: 12 }, courant: { hard: 10, perk: { courant: 0.08 }, min: 15 }, passage: { hard: 14, perk: { ventes: 0.06, chantier: 0.06 }, min: 20 },
+  aide: { hard: 18, aid: true }, clients: { hard: 12, only: 'aurore' }, pacte: { hard: 22 },
+};
+export const REQUEST_KEYS = Object.keys(REQUESTS); export const ARGS = ['interet', 'amitie', 'honneur', 'pression'];
+/** Ce que vaut chaque argument selon le caractère du maire. */
+const MOVES = { aurore: { interet: 4, amitie: -4, honneur: 18, pression: -10 }, valclair: { interet: -6, amitie: 16, honneur: 2, pression: -16 }, montrude: { interet: 12, amitie: -4, honneur: 10, pression: 2 }, belrive: { interet: -4, amitie: 14, honneur: 8, pression: -12 } };
+export const argOf = (k, a) => MOVES[k][a];
+/** Chance d'un oui, de 0.05 à 1. Un ami ne refuse jamais un accord. Le même argument deux fois de suite convainc moins. */
+export function chanceOf(S, k, what, a) {
+  if (what === 'pacte' && relOf(S, k) >= FRIEND) return 1; const M = box(S); const v = MOVES[k][a]; const again = M.arg?.[k] === a ? 10 : 0; const debt = (M.debt?.[k] || 0) > S.time ? 18 : 0; return cut((relOf(S, k) + 8 + v + debt - again - REQUESTS[what].hard) / 100, 0.05, 0.95);
+}
+export function requestState(S, k, what) { const r = REQUESTS[what]; if (!mayorsOn(S) || !r || (r.only && r.only !== k)) return 'non'; const M = box(S); if (what === 'pacte' && M.pacts.includes(k)) return 'signe'; if (what === 'clients' && (M.truce || 0) > S.time) return 'cours'; if (r.perk && (S.boosts || []).some((b) => b.id === `d_${k}_${what}` && b.end > S.time)) return 'cours'; if (((M.wait ??= {})[k] || 0) > S.time) return 'attente'; return 'pret'; }
+/** Aide envoyée par une ville : ce qu'elle fabrique, et que la partie connaît. */
+const aidOf = (S, k) => { const l = (TOWNS[k]?.makes || ['repas', 'mobilier']).filter((r) => S.made[r] > 0 || S.stock[r] > 0); const r = l[Math.floor(S.time / 600) % l.length] || 'repas'; return { r, q: Math.max(10, Math.round((unit(S) * 3) / RES[r].price / 5) * 5) }; };
+export function request(S, k, what, a, rand) {
+  if (requestState(S, k, what) !== 'pret' || !ARGS.includes(a)) return { error: 'type' }; const M = box(S); const n = chanceOf(S, k, what, a); const yes = rand() < n; const press = a === 'pression'; M.arg = { ...M.arg, [k]: a }; M.wait[k] = S.time + (yes ? 480 : 600);
+  if (!yes) { shift(S, k, press ? -9 : -4); return { ok: true, yes, n: press ? -9 : -4 }; }
+  const r = REQUESTS[what]; let aid = null; if (r.perk) boost(S, `d_${k}_${what}`, r.perk, r.min); if (what === 'clients') M.truce = S.time + 2400; if (what === 'pacte') M.pacts.push(k); if (r.aid) { aid = aidOf(S, k); S.stock[aid.r] += aid.q; } if (M.debt) delete M.debt[k]; const d = press ? -4 : what === 'pacte' ? 2 : -2; shift(S, k, d); return { ok: true, yes, n: d, aid };
+}
+// --- Crise chez un voisin : l'aider vaut mieux que tous les cadeaux
+export const CRISES = { crue: ['beton', 'pierre', 'bois'], recolte: ['repas', 'ble'], froid: ['vetements', 'bois', 'charbon'], incendie: ['outils', 'mobilier', 'medicaments'] };
+export const CRISIS = { every: [1800, 2700], time: 600, gain: 18 };
+function newCrisis(S, rand) { const ks = Object.keys(CRISES); const kind = ks[Math.floor(rand() * ks.length)]; const r = CRISES[kind].find((x) => S.stock[x] >= 1 && S.made[x] > 0); if (!r) return null; const k = MAYOR_KEYS[Math.floor(rand() * MAYOR_KEYS.length)]; return { k, kind, r, q: Math.min(200, Math.max(10, Math.round((unit(S) * 4) / RES[r].price / 5) * 5)), end: S.time + CRISIS.time }; }
+export function rescue(S) { const M = box(S); const C = M.crisis; if (!C) return { error: 'type' }; if (S.stock[C.r] < C.q) return { error: 'matiere', res: C.r, lack: Math.ceil(C.q - S.stock[C.r]), need: C.q, top: Infinity }; S.stock[C.r] -= C.q; M.crisis = null; M.helped = (M.helped || 0) + 1; M.debt = { ...M.debt, [C.k]: S.time + 3600 }; boost(S, 'secours', { joie: 4 }, 10); return { ok: true, k: C.k, n: shift(S, C.k, CRISIS.gain) }; }
 export const pactState = (S, k) => (box(S).pacts.includes(k) ? 'signe' : relOf(S, k) >= FRIEND ? 'pret' : 'loin');
 export function sign(S, k) { if (pactState(S, k) !== 'pret') return { error: 'type' }; box(S).pacts.push(k); return { ok: true }; }
 export const mayorPerks = (S) => (S.mayors?.pacts || []).map((k) => MAYORS[k].pact);
@@ -74,6 +101,7 @@ export function mayors(S, dt, rand, ev) {
   } else if (R && S.time > R.till) M.race = null;
   M.nextRace ??= later(S, [400, 700], rand); if (!M.race && S.time >= M.nextRace) { M.nextRace = later(S, EVERY.race, rand); M.race = newRace(S, rand); if (M.race) ev.push({ type: 'defi', r: M.race.r }); }
   // Hector tourne autour des clients libres, sauf si l'on est bien avec lui.
-  const C = M.covet; if (C) { const st = clientState(S, C.k); if (st !== 'pret') { if (S.deals?.run?.k === C.k) { shift(S, 'aurore', -3); ev.push({ type: 'garde', k: C.k }); } M.covet = null; } else if (S.time >= C.end) { (S.deals ??= { run: null, trust: {}, done: {}, rest: {}, gifts: [] }).rest[C.k] = S.time + SNATCH; M.covet = null; shift(S, 'aurore', 3); ev.push({ type: 'rafle', k: C.k }); } }
-  M.nextCovet ??= later(S, [900, 1300], rand); if (!M.covet && S.time >= M.nextCovet) { M.nextCovet = later(S, EVERY.covet, rand); const l = CLIENT_KEYS.filter((k) => clientState(S, k) === 'pret'); if (l.length > 1 && M.rel.aurore < FRIEND) { M.covet = { k: l[Math.floor(rand() * l.length)], end: S.time + COVET }; ev.push({ type: 'convoite', k: M.covet.k }); } }
+  const C = M.covet; if (C) { const st = clientState(S, C.k); if (st !== 'pret') { if (runOf(S, C.k)) { shift(S, 'aurore', -3); ev.push({ type: 'garde', k: C.k }); } M.covet = null; } else if (S.time >= C.end) { (S.deals ??= { run: null, trust: {}, done: {}, rest: {}, gifts: [] }).rest[C.k] = S.time + SNATCH; M.covet = null; shift(S, 'aurore', 3); ev.push({ type: 'rafle', k: C.k }); } }
+  if (M.crisis && S.time >= M.crisis.end) { shift(S, M.crisis.k, -3); ev.push({ type: 'crise_fin', k: M.crisis.k }); M.crisis = null; } M.nextCrisis ??= later(S, [1200, 1800], rand); if (!M.crisis && S.time >= M.nextCrisis && !S.ask) { M.nextCrisis = later(S, CRISIS.every, rand); M.crisis = newCrisis(S, rand); if (M.crisis) ev.push({ type: 'crise', k: M.crisis.k, kind: M.crisis.kind }); }
+  M.nextCovet ??= later(S, [900, 1300], rand); if (!M.covet && S.time >= M.nextCovet) { M.nextCovet = later(S, EVERY.covet, rand); const l = CLIENT_KEYS.filter((k) => clientState(S, k) === 'pret'); if (l.length > 1 && M.rel.aurore < FRIEND && !(M.truce > S.time)) { M.covet = { k: l[Math.floor(rand() * l.length)], end: S.time + COVET }; ev.push({ type: 'convoite', k: M.covet.k }); } }
 }

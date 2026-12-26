@@ -1,6 +1,6 @@
 // Premiers pas : un doigt montre où toucher, une bulle dit pourquoi. Le joueur fait chaque geste lui-même ; tant que l'étape dure, seul l'élément montré répond (et « Passer »).
 import { BUILDINGS, N, OFF, SIZE } from '../core/data.js';
-import { terrain, connection, key } from '../core/world.js';
+import { terrain, connection, key, farms, plotError, shuts, occupancy, wideOf, tallOf } from '../core/world.js';
 import { planDistrict } from '../core/town.js';
 import { t } from '../core/i18n.js';
 import { FACES } from './faces.js';
@@ -36,6 +36,21 @@ function build(type, shelf) {
     return { say: 'pick', at: q(`#pbody [data-a=prod][data-v=${shelf.prod}]`) };
   } };
 }
+/** Le meilleur bord de la ferme : une ligne de cases à semer d'un seul geste. */
+function row(S, b) {
+  const occ = occupancy(S); const w = wideOf(b); const h = tallOf(b); let best = []; const at = (n) => Array.from({ length: w + 2 }, (_, i) => [b.c - 1 + i, b.r - n]);
+  const sides = [1, 2, 3].flatMap((n) => [at(n), Array.from({ length: w + 2 }, (_, i) => [b.c - 1 + i, b.r + h - 1 + n]), Array.from({ length: h + 2 }, (_, i) => [b.c - n, b.r - 1 + i]), Array.from({ length: h + 2 }, (_, i) => [b.c + w - 1 + n, b.r - 1 + i])]);
+  for (const l of sides) { const set = new Set(b.plots); let run = []; const good = l.filter(([c, r]) => !set.has(key(c, r)) && shown(c + 0.5, r + 0.5)); for (let turn = 0; turn < 2; turn += 1) for (const [c, r] of good) if (!set.has(key(c, r)) && !plotError(S, b, c, r, occ, set)) { set.add(key(c, r)); run.push([c, r]); } run = run.sort((p, q2) => p[0] - q2[0] || p[1] - q2[1]); if (run.length > best.length) { const full = new Map(occ); for (const [c, r] of run) full.set(key(c, r), b.id); if (!shuts(S, b, full)) best = run; } }
+  return best.length ? best.map(([c, r]) => [c + 0.5, r + 0.5]) : null;
+}
+const bare = (S) => S.buildings.find((b) => b.type === 'ferme' && farms(b) && b.plots.length < 4);
+let shown = () => true; // cette case se voit-elle entre la bulle et la barre du bas ?
+/** Dessiner les champs de la première ferme. */
+const FIELDS = { id: 'champs', who: 'marcel', done: (S, ui) => !ui.road?.field && !bare(S), now(S, ui) {
+  const b = ui.road?.field ? S.buildings.find((x) => x.id === ui.road.field) : bare(S); if (!b) return { say: 'end', at: q('#placebar [data-a=endroad]') };
+  if (ui.road?.field) { const path = ui.road.mode === 'draw' && b.plots.length < 12 && row(S, b); return ui.road.mode !== 'draw' ? { say: 'pen', at: q('#placebar [data-a=pen][data-v=draw]') } : path ? { say: 'draw', path } : { say: 'end', at: q('#placebar [data-a=endroad]') }; }
+  return ui.panel?.k === 'building' && ui.panel.id === b.id ? { say: 'pick', at: q('#pbody [data-a=fields]') } : { say: 'open', path: [[b.c + 1, b.r + 1], [b.c + 1, b.r + 1]] };
+} };
 /** Visite d'un menu : on montre son bouton, puis on dit à quoi il sert une fois qu'il est ouvert. */
 const menu = (k, face) => ({ id: `m_${k}`, who: face, menu: true, now: (S, ui) => (ui.panel?.k === k ? { say: 'in', ok: true } : { say: 'open', at: tab(k) }) });
 
@@ -45,7 +60,7 @@ export const STEPS = [
     if (ui.road?.lots) return ui.road.mode !== 'draw' ? { say: 'pen', at: q('#placebar [data-a=pen][data-v=draw]') } : { say: 'draw', path: spot() };
     return ui.panel?.k === 'build' ? { say: 'pick', at: q('#pbody [data-a=quarter]') } : { say: 'open', at: tab('build') };
   } },
-  build('ferme', { prod: 'repas' }), build('cuisine', { prod: 'repas' }), build('marche', { cat: 'ville' }),
+  build('ferme', { prod: 'repas' }), FIELDS, build('cuisine', { prod: 'repas' }), build('marche', { cat: 'ville' }),
   menu('manage', 'camille'), menu('research', 'ines'), menu('site', 'marcel'),
   { id: 'haut', who: 'camille', menu: true, now: () => ({ say: 'in', ok: true, at: q('#goal') }) },
   { id: 'fin', who: 'ines', menu: true, now: () => ({ say: 'in', ok: true }) },
@@ -61,12 +76,13 @@ const DONE = 99;
 
 export function createTour({ get, view }) {
   const el = document.createElement('div'); el.id = 'finger'; el.hidden = true; el.innerHTML = HAND; const veil = document.createElement('div'); veil.id = 'veil'; veil.hidden = true; document.body.append(veil, el);
+  shown = (c, r) => { const [x, y] = view.screenOf(c, r); const g = document.querySelector('#guide')?.getBoundingClientRect(); const p = q('#placebar')?.getBoundingClientRect(); const over = (e) => e?.width && x > e.left - 18 && x < e.right + 18 && y > e.top - 26 && y < e.bottom + 18; return x > 12 && y > 12 && x < innerWidth - 12 && y < innerHeight - 12 && !over(g) && !over(p) && !over(q('#camera')?.getBoundingClientRect()); };
   let now = null; let box = null; let boxOf = null; let last = null; let clock = 0; let stamp = 0;
   const live = () => { const { S, modal } = get(); return !!S && !modal && S.slot === 'campagne' && !S.land && S.flags.tuto === DONE && S.flags.tour < DONE; };
   const spot = () => { const { S } = get(); if (boxOf !== S) { boxOf = S; box = goodDistrict(S); } if (!box) return null; const [a, b, c, d] = box.map((v) => v + 0.5);
     const wide = ([p, r]) => Math.abs(view.screenOf(...p)[0] - view.screenOf(...r)[0]); return [[[a, b], [c, d]], [[a, d], [c, b]]].sort((p, r) => wide(r) - wide(p))[0]; }; // la diagonale la plus couchée à l'écran : le geste évite la bulle
   function step() {
-    const { S, ui } = get(); const f = S.flags; while (STEPS[f.tour]?.done?.(S, ui)) f.tour += 1; const s = STEPS[f.tour];
+    const { S, ui } = get(); const f = S.flags; while (STEPS[f.tour]?.done?.(S, ui)) f.tour += 1; const s = STEPS[f.tour]; if (ui.road?.field) return FIELDS;
     const lost = !s.menu && f.tour > 0 && (S.buildings.some((b) => b.far) || (ui.road && !ui.road.lots)); return lost && !ui.place ? ROAD : s;
   }
   /** Ce qui répond pendant l'étape. La carte reste libre quand il faut y tracer ou y choisir une place. */

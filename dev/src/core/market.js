@@ -2,6 +2,7 @@
 // Rien n'est tiré au hasard pendant la partie : la même graine donne toujours les mêmes prix.
 import { RES, RES_KEYS } from './data.js';
 import { rng } from './world.js';
+import { cycleOf, fixOf } from './cycles.js';
 
 /** Villes voisines : ce qu'elles fabriquent fait baisser le prix, ce qu'elles cherchent le fait monter. */
 export const TOWNS = {
@@ -23,12 +24,14 @@ export function mood(S, town, at = root(S).time) {
 const ORDER = Object.fromEntries(RES_KEYS.map((r, i) => [r, i]));
 /** Prix du marché avant l'effet du joueur, autour de 1. */
 export function trend(S, r, at = root(S).time) {
-  let x = 1 + 0.06 * Math.sin(at / 420 + ORDER[r] * 1.7); for (const k of TOWN_KEYS) { const s = TOWNS[k].makes.includes(r) ? -1 : TOWNS[k].wants.includes(r) ? 1 : 0; if (s) x += s * SWING * (mood(S, k, at) - 0.35); } return Math.min(1.7, Math.max(0.6, x));
+  let x = 1 + 0.06 * Math.sin(at / 420 + ORDER[r] * 1.7); for (const k of TOWN_KEYS) { const s = TOWNS[k].makes.includes(r) ? -1 : TOWNS[k].wants.includes(r) ? 1 : 0; if (s) x += s * SWING * (mood(S, k, at) - 0.35); } return Math.min(1.7, Math.max(0.6, x)); // les saisons, les nouvelles et les crises s'ajoutent ensuite
 }
 const near = new WeakMap(); // un prix sert plusieurs fois par seconde simulée
-const trendNow = (S, r) => { const R = root(S); let c = near.get(R); if (!c || c.at !== R.time || c.seed !== R.seed) near.set(R, c = { at: R.time, seed: R.seed, v: {} }); return c.v[r] ??= trend(S, r); };
+const trendNow = (S, r) => { const R = root(S); let c = near.get(R); if (!c || c.at !== R.time || c.seed !== R.seed) near.set(R, c = { at: R.time, seed: R.seed, v: {} }); return c.v[r] ??= trend(S, r) * cycleOf(S, r); };
 /** Multiplicateur du prix d'un produit, effet du joueur compris. */
-export const levelOf = (S, r) => Math.min(TOP, Math.max(LOW, trendNow(S, r) * (1 + (root(S).market?.p[r] || 0))));
+export const levelOf = (S, r) => fixOf(S, r)?.v ?? freeLevel(S, r);
+/** Prix qu'aurait ce produit sans accord à prix fixe. */
+export const freeLevel = (S, r) => Math.min(TOP, Math.max(LOW, trendNow(S, r) * (1 + (root(S).market?.p[r] || 0))));
 export const newMarket = () => ({ p: {}, h: {}, sold: {}, at: 0 });
 
 const deep = (r) => Math.max(1, RES[r].sale); // un produit très demandé supporte de plus gros volumes
@@ -36,7 +39,7 @@ const deep = (r) => Math.max(1, RES[r].sale); // un produit très demandé suppo
 export const push = (r, q) => (q > 0 ? (-0.22 * q) / (deep(r) * TAU) : (-0.8 * q) / (deep(r) * TAU));
 export function moved(S, r, q) { const M = (root(S).market ??= newMarket()); M.p[r] = Math.min(2, Math.max(-0.6, (M.p[r] || 0) + push(r, q))); }
 /** Prix moyen d'un échange fait d'un seul coup : une grosse quantité se vend moins bien, ou s'achète plus cher. */
-export const slide = (S, r, q) => { const a = levelOf(S, r); const p = root(S).market?.p[r] || 0; const b = Math.min(TOP, Math.max(LOW, trendNow(S, r) * (1 + Math.min(2, Math.max(-0.6, p + push(r, q)))))); return (a + b) / 2; };
+export const slide = (S, r, q) => { const f = fixOf(S, r); if (f) return f.v; const a = levelOf(S, r); const p = root(S).market?.p[r] || 0; const b = Math.min(TOP, Math.max(LOW, trendNow(S, r) * (1 + Math.min(2, Math.max(-0.6, p + push(r, q)))))); return (a + b) / 2; };
 
 // --- Renommée : plus la ville vend un produit, plus il devient connu et cher
 export const FAME = [1500, 8000, 30000, 100000, 300000]; export const FAME_GAIN = 0.05;

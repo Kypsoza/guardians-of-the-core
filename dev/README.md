@@ -95,6 +95,16 @@ Démontage et recettes (0.6.14, `core/crews.js`, `ui/crews.js`) : trois prépara
 
 0.6.15 : les gestes à confirmer d'un deuxième toucher sont listés dans `CONFIRM` (`main.js`). Trois manquaient et ne marchaient jamais : se déconnecter de Google, rendre un pays, abandonner un contrat.
 
+**0.7.0, tout le troisième questionnaire.** Tailles vraies des bâtiments (`size`, `deep`, `sizes`, `areaOf`, `fitTurn` dans `core/world.js`) : un bâtiment déjà posé garde la sienne (`w`, `h`). Une ferme neuve porte `plots`, les champs que le joueur peint autour ; une cabane de bûcheron porte `trees`, la forêt libre autour d'elle. Une ferme sans route garde toujours un passage (`shuts`).
+
+- `core/cycles.js` : gisements qui faiblissent jusqu'à la moitié, saisons du marché, nouvelles, crises et essors annoncés, prix fixés pour une heure.
+- `core/politics.js` : cap de la ville, promesses aux conseillers, élection toutes les deux heures, journal. `core/mayors.js` : demandes avec quatre arguments, crises des voisins à secourir.
+- `core/choices.js` : `back` (suite une heure plus tard), `big` (la partie attend la réponse), `find` (le chat à retrouver sur la carte).
+- `core/exports.js` : dix-sept clients, deux contrats à la fois après une recherche. `core/objects.js` : souvenirs, trophées et huit monuments des expositions universelles, montés en trois livraisons (`core/works.js`).
+- `core/shots.js` : sept expériences facultatives de plus et le choix de la paroi. `core/research.js` : dix arbres. `ui/games/more.js` : dix mini-jeux de plus, dont la difficulté suit le joueur.
+- Écrans : `ui/build.js`, `ui/politics.js`. Dessins : `view/plots.js`, `view/late.js`. Textes : `texts19.js` à `texts21.js`. Tests : `rythmes.test.mjs`.
+- Pendant une absence, les échéances reculent d'autant (`cyclesWait`, `politicsWait`) : rien ne se dégrade.
+
 ## Numéros de version
 
 Le jeu reste en 0.x tant qu'il est en développement. Les anciens numéros (5.1 à 9.2) étaient des numéros d'essai : la 9.2.0 devient la base de la 0.6.
@@ -102,7 +112,7 @@ Le jeu reste en 0.x tant qu'il est en développement. Les anciens numéros (5.1 
 | Version | Contenu |
 | --- | --- |
 | 0.6 | Jeu entier jouable, corrections d'après les tests de l'auteur |
-| 0.7 | Connexion Google confirmée avec de vrais comptes, petit serveur en place |
+| 0.7 | Connexion Google confirmée, tout le troisième questionnaire |
 | 0.8 | Équilibrage du rythme et de la difficulté, tests par d'autres joueurs |
 | 0.9 | Fluidité sur téléphone, application Android, archive de l'ancien jeu |
 | 1.0 | Sortie publique |

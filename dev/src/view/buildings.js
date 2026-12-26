@@ -4,6 +4,10 @@ import { Shape } from './geo.js';
 import { lookOf, BUILDINGS } from '../core/data.js';
 import { MODELS, transportParts } from './traffic.js';
 import { LEISURE, leisureParts } from './leisure.js';
+import { PLOTS7, fullParts, fullSmoke, cupOrder } from './plots.js';
+import { CUPS } from '../core/objects.js';
+
+cupOrder(CUPS);
 
 const WALL = [0xf3d69d, 0xeec28c, 0xf7e6c4, 0xf0b98d]; const TILE = [0xd8663a, 0xc95a33, 0xe07a45]; let BLUE = 0x2f74c8; let PITCH = 1; let EAVE = 0.14; let PLAIN = [0xf8f5ec, 0xd5dde4, 0x2678dc];
 /** Construit une forme avec les couleurs et les toits d'un autre pays, puis remet celles de la Provence. */
@@ -219,6 +223,8 @@ const MADE = { 'p/oreba': orePile(0xb5583a, 0xd97a4c, 0x8f4028), 'p/oreli': oreP
   'p/mineba': shaft(0xa5522e, 0xc06a3c, 0xe59a68), 'p/minenb': shaft(0x5d6680, 0x7782a0, 0xb4c8f0), 'p/minew': shaft(0x4a4f5c, 0x676e7e, 0xe2e7f0), ...Object.fromEntries([0, 1, 2, 3].flatMap((k) => [[`p/plotM${k || ''}`, () => large(k, 0xe2d7c1, 5.72)], [`p/gardenM${k || ''}`, () => large(k, 0x9ccb57, 5.72)]])) };
 const ENERGY = { 'p/gasplant': gasPlant, 'p/mast': mast, 'p/dam': dam, 'p/damhouse': damHouse, 'p/tidemill': tideMill, 'p/cells': cells, 'p/gaswell': gasWell, 'p/digesters': digesters, 'p/fuelworks': fuelWorks, 'p/hydrogas': hydroGas, 'p/reactor': reactor, 'p/basin': basin, 'p/sunhut': sunHut, 'p/pylon': pylon, 'p/mineur': shaft(0x8d8468, 0xa79c7a, 0x9ccf3a), ...Object.fromEntries([0, 1, 2, 3].flatMap((k) => [[`p/plotL${k || ''}`, () => large(k, 0xe2d7c1)], [`p/gardenL${k || ''}`, () => large(k, 0x9ccb57)]])) };
 
+/** Modèles fabriqués seulement quand la ville en a besoin : ils sont nombreux, et rares à la fois. */
+export const LATE = PLOTS7;
 export const CUSTOM = {
   ...ENERGY, ...MADE, ...MODELS,
   'p/fusion': fusionPlant, 'p/modhall': moduleHall, 'p/s_module': () => sample('module'), ...Object.fromEntries(Object.entries(LAND_MARKS).map(([k, f]) => [`p/m_${k}`, f])),
@@ -236,8 +242,8 @@ const S1 = { s: 1 };
 /** Liste des pièces d'un bâtiment selon son type, son niveau et son numéro (variantes stables). */
 export function parts(b) {
   const wide = b.w || 2; const v = b.id % 4; const big = b.size || 1; const look = lookOf(b.act ? 1 : b.lvl); const up = look > 0; const P = [];
-  const add = (m, x, z, o = S1) => P.push([look && /^p\/(plot|garden)[ML]?$/.test(m) ? `${m}${look}` : m, x, z, o]);
-  if (leisureParts(b, add, up)) return P;
+  const add = (m, x, z, o = S1) => P.push([look && /^p\/(plot|garden)[ML]?$/.test(m) ? `${m}${look}` : look && /^p\/(plot|garden)\dx\d$/.test(m) ? `${m}_${look}` : m, x, z, o]);
+  if (fullParts(b, add, look)) return turnedWest(b, P); if (leisureParts(b, add, up)) return P;
   switch (b.type) {
     case 'mairie': add('p/plot', 0, 0); add('p/hall', 0, -0.35); add('fan/fountain-round', 0, 1.12, { w: 0.95 }); add('p/plane', -1.25, 1.1, { s: 0.85 }); add('p/plane', 1.25, 1.1, { s: 0.85 }); break;
     case 'x_chine': case 'x_japon': case 'x_coree': case 'x_russie': case 'x_inde': case 'x_usa': case 'x_allemagne': add('p/gardenM', 0, 0); add(`p/${b.type}`, 0, 0, { s: 0.98 }); add('p/plane', 2.3, 2.3, { s: 0.75 }); add('car/truck', 0.6, 2.35, { w: 1.1, rot: Math.PI / 2 }); break;
@@ -315,9 +321,10 @@ export function parts(b) {
     default: { if (BUILDINGS[b.type]?.monument) { const m = BUILDINGS[b.type].monument; add('p/garden', 0, 0); add(`p/m_${m}`, 0, m === 'allemagne' || m === 'coree' ? -0.3 : -0.15); add('p/lavender', -1.15, 1.45, { s: 0.36 }); add('p/lavender', 1.15, 1.45, { s: 0.36 }); break; } add('p/plot', 0, 0); const d = BUILDINGS[b.type]; const r = b.type.slice(2); if (d?.land || d?.partner) { add(`p/w_${d.land || d.partner}`, 0, 0); add(`p/s_${r}`, -0.7, 1.2, { s: 0.85 }); if (up) add('fac/crane', 0.75, 0.9, { h: 1.7 }); } }
   }
   if (wide > 2 && !P.some(([m]) => /^p\/(plot|garden)[ML]/.test(m))) spread(P, wide, b);
-  if (b.side === -1) for (const p of P) { p[1] = -p[1]; p[2] = -p[2]; p[3] = { ...p[3], rot: (p[3].rot || 0) + Math.PI }; } // rivière à l'ouest : tout regarde de l'autre côté
-  return P;
+  return turnedWest(b, P);
 }
+/** Rivière à l'ouest : tout regarde de l'autre côté. */
+function turnedWest(b, P) { if (b.side === -1) for (const p of P) { p[1] = -p[1]; p[2] = -p[2]; p[3] = { ...p[3], rot: (p[3].rot || 0) + Math.PI }; } return P; }
 const GROW = { 3: 1.34, 4: 1.8 }; const VEHICLE = /^car\//;
 // Ce qui remplit la cour d'un grand bâtiment, selon son métier.
 const YARD = {
@@ -333,6 +340,6 @@ function spread(P, wide, b) {
   P.push([a, lay, -out + 0.9, size(a, { rot: Math.PI / 2 })], [c, lay, 0.75, size(c)], [d, -out + 0.4, out - 0.1, size(d)], ...(BUILDINGS[b.type].cat === 'extraction' ? [] : [[a, 0.3, lay, size(a)]])); if (b.lvl >= 6) P.push([c, lay, lay, size(c)]);
 }
 /** Sorties de fumée d'un bâtiment, à sa taille. */
-export function smokeOf(b) { const l = SMOKE[b.type]; if (!l || !b.w || b.w === 2 || b.type === 'nucleaire') return l; const k = GROW[b.w]; const off = b.w === 3 ? -0.42 : -0.5; return l.map(([x, y, z]) => [x * k + off, y * k, z * k + off]); }
+export function smokeOf(b) { const full = fullSmoke(b); if (full) return full; const l = SMOKE[b.type]; if (!l || !b.w || b.w === 2 || b.type === 'nucleaire') return l; const k = GROW[b.w]; const off = b.w === 3 ? -0.42 : -0.5; return l.map(([x, y, z]) => [x * k + off, y * k, z * k + off]); }
 /** Sommets d'où s'échappe de la fumée quand le bâtiment travaille. */
 export const SMOKE = { centrale: [[1.2, 2.95, -1.05]], biomasse: [[1.05, 2.5, -1.25]], gaz: [[-0.95, 2.75, -0.9], [0.05, 2.75, -0.9]], incinerateur: [[1.35, 3.4, -1.2]], nucleaire: [[1.95, 4.8, -1.6], [1.6, 4.8, -1.4], [2.3, 4.8, -1.7]], acierie: [[1.35, 3.4, -1.3], [1.35, 3.0, -0.55]], cuisine: [[0.5, 2.5, -1.05]], cimenterie: [[1.25, 2.1, -1.1]], fonderie: [[1.35, 3.0, -1.2]], usine_alu: [[1.4, 3.0, -1.35]], verrerie: [[-0.85, 2.6, -0.5]] };
