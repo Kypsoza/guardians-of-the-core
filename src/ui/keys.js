@@ -1,0 +1,25 @@
+// Clavier et souris : un raccourci pour chaque geste courant. Au doigt, rien de tout cela n'apparaît.
+import { t } from '../core/i18n.js';
+
+/** Un vrai clavier et une vraie souris : c'est le pointeur principal qui décide, pas la taille de l'écran. */
+export const desk = () => matchMedia('(hover: hover) and (pointer: fine)').matches;
+const TABS = ['build', 'manage', 'research', 'site'];
+/** Touches affichées dans les Paramètres : [touches, texte]. */
+export const KEYS = [['1 2 3 4', 'k_tabs'], ['R', 'k_road'], ['M', 'k_world'], ['+ −', 'k_zoom'], ['← ↑ → ↓', 'k_pan'], ['Q E', 'k_turn'], ['Espace', 'k_pause'], ['Entrée', 'k_ok'], ['T', 'k_flip'], ['Ctrl Z', 'k_undo'], ['Échap', 'k_esc']];
+export const keyList = () => `<h3>${t('k_t')}</h3><ul class="rows keys">${KEYS.map(([k, x]) => `<li><span>${t(x)}</span><b>${k.split(' ').map((q) => `<kbd>${{ Espace: t('k_space'), Entrée: t('k_enter'), Échap: t('k_escape') }[q] || q}</kbd>`).join(' ')}</b></li>`).join('')}</ul>`;
+
+/** `g` : état lu à chaque touche. { S, ui, view, act, modal(), playing(), back() } */
+export function listenKeys(g) {
+  document.addEventListener('keydown', (e) => {
+    if (/TEXTAREA|INPUT|SELECT/.test(e.target.tagName) || !g.S() || g.playing()) return; const { ui, act } = g; const view = g.view(); const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if (k === 'Escape') { g.back(); return; } if (g.modal()) return; const go = (...a) => { e.preventDefault(); act(...a); };
+    if ((e.ctrlKey || e.metaKey) && k === 'z') { go('undo'); return; } if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (k === 'Enter') { if (e.target.matches('tr[data-a]')) go(e.target.dataset.a, e.target.dataset.v); else if (ui.place && !e.target.closest('button')) go('place'); else if (ui.road && !e.target.closest('button')) go('endroad'); return; }
+    if (e.code === 'Space') { if (e.target === document.body) go('speed', g.speed() ? 0 : 1); return; }
+    const n = /^(?:Digit|Numpad)([1-4])$/.exec(e.code); if (n) { if (!ui.place && !ui.road) go('tab', TABS[n[1] - 1]); return; }
+    const pan = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[k]; if (pan) { e.preventDefault(); view?.slide(pan[0], pan[1]); return; }
+    if (k === 'r') { if (ui.road) go('endroad'); else if (!ui.place) go('roads'); } else if (k === 'm') { if (!ui.place && !ui.road) go('world'); } else if (k === 't') { if (ui.place) go('turnplace'); } else if (k === '+' || k === '=') view?.zoom(0.85); else if (k === '-') view?.zoom(1.18); else if (k === 'q' || k === 'a') view?.turn(-1); else if (k === 'e') view?.turn(1);
+  });
+  // Le clic droit annule la pose ou le tracé, ou ferme le panneau, comme Échap.
+  document.addEventListener('contextmenu', (e) => { if (!desk() || !e.target.closest('#stage')) return; e.preventDefault(); if (!g.playing() && !g.modal()) g.back(); });
+}

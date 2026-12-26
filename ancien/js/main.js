@@ -966,14 +966,14 @@ async function forceUpdate() {
     ...['audio', 'data', 'quests', 'render', 'sim', 'story', 'tutorial', 'world'].map((f) => `js/game/${f}.js`)];
   try {
     const regs = await navigator.serviceWorker?.getRegistrations?.() || [];
-    await Promise.all(regs.map((r) => r.unregister()));
-    if (window.caches) await Promise.all((await caches.keys()).map((k) => caches.delete(k)));
+    await Promise.all(regs.filter((r) => r.scope === new URL('./', location.href).href).map((r) => r.unregister()));
+    if (window.caches) await Promise.all((await caches.keys()).filter((k) => k.startsWith('gotc-ancien-')).map((k) => caches.delete(k)));
     await Promise.all(files.map((f) => fetch(f, { cache: 'reload' }).catch(() => {})));
   } catch (err) { console.warn(err); }
   location.reload();
 }
 async function resetAll() {
-  try { for (const k of Object.keys(localStorage)) if (k.startsWith('gotc') && !k.startsWith('gotc_vol') && k !== 'gotc_vibe') localStorage.removeItem(k); } catch { /* ignore */ }
+  try { for (const k of Object.keys(localStorage)) if (k.startsWith('gotc') && !k.startsWith('gotc5_') && !k.startsWith('gotc_vol') && k !== 'gotc_vibe') localStorage.removeItem(k); } catch { /* ignore */ }
   S = createGame(); S.freshStart = true;
   await persist();
   location.reload();
