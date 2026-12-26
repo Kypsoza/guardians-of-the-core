@@ -1,5 +1,6 @@
 // Maires des villes voisines : chacun a son caractère, un avis sur le joueur (0 à 100), et des raisons de changer d'avis.
 // Aucune dispute ne fait perdre la partie : une amitié aide, une brouille coûte un peu.
+import { turn, took } from './calm.js';
 import { TOWNS } from './market.js';
 import { CLIENT_KEYS, clientState, trustOf, runsOf, runOf } from './exports.js';
 import { RES, BUILDINGS } from './data.js';
@@ -99,9 +100,9 @@ export function mayors(S, dt, rand, ev) {
   const R = M.race; if (R?.end) {
     const mine = (S.made[R.r] || 0) - R.from; if (mine >= R.q || S.time >= R.end) { const won = mine >= R.q; if (won) { S.credits += R.prize; shift(S, 'aurore', -4); for (const k of ['montrude', 'belrive']) shift(S, k, 3); boost(S, 'defi', { joie: 6 }, 8); } else { S.credits = Math.max(0, S.credits - R.stake); shift(S, 'aurore', 7); } M.race = null; M.nextRace = later(S, EVERY.race, rand); M.won = (M.won || 0) + (won ? 1 : 0); ev.push({ type: 'defi_fin', won, credits: won ? R.prize : R.stake }); }
   } else if (R && S.time > R.till) M.race = null;
-  M.nextRace ??= later(S, [400, 700], rand); if (!M.race && S.time >= M.nextRace) { M.nextRace = later(S, EVERY.race, rand); M.race = newRace(S, rand); if (M.race) ev.push({ type: 'defi', r: M.race.r }); }
+  M.nextRace ??= later(S, [400, 700], rand); if (!M.race && S.time >= M.nextRace && turn(S, 'defi')) { M.nextRace = later(S, EVERY.race, rand); M.race = newRace(S, rand); if (M.race) { took(S, 'defi'); ev.push({ type: 'defi', r: M.race.r }); } }
   // Hector tourne autour des clients libres, sauf si l'on est bien avec lui.
   const C = M.covet; if (C) { const st = clientState(S, C.k); if (st !== 'pret') { if (runOf(S, C.k)) { shift(S, 'aurore', -3); ev.push({ type: 'garde', k: C.k }); } M.covet = null; } else if (S.time >= C.end) { (S.deals ??= { run: null, trust: {}, done: {}, rest: {}, gifts: [] }).rest[C.k] = S.time + SNATCH; M.covet = null; shift(S, 'aurore', 3); ev.push({ type: 'rafle', k: C.k }); } }
-  if (M.crisis && S.time >= M.crisis.end) { shift(S, M.crisis.k, -3); ev.push({ type: 'crise_fin', k: M.crisis.k }); M.crisis = null; } M.nextCrisis ??= later(S, [1200, 1800], rand); if (!M.crisis && S.time >= M.nextCrisis && !S.ask) { M.nextCrisis = later(S, CRISIS.every, rand); M.crisis = newCrisis(S, rand); if (M.crisis) ev.push({ type: 'crise', k: M.crisis.k, kind: M.crisis.kind }); }
-  M.nextCovet ??= later(S, [900, 1300], rand); if (!M.covet && S.time >= M.nextCovet) { M.nextCovet = later(S, EVERY.covet, rand); const l = CLIENT_KEYS.filter((k) => clientState(S, k) === 'pret'); if (l.length > 1 && M.rel.aurore < FRIEND && !(M.truce > S.time)) { M.covet = { k: l[Math.floor(rand() * l.length)], end: S.time + COVET }; ev.push({ type: 'convoite', k: M.covet.k }); } }
+  if (M.crisis && S.time >= M.crisis.end) { shift(S, M.crisis.k, -3); ev.push({ type: 'crise_fin', k: M.crisis.k }); M.crisis = null; } M.nextCrisis ??= later(S, [1200, 1800], rand); if (!M.crisis && S.time >= M.nextCrisis && turn(S, 'crise')) { M.nextCrisis = later(S, CRISIS.every, rand); M.crisis = newCrisis(S, rand); if (M.crisis) { took(S, 'crise'); ev.push({ type: 'crise', k: M.crisis.k, kind: M.crisis.kind }); } }
+  M.nextCovet ??= later(S, [900, 1300], rand); if (!M.covet && S.time >= M.nextCovet && turn(S, 'convoite')) { M.nextCovet = later(S, EVERY.covet, rand); const l = CLIENT_KEYS.filter((k) => clientState(S, k) === 'pret'); if (l.length > 1 && M.rel.aurore < FRIEND && !(M.truce > S.time)) { M.covet = { k: l[Math.floor(rand() * l.length)], end: S.time + COVET }; took(S, 'convoite'); ev.push({ type: 'convoite', k: M.covet.k }); } }
 }

@@ -95,13 +95,15 @@ Démontage et recettes (0.6.14, `core/crews.js`, `ui/crews.js`) : trois prépara
 
 0.6.15 : les gestes à confirmer d'un deuxième toucher sont listés dans `CONFIRM` (`main.js`). Trois manquaient et ne marchaient jamais : se déconnecter de Google, rendre un pays, abandonner un contrat.
 
+**0.7.1, vérification complète.** Toutes les sollicitations (décision, mini-jeu, habitant, promesse, défi, crise, client convoité, nouvelle, vague, évènement, marchand) passent par la même file, `turn()` et `took()` dans `core/calm.js` : une à la fois, `GAP` secondes de calme entre deux, la plus ancienne d'abord. Un nouveau système qui interpelle le joueur doit y passer. `forecast` garde les territoires, sinon Construire plante quand le joueur dirige un pays. `PERK_MAX` plafonne les économies cumulées. Gestion est rangée en quatre groupes (`GROUPS` dans `ui/panels.js`). `ui/keys.js` porte le clavier et le clic droit ; tailles propres à la tablette et au PC à la fin de `css/game.css`. Menu Test : `CALLS` dans `core/tests.js` fait venir chaque nouveauté tout de suite.
+
 **0.7.0, tout le troisième questionnaire.** Tailles vraies des bâtiments (`size`, `deep`, `sizes`, `areaOf`, `fitTurn` dans `core/world.js`) : un bâtiment déjà posé garde la sienne (`w`, `h`). Une ferme neuve porte `plots`, les champs que le joueur peint autour ; une cabane de bûcheron porte `trees`, la forêt libre autour d'elle. Une ferme sans route garde toujours un passage (`shuts`).
 
 - `core/cycles.js` : gisements qui faiblissent jusqu'à la moitié, saisons du marché, nouvelles, crises et essors annoncés, prix fixés pour une heure.
 - `core/politics.js` : cap de la ville, promesses aux conseillers, élection toutes les deux heures, journal. `core/mayors.js` : demandes avec quatre arguments, crises des voisins à secourir.
 - `core/choices.js` : `back` (suite une heure plus tard), `big` (la partie attend la réponse), `find` (le chat à retrouver sur la carte).
 - `core/exports.js` : dix-sept clients, deux contrats à la fois après une recherche. `core/objects.js` : souvenirs, trophées et huit monuments des expositions universelles, montés en trois livraisons (`core/works.js`).
-- `core/shots.js` : sept expériences facultatives de plus et le choix de la paroi. `core/research.js` : dix arbres. `ui/games/more.js` : dix mini-jeux de plus, dont la difficulté suit le joueur.
+- `core/shots.js` : six expériences facultatives de plus et le choix de la paroi. `core/research.js` : dix arbres. `ui/games/more.js` : dix mini-jeux de plus, dont la difficulté suit le joueur.
 - Écrans : `ui/build.js`, `ui/politics.js`. Dessins : `view/plots.js`, `view/late.js`. Textes : `texts19.js` à `texts21.js`. Tests : `rythmes.test.mjs`.
 - Pendant une absence, les échéances reculent d'autant (`cyclesWait`, `politicsWait`) : rien ne se dégrade.
 

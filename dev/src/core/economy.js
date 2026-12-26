@@ -2,6 +2,7 @@
 // 1. compute() remonte la demande dans les recettes, partage les équipes, puis calcule les débits réels.
 // 2. step() applique le résultat : une quantité produite est créditée une seule fois, dans le même pas.
 //    Les camions affichés ne font qu'illustrer ce transfert et ne peuvent donc jamais le bloquer.
+import { turn, took } from './calm.js';
 import {
   RES, RES_KEYS, BUILDINGS, BASE_STORE, LEVEL, storeOut, PEOPLE, NEEDS, MODES, MONEY, TAX, QUALITY, LEAVE, STAGES, PREP, CAMP, SERVICES, SERVICE_KEYS, WASTE_LOSS, WEAR, AIR, N, SITE_RATE, ORDER_RATE, TECHS, BUY_FACTOR,
   JOBS, WANTS, SHIP, BUY_RATE, MERCHANT, LANDS, PROGRAMS, EVENTS, EVENT, SCIENTISTS, stageAt, DIRECTOR_KEEPS, LAND_TAX,
@@ -46,11 +47,13 @@ const best = (S, k) => (S.land && LANDS[S.land].best === k ? 1.25 : 1); // et so
 const program = (S, k) => 1 + (S.prog?.[k] || 0) * PROGRAMS[k];
 /** Avantages durables : projets finis, reconversion, monuments. Recalculés à chaque bilan. */
 export const perkOf = (S, id) => { const d = PROJECTS[id]; return d.ways ? d.ways[S.ways?.[id] || 'a'].perk : d.perk; };
+/** Plafond des économies : lois, pactes, contrats et cap s'ajoutent, mais une usine fume et consomme toujours un peu. */
+export const PERK_MAX = { air: 0.8, conso: 0.7, charges: 0.6 };
 export function perksOf(S) {
   const p = {}; const add = (o, k = 1) => { for (const [n, v] of Object.entries(o || {})) p[n] = (p[n] || 0) + v * k; };
   for (const id of S.done || []) add(perkOf(S, id)); for (const [k, u] of Object.entries(S.sites || {})) add(SITES[k][u]); for (const b of S.buildings) if (BUILDINGS[b.type].perk && !b.far && !b.paused && !b.susp && !b.raw) add(BUILDINGS[b.type].perk); for (const k of S.deals?.gifts || []) add(CLIENTS[k].gift); if (S.decom?.park) add(PARK_PERK);
   for (const o of [...techPerks(S), ...lawPerks(S), ...boostPerks(S), joyPerk(S), ...mapPerks(S), movePerk(S), ...mayorPerks(S), ...natPerks(S), ...startPerks(S), ...gapPerks(S), ...tradePerks(S), ...cyclePerks(S), ...coursePerks(S)]) add(o);
-  return p;
+  for (const [k, m] of Object.entries(PERK_MAX)) if (p[k] > m) p[k] = m; return p;
 }
 export const perk = (S, k) => (S.root || S).perk?.[k] || 0;
 /** Coup de pouce propre à un bâtiment : voisins de la même chaîne et responsable. */
@@ -522,18 +525,18 @@ function people(S, F, dt, ev) {
 
 /** Un marchand accoste de temps en temps avec trois offres, meilleures que le comptoir. */
 function merchants(S, F, ev) {
-  if (S.stage < MERCHANT.from || !tradeOpen(S)) return; S.nextShop ??= S.time + 240; if (S.merchant) { if (S.time >= S.merchant.end) { S.merchant = null; push(ev, 'marchand_part'); } return; } if (S.time < S.nextShop) return;
+  if (S.stage < MERCHANT.from || !tradeOpen(S)) return; S.nextShop ??= S.time + 240; if (S.merchant) { if (S.time >= S.merchant.end) { S.merchant = null; push(ev, 'marchand_part'); } return; } if (S.time < S.nextShop || !turn(S, 'marchand')) return;
   S.shopCount = (S.shopCount || 0) + 1; const R = rng(S.seed + 977 * S.shopCount); const pick = (l) => l.splice(Math.floor(R() * l.length), 1)[0];
   const mine = RES_KEYS.filter((r) => RES[r].sale && RES[r].rank > 0 && F.r[r].made > 0.3); const lack = RES_KEYS.filter((r) => RES[r].sale && !mine.includes(r) && RES[r].rank <= 1 + Math.floor(S.stage / 4)); const offers = [];
   const add = (k, r) => { if (!r) return; const qty = Math.max(5, Math.round((Math.min(60, RES[r].sale * (3 + R() * 3))) / 5) * 5); offers.push({ k, res: r, qty, credits: Math.max(5, Math.round((qty * RES[r].price * (k === 'sell' ? MERCHANT.sell : MERCHANT.buy)) / 5) * 5) }); };
   add('sell', pick(mine)); add('sell', pick(mine)); add('buy', pick(lack.length ? lack : mine)); if (!offers.length) { S.nextShop = S.time + 300; return; }
-  S.merchant = { offers, end: S.time + MERCHANT.stay }; S.nextShop = S.merchant.end + MERCHANT.every[0] + R() * (MERCHANT.every[1] - MERCHANT.every[0]); push(ev, 'marchand');
+  took(S, 'marchand'); S.merchant = { offers, end: S.time + MERCHANT.stay }; S.nextShop = S.merchant.end + MERCHANT.every[0] + R() * (MERCHANT.every[1] - MERCHANT.every[0]); push(ev, 'marchand');
 }
 /** Évènements doux : annoncés, limités dans le temps, récompensés si la ville a tenu. */
 function seasons(S, F, ev) {
   if (S.stage < EVENT.from) return; S.nextEv ??= S.time + 900; const E = S.event;
   if (!E) {
-    if (S.time < S.nextEv || S.ask || S.play) return; const R = rng(S.seed + 131 * ((S.evCount || 0) + 1)); const mild = seasonOf(S); const ids = Object.keys(EVENTS).filter((k) => k !== S.lastEv && !(k === 'canicule' && mild !== 1 && mild !== 0) && !(k === 'froid' && mild !== 3 && mild !== 2)); const id = ids[Math.floor(R() * ids.length)];
+    if (S.time < S.nextEv || !turn(S, 'saison')) return; took(S, 'saison'); const R = rng(S.seed + 131 * ((S.evCount || 0) + 1)); const mild = seasonOf(S); const ids = Object.keys(EVENTS).filter((k) => k !== S.lastEv && !(k === 'canicule' && mild !== 1 && mild !== 0) && !(k === 'froid' && mild !== 3 && mild !== 2)); const id = ids[Math.floor(R() * ids.length)];
     const notice = EVENT.notice * (has(S, 'meteo') ? 2 : 1); S.evCount = (S.evCount || 0) + 1; S.lastEv = id; S.event = { id, at: S.time + notice, end: S.time + notice + EVENT.length, ok: true };
     if (id === 'marche') { const made = RES_KEYS.filter((r) => RES[r].sale && F.r[r].made > 0.5 && RES[r].rank > 0); S.event.res = made[Math.floor(R() * made.length)] || 'mobilier'; } push(ev, 'annonce', { id, res: S.event.res }); return;
   }

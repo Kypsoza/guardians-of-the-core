@@ -70,7 +70,7 @@ export const MORE10 = {
   a_taxe: ['Entreprises : production en baisse de {n} %', 'Businesses: output down {n}%'],
   y_taxe: ['Les entreprises trouvent leur impôt trop haut et produisent moins.', 'Businesses find their tax too high and produce less.'],
   c_taxe: ['Impôt trop haut : cette usine produit {n} % de moins.', 'Tax too high: this factory makes {n}% less.'],
-  h_taxe: ['Baisse l’impôt des entreprises dans Gestion, Argent.', 'Lower the business tax in Manage, Money.'],
+  h_taxe: ['Baisse l’impôt des entreprises dans Gestion, Ville, Argent.', 'Lower the business tax in Manage, Town, Money.'],
   m_fuite_impots: ['Des habitants partent ({x}) : leur impôt est trop haut', 'Residents are leaving ({x}): their tax is too high'],
   m_fuite_emploi: ['Des habitants partent ({x}) : pas assez de travail', 'Residents are leaving ({x}): not enough work'],
 };

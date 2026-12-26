@@ -13,6 +13,7 @@ import { ic } from './icons.js';
 import { TRIALS } from '../core/trials.js';
 import { PROJECTS } from '../core/chapters.js';
 import { iterPage } from './iter.js';
+import { desk, keyList } from './keys.js';
 import * as A from './after.js';
 import { powerPage, PLANT_ICON, fuelText } from './power.js';
 import { specBox, listPage } from './levels.js';
@@ -218,7 +219,17 @@ export const EVENT_ICON = { canicule: 'canicule', froid: 'froid', fete: 'fete', 
 /** Évènement annoncé ou en cours : son nom, son délai, ce qu'il demande. */
 export function eventText(S) { const e = S.event; if (!e) return null; const on = S.time >= e.at; const n = Math.max(1, Math.ceil(((on ? e.end : e.at) - S.time) / 60)); return { on, need: EVENTS[e.id].need, icon: EVENT_ICON[e.id], title: t(on ? 'ev_now' : 'ev_soon', { x: t(`ev_${e.id}`), n }), text: t(`ev_${e.id}_d`, { x: e.res ? t(`r_${e.res}`).toLowerCase() : '' }) }; }
 const eventCard = (S) => { const e = eventText(S); return e ? `<div class="box evt">${ic(e.icon)}<div><b>${e.title}</b><p>${e.text}</p></div></div>` : ''; };
-export const managePanel = (S, ui) => { const pages = ['bilan', 'habitants', 'batiments', 'courant', 'stocks', ...(S.land ? [] : ['defis', 'commerce', ...(S.stage >= 2 ? ['contrats'] : []), ...(linesOpen(S) ? ['transports'] : []), ...(mayorsOn(S) ? ['voisins'] : []), ...(lawsOpen(S) ? ['conseil'] : []), ...(S.stage >= 2 ? ['jeux'] : [])]), 'services', ...(S.land ? [] : ['equipe'])]; const page = pages.includes(ui.page) ? ui.page : 'bilan'; return { tall: ['conseil', 'jeux', 'voisins'].includes(page), title: t('manage'), sub: S.land ? t(S.land) : '', tabs: pages.map((k) => ['page', k, t(k === 'courant' ? 'page_courant' : k)]), tab: page, body: PAGES[page](S, ui) }; };
+/** Gestion : quatre groupes, cinq pages au plus dans chacun. Une page n'apparaît que lorsqu'elle sert. */
+const GROUPS = { ville: ['home', 'bilan', 'habitants', 'courant', 'services'], usines: ['usine', 'batiments', 'stocks', 'equipe'], echanges: ['credits', 'commerce', 'contrats', 'transports'], vie: ['trophy', 'defis', 'conseil', 'voisins', 'jeux'] };
+const pageOpen = (S, k) => (S.land ? !['equipe', 'defis', 'commerce', 'contrats', 'transports', 'conseil', 'voisins', 'jeux'].includes(k) : ({ contrats: S.stage >= 2, jeux: S.stage >= 2, transports: linesOpen(S), voisins: mayorsOn(S), conseil: lawsOpen(S) }[k] ?? true));
+const pagesOf = (S, g) => GROUPS[g].slice(1).filter((k) => pageOpen(S, k)); const groupOf = (k) => Object.keys(GROUPS).find((g) => GROUPS[g].includes(k));
+/** Page à montrer en touchant un groupe : la dernière vue, sinon la première. */
+export const pageIn = (S, g, last = {}) => { const l = pagesOf(S, g); return l.includes(last[g]) ? last[g] : l[0]; };
+export const managePanel = (S, ui) => {
+  const page = groupOf(ui.page) && pageOpen(S, ui.page) ? ui.page : 'bilan'; const g = groupOf(page); (ui.last ??= {})[g] = page; const l = pagesOf(S, g);
+  const dot = (k) => k === 'vie' && (C.challenges(S).some((c) => c.ready) || missions(S).some((m) => m.ready)); const all = Object.keys(GROUPS).filter((k) => pagesOf(S, k).length);
+  return { tall: ['conseil', 'jeux', 'voisins'].includes(page), title: t('manage'), groups: all.map((k) => [k, GROUPS[k][0], k === g, dot(k)]), tabs: l.length > 1 ? l.map((k) => ['page', k, t(k === 'courant' ? 'page_courant' : k)]) : null, tab: page, body: PAGES[page](S, ui) };
+};
 
 // --- Paramètres --------------------------------------------------------------------------------------------------
 const seg = (a, list, cur) => `<div class="seg">${list.map(([v, n]) => `<button type="button" data-a="${a}" data-v="${v}" aria-pressed="${cur === v}">${n}</button>`).join('')}</div>`;
@@ -231,7 +242,7 @@ const SETS = {
       <h3>${t('screen')}</h3>${ui.can.full ? sw('full', ui.full, t('full')) : ''}${ui.can.awake ? sw('pref', p.awake, t('awake'), '', 'awake') : ''}${ui.can.install ? btn('install', t('install'), { cls: 'soft wide' }) : ''}
       <h3>${t('language')}</h3>${seg('lang', [['fr', 'Français'], ['en', 'English']], getLang())}
       <h3>${t('version')}</h3><div class="box"><b>${t('version_n', { x: VERSION })}</b><p>${t(`up_${u.state}`, { x: u.found })}</p>${ui.can.update ? btn('update', t(u.state === 'run' ? 'up_run' : 'up_go'), { cls: u.state === 'new' ? 'main' : 'soft', icon: 'refresh', off: u.state === 'run' }) : ''}<small>${t('up_safe')}</small></div>
-      ${btn('resetprefs', t('resetprefs'), { cls: 'soft wide' })}<p class="hintt">${t('diag')} : ${t('diag_d', { f: num(q.fps), c: num(q.calls || 0), q: num(q.steps[q.i], 2) })}</p>`;
+      ${desk() ? keyList() : ''}${btn('resetprefs', t('resetprefs'), { cls: 'soft wide' })}<p class="hintt">${t('diag')} : ${t('diag_d', { f: num(q.fps), c: num(q.calls || 0), q: num(q.steps[q.i], 2) })}</p>`;
   },
   sauvegarde(S, ui) {
     return `${googleBox(ui)}<div class="box"><b>${t('save')}</b><p>${ui.saveText || t('saved_never')}</p><small>${t('save_auto')}</small><div class="acts">${btn('savenow', t('savenow'), { cls: 'main', icon: 'check' })}${btn('export', t('export'), { cls: 'soft' })}${btn('import', t('import'), { cls: 'soft' })}</div>${ui.importing ? `<textarea id="paste" rows="3" placeholder="${t('import_d')}" aria-label="${t('import_d')}"></textarea><div class="acts">${btn('import-go', t('import'), { cls: 'main' })}</div>` : ''}</div>

@@ -1,5 +1,6 @@
 // Rythmes de l'économie (0.7) : gisements qui faiblissent, saisons du marché, nouvelles, crises annoncées, prix fixés à l'avance.
 // Rien ne recule pendant une absence, et rien ne ferme jamais une mine : un gisement garde toujours au moins la moitié de sa force.
+import { turn, took } from './calm.js';
 import { BUILDINGS, RES } from './data.js';
 import { seasonOf, SEASON_LENGTH } from './chapters.js';
 
@@ -52,10 +53,10 @@ const later = (S, [a, b], rand) => S.time + a + rand() * (b - a);
 export function cycles(S, F, dt, m, rand, ev) {
   digging(S, F, m, ev); for (const L of Object.values(S.lands || {})) if (L.flow && S.partners[L.land]?.mode === 'self') digging(L, L.flow, m, ev);
   if (S.stage < 2 || S.prep != null) return;
-  S.nextNews ??= later(S, NEWS_EVERY, rand); if (S.time >= S.nextNews) { S.nextNews = later(S, NEWS_EVERY, rand); const l = NEWS_KEYS.filter((k) => S.wire?.id !== k && NEWS[k].r.some((r) => known(S, r))); const id = l[Math.floor(rand() * l.length)]; if (id && !waveNow(S)) { S.wire = { id, at: S.time, end: S.time + NEWS[id].min * 60 }; ev.push({ type: 'nouvelle', id, up: NEWS[id].k > 0, r: NEWS[id].r.find((r) => known(S, r)) }); } }
+  S.nextNews ??= later(S, NEWS_EVERY, rand); if (S.time >= S.nextNews && turn(S, 'nouvelle')) { S.nextNews = later(S, NEWS_EVERY, rand); const l = NEWS_KEYS.filter((k) => S.wire?.id !== k && NEWS[k].r.some((r) => known(S, r))); const id = l[Math.floor(rand() * l.length)]; if (id && !waveNow(S)) { took(S, 'nouvelle'); S.wire = { id, at: S.time, end: S.time + NEWS[id].min * 60 }; ev.push({ type: 'nouvelle', id, up: NEWS[id].k > 0, r: NEWS[id].r.find((r) => known(S, r)) }); } }
   if (S.stage < WAVE.from) return; S.nextWave ??= later(S, WAVE.every, rand);
   if (S.wave) { if (!S.wave.on && S.time >= S.wave.at) { S.wave.on = true; ev.push({ type: 'vague', k: S.wave.k }); } if (S.time >= S.wave.at + WAVES[S.wave.k].min * 60) { ev.push({ type: 'vague_fin', k: S.wave.k }); S.wave = null; S.nextWave = later(S, WAVE.every, rand); } }
-  else if (S.time >= S.nextWave) { S.waves = (S.waves || 0) + 1; S.wave = { k: S.waves % 2 ? 'essor' : 'crise', at: S.time + WAVE.notice }; ev.push({ type: 'vague_annonce', k: S.wave.k }); }
+  else if (S.time >= S.nextWave && turn(S, 'vague')) { took(S, 'vague'); S.waves = (S.waves || 0) + 1; S.wave = { k: S.waves % 2 ? 'essor' : 'crise', at: S.time + WAVE.notice }; ev.push({ type: 'vague_annonce', k: S.wave.k }); }
 }
 /** Pendant une absence, les échéances reculent d'autant. */
 export function cyclesWait(S, dt) { if (S.wire) S.wire.end += dt; if (S.wave) S.wave.at += dt; if (S.nextWave) S.nextWave += dt; if (S.nextNews) S.nextNews += dt; for (const f of Object.values(S.fixed || {})) if (f.end > S.time - dt) f.end += dt; }

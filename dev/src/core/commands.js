@@ -270,7 +270,7 @@ export function takeAdvance(S) { const q = Math.min(MONEY.advanceStep * (1 + S.s
 
 /** Bilan prévisionnel : simule l'action sur une copie et compare solde, emplois et cadence. */
 export function forecast(S, change) {
-  const T = clone(S); const a = compute(S); T.flow = a; // la qualité des produits, lue dans le bilan précédent, compte aussi
+  const T = clone(S); if (!S.land) T.lands = S.lands; const a = compute(S); T.flow = a; // la qualité des produits, lue dans le bilan précédent, compte aussi
   const id = change(T); const f = compute(T); const b = id && find(T, id);
   return { net: f.net - a.net, after: f.net, jobs: f.jobs, before: a.jobs, pop: f.popMax - a.popMax, b: b && f.b.get(b.id), flow: f };
 }
