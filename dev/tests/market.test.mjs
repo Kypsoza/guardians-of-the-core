@@ -9,7 +9,7 @@ import { BUILDINGS, RES, RES_KEYS, STAGES } from '../src/core/data.js';
 import { migrate } from '../src/core/save.js';
 import { TEXTS } from '../src/core/i18n.js';
 
-const town = (f = 'villes') => { let S = JSON.parse(readFileSync(new URL(`../assets/tests/${f}.json`, import.meta.url), 'utf8')); if (typeof S.state === 'string') S = JSON.parse(S.state); S = migrate(S); S.flow = E.compute(S); return S; };
+const town = (f = '../../tests/parties/villes-0.6.11') => { let S = JSON.parse(readFileSync(new URL(`../assets/tests/${f}.json`, import.meta.url), 'utf8')); if (typeof S.state === 'string') S = JSON.parse(S.state); S = migrate(S); S.flow = E.compute(S); return S; };
 const run = (S, n) => { const ev = []; for (let i = 0; i < n; i += 1) ev.push(...(E.step(S, 1) || [])); return ev; };
 
 test('Marché : vendre beaucoup fait baisser le prix, puis il remonte tout seul', () => {

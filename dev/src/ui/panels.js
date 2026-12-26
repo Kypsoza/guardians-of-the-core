@@ -26,6 +26,9 @@ import { tradePage, dealsPage } from './market.js';
 import { linesPage, linesOpen, mayorsPage, chiefsBox } from './around.js';
 import { mayorsOn } from '../core/mayors.js';
 import { byThePort } from '../core/maps.js';
+import { nationCard, nationPage, startsPage, gridLines, nameOf, flagOf } from './nations.js';
+import { nationsOpen, nationState, natOf } from '../core/nations.js';
+import { NATIONS } from '../core/atlas.js';
 import { housePanel, peoplePage, moneyPage, counter } from './city.js';
 
 export const fmtTime = (s) => { const m = Math.round(s / 60); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} ${t('h')} ${String(m % 60).padStart(2, '0')}`; };
@@ -49,6 +52,10 @@ export const etaOf = (left, rate) => (left <= 0.01 ? '' : rate > 0.004 ? t('eta'
 const rootOf = (S) => (S.land ? S.root : S); // partie de Cadarache, même vue depuis un pays
 const tone = (n) => (n < -0.05 ? 'neg' : n > 0.05 ? 'pos' : '');
 const price = (S, d) => `<span class="price"><span class="${S.credits < d.cost ? 'neg' : ''}">${ic('credits')}${num(d.cost)}</span>${Object.entries(d.mats || {}).map(([r, q]) => `<span class="${S.stock[r] < q ? 'neg' : ''}">${ic(r)}${S.stock[r] < q ? `${num(Math.floor(S.stock[r]))} / ${q}` : q}</span>`).join('')}</span>`;
+/** Prix en crédits et en matières, sur une ligne. */
+export const fmtMats = (S, p) => `<span class="meta cost"><span>${ic('credits')}${num(p.cost)}</span>${Object.entries(p.mats).map(([r, q]) => `<span class="${S.stock[r] < q ? 'neg' : ''}">${ic(r)}${q}</span>`).join('')}</span>`;
+/** Une fois les centrales ouvertes, l'Allemagne porte tout le chantier européen. */
+export const landName = (S) => (nationsOpen(rootOf(S)) ? nameOf(S.land) : t(S.land));
 const jobText = (jobs) => Object.entries(jobs).filter(([, n]) => n).map(([k, n]) => `<span>${ic(k)}${num(Math.max(1, n))}</span>`).join('');
 const perMin = (q) => (q >= 1 ? num(q) : `1 / ${num(1 / q)} min`);
 const flowText = (d) => `${Object.entries({ ...d.in, ...d.fuel }).map(([r, q]) => `<span>${ic(r)}${perMin(q)}</span>`).join('')}${d.in || d.fuel ? `<em>${ic('chevron')}</em>` : ''}${d.cell ? `<span>${ic('batterie')}${t('cell_c', { n: d.cell.size })}</span>` : ''}${Object.entries({ ...d.out, ...d.serv }).map(([r, q]) => `<span>${d.serv ? '+' : ''}${ic(r)}${perMin(q)}</span>`).join('')}`;
@@ -85,18 +92,18 @@ const GOODS = { bp_goods: ['repas', 'mobilier', 'vetements', 'electronique'], bp
 /** Bâtiments montrés par un onglet de Construire, ou par la chaîne du produit choisi. */
 export function buildTypes(S, ui) {
   if (ui.cat === 'produits') return ui.prod ? chainOf(S, ui.prod).map((l) => l.type).filter((k) => !BUILDINGS[k].partner) : [];
-  return Object.keys(BUILDINGS).filter((k) => { const d = BUILDINGS[k]; const s = shelf(k); return (d.cat === 'pays' ? ui.cat === 'pays' : s.cat === ui.cat || (ui.cat === 'energie' && k === 'biogaz')) && k !== 'residence' && !d.fixed && !d.partner && (!d.land || d.land === S.land) && !(d.unique && S.buildings.some((b) => b.type === k)); });
+  return Object.keys(BUILDINGS).filter((k) => { const d = BUILDINGS[k]; const s = shelf(k); return (d.cat === 'pays' ? ui.cat === 'pays' : s.cat === ui.cat || (ui.cat === 'energie' && k === 'biogaz')) && k !== 'residence' && !d.fixed && !d.partner && (!d.land || d.land === S.land) && (d.nation ? !!natOf(S) || S.buildings.some((b) => b.type === k) : d.cat !== 'pays' || !natOf(S)) && !(d.unique && S.buildings.some((b) => b.type === k)); });
 }
 function goodsPage(S, ui, thumb) {
   if (ui.prod) return `<div class="prodh"><button type="button" class="round" data-a="prod" data-v="" aria-label="${t('bp_all')}">${ic('back')}</button><h3>${ic(ui.prod)}<span>${t(`r_${ui.prod}`)}<small>${t('bp_chain')}</small></span></h3></div><div class="cards steps1">${buildTypes(S, ui).map((k, i) => buildCard(S, ui, thumb, k, i + 1)).join('')}</div>`;
   const st = !S.land && E.stageOf(S); const now = st ? new Set(Object.keys(st.need).filter((r) => E.stageLeft(S, r) > 0).flatMap((r) => (RES[r].part ? [] : [r]))) : new Set();
-  return Object.entries(GOODS).map(([g, l]) => `<h3>${t(g)}</h3><div class="goods">${l.map((r) => { const k = makerOf(S, r); const links = chainOf(S, r).filter((x) => !BUILDINGS[x.type].partner); const open = C.available(S, k); const all = links.every((x) => S.buildings.some((b) => b.type === x.type)); const f = S.flow.r[r];
+  return Object.entries(S.land && natOf(S) ? { bp_nation: [NATIONS[S.land].res], ...GOODS } : GOODS).map(([g, l]) => `<h3>${t(g)}</h3><div class="goods">${l.map((r) => { const k = makerOf(S, r); const links = chainOf(S, r).filter((x) => !BUILDINGS[x.type].partner); const open = C.available(S, k); const all = links.every((x) => S.buildings.some((b) => b.type === x.type)); const f = S.flow.r[r];
     return open ? `<button type="button" class="good ${all ? 'ok' : ''}" data-a="prod" data-v="${r}">${ic(r)}<span><b>${t(`r_${r}`)}</b><small class="${all && f.demand > f.made + 0.5 ? 'neg' : ''}">${all ? flowOf(f.made) : now.has(r) ? t('bp_site') : t('bp_none')}</small></span>${all ? ic('check') : ''}</button>` : `<div class="good shut">${ic(r)}<span><b>${t(`r_${r}`)}</b><small>${A.laterText(S, k)}</small></span></div>`; }).join('')}</div>`).join('');
 }
 export function buildPanel(S, ui, thumb) {
   const more = Array.from({ length: ZONES }, (_, z) => z).some((z) => zoneOpen(S, z)); const cats = S.land ? ['pays', 'produits', 'energie', 'services', 'ville'] : ['produits', 'energie', 'services', 'ville', ...(linesOpen(S) || byThePort(S) ? ['transport'] : []), 'monuments']; const list = buildTypes(S, ui).sort((a, b) => (ui.cat === 'energie' ? (a === 'biogaz') - (b === 'biogaz') : 0)); const open = list.filter((k) => C.available(S, k)); const later = list.filter((k) => !C.available(S, k));
   const tools = `<div class="tools"><button type="button" class="card" data-a="quarter">${ic('home')}<span><b>${t('quarter')}</b><small>${t('free')}</small></span></button><button type="button" class="card" data-a="roads">${ic('route')}<span><b>${t('roads')}</b><small>${t('free')}</small></span></button>${more ? `<button type="button" class="card" data-a="zones">${ic('map')}<span><b>${t('zones')}</b><small>${ic('credits')}${num(C.nextZonePrice(S))}</small></span></button>` : ''}</div>`;
-  return { title: t('build'), tabs: cats.map((c) => ['cat', c, t(`cat_${c}`)]), tab: ui.cat, body: ui.cat === 'produits' ? (ui.prod ? '' : tools) + goodsPage(S, ui, thumb) : `${tools}<div class="cards">${open.map((k) => buildCard(S, ui, thumb, k)).join('')}</div>${later.length ? `<h3>${t('soon')}</h3><ul class="rows soon">${later.map((k) => `<li>${ic(iconOf({ type: k, act: 1, lvl: 1 }))}<span>${t(k)}</span><small>${A.laterText(S, k)}</small></li>`).join('')}</ul>` : ''}` };
+  return { title: t('build'), tabs: cats.map((c) => ['cat', c, t(c === 'pays' && natOf(S) ? 'bp_nation' : `cat_${c}`)]), tab: ui.cat, body: ui.cat === 'produits' ? (ui.prod ? '' : tools) + goodsPage(S, ui, thumb) : `${tools}<div class="cards">${open.map((k) => buildCard(S, ui, thumb, k)).join('')}</div>${later.length ? `<h3>${t('soon')}</h3><ul class="rows soon">${later.map((k) => `<li>${ic(iconOf({ type: k, act: 1, lvl: 1 }))}<span>${t(k)}</span><small>${A.laterText(S, k)}</small></li>`).join('')}</ul>` : ''}` };
 }
 
 function causeRows(S, b, f) {
@@ -138,6 +145,7 @@ const pips = (b) => `<span class="pips l${lookOf(C.levelOf(b))}" aria-hidden="tr
 export function buildingPanel(S, id, ui) {
   const b = C.find(S, id); if (!b) return null; const d = E.def(b); const f = S.flow.b.get(id); const F = S.flow; let h = ''; const acts = [];
   if (b.trip) h += `<div class="why warn big"><p>${t('c_trip')}</p></div><div class="acts">${btn('repair', `${t('repair')} · ${num(REPAIR.cost)}`, { v: id, cls: 'main', icon: 'entretien', off: !!C.canPay(S, REPAIR.cost, REPAIR.mats).error })}</div><p class="meta">${Object.entries(REPAIR.mats).map(([r, q]) => `<span class="${S.stock[r] < q ? 'neg' : ''}">${ic(r)}${q}</span>`).join('')}</p>`;
+  if (b.hurt) h += `<div class="why warn"><p>${t('c_hurt', { x: fmtTime(Math.max(60, b.hurt - S.time)) })}</p></div><div class="acts">${btn('natheal', t('jp_heal'), { cls: 'main', icon: 'entretien' })}</div>`; if (b.firm) h += `<p class="lockt good">${ic('check')}${t('firm_ok')}</p>`;
   if (b.old) h += `<div class="box spec new"><b>${t('old_t')}</b><p>${t('c_old', { n: num(Math.ceil((b.free || 0) / 60)) })}</p>${Object.entries(OLD_FUELS).map(([k, r]) => `<div class="way"><b>${ic(r)}${t(k)}</b><p>${t('old_have', { a: num(Math.floor(S.stock[r])), b: flowOf(F.r[r].made) })}</p>${btn('fuel', t('sp_go'), { v: id, w: k, cls: 'main small', icon: 'check' })}</div>`).join('')}</div>`;
   if (b.far) { h += causeRows(S, b, f); acts.push(btn('roads', t('road_go'), { v: id, cls: 'main', icon: 'route' })); }
   else if (d.homes) { h += housePanel(S, b);
@@ -159,7 +167,7 @@ export function buildingPanel(S, id, ui) {
   }
   if (b.type === 'musee' && !S.land) acts.unshift(btn('museum', t('mu_go'), { cls: 'main', icon: 'musee' }));
   if (!d.fixed) acts.push(...(d.homes ? [] : [btn('move', t('move'), { v: id, cls: 'soft', icon: 'move' })]), btn('demolish', ui.sure === `d${id}` ? t('demolish2', { n: num(C.scrapOf(b)) }) : t('demolish'), { v: id, cls: 'danger', icon: 'trash' }));
-  return { title: t(b.type), icon: iconOf(b), sub: d.fixed || b.type === 'residence' ? (b.type === 'residence' ? '' : S.land ? t(S.land) : 'Cadarache') : d.poll < 0 || d.monument ? '' : t('level10', { n: C.levelOf(b) }), body: `${h}<div class="acts">${acts.join('')}</div>` };
+  return { title: t(b.type), icon: iconOf(b), sub: d.fixed || b.type === 'residence' ? (b.type === 'residence' ? '' : S.land ? landName(S) : 'Cadarache') : d.poll < 0 || d.monument ? '' : t('level10', { n: C.levelOf(b) }), body: `${h}<div class="acts">${acts.join('')}</div>` };
 }
 
 /** Chaîne illustrée d'une ressource, du gisement à l'usage, avec l'écart de chaque maillon. */
@@ -281,23 +289,23 @@ function dockPage(S, ui) {
   return `<div class="stage"><ul class="need">${L.lines.map((r) => { const u = `u_${r}`; const has = S.buildings.some((b) => b.type === u); const f = S.flow.r[r]; const left = Math.max(0, E.awaited(R, r) - R.stock[r]); const all = STAGES.reduce((n, x) => n + (x.need[r] || 0), 0); return `<li>${ic(r)}<div><b>${t(`r_${r}`)}</b>${bar(1 - left / all)}<small>${t('delivered', { a: num(Math.floor(all - left + 1e-6)), b: num(all) })}${left > 0.01 ? ` · ${etaOf(left, f.made)}` : ''}</small></div>${has ? btn('select', t('x_open'), { v: S.buildings.find((b) => b.type === u).id, cls: 'soft small' }) : ''}</li>${has || left <= 0.01 ? '' : `<li class="plain">${chainTiles(S, chainOf(S, r).map((l) => ({ ...l, ...linkState(S, l.type) })))}</li>`}`; }).join('')}</ul></div><h3>${t('land_trait')}</h3><p>${t(`tr_${S.land}`)}</p><p class="hintt">${t('land_share')}</p><div class="acts">${btn('visit', t('land_back'), { v: '', cls: 'main', icon: 'back' })}${btn('leave', t(ui.sure === 'leave' ? 'leave_ok' : 'leave_land'), { v: S.land, cls: 'soft' })}</div>`;
 }
 export function sitePanel(S, ui) {
-  if (S.land) return { title: t(S.land), icon: S.land, body: dockPage(S, ui) }; const page = ui.site;
+  if (S.land) return { title: landName(S), icon: nationsOpen(S.root) ? flagOf(S.land) : S.land, body: nationPage(S) || dockPage(S, ui) }; const page = ui.site;
   const plan = () => `<ol class="steps">${STAGES.map((s, i) => `<li class="${i < S.stage ? 'done' : i === S.stage ? 'now' : ''}">${i < S.stage ? ic('check') : `<i>${i + 1}</i>`}<span>${t(`s_${s.id}`)}</span></li>`).join('')}</ol>`;
   const order = (k) => { const s = C.landState(S, k); return s === 'pret' ? 0 : s === 'plus_tard' ? 3 : landDone(S, k) && S.partners[k].mode === 'dir' ? 4 : LANDS[k].lines.some((r) => E.stageLeft(S, r) > 0) ? 1 : 2; }; // d'abord ceux qui comptent maintenant
   const lands = () => `<div class="acts">${btn('world', t('world_t'), { cls: 'soft', icon: 'monde' })}</div><p class="hintt">${t(S.stage < LANDS.inde.from ? 'pays_none' : 'pays_d')}</p>${[...LAND_KEYS].sort((a, b) => order(a) - order(b)).map((k) => landCard(S, k, ui)).join('')}`;
-  return { title: t('site'), tabs: (S.stage >= STAGES.length ? ['iter', 'etape', 'pays', 'plan'] : ['etape', 'pays', 'plan']).map((k) => ['spage', k, t(k === 'etape' && S.stage >= STAGES.length ? 'page_projets' : `page_${k}`)]), tab: page, body: page === 'iter' && S.stage >= STAGES.length ? iterPage(S, ui) : page === 'pays' ? lands() : page === 'plan' ? plan() : stagePage(S) };
+  return { title: t('site'), tabs: (S.stage >= STAGES.length ? ['iter', 'etape', ...(S.starts ? ['starts'] : []), 'plan'] : ['etape', 'pays', 'plan']).map((k) => ['spage', k, t(k === 'etape' && S.stage >= STAGES.length ? 'page_projets' : `page_${k}`)]), tab: page, body: page === 'iter' && S.stage >= STAGES.length ? iterPage(S, ui) : page === 'starts' && S.starts ? startsPage(S) : page === 'pays' ? lands() : page === 'plan' ? plan() : stagePage(S) };
 }
 // Carte du monde. Position des pastilles (centre, unités de la carte) : écartées des pays trop serrés, reliées par un trait.
-const PINS = { usa: [90, 165, 90, 165], allemagne: [285, 78, 397, 116], cadarache: [285, 236, 385, 143], russie: [600, 72, 600, 72], chine: [650, 212, 650, 212], japon: [748, 315, 765, 169], coree: [618, 350, 736, 167], inde: [478, 345, 593, 213] };
+export const PINS = { usa: [90, 165, 90, 165], allemagne: [285, 78, 397, 116], cadarache: [285, 236, 385, 143], russie: [600, 72, 600, 72], chine: [650, 212, 650, 212], japon: [748, 315, 765, 169], coree: [618, 350, 736, 167], inde: [478, 345, 593, 213] };
 /** Carte du monde : on touche un territoire pour voir où il en est, puis on le joue. R : partie de Cadarache, here : territoire affiché. */
 export function worldPanel(R, ui, here) {
-  const cur = ui.world ?? here; const id = cur || 'cadarache'; const state = (k) => (k === 'cadarache' ? 'self' : { plus_tard: 'off', pret: 'new', signe: R.partners[k]?.mode }[C.landState(R, k)]);
+  const open = nationsOpen(R) || !!R.nat?.done.length; const cur = ui.world ?? here; const id = cur || 'cadarache'; const state = (k) => (k === 'cadarache' ? 'self' : open ? { fini: 'self lit', cours: 'self', pret: 'new', ferme: 'off' }[nationState(R, k)] : { plus_tard: 'off', pret: 'new', signe: R.partners[k]?.mode }[C.landState(R, k)]);
   const shapes = Object.entries(SHAPES).map(([k, d]) => `<path class="${state(k)}${k === id ? ' on' : ''}" d="${d}" data-a="wpick" data-v="${k}"/>`).join('');
   const links = Object.entries(PINS).map(([k, [x, y, a, b]]) => (Math.hypot(x - a, y - b) > 60 ? `<path class="link" d="M${x} ${y}L${a} ${b}"/><circle cx="${a}" cy="${b}" r="6"/>` : '')).join('');
-  const pins = Object.entries(PINS).map(([k, [x, y]]) => { const st = state(k); return `<button type="button" class="pin ${st}" style="left:${(x / VIEW[0]) * 100}%;top:${(y / VIEW[1]) * 100}%" data-a="wpick" data-v="${k}" aria-pressed="${k === id}" aria-label="${t(k)}"><i>${ic(k === 'cadarache' ? 'france' : k)}${st === 'off' ? `<em>${ic('cadenas')}</em>` : st === 'new' ? `<em>${ic('plus')}</em>` : k === (here || 'cadarache') ? `<em class="me">${ic('play')}</em>` : ''}</i><small>${t(k)}</small></button>`; }).join('');
+  const pins = Object.entries(PINS).map(([k, [x, y]]) => { const st = state(k); return `<button type="button" class="pin ${st}" style="left:${(x / VIEW[0]) * 100}%;top:${(y / VIEW[1]) * 100}%" data-a="wpick" data-v="${k}" aria-pressed="${k === id}" aria-label="${open && k !== 'cadarache' ? nameOf(k) : t(k)}"><i>${ic(k === 'cadarache' ? 'france' : open ? flagOf(k) : k)}${st === 'off' ? `<em>${ic('cadenas')}</em>` : st === 'new' ? `<em>${ic('plus')}</em>` : k === (here || 'cadarache') ? `<em class="me">${ic('play')}</em>` : ''}</i><small>${open && k !== 'cadarache' ? nameOf(k) : t(k)}</small></button>`; }).join('');
   const home = () => { const st = R.prep != null ? PREP[R.prep] : stageAt(R); const pj = !st && PROJECTS[R.project]; const need = st ? Object.values(st.need).reduce((a, b) => a + b, 0) || 1 : 1; const got = st ? Object.entries(st.need).reduce((a, [r, q]) => a + Math.min(q, R.site[r] || 0), 0) : 1; return `<div class="box land self"><div class="lhead">${ic('france')}<div><b>${t('cadarache')}</b><small>${R.prep != null ? t(`pp_${st.id}`) : st ? `${R.stage + 1} / ${STAGES.length} · ${t(`s_${st.id}`)}` : pj ? t(`x_${pj.id}`) : t('won_t')}</small></div></div>${bar(got / need)}<p class="meta"><span>${ic('pop')}${num(R.flow.pop)}</span><span>${ic('credits')}${signed(R.flow.net)} ${t('permin')}</span></p><div class="acts">${btn('visit', t('play_home'), { v: '', cls: 'main', icon: 'play' })}</div></div>`; };
   const card = id === (here || 'cadarache') ? `<p class="here">${ic('check')}${t('world_here')}</p>` : '';
-  return { title: t('world_t'), icon: 'monde', body: `<div class="wmap"><svg viewBox="0 0 ${VIEW.join(' ')}" aria-hidden="true"><path class="rest" d="${REST}"/>${shapes}${links}</svg>${pins}</div><div class="wside">${card}${id === 'cadarache' ? home() : landCard(R, id, ui)}<p class="hintt">${t(ui.prefs?.still ? 'world_still' : 'world_d')}</p></div>` };
+  return { title: t('world_t'), icon: 'monde', body: `<div class="wmap"><svg viewBox="0 0 ${VIEW.join(' ')}" aria-hidden="true"><path class="rest" d="${REST}"/>${shapes}${links}${open ? gridLines(R) : ''}</svg>${pins}</div><div class="wside">${card}${id === 'cadarache' ? home() : open ? nationCard(R, id) : landCard(R, id, ui)}<p class="hintt">${t(ui.prefs?.still ? 'world_still' : 'world_d')}</p></div>` };
 }
 export const LODE = { champ: 'ble', foret: 'bois' };
 export function zonePanel(S, z) {

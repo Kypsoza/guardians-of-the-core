@@ -2,8 +2,9 @@
 // Unités : quantités par minute simulée, argent en crédits, recherche en points (PR).
 
 import { MONUMENTS } from './chapters.js';
+import { NATIONS, NATION_KEYS } from './atlas.js';
 
-export const VERSION = '0.6.11';
+export const VERSION = '0.6.12';
 // La carte fait 6 × 6 zones de 12 cases. Les quatre du centre sont offertes, les autres s'achètent de proche en proche.
 export const N = 72; export const ZONE = 12; export const OFF = 24; // OFF : décalage de l'ancienne carte de 24 cases
 export const RING = 12; // largeur de la couronne ajoutée autour de la carte de 48 cases (0.6.6)
@@ -50,6 +51,7 @@ export const RES = {
   // Matières dangereuses : elles ne vont que dans un dépôt sécurisé. Sans lui, leurs usines ne démarrent pas.
   deuterium: { rank: 2, price: 60, reserve: 0, danger: true }, tritium: { rank: 3, price: 160, reserve: 0, danger: true }, usee: { rank: 0, price: 0, reserve: 0, danger: true }, // usee : combustible sorti du réacteur
   module: { rank: 4, price: 700, reserve: 4 }, // module de fusion, pour les villes de l'énergie
+  ...Object.fromEntries(NATION_KEYS.map((k) => [NATIONS[k].res, { rank: 4, price: 160, reserve: 0, nation: k }])), // produits que l'on ne fait que dans un pays
 };
 for (const r of Object.values(RES)) { r.sale ??= 0; r.reserve ??= 0; }
 export const RES_KEYS = Object.keys(RES).sort((a, b) => RES[a].rank - RES[b].rank);
@@ -331,6 +333,7 @@ for (const land of LAND_KEYS) for (const r of LANDS[land].lines) {
   BUILDINGS[`p_${r}`] = { cat: 'pays', partner: land, fixed: true, in: p.in, out: { [r]: p.out }, cost: LANDS[land].fee, jobs: {}, upkeep: [20, 60] };
   BUILDINGS[`u_${r}`] = { cat: 'pays', land, size: 3, poll: 0.5, in: twice(p.in), out: { [r]: p.out * 2 }, cost: 1500, mats: { beton: 30, acier: 20 }, jobs: { t: 8 }, use: { entretien: 5, courant: 14, eau: 4, dechets: 4 }, upkeep: [20, 60] };
 }
+for (const k of NATION_KEYS) { const d = NATIONS[k]; BUILDINGS[`x_${k}`] = { cat: 'pays', land: k, nation: true, size: 3, poll: 0.3, in: d.in, out: { [d.res]: 2 }, cost: 3000, mats: { beton: 40, acier: 30 }, jobs: { t: 8 }, use: { entretien: 5, courant: d.power, eau: d.water || 4, dechets: 3 }, upkeep: [20, 60] }; }
 export const LAND_TAX = 0.5; // un pays partenaire garde la moitié de ses recettes
 export const DIRECTOR_KEEPS = 0.8; // part de ta cadence que le directeur conserve quand tu lui rends un territoire
 

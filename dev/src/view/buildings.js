@@ -4,7 +4,9 @@ import { Shape } from './geo.js';
 import { lookOf, BUILDINGS } from '../core/data.js';
 import { MODELS, transportParts } from './traffic.js';
 
-const WALL = [0xf3d69d, 0xeec28c, 0xf7e6c4, 0xf0b98d]; const TILE = [0xd8663a, 0xc95a33, 0xe07a45]; const BLUE = 0x2f74c8;
+const WALL = [0xf3d69d, 0xeec28c, 0xf7e6c4, 0xf0b98d]; const TILE = [0xd8663a, 0xc95a33, 0xe07a45]; let BLUE = 0x2f74c8; let PITCH = 1; let EAVE = 0.14; let PLAIN = [0xf8f5ec, 0xd5dde4, 0x2678dc];
+/** Construit une forme avec les couleurs et les toits d'un autre pays, puis remet celles de la Provence. */
+export function withPalette(s, make) { const was = [[...WALL], [...TILE], BLUE, PITCH, EAVE, PLAIN]; WALL.splice(0, 4, ...s.wall); TILE.splice(0, 3, ...s.tile); BLUE = s.blue; PITCH = s.pitch; EAVE = s.eave; PLAIN = [s.wall[0], s.tile[2], s.tile[0]]; try { return make(); } finally { WALL.splice(0, 4, ...was[0]); TILE.splice(0, 3, ...was[1]); [, , BLUE, PITCH, EAVE, PLAIN] = was; } }
 const wood = 0x8a5a36;
 
 function openings(g, x, z, w, d, y, floors, n, shutter = BLUE) {
@@ -16,13 +18,13 @@ function openings(g, x, z, w, d, y, floors, n, shutter = BLUE) {
 }
 function house(v, floors = 1) {
   const g = new Shape(); const w = 1.5; const d = 1.2; const h = floors * 0.86 + 0.18;
-  g.box(0, 0, 0, w, h, d, WALL[v % 4], 0.03); openings(g, 0, 0, w, d, 0.06, floors, 2, v % 3 === 1 ? 0x4b9c8e : BLUE); g.gable(0, h, 0, w, d, 0.5, TILE[v % 3], 0.14, WALL[v % 4]);
+  g.box(0, 0, 0, w, h, d, WALL[v % 4], 0.03); openings(g, 0, 0, w, d, 0.06, floors, 2, v % 3 === 1 ? 0x4b9c8e : BLUE); g.gable(0, h, 0, w, d, 0.5 * PITCH, TILE[v % 3], EAVE, WALL[v % 4]);
   g.box(0.42, h + 0.2, -0.22, 0.2, 0.5, 0.2, 0xe9cfa4).box(0.42, h + 0.7, -0.22, 0.26, 0.06, 0.26, TILE[0]);
   return g;
 }
 function flats(n = 3) { // techniciens : petit immeuble avec boutique, de 2 à 5 étages
   const g = new Shape(); const h = 0.17 + n * 0.86;
-  g.box(-0.35, 0, -0.2, 2.1, h, 1.7, WALL[2], 0.04); openings(g, -0.35, -0.2, 2.1, 1.7, 0.1, n, 3); g.hip(-0.35, h, -0.2, 2.1, 1.7, 0.62, TILE[0]);
+  g.box(-0.35, 0, -0.2, 2.1, h, 1.7, WALL[2], 0.04); openings(g, -0.35, -0.2, 2.1, 1.7, 0.1, n, 3); g.hip(-0.35, h, -0.2, 2.1, 1.7, 0.62 * PITCH, TILE[0], EAVE);
   for (let f = 1; f < n; f += 1) g.box(-0.35, f * 0.86, -0.2, 2.16, 0.07, 1.76, 0xfff3d8);
   for (let i = 0; i < 6; i += 1) { const x = -1.27 + i * 0.37; g.quad([x, 0.62, 1.08], [x + 0.37, 0.62, 1.08], [x + 0.37, 0.86, 0.66], [x, 0.86, 0.66], i % 2 ? 0xffffff : 0xffb61b); }
   g.box(1.15, 0, -0.45, 0.95, 1.5, 1.2, WALL[1], 0.03); openings(g, 1.15, -0.45, 0.95, 1.2, 0.06, 1, 1); g.box(1.15, 1.5, -0.45, 1.03, 0.08, 1.28, 0xe6d3b0); g.box(1.15, 1.58, -0.85, 0.7, 0.28, 0.3, 0x2678dc);
@@ -87,11 +89,11 @@ const plot = (look = 0) => base(look, 0xe2d7c1);
 const garden = (look = 0) => base(look, 0x9ccb57).box(0, 0.12 + look * 0.03, 0.95, 0.42, 0.015, 1.5, 0xe9dcc0);
 // --- Bâtiments de la seconde moitié de la campagne
 function condo(n = 4) { // ingénieurs : immeuble moderne à terrasses, de 2 à 5 étages
-  const g = new Shape(); for (let f = 0; f < n; f += 1) { const w = 2.5 - f * 0.28; const z = -0.35 - f * 0.1; g.box(-0.1, f * 0.82, z, w, 0.74, 1.7 - f * 0.12, 0xf8f5ec, 0.03).box(-0.1, f * 0.82 + 0.74, z + 0.06, w + 0.12, 0.08, 1.86 - f * 0.12, 0xd5dde4); for (let i = 0; i < 4 - (f > 2 ? 1 : 0); i += 1) g.box(-0.1 + (i - (f > 2 ? 1 : 1.5)) * 0.52, f * 0.82 + 0.16, z + 0.86 - f * 0.06, 0.36, 0.46, 0.04, 0x5aa9d8); g.box(-0.1 - w / 2 + 0.2, f * 0.82 + 0.82, z + 0.72, 0.3, 0.16, 0.2, 0x6fae48, 0.03); }
-  g.box(1.25, 0, 0.35, 0.8, 1.6, 0.9, 0x2678dc, 0.04).box(1.25, 1.6, 0.35, 0.88, 0.08, 0.98, 0xf4f6f8); return g;
+  const g = new Shape(); for (let f = 0; f < n; f += 1) { const w = 2.5 - f * 0.28; const z = -0.35 - f * 0.1; g.box(-0.1, f * 0.82, z, w, 0.74, 1.7 - f * 0.12, PLAIN[0], 0.03).box(-0.1, f * 0.82 + 0.74, z + 0.06, w + 0.12, 0.08, 1.86 - f * 0.12, PLAIN[1]); for (let i = 0; i < 4 - (f > 2 ? 1 : 0); i += 1) g.box(-0.1 + (i - (f > 2 ? 1 : 1.5)) * 0.52, f * 0.82 + 0.16, z + 0.86 - f * 0.06, 0.36, 0.46, 0.04, 0x5aa9d8); g.box(-0.1 - w / 2 + 0.2, f * 0.82 + 0.82, z + 0.72, 0.3, 0.16, 0.2, 0x6fae48, 0.03); }
+  g.box(1.25, 0, 0.35, 0.8, 1.6, 0.9, PLAIN[2], 0.04).box(1.25, 1.6, 0.35, 0.88, 0.08, 0.98, 0xf4f6f8); return g;
 }
 function tower(n = 6) { // scientifiques : tour vitrée au toit planté, de 3 à 9 étages
-  const g = new Shape(); g.cyl(0, 0, -0.3, 1.25, 1.25, 0.5, 0xf4f6f8, 22); const y = (n - 6) * 0.62; for (let f = 0; f < n; f += 1) g.cyl(0, 0.5 + f * 0.62, -0.3, 1.02, 1.02, 0.5, f % 2 ? 0x7cc4e6 : 0x64b2da, 22, false).cyl(0, 1.0 + f * 0.62, -0.3, 1.12, 1.12, 0.12, 0xf8f5ec, 22);
+  const g = new Shape(); g.cyl(0, 0, -0.3, 1.25, 1.25, 0.5, 0xf4f6f8, 22); const y = (n - 6) * 0.62; for (let f = 0; f < n; f += 1) g.cyl(0, 0.5 + f * 0.62, -0.3, 1.02, 1.02, 0.5, f % 2 ? 0x7cc4e6 : 0x64b2da, 22, false).cyl(0, 1.0 + f * 0.62, -0.3, 1.12, 1.12, 0.12, PLAIN[0], 22);
   g.cyl(0, y + 4.24, -0.3, 1.0, 0.9, 0.16, 0x7dbb4c, 18).ball(0.3, y + 4.55, -0.1, 0.3, 0x5f9f3a, 0.26, 7).ball(-0.35, y + 4.5, -0.5, 0.26, 0x86b944, 0.22, 7).cyl(-0.1, y + 4.3, -0.4, 0.03, 0.02, 1.1, 0xc4ced8, 5).ball(-0.1, y + 5.45, -0.4, 0.07, 0xff7d3a, 0.07, 6); return g;
 }
 function clinic() { const g = new Shape(); g.box(0, 0, -0.45, 2.8, 1.5, 1.6, 0xfafcfd, 0.04).box(0, 1.5, -0.45, 2.92, 0.1, 1.72, 0x34a58c, 0.03).box(0, 0.62, -0.45, 2.84, 0.32, 1.64, 0x8fd0e8).box(0, 0, 0.5, 1.1, 0.9, 0.5, 0xe8f3f1, 0.03).box(0, 0.9, 0.5, 1.24, 0.08, 0.62, 0x34a58c); g.box(0, 1.6, -0.1, 0.9, 0.9, 0.14, 0xfafcfd, 0.03).box(0, 1.92, -0.01, 0.6, 0.2, 0.04, 0x2fa56f).box(0, 1.72, -0.01, 0.2, 0.6, 0.04, 0x2fa56f); return g; }
@@ -236,6 +238,7 @@ export function parts(b) {
   const add = (m, x, z, o = S1) => P.push([look && /^p\/(plot|garden)[ML]?$/.test(m) ? `${m}${look}` : m, x, z, o]);
   switch (b.type) {
     case 'mairie': add('p/plot', 0, 0); add('p/hall', 0, -0.35); add('fan/fountain-round', 0, 1.12, { w: 0.95 }); add('p/plane', -1.25, 1.1, { s: 0.85 }); add('p/plane', 1.25, 1.1, { s: 0.85 }); break;
+    case 'x_chine': case 'x_japon': case 'x_coree': case 'x_russie': case 'x_inde': case 'x_usa': case 'x_allemagne': add('p/gardenM', 0, 0); add(`p/${b.type}`, 0, 0, { s: 0.98 }); add('p/plane', 2.3, 2.3, { s: 0.75 }); add('car/truck', 0.6, 2.35, { w: 1.1, rot: Math.PI / 2 }); break;
     case 'residence':
       add('p/garden', 0, 0);
       if (b.act >= 4) { add(`p/tower${big}`, 0, 0); add('p/plane', -1.3, 1.25, { s: 0.7 }); add('p/plane', 1.35, 1.2, { s: 0.65 }); add('p/cypress', -1.5, -1.45, { s: 0.7 }); add('p/lavender', 0.2, 1.45, { s: 0.36 }); } else if (b.act === 3) { add(`p/condo${big}`, -0.05, 0); add('p/olive', -1.35, 1.35, { s: 0.85 }); add('p/plane', 1.35, 1.35, { s: 0.65 }); add('p/lavender', -0.2, 1.4, { s: 0.36 }); } else if (b.act === 2) { add(`p/flats${big}`, 0, -0.25); add('com/detail-parasol-a', -1.15, 1.25, { w: 0.75 }); add('p/plane', 1.2, 1.15, { s: 0.75 }); add('p/cypress', 1.5, -1.45, { s: 0.7 }); } else {

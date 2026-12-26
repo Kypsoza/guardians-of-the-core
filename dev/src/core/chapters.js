@@ -2,6 +2,8 @@
 // Un projet réutilise le mécanisme des étapes : des matières livrées toutes seules, puis une condition à tenir pendant `hold` secondes.
 // `perk` : avantage durable. Les conditions sont lues par `meets()` dans economy.js ; un manque suspend l'essai sans rien effacer.
 
+import { EXPERTS } from './atlas.js';
+
 export const CHAPTERS = ['essais', 'demontage', 'projets', 'villes', 'releve'];
 const serv = (s, v) => ({ k: 'serv', s, v }); const net = (v) => ({ k: 'net', v }); const job = (v) => ({ k: 'job', v }); const cov = (n) => ({ k: 'cov', n, v: 0.95 }); const margin = (v) => ({ k: 'margin', s: 'courant', v });
 export const PROJECTS = {
@@ -85,6 +87,7 @@ const boss = (cat, from, cost) => ({ cat, from, cost });
 export const CREW = {
   lucie: boss(['extraction'], 1, 500), paul: boss(['vivres'], 2, 900), tomas: boss(['services'], 3, 1600), karim: boss(['industrie'], 4, 3000),
   aicha: boss(['savoir'], 5, 5000), ravi: boss(['services', 'vivres'], 6, 9000), elena: boss(['industrie'], 7, 15000), mei: boss(['industrie', 'extraction', 'savoir'], 9, 30000),
+  ...Object.fromEntries(Object.entries(EXPERTS).map(([k, cat]) => [k, { cat, from: 99, cost: 0, expert: true }])), // gagnés dans un pays (nations.js)
 };
 export const CREW_KEYS = Object.keys(CREW); export const CREW_MAX = 5;
 export const crewGain = (l) => 0.25 + 0.1 * (l - 1); export const crewPrice = (l) => 30 * 2 ** l; // en points de recherche

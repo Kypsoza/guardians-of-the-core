@@ -10,6 +10,7 @@ import { suggest, walled, terrain, footprint, key, zoneOpen, zoneContent, ZONES 
 import { pending, choices } from '../src/core/levels.js';
 import { SHOT_KEYS, machineOn, shotOpen, shotBlock, repairNeed } from '../src/core/shots.js';
 import { HIGH_MAX } from '../src/core/decom.js';
+import * as Nat from '../src/core/nations.js';
 import { PROJECTS, PROJECT_KEYS, CREW, CREW_KEYS } from '../src/core/chapters.js';
 import { editLots, setTax, nextLot } from '../src/core/town.js';
 import * as X from '../src/core/exports.js';
@@ -74,21 +75,32 @@ function after(S) {
 function team(S) {
   for (const k of CREW_KEYS) { if (C.crewState(S, k) === 'pret' && S.credits > CREW[k].cost * 3) C.hire(S, k); if (S.crew[k] && !S.buildings.some((b) => b.who === k)) { const b = S.buildings.filter((x) => C.canLead(k, x) && !x.who && E.running(x)).sort((a, z) => C.levelOf(z) - C.levelOf(a))[0]; if (b) C.assign(S, k, b.id); } }
 }
+/** Centrale d'un pays : la règle propre d'abord, puis le convoi, puis la même façon de bâtir que pour Cadarache. */
+function country(R) {
+  const M = R.nat; if (M?.pick) Nat.pickGift(R, 'tech'); if (!M?.now) { const k = order.find((x) => Nat.nationState(R, x) === 'pret'); return k ? Nat.startNation(R, k) : null; }
+  const L = R.lands[M.now]; const N = M.at[M.now]; const F = L.flow; const st = Nat.natStage(L); if (!st) return null; L.flags ??= {};
+  if (L.land === 'usa' && !N.inv) Nat.takeInvestor(L, 'calme'); if (L.land === 'allemagne') for (const k of Nat.TOWNS) if (Nat.votes(N) < Nat.MAJORITY) Nat.convince(L, k);
+  if (L.land === 'japon' && F.r.beton.made > 1 && L.stock.beton > 20) Nat.reinforce(L); if (L.land === 'russie' && N.warned) Nat.warmUp(L); if (L.land === 'inde') { const g = N.level > 75 ? 'ouvrir' : N.level < 25 && !N.rain ? 'garder' : 'doser'; if (g !== N.gate) Nat.setGate(L, g); } if (L.land === 'chine' && !N.night) Nat.nightShift(L);
+  const want = Object.values(N.asks || {}).filter((a) => a.r && !a.ok && L.stock[a.r] < a.q).map((a) => a.r); const lack = Nat.votes(N) < Nat.MAJORITY && want.find((r) => R.stock[r] > 20) || Nat.convoyGoods(R).filter((r) => R.stock[r] > 20).sort((a, b) => (E.stageLeft(L, b) > 0) - (E.stageLeft(L, a) > 0) || F.r[a].made - F.r[b].made)[0]; if (lack) Nat.sendGoods(R, lack);
+  const x = `x_${L.land}`; if (!alive(L, x).length) { const r = place(L, x); if (r.ok) return r; } if (L.land === 'russie' && !alive(L, 'depot').length) { const r = place(L, 'depot'); if (r.ok) return r; }
+  return decide(L);
+}
+const order = ['inde', 'chine', 'japon', 'coree', 'russie', 'usa', 'allemagne'];
 function decide(S) {
-  if (S.stage >= STAGES.length && S.sat.repas > 0.95 && S.flow.r.repas.made >= S.flow.r.repas.demand - 0.05) { const r = after(S); if (r?.ok) return r; } if (S.time % 300 === 0) team(S);
+  if (!S.land && S.stage >= STAGES.length && S.sat.repas > 0.95 && S.flow.r.repas.made >= S.flow.r.repas.demand - 0.05) { const r = after(S); if (r?.ok) return r; } if (!S.land && S.time % 300 === 0) team(S);
   const F = S.flow; for (const b of S.buildings) if (b.susp && S.credits > 300) C.setPaused(S, b.id, false);
-  if (C.redressReady(S)) C.startRedress(S); for (const c of C.challenges(S)) if (c.ready) C.claim(S, c.k);
-  for (const o of S.orders) if (!o.on && RES[o.res].rank > 0 && F.r[o.res].made > 3 && S.stage !== 3) { C.acceptOrder(S, o.id); break; } C.refreshOrders(S);
-  if (!S.deals?.run && S.stage !== 3) { const k = X.CLIENT_KEYS.find((x) => X.clientState(S, x) === 'pret' && !X.missing(S, x).length && (!X.CLIENTS[x].via || X.wayOpen(S, x))); if (k) X.startDeal(S, k); }
+  if (!S.land && C.redressReady(S)) C.startRedress(S); for (const c of C.challenges(S)) if (c.ready) C.claim(S, c.k);
+  if (!S.land) for (const o of S.orders) if (!o.on && RES[o.res].rank > 0 && F.r[o.res].made > 3 && S.stage !== 3) { C.acceptOrder(S, o.id); break; } if (!S.land) C.refreshOrders(S);
+  if (!S.land && !S.deals?.run && S.stage !== 3) { const k = X.CLIENT_KEYS.find((x) => X.clientState(S, x) === 'pret' && !X.missing(S, x).length && (!X.CLIENTS[x].via || X.wayOpen(S, x))); if (k) X.startDeal(S, k); }
   for (const t of Object.keys(TECHS)) if (C.techState(S, t) === 'prete') return C.research(S, t);
   if (S.ask && S.time > S.ask.at + 20) { const o = ASKS[S.ask.id].opts; const n = [ASKS[S.ask.id].safe, ...o.keys()].find((i) => !o[i].risk && !canPick(S, o[i]).error); if (n != null) return C.reply(S, n); }
-  if (S.time % 60 === 0) { if (S.joy < 72 && C.feast(S).ok) return { ok: true }; for (const k of ['repas_ecole', 'apprentis', 'portes_ouvertes']) if (F.net > 100 && lawState(S, k) === 'pret' && wins(S, k)) return C.pass(S, k); }
-  if (S.time % 60 === 0 && mayorsOn(S)) { // voisins : le ton qui plaît, un cadeau si le stock déborde, l'accord dès qu'il est offert
+  if (!S.land && S.time % 60 === 0) { if (S.joy < 72 && C.feast(S).ok) return { ok: true }; for (const k of ['repas_ecole', 'apprentis', 'portes_ouvertes']) if (F.net > 100 && lawState(S, k) === 'pret' && wins(S, k)) return C.pass(S, k); }
+  if (!S.land && S.time % 60 === 0 && mayorsOn(S)) { // voisins : le ton qui plaît, un cadeau si le stock déborde, l'accord dès qu'il est offert
     for (const k of MAYOR_KEYS) { if (!waitOf(S, k, 'talk')) talk(S, k, [...TONES].sort((a, b) => MAYORS[k].likes[b] - MAYORS[k].likes[a])[0]); const w = wish(S, k); if (S.stock[w.r] > w.q * 2 && !waitOf(S, k, 'gift')) gift(S, k); pact(S, k); } if (S.mayors?.race && !S.mayors.race.end) accept(S, true);
   }
-  if (S.time % 120 === 0 && F.net > 200) for (const k of ['bus', 'aeroport']) if (C.available(S, k) && !S.buildings.some((b) => b.type === k) && S.credits > BUILDINGS[k].cost * 2.5) { const r = place(S, k); if (r.ok) return r; }
-  if (S.time % 300 === 0) for (const k of CHIEF_KEYS) if (S.credits > CHIEFS[k].cost * 3 && F.net > 200) C.hireChief(S, k);
-  if (S.credits > 1500) for (const [k, why] of [['musee', 'loisirs'], ['caserne', 'securite']]) if (C.available(S, k) && causesOf(S)[why] < 0) { const r = place(S, k); if (r.ok) return r; }
+  if (!S.land && S.time % 120 === 0 && F.net > 200) for (const k of ['bus', 'aeroport']) if (C.available(S, k) && !S.buildings.some((b) => b.type === k) && S.credits > BUILDINGS[k].cost * 2.5) { const r = place(S, k); if (r.ok) return r; }
+  if (!S.land && S.time % 300 === 0) for (const k of CHIEF_KEYS) if (S.credits > CHIEFS[k].cost * 3 && F.net > 200) C.hireChief(S, k);
+  if (!S.land && S.credits > 1500) for (const [k, why] of [['musee', 'loisirs'], ['caserne', 'securite']]) if (C.available(S, k) && causesOf(S)[why] < 0) { const r = place(S, k); if (r.ok) return r; }
   if (!Object.keys(TECHS).some((t) => !['faite', 'fermee'].includes(C.techState(S, t)))) for (const k of Object.keys(PROGRAMS)) if (S.pr > C.programCost(S, k)) return C.advanceProgram(S, k);
   // 1. ce qui manque aux habitants et aux services
   if (F.r.repas.made < F.r.repas.demand - 0.05 || S.sat.repas < 0.9) { const f = bottleneck(S, 'repas'); const r = f.build ? grow(S, f.build) : { error: 'x' }; if (r.ok) return r; }
@@ -105,7 +117,7 @@ function decide(S) {
   if (S.prep == null && !alive(S, 'entrepot').length || S.flow.pop > 60 && !alive(S, 'entrepot').length) { const q = place(S, 'entrepot'); if (q.ok) return q; }
   const shop = byThePort(S) ? 'port' : 'comptoir'; if (S.flow.pop > 60 && !alive(S, shop).length) { const q = place(S, shop); if (q.ok) return q; }
   if (S.stage >= 9 && !alive(S, 'depot').length) { const q = place(S, 'depot'); if (q.ok) return q; }
-  const g = currentGoal(S); let r = null;
+  const g = S.land ? null : currentGoal(S); let r = null;
   if (g?.id === 'b_residence') r = nextLot(S) ? null : quarter(S); else if (g?.build) r = place(S, g.build); else if (g?.zone) r = buyLand(S, g.zone === true ? 'cuivre' : g.zone); else if (g?.land) r = C.sign(S, g.land); else if (g?.id === 'vente') { const k = ['mobilier', 'poutre', 'beton'].find((x) => F.r[x].made > 0); if (k) C.setAutosell(S, k, true); } else if (g?.id === 'navire') { r = C.buyShip(S); if (r.ok) C.loadShip(S, 0, 'mobilier'); } else if (g?.id === 'voir') S.flags.carriere = true; else if (g?.id === 'niveau') r = grow(S, 'acierie');
   if (r?.ok) return r; const saving = r && r.error === 'credits' && r.lack < F.net * 12;
   // 3. les équipes
@@ -116,7 +128,7 @@ function decide(S) {
   const st = E.stageOf(S); if (!st) return null; const left = Object.keys(st.need).filter((k) => E.stageLeft(S, k) > 0).map((k) => [k, E.stageLeft(S, k) / Math.max(0.01, F.r[k].made + S.stock[k] / 10)]).sort((a, b) => b[1] - a[1]);
   for (const [k] of left) { const f = bottleneck(S, k); if (f.open === 'pays') { const P = S.partners[f.land]; if (!P) continue; const b = E.partnersOf(S).find((x) => x.type === `p_${k}`); const c = b && F.b.get(b.id)?.causes.find((x) => x.k === 'intrant'); if (c) { const w = bottleneck(S, c.res); const q = w.open === 'habitants' ? climb(S) : w.open ? C.raiseDirector(S, w.land) : w.zone ? buyLand(S, w.zone) : w.build ? grow(S, w.build) : null; if (q?.ok) return q; } else { const q = afford(S, C.raiseDirector(S, f.land)); if (q.ok) return q; } continue; } if (f.zone) { const q = buyLand(S, f.zone); if (q.ok) return q; } if (f.open === 'habitants') { const q = climb(S); if (q) return q; if (S.time % 240) continue; f.build = makerOf(S, f.res); } if (f.build) { const q = grow(S, f.build); if (q.ok) return q; } }
   if (fullOf(S).length > 2 && S.time % 120 === 0 && E.storeCap(S) < 120 + S.stage * 40) { const q = grow(S, 'entrepot'); if (q.ok) return q; }
-  for (const id of LAND_KEYS) if (C.landState(S, id) === 'pret') { const q = C.sign(S, id); if (q.ok) return q; }
+  if (!S.land) for (const id of LAND_KEYS) if (C.landState(S, id) === 'pret') { const q = C.sign(S, id); if (q.ok) return q; }
   if (S.credits > 1500 + F.net * 10 && spare < 120) { const q = grow(S, 'residence'); if (q.ok) return q; }
   if (RES_KEYS.some((k) => S.stock[k] > 12 && RES[k].rank && !RES[k].part && !S.autosell[k])) for (const k of ['mobilier', 'poutre', 'vetements', 'outils', 'acier', 'electronique', 'pieces']) if (!S.autosell[k] && F.r[k].made > 0) { C.setAutosell(S, k, true); break; }
   if (S.buildings.filter((b) => b.type === 'parc').length < Math.min(12, 1 + F.airLost / 20)) return place(S, 'parc');
@@ -125,8 +137,8 @@ function decide(S) {
 export function play(seed, mode = 'normal', { hours = 40, log = false, dt = 3, full = false, onStep = null, from = null } = {}) {
   const S = from || C.newGame({ seed, mode }); let susp = 0; const marks = {}; let minNet = 0; const spent = {}; let idle = 0; let n = 0;
   while ((S.stage < STAGES.length || (full && !S.done.includes('releve'))) && S.time < hours * 3600) {
-    for (const e of E.step(S, dt)) { if (e.type === 'jalon' || e.type === 'projet') onStep?.(S, e.id); if (e.type === 'projet') marks[e.id] = +(S.time / 3600).toFixed(2); if (e.type === 'jalon') { marks[e.id] = +(S.time / 3600).toFixed(2); if (log) console.log(`${marks[e.id]} h  ${e.id}  hab ${S.flow.pop} ${JOBS.map((k) => `${k}${S.flow.jobs[k].need.toFixed(0)}/${S.flow.jobs[k].have}`).join(' ')}  crédits ${S.credits | 0}  solde ${S.flow.net | 0}  bât ${S.buildings.length}  zones ${S.zones.length}  pays ${Object.entries(S.partners).map(([k, p]) => k.slice(0, 2) + p.lvl).join(' ')}  rech ${S.techs.length}`); } if (e.type === 'veille') susp += 1; }
-    minNet = Math.min(minNet, S.flow.net); if (S.time % 15) continue; n += 1; const r = decide(S); if (!r?.ok) idle += 1;
+    for (const e of E.step(S, dt)) { if (e.type === 'jalon' || e.type === 'projet') onStep?.(S, e.id); if (e.type === 'nation' || e.type === 'centrale') onStep?.(S, `${e.land}${e.n || ' fini'}`, e); if (e.type === 'projet') marks[e.id] = +(S.time / 3600).toFixed(2); if (e.type === 'jalon') { marks[e.id] = +(S.time / 3600).toFixed(2); if (log) console.log(`${marks[e.id]} h  ${e.id}  hab ${S.flow.pop} ${JOBS.map((k) => `${k}${S.flow.jobs[k].need.toFixed(0)}/${S.flow.jobs[k].have}`).join(' ')}  crédits ${S.credits | 0}  solde ${S.flow.net | 0}  bât ${S.buildings.length}  zones ${S.zones.length}  pays ${Object.entries(S.partners).map(([k, p]) => k.slice(0, 2) + p.lvl).join(' ')}  rech ${S.techs.length}`); } if (e.type === 'veille') susp += 1; }
+    minNet = Math.min(minNet, S.flow.net); if (S.time % 15) continue; n += 1; const r = decide(S); if (!r?.ok) idle += 1; if (Nat.nationsOpen(S)) country(S);
     if (S.time % 1800 === 0) onStep?.(S, "");
     if (log && S.time % 1800 === 0) { const g = currentGoal(S); console.log(`   ${(S.time / 3600).toFixed(1)}  ${g?.id}  ¢${S.credits | 0} ${S.flow.net | 0}/min  pr ${S.pr | 0}  ${JOBS.map((k) => `${k}${S.flow.jobs[k].need.toFixed(0)}/${S.flow.jobs[k].have}`).join(' ')}  ${Object.entries(E.stageOf(S)?.need || {}).map(([k, q]) => `${k} ${(S.site[k] || 0).toFixed(0)}/${q}@${S.flow.r[k].made.toFixed(2)}`).join(' ')}  sat ${Object.entries(S.sat).filter(([, v]) => v < 0.95).map(([k, v]) => k + v.toFixed(2)).join(' ')} ${Object.entries(S.flow.serv).filter(([, v]) => v.need > v.cap).map(([k]) => k).join(' ')} ${r?.error || ''} ${r?.res || r?.tech || ''}`); }
   }
