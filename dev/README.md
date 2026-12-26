@@ -85,6 +85,8 @@ Ville vivante et voisins (version 0.6.9) : `core/maps.js` range la carte (Proven
 
 Mesure sur l'appareil : `ui/device.js` (Paramètres, Test) promène la caméra 34 secondes et résume la fluidité (`core/measure.js`). Rien ne part sans un appui. Dans la version hébergée sur le compte Claude, le résultat va dans sa base privée (`mesures`, et `parties` si l'envoi en jeu est actif) ; ailleurs, le joueur partage un fichier.
 
+**0.6.11, essais et démontage d'ITER.** Une fois le tokamak fini, la page ITER (`ui/iter.js`) remplace les anciens essais et la reconversion. `core/shots.js` : batteries géantes remplies par le courant de la ville, neuf expériences, trois niveaux de risque annoncés d'un mot, usure, réparations, fonds de démontage. Le tir se pilote dans `ui/games/plasma.js` ou se confie à l'équipe. `core/decom.js` : six étapes de 20 minutes (des projets du chapitre `demontage`), trois sortes de déchets, convois, terrain rendu avec un anneau de pierre, puis un parc. `S.diary` garde l'histoire de la partie, montrée au musée. Une partie qui avait déjà choisi sa reconversion garde ses avantages et ses projets ouverts.
+
 ## Numéros de version
 
 Le jeu reste en 0.x tant qu'il est en développement. Les anciens numéros (5.1 à 9.2) étaient des numéros d'essai : la 9.2.0 devient la base de la 0.6.

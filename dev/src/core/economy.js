@@ -23,6 +23,8 @@ import { mayors, mayorPerks } from './mayors.js';
 import { chiefs } from './chiefs.js';
 import { rng } from './world.js';
 import { PROJECTS, SITES, ALTS, NEAR, crewGain, seasonOf } from './chapters.js';
+import { wantCharge, openIter, note, CELL_MAX } from './shots.js';
+import { wasteStep, wasteOk, haul, PARK_PERK } from './decom.js';
 
 const ALT = Object.fromEntries(Object.entries(ALTS).map(([k, a]) => [k, { ...BUILDINGS[k], ...a }]));
 /** Fiche d'un bâtiment, avec la recette choisie par le joueur. */
@@ -39,7 +41,7 @@ const program = (S, k) => 1 + (S.prog?.[k] || 0) * PROGRAMS[k];
 export const perkOf = (S, id) => { const d = PROJECTS[id]; return d.ways ? d.ways[S.ways?.[id] || 'a'].perk : d.perk; };
 export function perksOf(S) {
   const p = {}; const add = (o, k = 1) => { for (const [n, v] of Object.entries(o || {})) p[n] = (p[n] || 0) + v * k; };
-  for (const id of S.done || []) add(perkOf(S, id)); for (const [k, u] of Object.entries(S.sites || {})) add(SITES[k][u]); for (const b of S.buildings) if (BUILDINGS[b.type].perk && !b.far && !b.paused && !b.susp) add(BUILDINGS[b.type].perk); for (const k of S.deals?.gifts || []) add(CLIENTS[k].gift);
+  for (const id of S.done || []) add(perkOf(S, id)); for (const [k, u] of Object.entries(S.sites || {})) add(SITES[k][u]); for (const b of S.buildings) if (BUILDINGS[b.type].perk && !b.far && !b.paused && !b.susp) add(BUILDINGS[b.type].perk); for (const k of S.deals?.gifts || []) add(CLIENTS[k].gift); if (S.decom?.park) add(PARK_PERK);
   for (const o of [...techPerks(S), ...lawPerks(S), ...boostPerks(S), joyPerk(S), ...mapPerks(S), movePerk(S), ...mayorPerks(S)]) add(o);
   return p;
 }
@@ -132,7 +134,7 @@ export const placeOf = (S, p) => (p.land && S.partners[p.land]?.mode === 'self' 
 /** État de chaque condition d'un projet : valeur, but, et réussite. */
 export function meets(S, p) {
   const L = placeOf(S, p); const F = L.flow; if (!F) return []; return (p.cond || []).map((c) => { let v = 0; let to = c.v;
-    if (c.k === 'serv') { const s = steady(F, c.s); v = s.need > 0.01 ? Math.min(9, s.cap / s.need) : 9; } else if (c.k === 'margin') { const s = steady(F, c.s); v = s.cap - s.need; } else if (c.k === 'net') v = L.land ? F.net * 3 : F.net; else if (c.k === 'job') v = (S.flow || F).jobs.s.have; else if (c.k === 'cov') v = F.cov[c.n]; else if (c.k === 'clean') { v = L.buildings.filter((b) => def(b).serv?.courant && def(b).poll > 0 && running(b)).length; to = 0; return { ...c, v, to, ok: v === 0 }; }
+    if (c.k === 'serv') { const s = steady(F, c.s); v = s.need > 0.01 ? Math.min(9, s.cap / s.need) : 9; } else if (c.k === 'margin') { const s = steady(F, c.s); v = s.cap - s.need; } else if (c.k === 'net') v = L.land ? F.net * 3 : F.net; else if (c.k === 'job') v = (S.flow || F).jobs.s.have; else if (c.k === 'cov') v = F.cov[c.n]; else if (c.k === 'dech') return { ...c, ok: !S.decom || wasteOk(S) }; else if (c.k === 'clean') { v = L.buildings.filter((b) => def(b).serv?.courant && def(b).poll > 0 && running(b)).length; to = 0; return { ...c, v, to, ok: v === 0 }; }
     return { ...c, now: v, v, to, ok: v >= to - 1e-6 }; });
 }
 export const stageLeft = (S, r) => Math.max(0, (stageOf(S)?.need[r] || 0) - (S.site[r] || 0));
@@ -346,10 +348,11 @@ function current(S, F, list, folk, load, staff, serv, pass, must, m, free) {
   const chain = feeding(Object.keys(fuels)); let first = 0; const feeds = new Set(users.filter((b) => Object.keys(def(b).out || {}).some((r) => chain.has(r)))); for (const b of feeds) first += useOf(S, b, 'courant') * load(b);
   for (const b of users) { if (feeds.has(b)) continue; const g = asks[groupOf(def(b))]; const u = useOf(S, b, 'courant'); g[0] += u * sure(b); g[1] += u * (load(b) - sure(b)); }
   if (!S.land && S.prep == null && S.feedSite && S.stage >= 3 && stageOf(S) && Object.keys(stageOf(S).need).some((r) => stageLeft(S, r) > 0.01)) asks.chantier[0] = SITE_POWER * Math.min(S.stage, 12);
+  const cap = d.base + plants.reduce((n, p) => n + p.q, 0); const rest = GROUPS.reduce((n, g) => n + asks[g][0] + asks[g][1], first); const giant = wantCharge(S, cap - rest); asks.chantier[1] += giant; // batteries géantes d'ITER
   const P = dispatch(S, { plants, asks, first, soft: extra.reduce((n, b) => n + useOf(S, b, 'courant') * load(b), 0), base: d.base, m, cells });
-  P.fuel = {}; for (const [r, f] of Object.entries(fuels)) { const q = f.list.reduce((n, p) => n + p.u.q * (dry[r]?.v ?? 1) * (P.load.get(p.b.id) || 0), 0); if (q > EPS) P.fuel[r] = q; }
-  const flatNeed = P.need - home + flat; Object.assign(P, { hour, sun: sunAt(hour), wind: windOf(S), price: powerPrice(S), mean, meanNeed: pass ? F.power.meanNeed : flatNeed, asks, dry, avail: new Map(plants.map((p) => [p.b.id, p.q])), line: lineCap(S), help: S.grid.buy ? lineCap(S) : 0 });
-  P.groups = Object.fromEntries(GROUPS.map((g) => { const n = asks[g][0] + asks[g][1]; return [g, { need: n, got: P.got[g][0] + P.got[g][1], v: free || n < EPS ? 1 : (P.got[g][0] + P.got[g][1]) / n }]; })); F.power = P;
+  if (giant > EPS) { P.giant = P.got.chantier[1]; P.short = Math.max(0, P.short - (giant - P.giant)); } P.fuel = {}; for (const [r, f] of Object.entries(fuels)) { const q = f.list.reduce((n, p) => n + p.u.q * (dry[r]?.v ?? 1) * (P.load.get(p.b.id) || 0), 0); if (q > EPS) P.fuel[r] = q; }
+  const flatNeed = P.need - giant - home + flat; Object.assign(P, { hour, sun: sunAt(hour), wind: windOf(S), price: powerPrice(S), mean, meanNeed: pass ? F.power.meanNeed : flatNeed, asks, dry, avail: new Map(plants.map((p) => [p.b.id, p.q])), line: lineCap(S), help: S.grid.buy ? lineCap(S) : 0 });
+  asks.chantier[1] -= giant; P.got.chantier[1] -= P.giant || 0; P.groups = Object.fromEntries(GROUPS.map((g) => { const n = asks[g][0] + asks[g][1]; return [g, { need: n, got: P.got[g][0] + P.got[g][1], v: free || n < EPS ? 1 : (P.got[g][0] + P.got[g][1]) / n }]; })); F.power = P;
   F.serv.courant = { cap: P.ready, need: pass ? F.serv.courant.need : P.need, home, load: 1, cov: P.groups.maisons.v };
   if (!free && P.short > EPS) for (const b of users) { if (feeds.has(b)) { const v = load(b) * P.firstGot; if (v < load(b) - 1e-9) serv.set(b.id, { v, k: 'courant' }); continue; } const g = groupOf(def(b)); const x = sure(b); const y = load(b) - x; const r0 = asks[g][0] > EPS ? P.got[g][0] / asks[g][0] : 1; const r1 = asks[g][1] > EPS ? P.got[g][1] / asks[g][1] : 1; const v = x * r0 + y * r1; if (v < load(b) - 1e-9 && (!serv.has(b.id) || v < serv.get(b.id).v)) serv.set(b.id, { v, k: 'courant' }); }
   const w = P.soft > EPS ? P.softGot / P.soft : 1; if (w < 1 - 1e-9) for (const b of extra) { const v = load(b) * w; if (!serv.has(b.id) || v < serv.get(b.id).v) serv.set(b.id, { v, k: 'surplus' }); }
@@ -404,13 +407,14 @@ export function step(S, dt = 1, opts = {}) {
   if (!S.land) { market(S, F, dt); deliver(S, F, dt, m, away, ev); }
   const st = stageOf(S);
   if (st?.ch) { // projet : la condition doit être tenue pendant un certain temps ; diriger soi-même le pays va deux fois plus vite
-    if ((S.hold || 0) < st.hold) { S.flow = F; if (meets(S, st).every((c) => c.ok)) S.hold = Math.min(st.hold, (S.hold || 0) + dt * (placeOf(S, st) === S ? 1 : 2)); }
-    if (S.hold >= st.hold && Object.keys(st.need).every((r) => stageLeft(S, r) < 1e-6)) { S.done.push(st.id); S.project = null; S.site = {}; S.hold = 0; S.credits += st.credits; S.pr += st.pr; S.perk = perksOf(S); push(ev, 'projet', { id: st.id, credits: st.credits, pr: st.pr }); }
+    if ((S.hold || 0) < st.hold) { S.flow = F; if (meets(S, st).every((c) => c.ok)) { S.hold = Math.min(st.hold, (S.hold || 0) + dt * (placeOf(S, st) === S ? 1 : 2)); if (st.ch === 'demontage') wasteStep(S, st.id, dt, (r) => capFor(S, r) - S.stock[r]); } }
+    if (S.hold >= st.hold && Object.keys(st.need).every((r) => stageLeft(S, r) < 1e-6)) { S.done.push(st.id); S.project = null; S.site = {}; S.hold = 0; S.credits += st.credits; S.pr += st.pr; S.perk = perksOf(S); push(ev, 'projet', { id: st.id, credits: st.credits, pr: st.pr }); note(S, 'projet', st.id); }
   } else if (S.prep != null) {
     if (st && Object.keys(st.need).every((r) => stageLeft(S, r) < 1e-6)) { if (st.id === 'acces') { S.roads = [...new Set([...S.roads, ...ringRoads()])]; relink(S); } S.site = {}; S.paid = false; if (S.prep + 1 < PREP.length) S.prep += 1; else { delete S.prep; delete S.paid; } push(ev, 'travaux', { id: st.id }); }
   } else if (st && Object.keys(st.need).every((r) => stageLeft(S, r) < 1e-6) && serviceReady(S, st)) {
-    S.stage += 1; S.site = {}; S.credits += st.credits; S.pr += st.pr; push(ev, 'jalon', { id: st.id, credits: st.credits, pr: st.pr });
+    S.stage += 1; S.site = {}; S.credits += st.credits; S.pr += st.pr; push(ev, 'jalon', { id: st.id, credits: st.credits, pr: st.pr }); note(S, 'jalon', st.id); openIter(S);
   }
+  if (S.decom && !S.land) haul(S, dt, ev);
   for (const o of S.orders.filter((x) => x.on && x.got >= x.qty - 1e-6)) { S.credits += o.credits; S.ordersDone += 1; push(ev, 'commande', { res: o.res, credits: o.credits }); S.orders.splice(S.orders.indexOf(o), 1); }
   if (S.redress > 0) { S.redress -= dt; if (S.redress <= 0) { S.redress = 0; S.credits += MODES[S.mode].redress; push(ev, 'redressement', { credits: MODES[S.mode].redress }); } }
 
@@ -467,7 +471,7 @@ function leaving(S, F, dt, ev) {
 }
 /** Réserves de courant, redémarrage après une coupure, sécurité des réacteurs. */
 function power(S, F, dt, m, away, ev) {
-  const P = F.power; S.charge = Math.min(P.size, Math.max(0, P.held + P.batt * m * (P.batt > 0 ? LOSS : 1))); S.siteCut = P.groups.chantier.v;
+  const P = F.power; S.charge = Math.min(P.size, Math.max(0, P.held + P.batt * m * (P.batt > 0 ? LOSS : 1))); S.siteCut = P.groups.chantier.v; if (P.giant) S.iter.charge = Math.min(CELL_MAX, S.iter.charge + P.giant * m);
   for (const b of S.buildings) {
     if (b.free > 0 && !away) { b.free = Math.max(0, b.free - dt); if (!b.free) push(ev, 'fin_libre', { id: b.id }); }
     if (!def(b).use?.courant || def(b).soft || def(b).essential) continue; const c = !away && running(b) && F.b.get(b.id)?.causes.find((x) => x.k === 'courant');

@@ -2,7 +2,7 @@
 // Un projet réutilise le mécanisme des étapes : des matières livrées toutes seules, puis une condition à tenir pendant `hold` secondes.
 // `perk` : avantage durable. Les conditions sont lues par `meets()` dans economy.js ; un manque suspend l'essai sans rien effacer.
 
-export const CHAPTERS = ['essais', 'reconversion', 'projets', 'villes', 'releve'];
+export const CHAPTERS = ['essais', 'demontage', 'projets', 'villes', 'releve'];
 const serv = (s, v) => ({ k: 'serv', s, v }); const net = (v) => ({ k: 'net', v }); const job = (v) => ({ k: 'job', v }); const cov = (n) => ({ k: 'cov', n, v: 0.95 }); const margin = (v) => ({ k: 'margin', s: 'courant', v });
 export const PROJECTS = {
   // Campagne d'essais
@@ -10,6 +10,13 @@ export const PROJECTS = {
   matiere: { ch: 'essais', need: { acier: 500, silicium: 200 }, cond: [net(300), serv('dechets', 1.1)], hold: 600, credits: 15000, pr: 150, perk: { charges: 0.08 } },
   coordination: { ch: 'essais', need: { electronique: 300 }, cond: [job(18), cov('savoirs')], hold: 600, credits: 15000, pr: 200, perk: { savoir: 0.25 } },
   derniere: { ch: 'essais', after: ['continuite', 'matiere', 'coordination'], need: { conducteur: 400, pieces: 200 }, cond: [serv('entretien', 1.05), net(300), job(20)], hold: 900, credits: 40000, pr: 400, perk: { usines: 0.1 } },
+  // Démontage : six étapes dans l'ordre inverse de la construction. `ways` : ce que devient le savoir-faire du chantier.
+  d_vider: { ch: 'demontage', cond: [{ k: 'dech' }], hold: 1200, credits: 0, pr: 100, ways: { a: { need: { electronique: 40, pieces: 15 }, perk: { equipe: 0.04 } }, b: { need: { vetements: 50, outils: 40 }, perk: { savoir: 0.15 } } } },
+  d_coeur: { ch: 'demontage', after: ['d_vider'], cond: [{ k: 'dech' }], hold: 1200, credits: 0, pr: 160, ways: { a: { need: { electronique: 60, outils: 50 }, perk: { usines: 0.06 } }, b: { need: { beton: 120, acier: 80 }, perk: { eau: 0.15 } } } },
+  d_aimants: { ch: 'demontage', after: ['d_coeur'], cond: [{ k: 'dech' }], hold: 1200, credits: 0, pr: 160, ways: { a: { need: { outils: 80, acier: 60 }, perk: { extraction: 0.08 } }, b: { need: { poutre: 40, beton: 80 }, perk: { savoir: 0.15 } } } },
+  d_froid: { ch: 'demontage', after: ['d_aimants'], cond: [{ k: 'dech' }], hold: 1200, credits: 0, pr: 120, ways: { a: { need: { outils: 70, poutre: 20 }, perk: { ventes: 0.12 } }, b: { need: { outils: 50, pieces: 20 }, perk: { entretien: 0.15 } } } },
+  d_batiments: { ch: 'demontage', after: ['d_froid'], cond: [{ k: 'dech' }], hold: 1200, credits: 0, pr: 120, ways: { a: { need: { outils: 90, acier: 60 }, perk: { charges: 0.05 } }, b: { need: { mobilier: 60, electronique: 30 }, perk: { ventes: 0.12 } } } },
+  d_terrain: { ch: 'demontage', after: ['d_batiments'], cond: [{ k: 'dech' }], hold: 1200, credits: 40000, pr: 300, ways: { a: { need: { pierre: 120, bois: 40 }, perk: { foyers: 0.08 } }, b: { need: { bois: 150, pierre: 80 }, perk: { joie: 5 } } } },
   // Projets nationaux : deux façons de faire, au choix
   seconde_vie: { ch: 'projets', land: 'france', cond: [cov('savoirs')], hold: 600, credits: 20000, pr: 200, ways: { a: { need: { beton: 600, mobilier: 300, electronique: 200 }, perk: { savoir: 0.15 } }, b: { need: { acier: 800, outils: 400, pieces: 200 }, perk: { entretien: 0.2 } } } },
   maree: { ch: 'projets', land: 'japon', cond: [serv('courant', 1.1)], hold: 600, credits: 20000, pr: 200, ways: { a: { need: { electronique: 500, outils: 300 }, perk: { equipe: 0.05 } }, b: { need: { pieces: 250, alliage: 400 }, perk: { usines: 0.06 } } } },
@@ -30,17 +37,17 @@ export const PROJECTS = {
 // Réglage d'ensemble du rythme après le tokamak : quantités doublées, primes réduites de moitié.
 const twice = (need) => { for (const r of Object.keys(need)) need[r] *= 2; };
 for (const [id, p] of Object.entries(PROJECTS)) { p.id = id; p.credits /= 2; if (p.need) twice(p.need); for (const w of Object.values(p.ways || {})) twice(w.need); }
-export const PROJECT_KEYS = Object.keys(PROJECTS);
+export const PROJECT_KEYS = Object.keys(PROJECTS); export const DECOM_KEYS = PROJECT_KEYS.filter((k) => PROJECTS[k].ch === 'demontage');
 export const MISSIONS_FOR_CITIES = 3; export const CITIES_FOR_END = 3;
 
-// Reconversion du chantier : un usage par installation, choisi une fois pour toutes.
+// Reconversion du chantier (jusqu'à la 0.6.10) : le démontage l'a remplacée. Les parties qui avaient choisi gardent leurs avantages.
 export const SITES = {
   hall: { campus: { savoir: 0.2 }, civil: { usines: 0.1 }, logistique: { ventes: 0.2 } },
   ateliers: { entretenir: { entretien: 0.25 }, produire: { extraction: 0.12 } },
   laboratoire: { partage: { savoir: 0.2 }, universite: { equipe: 0.06 } },
   terrain: { promenade: { foyers: 0.1 }, essais: { usines: 0.08 }, solaire: { courant: 0.15 } },
 };
-export const SITE_KEYS = Object.keys(SITES); export const SITE_GAIN = 12000;
+export const SITE_KEYS = Object.keys(SITES);
 
 // Monuments : un par pays, à Cadarache, une seule fois.
 const mon = (land, from, cost, mats, perk) => ({ cat: 'monuments', monument: land, unique: true, from, cost, mats, perk, jobs: {}, upkeep: [0, 0] });

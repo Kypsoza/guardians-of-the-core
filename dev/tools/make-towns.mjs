@@ -3,9 +3,10 @@
 import fs from 'node:fs';
 import { play } from './bot.mjs';
 
-const AT = { structure: 'debut', cryostat: 'pays', anneau: 'anneau', fermeture: 'plasma', tokamak: 'apres', derniere: 'reconversion' }; const left = new Set(['villes', 'releve']);
+const AT = { structure: 'debut', cryostat: 'pays', anneau: 'anneau', fermeture: 'plasma', tokamak: 'apres' }; const left = new Set(['reconversion', 'villes', 'releve']);
 const save = (S, name) => { const body = JSON.stringify({ ...S, hist: S.hist.slice(-40) }, (k, v) => (k === 'flow' || k === 'undo' ? undefined : typeof v === 'number' ? +v.toFixed(3) : v)); fs.writeFileSync(new URL(`../assets/tests/${name}.json`, import.meta.url), body); console.log(name, (S.time / 3600).toFixed(1), 'h', body.length); };
 play(Number(process.argv[2]) || 7, 'normal', { hours: 90, full: true, onStep(S, id) {
   if (AT[id]) save(S, AT[id]); const done = (l) => l.filter((k) => S.done.includes(k)).length;
+  if (left.has('reconversion') && done(['derniere'])) { left.delete('reconversion'); save(S, 'reconversion'); }
   if (left.has('villes') && done(['seconde_vie', 'maree', 'mousson']) === 3) { left.delete('villes'); save(S, 'villes'); } if (left.has('releve') && done(['solaris', 'ferrum', 'verde']) === 3) { left.delete('releve'); save(S, 'releve'); }
 } });

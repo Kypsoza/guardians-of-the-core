@@ -1,6 +1,7 @@
 // Écrans de la suite du jeu : projets après le tokamak, reconversion, équipe, monuments, mode test.
 import { BUILDINGS, RES, LANDS, STAGES } from '../core/data.js';
-import { PROJECTS, PROJECT_KEYS, CHAPTERS, SITES, SITE_KEYS, SITE_GAIN, ALTS, NEAR, CREW, CREW_KEYS, CREW_MAX, crewGain, crewPrice } from '../core/chapters.js';
+import { PROJECTS, PROJECT_KEYS, CHAPTERS, DECOM_KEYS, ALTS, NEAR, CREW, CREW_KEYS, CREW_MAX, crewGain, crewPrice } from '../core/chapters.js';
+import { SHOT_KEYS } from '../core/shots.js';
 import * as E from '../core/economy.js';
 import * as C from '../core/commands.js';
 import { makerOf } from '../core/goals.js';
@@ -13,22 +14,22 @@ const minus = (k) => k === 'charges' || k === 'equipe'; // un gain qui se lit en
 /** Avantage durable écrit en clair : « Recherche +20 % ». */
 export const perkText = (p) => Object.entries(p || {}).map(([k, v]) => k === 'joie' ? `${t('k_joie')} ${v < 0 ? '−' : '+'}${num(Math.abs(v))}` : `${t(`k_${k}`)} ${minus(k) ? '−' : '+'}${num(v * 100)} %`).join(', ');
 const gain = (p) => `<p class="perk">${ic('up')}<span>${perkText(p)}</span></p>`;
-const ICON = { essais: 'research', projets: 'monde', villes: 'home4', releve: 'courant', reconversion: 'site' };
-const OWN = { continuite: 'entretien', matiere: 'dechets', coordination: 's', derniere: 'pr', solaris: 'home3', ferrum: 'acier', verde: 'tree', nova: 'savoirs', releve: 'courant' };
+const ICON = { essais: 'research', projets: 'monde', villes: 'home4', releve: 'courant', demontage: 'site' };
+const OWN = { d_vider: 'eau', d_coeur: 'atome', d_aimants: 'bobine', d_froid: 'froid', d_batiments: 'beton', d_terrain: 'tree', continuite: 'entretien', matiere: 'dechets', coordination: 's', derniere: 'pr', solaris: 'home3', ferrum: 'acier', verde: 'tree', nova: 'savoirs', releve: 'courant' };
 export const projectIcon = (id) => PROJECTS[id].land || OWN[id] || ICON[PROJECTS[id].ch];
 const goods = (need) => `<p class="meta">${Object.entries(need).map(([r, q]) => `<span>${ic(r)}${num(q)}</span>`).join('')}</p>`;
 /** Une condition, en clair, avec où elle en est si on la mesure. */
 function condRow(S, c, live) {
-  const label = c.k === 'serv' ? t('cd_serv', { x: t(`v_${c.s}`), n: num(c.v * 100) }) : c.k === 'margin' ? t('cd_margin', { x: t(`v_${c.s}`), n: num(c.v) }) : c.k === 'net' ? t('cd_net', { n: num(c.v) }) : c.k === 'job' ? t('cd_job', { n: num(c.v) }) : c.k === 'cov' ? t('cd_cov', { n: num(c.v * 100) }) : t('cd_clean');
-  const icon = c.s || { net: 'credits', job: 's', cov: 'savoirs', clean: 'air' }[c.k]; if (!live) return `<li>${ic(icon)}<span>${label}</span></li>`;
-  const pct = c.k === 'serv' || c.k === 'cov'; const now = c.k === 'clean' ? (c.ok ? '' : t('cd_clean_v', { n: c.now })) : t('cd_now', { n: pct ? `${c.now > 8 ? '∞' : num(Math.floor(c.now * 100))} %` : num(Math.floor(c.now)) });
+  const label = c.k === 'serv' ? t('cd_serv', { x: t(`v_${c.s}`), n: num(c.v * 100) }) : c.k === 'margin' ? t('cd_margin', { x: t(`v_${c.s}`), n: num(c.v) }) : c.k === 'net' ? t('cd_net', { n: num(c.v) }) : c.k === 'job' ? t('cd_job', { n: num(c.v) }) : c.k === 'cov' ? t('cd_cov', { n: num(c.v * 100) }) : c.k === 'dech' ? t('cd_dech') : t('cd_clean');
+  const icon = c.s || { net: 'credits', job: 's', cov: 'savoirs', clean: 'air', dech: 'dechets' }[c.k]; if (!live) return `<li>${ic(icon)}<span>${label}</span></li>`;
+  const pct = c.k === 'serv' || c.k === 'cov'; const now = c.k === 'dech' ? (c.ok ? '' : t('cd_dech_no')) : c.k === 'clean' ? (c.ok ? '' : t('cd_clean_v', { n: c.now })) : t('cd_now', { n: pct ? `${c.now > 8 ? '∞' : num(Math.floor(c.now * 100))} %` : num(Math.floor(c.now)) });
   const cure = { serv: { a: 'open', v: 'services' }, margin: { a: 'open', v: 'services' }, net: { a: 'open', v: 'bilan' }, job: { a: 'open', v: 'habitants' }, cov: { a: 'open', v: 'habitants' }, clean: { a: 'open', v: 'services' } }[c.k];
-  return `<li class="${c.ok ? 'ok' : 'no'}">${ic(icon)}<span>${label}<small>${now}</small></span>${c.ok ? ic('check') : btn(cure.a, t('x_open'), { v: cure.v, cls: 'soft small' })}</li>`;
+  return `<li class="${c.ok ? 'ok' : 'no'}">${ic(icon)}<span>${label}<small>${now}</small></span>${c.ok ? ic('check') : !cure ? ic('close') : btn(cure.a, t('x_open'), { v: cure.v, cls: 'soft small' })}</li>`;
 }
 export function currentProject(S) {
   const p = E.stageOf(S); if (!p?.ch) return ''; const id = p.id; const live = E.meets(S, p); const held = (S.hold || 0) / p.hold; const own = p.land && E.placeOf(S, p) !== S;
   const rows = Object.entries(p.need).map(([r, q]) => matRow(S, r, q, Math.min(q, S.site[r] || 0))).join('');
-  return `<div class="stage"><small>${t('pj_now')}</small><h2 class="ih">${ic(projectIcon(id))}<span>${t(`x_${id}`)}</span></h2><p>${t(`xd_${id}`)}</p>${p.ways ? `<p class="hintt">${t(`way_${id}_${S.ways[id] || 'a'}`)}</p>` : ''}<h3>${t('pj_mats')}</h3><ul class="need">${rows}</ul><h3>${t('pj_hold')}</h3><div class="hold">${bar(held, held >= 1 ? '' : live.every((c) => c.ok) ? '' : 'warn')}<b>${num(Math.floor((S.hold || 0) / 60))} / ${num(p.hold / 60)} min</b></div>${held >= 1 ? '' : `<ul class="conds">${live.map((c) => condRow(S, c, true)).join('')}</ul>`}<p class="hintt">${t('pj_hold_d', { n: num(p.hold / 60) })}${p.land && p.land !== 'france' ? ` ${t(own ? 'pj_self' : 'pj_dir')}` : ''}</p>${gain(p.perk)}<p class="fore">${t('reward', { a: num(p.credits), b: p.pr })}</p>${sw('feed', S.feedSite, t('feed'), t('feed_d'))}</div>`;
+  return `<div class="stage"><small>${t('pj_now')}</small><h2 class="ih">${ic(projectIcon(id))}<span>${t(`x_${id}`)}</span></h2><p>${t(`xd_${id}`)}</p>${p.ways ? `<p class="hintt">${t(`way_${id}_${S.ways[id] || 'a'}`)}</p>` : ''}<h3>${t('pj_mats')}</h3><ul class="need">${rows}</ul><h3>${t('pj_hold')}</h3><div class="hold">${bar(held, held >= 1 ? '' : live.every((c) => c.ok) ? '' : 'warn')}<b>${num(Math.floor((S.hold || 0) / 60))} / ${num(p.hold / 60)} min</b></div>${held >= 1 ? '' : `<ul class="conds">${live.map((c) => condRow(S, c, true)).join('')}</ul>`}<p class="hintt">${t('pj_hold_d', { n: num(p.hold / 60) })}${p.land && p.land !== 'france' ? ` ${t(own ? 'pj_self' : 'pj_dir')}` : ''}</p>${gain(p.perk)}<p class="fore">${p.credits ? t('reward', { a: num(p.credits), b: p.pr }) : `+${num(p.pr)} ${t('pr')}`}</p>${sw('feed', S.feedSite, t('feed'), t('feed_d'))}</div>`;
 }
 function projectCard(S, id) {
   const p = PROJECTS[id]; const st = C.projectState(S, id); const name = t(`x_${id}`);
@@ -39,12 +40,8 @@ function projectCard(S, id) {
 }
 const lockText = (l) => t(`lk_${l.why}`, { n: l.n });
 export function projectsPage(S) {
-  const end = S.done.includes('releve'); const head = S.project ? currentProject(S) : end ? `<div class="why good"><p><b>${t('pj_all')}</b><br>${t('pj_all_d')}</p></div>` : `<div class="why"><p>${t('pj_pick')}</p></div>`;
-  return `${head}${CHAPTERS.map((ch) => { const lock = C.chapterLock(S, ch); const title = `<h3>${t(`ch_${ch}`)}</h3>`; if (lock) return `${title}<p class="lockt">${ic('cadenas')}${lockText(lock)}</p>`; if (ch === 'reconversion') return `${title}<div class="acts">${btn('spage', `${t('page_sites')} · ${SITE_KEYS.filter((k) => S.sites[k]).length} / ${SITE_KEYS.length}`, { v: 'sites', cls: SITE_KEYS.every((k) => S.sites[k]) ? 'soft' : 'main', icon: 'site' })}</div>`; const l = PROJECT_KEYS.filter((k) => PROJECTS[k].ch === ch); const rank = (k) => ({ pret: 0, cours: 0, ferme: 1, fini: 2 }[C.projectState(S, k)]); return title + l.sort((a, b) => rank(a) - rank(b)).map((k) => projectCard(S, k)).join(''); }).join('')}<div class="acts">${btn('film', t('fin_again'), { cls: 'soft', icon: 'play' })}</div>`;
-}
-export function sitesPage(S, ui) {
-  const lock = C.chapterLock(S, 'reconversion'); if (lock) return `<p class="lockt">${ic('cadenas')}${lockText(lock)}</p>`;
-  return `<p class="hintt">${t('st_d')}</p>${SITE_KEYS.map((k) => { const cur = S.sites[k]; return `<div class="box"><b>${t(`st_${k}`)}</b>${cur ? `<div class="way on"><b>${ic('check')}${t(`use_${cur}`)}</b>${gain(SITES[k][cur])}</div>` : Object.entries(SITES[k]).map(([u, p]) => { const sure = ui.sure === `s${k}${u}`; return `<div class="way ${sure ? 'on' : ''}"><b>${t(`use_${u}`)}</b>${gain(p)}${btn('convert', t(sure ? 'st_sure' : 'x_choose'), { v: k, w: u, cls: `${sure ? 'main' : 'soft'} small`, icon: 'check' })}</div>`; }).join('')}</div>`; }).join('')}<p class="hintt">${t('reward1', { n: num(SITE_GAIN) })}</p>`;
+  const end = S.done.includes('releve'); const head = S.project && PROJECTS[S.project].ch !== 'demontage' ? currentProject(S) : end ? `<div class="why good"><p><b>${t('pj_all')}</b><br>${t('pj_all_d')}</p></div>` : `<div class="why"><p>${t('pj_pick')}</p></div>`;
+  return `${head}${CHAPTERS.map((ch) => { const lock = C.chapterLock(S, ch); const title = `<h3>${t(`ch_${ch}`)}</h3>`; if (lock) return `${title}<p class="lockt">${ic('cadenas')}${lockText(lock)}</p>`; if (ch === 'essais' || ch === 'demontage') { const all = ch === 'essais' ? SHOT_KEYS.length : DECOM_KEYS.length; const n = ch === 'essais' ? SHOT_KEYS.filter((k) => S.iter?.done[k]).length : DECOM_KEYS.filter((k) => S.done.includes(k)).length; return `${title}<div class="acts">${btn('spage', `${t('page_iter')} · ${n} / ${all}`, { v: 'iter', cls: n === all ? 'soft' : 'main', icon: 'site' })}</div>`; } const l = PROJECT_KEYS.filter((k) => PROJECTS[k].ch === ch); const rank = (k) => ({ pret: 0, cours: 0, ferme: 1, fini: 2 }[C.projectState(S, k)]); return title + l.sort((a, b) => rank(a) - rank(b)).map((k) => projectCard(S, k)).join(''); }).join('')}${S.decom ? '' : `<div class="acts">${btn('film', t('fin_again'), { cls: 'soft', icon: 'play' })}</div>`}`;
 }
 /** Ligne ajoutée à la fiche d'un pays une fois le tokamak terminé. */
 export function missionLine(R, land) { if (R.stage < STAGES.length) return ''; const id = PROJECT_KEYS.find((k) => PROJECTS[k].land === land); const st = C.projectState(R, id); return `<p class="lockt">${ic(st === 'fini' ? 'check' : 'target')}${t(`x_${id}`)}${st === 'fini' ? ` · ${t('pj_done')}` : ''}</p>`; }

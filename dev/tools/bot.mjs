@@ -8,7 +8,9 @@ import * as E from '../src/core/economy.js';
 import { BUILDINGS, RES, RES_KEYS, TECHS, JOBS, STAGES, LAND_KEYS, PROGRAMS, SERVICES, SERVICE_KEYS } from '../src/core/data.js';
 import { suggest, walled, terrain, footprint, key, zoneOpen, zoneContent, ZONES } from '../src/core/world.js';
 import { pending, choices } from '../src/core/levels.js';
-import { PROJECTS, PROJECT_KEYS, SITES, SITE_KEYS, CREW, CREW_KEYS } from '../src/core/chapters.js';
+import { SHOT_KEYS, machineOn, shotOpen, shotBlock, repairNeed } from '../src/core/shots.js';
+import { HIGH_MAX } from '../src/core/decom.js';
+import { PROJECTS, PROJECT_KEYS, CREW, CREW_KEYS } from '../src/core/chapters.js';
 import { editLots, setTax, nextLot } from '../src/core/town.js';
 import * as X from '../src/core/exports.js';
 import { byThePort } from '../src/core/maps.js';
@@ -52,7 +54,11 @@ function climb(S, top = 3) {
 }
 /** Après le tokamak : reconversion, choix du projet, puis ce que sa condition réclame encore. */
 function after(S) {
-  for (const k of SITE_KEYS) if (!C.chapterLock(S, 'reconversion') && !S.sites[k]) return C.convert(S, k, Object.keys(SITES[k])[0]);
+  if (machineOn(S) && !S.done.includes('derniere')) { // essais : tout remplir, réparer, tirer
+    const I = S.iter; if (I.mode !== 'vite') C.fillMode(S, 'vite'); if (I.wear >= 50) for (const [r, q] of Object.entries(repairNeed(S))) if (S.stock[r] < q) { const u = C.buy(S, r, Math.ceil(q - S.stock[r])); if (u?.error) return grow(S, r === 'outils' ? 'outillage' : 'mecanique'); }
+    if (I.wear >= 50) return C.mend(S); const id = SHOT_KEYS.find((k) => !I.done[k] && shotOpen(S, k)); return shotBlock(S, id) ? null : C.shoot(S, id, 'normal');
+  }
+  if (S.decom?.high >= HIGH_MAX * 0.7) C.convoy(S);
   if (!S.project) { const id = PROJECT_KEYS.find((k) => C.projectState(S, k) === 'pret'); return id ? C.startProject(S, id, 'a') : null; }
   for (const c of E.meets(S, PROJECTS[S.project])) {
     if (c.ok) continue; let r = null;
