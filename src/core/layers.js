@@ -4,9 +4,9 @@ import { terrain, field, key, mine, zoneAt, zoneOpen, footprint, wideOf, tallOf,
 import { airOf, airAt, trailOf } from './economy.js';
 import { access } from './town.js';
 
-export const LAYERS = ['air', 'champ', 'nappe', 'mines', 'maisons', 'routes'];
+export const LAYERS = ['mines', 'champ', 'nappe', 'air', 'maisons', 'routes'];
 /** Couleur de chaque gisement, la même dans la légende. */
-export const ORES = { pierre: 0xe9e4d4, fer: 0xd0623c, sable: 0xffd95a, cuivre: 0x2fb39a, charbon: 0x2b2f3a, gaz: 0x8fd3ff, uranium: 0x7dff4a, bauxite: 0xff8f5e, lithium: 0xff7de0, niobium: 0x8f7bff, tungstene: 0x4d6a8f };
+export const ORES = { foret: 0x2f8f3f, pierre: 0xe9e4d4, fer: 0xd0623c, sable: 0xffd95a, cuivre: 0x2fb39a, charbon: 0x2b2f3a, gaz: 0x8fd3ff, uranium: 0x7dff4a, bauxite: 0xff8f5e, lithium: 0xff7de0, niobium: 0x8f7bff, tungstene: 0x4d6a8f };
 export const TONE = { good: 0x1fae4b, warn: 0xff8a1f, bad: 0xe5372f, road: 0x2f7dea };
 const mix = (a, b, x) => [16, 8, 0].reduce((n, s) => n | (Math.round(((a >> s) & 255) + (((b >> s) & 255) - ((a >> s) & 255)) * x) << s), 0);
 /** Du jaune au rouge : air de plus en plus mauvais. */

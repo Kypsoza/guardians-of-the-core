@@ -1,5 +1,6 @@
 // Composition de chaque bâtiment : pièces du paquet de modèles et pièces provençales faites sur mesure.
 // Une pièce : [modèle, x, z, { w: largeur, h: hauteur, s: échelle, rot, y, sq: étirement }].
+import { LODES } from './lodes.js';
 import { Shape } from './geo.js';
 import { lookOf, BUILDINGS } from '../core/data.js';
 import { MODELS, transportParts } from './traffic.js';
@@ -226,6 +227,7 @@ const ENERGY = { 'p/gasplant': gasPlant, 'p/mast': mast, 'p/dam': dam, 'p/damhou
 /** Modèles fabriqués seulement quand la ville en a besoin : ils sont nombreux, et rares à la fois. */
 export const LATE = PLOTS7;
 export const CUSTOM = {
+  ...Object.fromEntries(Object.entries(LODES).map(([k, f]) => [`p/lode_${k}`, f])),
   ...ENERGY, ...MADE, ...MODELS,
   'p/fusion': fusionPlant, 'p/modhall': moduleHall, 'p/s_module': () => sample('module'), ...Object.fromEntries(Object.entries(LAND_MARKS).map(([k, f]) => [`p/m_${k}`, f])),
   'p/vault': vault, 'p/museum': museum, 'p/firehouse': firehouse, 'p/firetruck': firetruck, 'p/qlab': qlab, 'p/gas_d': () => gasworks(0x56c4ee), 'p/gas_t': () => gasworks(0x6fd08c), 'p/trade': tradeHouse, 'p/garage': garage, 'p/tools': tools, 'p/park': parkGround,

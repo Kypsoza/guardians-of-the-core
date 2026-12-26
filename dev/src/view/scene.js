@@ -209,8 +209,6 @@ export function createScene(host, models, hooks = {}) {
   }
 
   // --- Décor -----------------------------------------------------------------------------------------
-  /** Le rocher qui marque le secteur d'un gisement : un seul par gisement. */
-  const ROCK = { pierre: ['nat/Rock_3_A_Color1', { w: 2 }], fer: ['nat/Rock_3_K_Color1', { w: 1.9 }, 'res/Iron_Nuggets', { w: 0.8 }], cuivre: ['p/orecu', { s: 1.7 }], charbon: ['p/orech', { s: 1.7 }], sable: ['p/dune', { s: 1.6 }], gaz: ['p/vent', { s: 1.6 }], uranium: ['p/oreur', { s: 1.7 }], bauxite: ['p/oreba', { s: 1.7 }], lithium: ['p/oreli', { s: 1.7 }], niobium: ['p/orenb', { s: 1.7 }], tungstene: ['p/orew', { s: 1.7 }] };
   function drawDecor() {
     const dry = place0() === 'desert'; const TALL = S.land === 'usa' || dry ? 'p/cactus' : S.land === 'japon' || S.land === 'coree' ? 'p/cherry' : 'p/cypress';
     const list = []; const occ = occupancy(S); const roads = new Set(S.roads); const land = terrain(S.seed); if (ghost) for (let y = 0; y < ghost.h; y += 1) for (let x = 0; x < ghost.w; x += 1) occ.set(key(ghost.c + x, ghost.r + y), -1);
@@ -223,7 +221,7 @@ export function createScene(host, models, hooks = {}) {
       if (dry) { if (k === 'foret') { put(h < 0.5 ? 'p/palm' : 'p/olive', c, r, { s: 0.9 + h * 0.5 }); if (h > 0.7) put('nat/Bush_1_A_Color1', c, r, { w: 0.6 }, 0.9); } else if (h < 0.045) put('p/cactus', c, r, { s: 0.8 + h * 6 }); else if (h < 0.07) put('p/palm', c, r, { s: 1.1 }); else if (h < 0.12) put('nat/Rock_1_A_Color1', c, r, { w: 0.6 }); } else if (k === 'foret') { put(`nat/Tree_${1 + Math.floor(h * 3.99)}_A_Color1`, c, r, { h: 1.7 + h * 0.9 }); if (h > 0.6) put('nat/Bush_1_A_Color1', c, r, { w: 0.6, y: 0 }, 0.9); } else { if (h < 0.05) put('p/olive', c, r, { s: 1 }); else if (h < 0.09) put(TALL, c, r, { s: 0.85 }); else if (h < 0.115) put('p/plane', c, r, { s: 0.95 }); else if (h < 0.19) put('nat/Bush_3_A_Color1', c, r, { w: 0.5 }); else if (h < 0.215) put('nat/Rock_1_A_Color1', c, r, { w: 0.5 }); }
     }
     for (let r = -9; r < N + 9; r += 1) for (let c = -9; c < N + 9; c += 1) { if (inside(c, r) || kindAt(c, r) === 'eau' || kindAt(c - 1, r) === 'eau' || Math.abs(r - SITE.r + 1) < 2 || beyond(c, r)) continue; const h = hash(c, r, S.seed + 9); if (h > 0.16) continue; put(h < 0.08 ? TALL : h < 0.13 && !dry ? 'p/plane' : dry ? 'p/palm' : 'p/olive', c, r, { s: 0.9 + h * 2, y: hill(c + 0.5, r + 0.5) - 0.15 }); }
-    findLodes(); for (const l of lodes) { const k = ROCK[l.kind]; if (!k) continue; list.push([k[0], l.x, l.z, { rot: 0.6, ...k[1] }]); if (k[2]) list.push([k[2], l.x + 1, l.z + 0.7, { rot: 2, ...k[3] }]); }
+    findLodes(); for (const l of lodes) if (l.kind !== 'foret') list.push([`p/lode_${l.kind}`, l.x, l.z, { rot: 0.6, s: 1.45 }]);
     entities.set('decor', { x: 0, z: 0, list, flat: true });
   }
 
@@ -528,7 +526,7 @@ export function createScene(host, models, hooks = {}) {
     for (let i = 0; i < t.length; i += 1) {
       if (seen.has(i) || /herbe|eau|champ|roc/.test(t[i])) continue; const q = [i]; seen.add(i); const open = []; const near = (c, r) => mine(S, c, r) || zoneOpen(S, zoneAt(c, r));
       for (let j = 0; j < q.length; j += 1) { const c = q[j] % N; const r = (q[j] - c) / N; if (near(c, r) && !occ.has(q[j]) && !roads.has(q[j])) open.push([c, r]); for (const [x, y] of [[c + 1, r], [c - 1, r], [c, r + 1], [c, r - 1]]) { const k = key(x, y); if (inside(x, y) && !seen.has(k) && t[k] === t[i]) { seen.add(k); q.push(k); } } }
-      if (open.length < 4) continue; const mc = open.reduce((n, [c]) => n + c, 0) / open.length; const mr = open.reduce((n, [, r]) => n + r, 0) / open.length; const [c, r] = open.sort((a, b) => (a[0] - mc) ** 2 + (a[1] - mr) ** 2 - (b[0] - mc) ** 2 - (b[1] - mr) ** 2)[0]; lodes.push({ kind: t[i], x: wx(c) + T / 2, z: wx(r) + T / 2 });
+      if (open.length < 4) continue; const mc = open.reduce((n, [c]) => n + c, 0) / open.length; const mr = open.reduce((n, [, r]) => n + r, 0) / open.length; const [c, r] = open.sort((a, b) => (a[0] - mc) ** 2 + (a[1] - mr) ** 2 - (b[0] - mc) ** 2 - (b[1] - mr) ** 2)[0]; lodes.push({ kind: t[i], id: `g${key(c, r)}`, own: mine(S, c, r), x: wx(c) + T / 2, z: wx(r) + T / 2 });
     }
   }
   const pool = []; const tags = new Map();
@@ -541,6 +539,7 @@ export function createScene(host, models, hooks = {}) {
     for (const t of tags.values()) t.on = false;
     if (!ghost && hooks.tagOf) for (const b of S.buildings) { const h = hooks.tagOf(b); if (h) { const [x, z] = center(b); const t = tag(b.id, h.cls, h.html); place(t.el, x, BUILDINGS[b.type].monument ? 5.2 : wideOf(b) > 2 ? 4.2 : wideOf(b) < 2 ? 2.1 : 2.9, z); } }
     const bx = (bounds[0] + bounds[2]) / 2; const bz = (bounds[1] + bounds[3]) / 2; if (!ghost && !lay && hooks.zoneTag) for (let z = 0; z < ZONES; z += 1) if (zoneOpen(S, z)) { const h = hooks.zoneTag(z); if (!h) break; const [c, r] = zoneBox(z); const t = tag(`z${z}`, h.cls, h.html); const k = 0.76; /* étiquette rapprochée de la ville, pour rester à l'écran */ place(t.el, bx + (wx(c + ZONE / 2) - bx) * k, 1, bz + (wx(r + ZONE / 2) - bz) * k); }
+    if (!ghost && !lay && (!layer || layer === 'mines') && hooks.lodeTag) for (const l of lodes) { const h = hooks.lodeTag(l.kind, l.own); if (h) place(tag(l.id, h.cls, h.html).el, l.x, 2.9, l.z); }
     const wait = !ghost && !lay && hooks.lotTag?.(); if (wait) { const t = tag('lots', 'lots', wait.html); place(t.el, wx(wait.c) + T, 1.2, wx(wait.r) + T); }
     for (const [id, t] of tags) if (!t.on) { t.el.remove(); tags.delete(id); }
     for (const f of pool) place(f.el, f.x, 3.5 + f.t * 1.5, f.z);
@@ -593,7 +592,7 @@ export function createScene(host, models, hooks = {}) {
     return (catAt = [wx(OFF + 11) + 1, wx(OFF + 11) + 1]);
   }
   function drawCat(now) { const at = stray(); if (!at) return; need(models, 'p/cat'); const k = mover('p/cat', 1); Q.setFromEuler(E3.set(0, 0.8 + Math.sin(now * 0.0006) * 0.7, 0)); const hop = Math.max(0, Math.sin(now * 0.0021)) ** 8 * 0.25; k.m.setMatrixAt(0, M.compose(V.set(at[0], 0.05 + hop, at[1]), Q, W.set(1.25, 1.25, 1.25))); k.n = 1; }
-  function pick(px, py) { const cat = stray(); if (cat) { const [x, z] = ground(px, py, 0.4); if (Math.hypot(x - cat[0], z - cat[1]) < Math.max(1.1, cam.d * 0.028)) return { cat: true }; } const occ = occupancy(S); for (const y of [1.7, 0.9, 0]) { const [c, r] = cellAt(px, py, y); if (!inside(c, r)) continue; const id = occ.get(key(c, r)); if (id > 0) return { id }; if (c >= SITE.c && r >= SITE.r && c < SITE.c + SITE.size && r < SITE.r + SITE.size) return { site: true }; } const [c, r] = cellAt(px, py, 0); const z = zoneAt(c, r); if (zoneOpen(S, z)) return { zone: z }; const k = inside(c, r) && mine(S, c, r) ? terrain(S.seed)[key(c, r)] : 'herbe'; return inside(c, r) && S.lots.includes(key(c, r)) ? { lot: true, at: key(c, r) } : /herbe|eau|champ|roc/.test(k) ? {} : { land: k }; }
+  function pick(px, py) { const cat = stray(); if (cat) { const [x, z] = ground(px, py, 0.4); if (Math.hypot(x - cat[0], z - cat[1]) < Math.max(1.1, cam.d * 0.028)) return { cat: true }; } const occ = occupancy(S); for (const y of [1.7, 0.9, 0]) { const [c, r] = cellAt(px, py, y); if (!inside(c, r)) continue; const id = occ.get(key(c, r)); if (id > 0) return { id }; if (c >= SITE.c && r >= SITE.r && c < SITE.c + SITE.size && r < SITE.r + SITE.size) return { site: true }; } const lode = lodes.find((l) => { if (!l.own) return false; screen.set(l.x, 2.9, l.z).project(camera); return Math.abs((screen.x * 0.5 + 0.5) * size.w - px) < 44 && Math.abs((0.5 - screen.y * 0.5) * size.h - 18 - py) < 24; }); if (lode) return { land: lode.kind }; const [c, r] = cellAt(px, py, 0); const z = zoneAt(c, r); if (zoneOpen(S, z)) return { zone: z }; const k = inside(c, r) && mine(S, c, r) ? terrain(S.seed)[key(c, r)] : 'herbe'; return inside(c, r) && S.lots.includes(key(c, r)) ? { lot: true, at: key(c, r) } : /herbe|eau|champ|roc/.test(k) ? {} : { land: k }; }
 
   // Gestes : un doigt déplace, deux doigts zooment ; un appui court sélectionne.
   const drag = { on: false, pts: new Map(), moved: 0, ghost: false, last: null, t: 0 }; const el = gl.domElement; el.style.touchAction = 'none';

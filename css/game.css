@@ -285,7 +285,7 @@ kbd { font: 800 13px/1 Nunito, system-ui, sans-serif; display: inline-block; min
 /* Sous une bulle, un menu s'arrête toujours avant elle, même le grand arbre de recherche. */
 @media (orientation: portrait) { .guided #panel, .guided.tall #panel, .guided.atlas #panel { max-height: min(54dvh, calc(100dvh - var(--foot, 330px) - var(--tabs) - 28px - var(--sab))); } }
 .touring #placebar:has(.pens) .pinfo { display: none; } /* la bulle dit déjà quoi faire : plus de carte visible */
-.touring:has(#placebar .pens) #camera { display: none; }
+.touring:has(#placebar:not([hidden]) .pens) #camera { display: none; }
 
 /* Calques de la carte */
 #layers[aria-pressed=true] { background: var(--amber); }
@@ -308,4 +308,14 @@ kbd { font: 800 13px/1 Nunito, system-ui, sans-serif; display: inline-block; min
 .tag.warn { background: #ffe6c4; border-color: #f08a1d; } .tag.warn i { background: #fff1dc; border-color: #f08a1d; } .tag.bad, .tag.bad i { background: #ffd9d1; }
 @media (max-width: 379px) { #ask .btn { padding: 0 9px; font-size: 14px; } #layerbar .ic { width: 20px; height: 20px; } }
 @media (orientation: landscape) and (max-height: 480px) { #ask { padding: 0 0 8px; gap: 6px; } #ask.told > p:not(.tipt) { display: none; } #ask header { padding: 5px 11px 6px; } #ask header > .ic { width: 28px; height: 28px; } }
-@media (orientation: landscape) and (max-height: 480px) { .guided #layerbar { left: min(416px, 56vw); right: 68px; width: auto; transform: none; } .guided #layerbar .lchips { display: none; } }
+@media (orientation: landscape) and (max-height: 480px) { .guided #layerbar { left: min(416px, 56vw); right: 68px; width: auto; transform: none; } }
+.tflow { display: flex; align-items: center; justify-content: space-between; gap: 2px; width: 100%; background: #fff; border-radius: 13px; padding: 7px 6px; } .tflow span { display: grid; justify-items: center; gap: 1px; } .tflow span .ic { width: 28px; height: 28px; } .tflow > .ic { width: 11px; height: 11px; color: var(--mute); flex: none; } .tflow small, .ttypes small { font-size: 12px; font-weight: 800; line-height: 1.15; text-align: center; }
+.ttypes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; width: 100%; } .ttypes span { display: grid; justify-items: center; gap: 2px; background: #fff; border-radius: 12px; padding: 6px 1px; } .ttypes span > .ic { width: 34px; height: 34px; } .ttypes i { display: flex; gap: 3px; } .ttypes i .ic { width: 21px; height: 21px; }
+#guide:has(.tflow, .ttypes) { grid-template-columns: minmax(0, 1fr); padding-left: 12px; } #guide:has(.tflow, .ttypes) .face { display: none; } .say .row { display: flex; flex-wrap: wrap; gap: 7px; }
+@media (max-width: 379px) { .ttypes small, .tflow small { font-size: 11px; } }
+@media (orientation: landscape) and (max-height: 480px) { .ttypes span > .ic, .tflow span .ic { width: 24px; height: 24px; } .ttypes span { padding: 3px 1px; } .tflow { padding: 4px 6px; } }
+.tflow.all > .ic { display: none; } .tflow.all { justify-content: space-around; }
+/* Nom d'un gisement, posé au-dessus de son tas. */
+.tag.lode { width: max-content; height: 36px; padding: 0 12px 0 5px; border-radius: 18px; display: flex; align-items: center; gap: 5px; white-space: nowrap; font-size: 15px; color: var(--navy); background: #fff; border: 3px solid var(--ore, var(--navy)); } .tag.lode > .ic { width: 25px; height: 25px; } .tag.lode b { font-weight: 900; } .far .tag.lode { width: max-content; height: 30px; font-size: 13px; padding: 0 9px 0 4px; border-width: 2.5px; } .far .tag.lode > .ic { width: 20px; height: 20px; }
+.l_pierre { --ore: #a89f8a; } .l_fer { --ore: #c05a34; } .l_sable { --ore: #e8b93a; } .l_cuivre { --ore: #2fa38c; } .l_charbon { --ore: #2b2f3a; } .l_gaz { --ore: #4fa9e8; } .l_uranium { --ore: #5fbf2f; } .l_bauxite { --ore: #ee7a46; } .l_lithium { --ore: #e561c4; } .l_niobium { --ore: #7d68ee; } .l_tungstene { --ore: #4d6a8f; } .l_foret { --ore: #2f8f3f; }
+.tag.lode.out, .far .tag.lode.out { padding: 0; width: 34px; height: 34px; justify-content: center; } .far .tag.lode.out { width: 28px; height: 28px; }

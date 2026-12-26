@@ -139,7 +139,7 @@ function hud(force = false) {
   if (!S) return; waiting = S.buildings.reduce((n, b) => n + (pending(b).length ? 1 : 0), 0); const A = alerts(S); const n = S.flow.net; const hold = !S.land && S.lots.length ? Town.growthBlock(S) : null; const at = hold && !hold.ok && Town.nextLot(S); const cut = hold && !at && Town.farLot(S); ui.wait = at ? { ...at, icon: waitIcon(hold.why) } : cut ? { ...cut, icon: 'route' } : null;
   put('stats', `<button type="button" data-a="open" data-v="bilan" aria-label="${t('credits')}">${ic('credits')}<b>${short(S.credits)}</b></button><button type="button" data-a="open" data-v="bilan" aria-label="${t('net')}"><b class="${n < -0.5 ? 'neg' : 'pos'}${Math.abs(n) >= 1000 ? ' long' : ''}">${Math.abs(n) >= 1e4 ? `${signed(n / 1e3)} k` : signed(n)}</b><small>${t('permin')}</small></button><button type="button" data-a="open" data-v="habitants" id="folk" aria-label="${t('pop')}">${moodOn(S) ? Life.smile(joyOf(S)) : ic('pop')}<b>${num(S.flow.pop)}</b></button><button type="button" id="clock" data-a="drop" data-v="time" aria-label="${t('clock')}">${ic(R.speed ? R.speed > 1 ? 'fast' : 'play' : 'pause')}<small>${R.speed ? `×${R.speed}` : ''}</small></button><button type="button" id="gear" data-a="settings" aria-label="${t('settings')}">${ic('gear')}</button>`);
   put('world', ic('monde')); $('world').setAttribute('aria-label', t('world_t')); $('world').hidden = !whole(R) || (R.flags.tuto ?? 99) < 99; $('world').classList.toggle('dot', Na.nationsOpen(R) ? !R.nat?.now && (R.nat?.done.length || 0) < Na.NATIONS_FOR_END : Object.keys(LANDS).some((k) => C.landState(R, k) === 'pret' && R.credits >= LANDS[k].fee));
-  put('layers', ic('calques')); $('layers').setAttribute('aria-label', t('ly_t')); $('layers').hidden = (R.flags.tuto ?? 99) < 99 || !tour?.sees('air'); $('layers').setAttribute('aria-pressed', String(!!ui.layer)); showLayer();
+  put('layers', ic('calques')); $('layers').setAttribute('aria-label', t('ly_t')); $('layers').hidden = (R.flags.tuto ?? 99) < 99 || !tour?.sees('ressources'); $('layers').setAttribute('aria-pressed', String(!!ui.layer)); showLayer();
   const F = S.flow; const need = performance.now() < ui.needAt ? ui.need : ''; const cost = ui.place && !ui.place.id ? C.priceOf(ui.place.type, ui.place.size).mats || {} : {};
   const lack = (r) => r === need || S.stock[r] < (cost[r] || 0) || (S.stock[r] < 1 && F.r[r].demand > F.r[r].made + 0.05);
   const known = P.knownRes(S, need);
@@ -341,7 +341,7 @@ function skip() {
   dirty = true; view.sync(); hud(); draw(); checkTrial();
 }
 /** Présentation : trois écrans, puis la partie commence. */
-function intro(n) { if (n > 1) { S.flags.tuto = 99; if (S.slot === 'campagne') S.flags.tour ??= 0; dirty = true; closeModal(); offer(); hud(); return; } modal(introPage(n)); }
+function intro(n) { if (n > 1) { S.flags.tuto = 99; if (S.slot === 'campagne') { S.flags.tour ??= 0; S.flags.tour2 = 1; } dirty = true; closeModal(); offer(); hud(); return; } modal(introPage(n)); }
 function modal(html) { modalOpen = true; $('modal').hidden = false; $('mbox').innerHTML = html; ($('mbox').querySelector('.hint') || $('mbox').querySelector('.btn.main'))?.focus({ preventScroll: true }); }
 /** Fenêtre d'une décision. Ouverte par le joueur, elle peut attendre ; ouverte par le jeu, elle demande une réponse. */
 function ask(must) { if (!R.ask) return; must ||= urgent(R); if (S.land) visit(''); modal(Life.askModal(R) + (must ? '' : `<button type="button" class="btn soft wide" data-a="closemodal">${t('gm_later')}</button>`)); }
@@ -370,7 +370,7 @@ function select(id) { const b = C.find(S, id); if (!b) return; const from = ui.p
 
 const after = (r, sound = 'ok') => { if (r.error) return fail(r); play(sound); dirty = true; settle(); view.sync(); prepare(); hud(); draw(true); return true; };
 function act(a, v, w, el) {
-  if (!['tip', 'sign', 'guide-ok', 'tour-skip'].includes(a)) P.tip.on = ''; if (!CONFIRM.includes(a)) ui.sure = ''; if (ui.road && !['pen', 'undo', 'endroad', 'roads', 'quarter', 'drop', 'speed', 'turn', 'guide-ok', 'tour-skip', 'sign', 'tip', 'see'].includes(a)) endRoad();
+  if (!['tip', 'sign', 'guide-ok', 'tour-help', 'tour-skip'].includes(a)) P.tip.on = ''; if (!CONFIRM.includes(a)) ui.sure = ''; if (ui.road && !['pen', 'undo', 'endroad', 'roads', 'quarter', 'drop', 'speed', 'turn', 'guide-ok', 'tour-help', 'tour-skip', 'sign', 'tip', 'see'].includes(a)) endRoad();
   switch (a) {
     case 'tab': ui.hint = ''; if (ui.panel?.k === v || (v === 'manage' && ui.panel?.k === 'manage')) { closePanel(); break; } if (v === 'site') ui.site = R.stage >= STAGES.length && !R.done.includes('releve') && (!R.project || PROJECTS[R.project].ch === 'demontage') && C.chapterLock(R, 'projets') ? 'iter' : 'etape'; openPanel({ k: v }); if (v === 'site') view.lookSite(44); play('click', 0.3); break;
     case 'open': if (v === 'commandes') v = 'commerce'; if (v === 'chantier') return act('tab', 'site'); if (v === 'pays') return act('pays'); if (v === 'recherche') return act('tab', 'research'); ui.page = v; openPanel({ k: 'manage' }); break;
@@ -382,7 +382,7 @@ function act(a, v, w, el) {
     case 'cat': ui.cat = v; ui.prod = ''; ui.hint = ''; prepare(); draw(true); $('pbody').scrollTop = 0; break; case 'group': ui.page = P.pageIn(S, v, ui.last); ui.importing = false; play('click', 0.3); draw(true); $('pbody').scrollTop = 0; break; case 'dealopen': ui.deal = ui.deal === v ? '' : v; play('click', 0.3); draw(true); $('pbody').querySelector('.deal.open')?.scrollIntoView({ block: 'nearest' }); break;
     case 'page': ui.page = v; ui.importing = false; draw(true); $('pbody').scrollTop = 0; break;
     case 'spage': ui.site = v; ui.hint = ''; draw(true); $('pbody').scrollTop = 0; break; case 'pays': if (S.land) visit(''); ui.site = 'pays'; ui.hint = v || ''; openPanel({ k: 'site' }); play('click', 0.3); break;
-    case 'layers': if (ui.layer && !ui.panel) ui.layer = ''; else { closePanel(); ui.layer ||= 'air'; } play('click', 0.3); hud(); break; case 'layer': ui.layer = v; play('click', 0.3); hud(); break;
+    case 'layers': if (ui.layer && !ui.panel) ui.layer = ''; else { closePanel(); ui.layer ||= 'mines'; } play('click', 0.3); hud(); break; case 'layer': ui.layer = v; play('click', 0.3); hud(); break;
     case 'world': if (ui.panel?.k === 'world') { closePanel(); break; } ui.world = null; ui.hint = ''; openPanel({ k: 'world' }); play('click', 0.3); break; case 'wpick': ui.world = v === 'cadarache' ? '' : v; draw(true); play('click', 0.3); break;
     case 'prep': { const r = C.startPrep(S); if (after(r, 'done')) { toast(t(r.id === 'achat' ? 'pp_bought' : 'pp_started'), 'good'); view.lookSite(44); offer(); } break; }
     case 'visit': visit(v || ''); break; case 'signland': { const r = C.sign(R, v); if (after(r, 'done')) toast(t('m_signed', { x: t(v) }), 'good'); break; } case 'raise': after(C.raiseDirector(R, v)); break; case 'rest': after(C.restPartner(R, v, !R.partners[v].off), 'click'); break;
@@ -405,7 +405,7 @@ function act(a, v, w, el) {
     case 'dask': { const [what, arg] = w.split(':'); const r = C.askMayor(R, v, what, arg); if (r.error) break; ui.req = ''; ui.said = { k: v, n: r.n, text: t(r.yes ? 'dp_yes' : 'dp_no').replace(/[«»“”]/g, '').trim() }; after(r, r.yes ? 'done' : 'error'); if (r.aid) toast(t('dp_got', { x: t(`r_${r.aid.r}`), n: num(r.aid.q) }), 'good'); $('pbody').querySelector('.mayor.open')?.scrollIntoView({ block: 'start' }); break; }
     case 'wall': after(C.pickWall(R, v), 'done'); break;
     case 'quarter': startLots(); break; case 'roads': startRoad(+v || 0); break; case 'endroad': endRoad(); break; case 'pen': setPen(v); play('click', 0.3); hud(); break; case 'undo': { const u = C.undo(S); if (!u.error) { view.sync(); view.drawLots(); play('click'); dirty = true; if (ui.road) placeBar(); hud(); } break; }
-    case 'guide-ok': guide.ok(); play('click', 0.3); hud(); break; case 'tour-skip': tour.skip(); play('click', 0.3); hud(); if (ui.road) placeBar(); break; case 'replay': closePanel(); delete S.flags.tour; delete S.flags.pens; intro(0); break; case 'intro': play('click', 0.3); intro(+v); break;
+    case 'guide-ok': guide.ok(); play('click', 0.3); hud(); break; case 'tour-help': tour.help(); play('click', 0.3); hud(); break; case 'tour-skip': tour.skip(); play('click', 0.3); hud(); if (ui.road) placeBar(); break; case 'replay': closePanel(); for (const k of ['tour', 'pens', 'idee', 'help']) delete S.flags[k]; intro(0); break; case 'intro': play('click', 0.3); intro(+v); break;
     case 'drop': if (ui.panel && !wide()) { closePanel(); ui.drop = v; } else ui.drop = ui.drop === v ? '' : v; prefs.drop = ui.drop === 'time' ? '' : ui.drop; Store.prefs.set('prefs', prefs); play('click', 0.3); hud(); break;
     case 'select': select(+v); break; case 'res': openPanel({ k: 'res', r: v, from: ui.panel && ui.panel.k !== 'res' ? ui.panel : ui.panel?.from }); break;
     case 'upgrade': { const r = C.upgrade(S, +v); if (r.error === 'matiere') r.aside = +v; after(r); } view.select(+v); break; case 'pause': after(C.setPaused(S, +v, E.running(C.find(S, +v))), 'click'); break; case 'hold': after(C.setHold(S, +v, !C.find(S, +v).hold), 'click'); break; case 'enlarge': { const r = C.enlarge(S, +v); if (r.error) return fail(r); view.sync(); view.pop(+v); after(r, 'build'); break; } case 'lock': after(C.setLock(S, +v, !C.find(S, +v).lock), 'click'); break;
@@ -562,6 +562,8 @@ const hooks = {
   /** Sur un quartier où rien ne se construit : ce que les habitants attendent. */
   lotTag: () => (ui.wait ? { ...ui.wait, html: `${ic('home')}<b>${t(ui.wait.icon === 'route' ? 'lot_road' : 'lot_wait')}</b>${ic(ui.wait.icon)}` } : null),
   /** Prix affiché au milieu de chaque zone que l'on peut acheter. */
+  /** Nom de chaque gisement de la ville, avec l'icône de sa matière. Dans une zone à vendre, l'icône seule. */
+  lodeTag(kind, own) { const r = kind === 'foret' ? 'bois' : kind; return { cls: `lode l_${kind}${own ? '' : ' out'}`, html: `${ic(r)}${own ? `<b>${t(`r_${r}`)}</b>` : ''}` }; },
   zoneTag() { if (R.stage < 2 && !S.land) return null; const n = C.nextZonePrice(S); return { cls: `zone ${S.credits >= n ? 'ok' : ''}`, html: `${ic('plus')}<b>${short(n)}</b>` }; },
   onGhost(c, r) { if (!ui.place) return; ui.place.c = c; ui.place.r = r; aim(); placeBar(); }, fpsCap: () => (prefs.saver ? 30 : 60),
   night: () => ({ normale: 1, claire: 0.5, jour: 0 }[prefs.night] ?? 1), calm: () => prefs.calm, decor: () => prefs.decor,
