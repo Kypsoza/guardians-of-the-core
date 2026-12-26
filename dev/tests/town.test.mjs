@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import * as C from '../src/core/commands.js';
 import * as E from '../src/core/economy.js';
 import { TAX, QUALITY, RES, SHIP, MONEY, OFF, N } from '../src/core/data.js';
-import { suggest, zoneOpen, footprint, key, network, field, richAt, placeError } from '../src/core/world.js';
-import { editLots, setTax, forecastTax, conditions, planDistrict, growthBlock, lotsFree, drawDistrict, nextLot } from '../src/core/town.js';
+import { suggest, zoneOpen, footprint, key, network, field, richAt, placeError, roadError } from '../src/core/world.js';
+import { editLots, setTax, forecastTax, conditions, growthBlock, lotsFree, drawDistrict, nextLot, access, farLot, cellsOf } from '../src/core/town.js';
 import { migrate } from '../src/core/save.js';
 
 const run = (S, n) => { const ev = []; for (let i = 0; i < n; i += 1) ev.push(...E.step(S, 1)); return ev; };
@@ -56,16 +56,20 @@ test('Faillite : seulement en mode Exigeant, après deux avertissements', () => 
 });
 test('Partie d’avant la version 8 : marquée, sans rien perdre', () => { const S = town(); const n = S.buildings.length; const o = JSON.parse(JSON.stringify({ ...S, flow: undefined, undo: undefined })); delete o.lots; delete o.tax; delete o.ships; const M = migrate(o); assert.ok(M.flags.old8); assert.equal(M.buildings.length, n); assert.equal(M.tax.o, TAX.base); });
 
-test('Quartier : toute la zone dessinée se remplit, avec ses rues reliées, puis un seul geste l’annule', () => {
-  for (let seed = 1; seed <= 12; seed += 1) for (const box of [[OFF + 2, OFF + 15, OFF + 11, OFF + 22], [OFF + 10, OFF + 17, OFF + 16, OFF + 23], [OFF + 13, OFF + 6, OFF + 14, OFF + 7], [OFF, OFF + 17, OFF + 3, OFF + 23]]) {
-    const S = C.newGame({ seed }); const roads = S.roads; const p = drawDistrict(S, box); assert.ok(p.ok, `${seed} ${box} ${p.why}`); const net = network(S.roads); assert.ok(p.roads.every((k) => net.has(k)), 'rues reliées'); assert.ok(S.lots.every((k) => !S.roads.includes(k)));
-    let n = 0; for (let l = nextLot(S); l; l = nextLot(S)) { S.buildings.push({ id: S.nextId++, type: 'residence', ...l, lvl: 1, act: 1 }); n += 1; } assert.ok(n >= p.n * 0.85, `${seed} ${box} : ${n} maisons sur ${p.n}`); const w = box[2] - box[0] + 1; const h = box[3] - box[1] + 1; if (w * h >= 70 && seed < 3) assert.ok(n * 4 >= w * h * 0.6, `${n * 4} cases bâties sur ${w * h}`);
-    S.buildings = []; assert.ok(C.undo(S).ok); assert.deepEqual(S.roads, roads); assert.equal(S.lots.length, 0);
+/** Bord nord de la route du pont : une bande de `h` cases de haut, sur de l'herbe. */
+const strip = (S, w, h) => { const net = network(S.roads); for (let r = OFF + 1; r < OFF + 24; r += 1) for (let c = OFF + 1; c < OFF + 24; c += 1) { const box = [c, r, c + w - 1, r + h - 1]; if (Array.from({ length: w }, (_, i) => net.has(key(c + i, r + h))).every(Boolean) && cellsOf(box).every(([x, y]) => !roadError(S, x, y))) return box; } return null; };
+test('Quartier : aucune route ne se trace seule, seules les parcelles au bord d’une route se bâtissent, et un geste annule tout', () => {
+  for (let seed = 1; seed <= 6; seed += 1) {
+    const S = C.newGame({ seed }); const roads = S.roads; const box = strip(S, 8, 6); assert.ok(box, `graine ${seed}`); const p = drawDistrict(S, box); assert.ok(p.ok); assert.equal(S.roads, roads, 'routes intactes'); assert.equal(p.n, 4); assert.ok(p.far > 0); assert.equal(S.lots.length, 48);
+    let n = 0; for (let l = nextLot(S); l; l = nextLot(S)) { S.buildings.push({ id: S.nextId++, type: 'residence', ...l, lvl: 1, act: 1 }); n += 1; } assert.equal(n, 4, 'une seule rangée touche la route'); assert.ok(farLot(S)); S.flow = E.compute(S); assert.ok(growthBlock(S).far);
+    S.buildings = []; assert.ok(C.undo(S).ok); assert.equal(S.lots.length, 0);
   }
-  const S = C.newGame({ seed: 7 }); assert.equal(drawDistrict(S, [0, 0, 5, 5]).error, 'place'); for (let i = 0; i < 1; i += 1) drawDistrict(S, [OFF + 2, OFF + 15, OFF + 11, OFF + 22]); for (let i = 0; i < 60; i += 1) E.step(S); assert.equal(S.flow.pop, 40);
 });
-test('Quartier : aucune partie dessinée ne reste sans rue', () => {
-  let dead = 0; for (let seed = 1; seed <= 2; seed += 1) for (let w = 3; w <= 14; w += 1) for (let h = 3; h <= 13; h += 5) { const p = planDistrict(C.newGame({ seed }), [14, 20, 13 + w, 19 + h]); if (p.ok) dead += p.dead; } assert.equal(dead, 0);
+test('Quartier sans route : le joueur trace la rue, démolit ou déplace une maison qui bloque, et la parcelle reste libre', () => {
+  const S = C.newGame({ seed: 7 }); const box = strip(S, 8, 6); drawDistrict(S, box); for (let i = 0; i < 60; i += 1) E.step(S); assert.equal(S.flow.pop, 40); const wall = S.buildings.filter((b) => b.type === 'residence'); assert.equal(wall.length, 4);
+  const col = wall.sort((a, b) => a.c - b.c)[0]; const { c, r } = col; const lane = [0, 1, 2, 3].map((i) => [c, r + 1 - i]); assert.equal(C.editRoads(S, [lane[0]]).why, 'occupe'); assert.ok(C.demolish(S, col.id).ok); for (let i = 0; i < 60; i += 1) E.step(S); assert.ok(!S.buildings.some((b) => b.c === c && b.r === r), 'personne ne revient sur la parcelle démolie');
+  assert.ok(C.editRoads(S, lane).ok); assert.ok(access(S).n > 0, 'le fond du quartier est relié');
+  const b = S.buildings.find((x) => x.type === 'residence'); const from = [b.c, b.r]; const to = suggest(S, 'residence', b.c, b.r, b.id); assert.ok(C.move(S, b.id, to.c, to.r).ok); assert.ok(footprint(to.c, to.r).every(([x, y]) => S.lots.includes(key(x, y)))); const now = new Set(footprint(to.c, to.r).map(([x, y]) => key(x, y))); assert.ok(footprint(...from).every(([x, y]) => now.has(key(x, y)) || !S.lots.includes(key(x, y))));
 });
 test('Quartier en attente : la liste des conditions dit la même chose que la ville', () => {
   const S = town(['marche', 'pompe']); draw(S, 3); run(S, 60); const c = Object.fromEntries(conditions(S).map((x) => [x.k, x.ok])); assert.equal(c.repas, false); assert.equal(c.place, true); assert.equal(growthBlock(S).why, 'repas');
