@@ -4,6 +4,8 @@ import { terrain, connection, key, farms, plotError, shuts, occupancy, wideOf, t
 import { access, farLot, cellsOf } from '../core/town.js';
 import { t } from '../core/i18n.js';
 import { FACES } from './faces.js';
+import { ic } from './icons.js';
+import { JOBS, WANTS } from '../core/data.js';
 
 const q = (s) => [...document.querySelectorAll(s)].find((e) => e.getBoundingClientRect().width > 0) || null;
 const tab = (k) => q(`#tabs [data-v=${k}]`); const card = (k) => q(`#pbody [data-a=build][data-v=${k}]`);
@@ -58,6 +60,17 @@ const FIELDS = { id: 'champs', who: 'marcel', done: (S, ui) => !ui.road?.field &
   if (ui.road?.field) { const path = ui.road.mode === 'draw' && b.plots.length < 12 && row(S, b); return ui.road.mode !== 'draw' ? { say: 'pen', at: q('#placebar [data-a=pen][data-v=draw]') } : path ? { say: 'draw', path } : { say: 'end', at: q('#placebar [data-a=endroad]') }; }
   return ui.panel?.k === 'building' && ui.panel.id === b.id ? { say: 'pick', at: q('#pbody [data-a=fields]') } : { say: 'open', path: [[b.c + 1, b.r + 1], [b.c + 1, b.r + 1]] };
 } };
+/** Une suite d'images légendées, pour montrer une règle d'un coup d'œil. */
+const PIC = { quartier: 'build', commerce: 'shop', emploi: 'outils' };
+const flow = (...l) => `<div class="tflow">${l.map((k) => `<span>${ic(PIC[k] || k)}<small>${t(`tf_${k}`)}</small></span>`).join(ic('chevron'))}</div>`;
+/** Les quatre types d'habitants, avec ce que chacun demande en plus du précédent. */
+const TYPES = () => `<div class="ttypes">${JOBS.map((k, i) => `<span>${ic(k)}<small>${t(`jobs_${k}`)}</small><i>${WANTS[i].map((n) => ic(n)).join('')}</i></span>`).join('')}</div>`;
+const shut = () => ({ say: 'shut', at: q('#phead [data-a=close]') });
+/** Le joueur se débrouille : aucun doigt, tout répond. Le guidage ne revient que s'il le demande. */
+const alone = (s) => ({ ...s, now: (S, ui) => (S.flags.help === s.id || ui.place?.type === s.id ? s.now(S, ui) : { say: 'solo', any: true, help: true }) });
+/** Un calque à ouvrir, puis à lire. */
+const layer = (id, k, face) => ({ id, who: face, menu: true, now: (S, ui) => (ui.panel ? shut() : ui.layer === k ? { say: 'in', ok: true, far: true } : ui.layer ? { say: 'chip', at: q(`#layerbar [data-v=${k}]`) } : { say: 'open', at: q('#layers') }) });
+const house = (S) => S.buildings.find((b) => b.type === 'residence' && !b.far);
 /** Visite d'un menu : on montre son bouton, puis on dit à quoi il sert une fois qu'il est ouvert. */
 const menu = (k, face) => ({ id: `m_${k}`, who: face, menu: true, now: (S, ui) => (ui.panel?.k === k ? { say: 'in', ok: true } : { say: 'open', at: tab(k) }) });
 
@@ -69,13 +82,22 @@ export const STEPS = [
       if (ui.road.mode === 'draw') return { say: S.lots.length ? 'more' : 'draw', path: spot() };
       return S.lots.length && farLot(S) ? { say: 'lost', at: q('#placebar [data-a=endroad]'), free: true, clear: true } : { say: S.lots.length ? 'again' : 'pen', at: q('#placebar [data-a=pen][data-v=draw]'), free: S.lots.length > 0, clear: S.lots.length > 0 };
     }
+    if (!S.flags.idee && !S.lots.length) return { say: 'idee', ok: true, art: flow('quartier', 'pop', 'home') };
     return ui.panel?.k === 'build' ? { say: 'pick', at: q('#pbody [data-a=quarter]') } : { say: S.lots.length ? 'wopen' : 'open', at: tab('build') };
   } },
+  { id: 'arrivee', who: 'camille', menu: true, now: (S) => (house(S) ? { say: 'in', ok: true, look: house(S), art: flow('route', 'repas', 'eau', 'commerce', 'emploi').replace('tflow', 'tflow all') } : { say: 'wait' }) },
+  { id: 'types', who: 'camille', menu: true, now: () => ({ say: 'in', ok: true, art: TYPES() }) },
+  { id: 'maison', who: 'camille', menu: true, now(S, ui) {
+    if (ui.panel) return S.buildings.find((b) => b.id === ui.panel.id)?.type === 'residence' ? { say: 'in', ok: true } : shut();
+    const b = house(S); const p = b && [b.c + 1, b.r + 1]; return b ? { say: 'open', path: [p, p], look: b } : { say: 'in', ok: true };
+  } },
+  layer('ressources', 'mines', 'ines'), layer('terre', 'champ', 'ines'),
   build('ferme', { prod: 'repas' }), FIELDS, build('cuisine', { prod: 'repas' }), build('marche', { cat: 'ville' }),
+  { id: 'boucle', who: 'camille', menu: true, now: (S, ui) => (ui.panel ? shut() : { say: 'in', ok: true, art: flow('pop', 'usine', 'repas', 'credits', 'home') }) },
+  alone(build('carriere', { prod: 'pierre' })),
+  layer('air', 'air', 'ines'), { id: 'propre', who: 'ines', menu: true, now: () => ({ say: 'in', ok: true }) },
   menu('manage', 'camille'), menu('research', 'ines'), menu('site', 'marcel'),
-  { id: 'air', who: 'ines', menu: true, now: (S, ui) => (ui.panel ? { say: 'shut', at: q('#phead [data-a=close]') } : ui.layer === 'air' ? { say: 'in', ok: true } : { say: 'open', at: q('#layers') }) },
-  { id: 'propre', who: 'ines', menu: true, now: () => ({ say: 'in', ok: true }) },
-  { id: 'haut', who: 'camille', menu: true, now: () => ({ say: 'in', ok: true, at: q('#goal') }) },
+  { id: 'haut', who: 'camille', menu: true, now: (S, ui) => (ui.panel ? shut() : { say: 'in', ok: true, at: q('#goal') }) },
   { id: 'fin', who: 'ines', menu: true, now: () => ({ say: 'in', ok: true }) },
 ];
 /** Ce qui attend une route : un bâtiment, ou le premier quartier s'il ne touche rien. */
@@ -87,12 +109,13 @@ const ROAD = { id: 'route', who: 'marcel', now(S, ui) {
   if (ui.road && !ui.road.lots) { const way = connection(S, b.c, b.r); return { say: `${l}draw`, path: way?.length ? way.reverse().map((k) => [(k % N) + 0.5, Math.floor(k / N) + 0.5]) : null }; }
   return ui.panel?.k === 'build' ? { say: 'pick', at: q('#pbody [data-a=roads]') } : { say: `${l}open`, at: tab('build') };
 } };
-const DONE = 99;
+const DONE = 99; const PARTS = ['quartier', 'ressources', 'boucle', 'm_manage']; // les habitants, les matières, la ville qui tourne, les menus
+const at = (id) => STEPS.findIndex((s) => s.id === id);
 
 export function createTour({ get, view }) {
   const el = document.createElement('div'); el.id = 'finger'; el.hidden = true; el.innerHTML = HAND; const veil = document.createElement('div'); veil.id = 'veil'; veil.hidden = true; document.body.append(veil, el);
   shown = (c, r) => { const [x, y] = view.screenOf(c, r); const g = document.querySelector('#guide')?.getBoundingClientRect(); const p = q('#placebar')?.getBoundingClientRect(); const over = (e) => e?.width && x > e.left - 18 && x < e.right + 18 && y > e.top - 26 && y < e.bottom + 18; return x > 12 && y > 12 && x < innerWidth - 12 && y < innerHeight - 12 && !over(g) && !over(p) && !over(q('#camera')?.getBoundingClientRect()); };
-  let now = null; let aimed = ''; let box = null; let boxOf = null; let last = null; let clock = 0; let stamp = 0;
+  let now = null; let eyed = ''; let aimed = ''; let box = null; let boxOf = null; let last = null; let clock = 0; let stamp = 0;
   const live = () => { const { S, modal } = get(); return !!S && !modal && S.slot === 'campagne' && !S.land && S.flags.tuto === DONE && S.flags.tour < DONE; };
   const spot = () => { const { S } = get(); if (boxOf !== S.lots) { boxOf = S.lots; box = goodDistrict(S); } if (!box) return null; const [a, b, c, d] = box; const flat = d - b === 1;
     const seen2 = Array.from({ length: flat ? c - a + 1 : d - b + 1 }, (_, i) => i).filter((i) => (flat ? shown(a + i + 0.5, b + 0.5) && shown(a + i + 0.5, d + 0.5) : shown(a + 0.5, b + i + 0.5) && shown(c + 0.5, b + i + 0.5))); // la partie de la bande que rien ne recouvre
@@ -105,7 +128,7 @@ export function createTour({ get, view }) {
   const sunk = () => { const b = q('#guide [data-a=guide-ok]') || q('#guide [data-a=tour-skip]'); if (!b) return true; const r = b.getBoundingClientRect(); return !document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest('#guide'); };
   /** Ce qui répond pendant l'étape. La carte reste libre quand il faut y tracer ou y choisir une place. */
   function allowed(node) {
-    if (!now || !live() || !(now.at || now.path || now.ok)) return true; if (!(node instanceof Element)) return true;
+    if (!now || !live() || now.any || !(now.at || now.path || now.ok)) return true; if (!(node instanceof Element)) return true;
     if (node.closest('#guide, #modal, #film, [data-a=close]') || (now.free && node.closest('#placebar, #stage, #camera')) || sunk()) return true; if (now.at?.contains(node) && !now.ok) return true; return !!(now.path || now.say === 'here') && !!node.closest('#stage, #camera');
   }
   const stop = (e) => { if (allowed(e.target)) return; e.stopImmediatePropagation(); e.preventDefault(); };
@@ -120,7 +143,7 @@ export function createTour({ get, view }) {
   return {
     get on() { return live(); },
     /** Cette étape est-elle atteinte ? Un bouton présenté pendant la visite n'apparaît pas avant. */
-    sees(id) { return !live() || get().S.flags.tour >= STEPS.findIndex((s) => s.id === id); },
+    sees(id) { return !live() || get().S.flags.tour >= at(id); },
     /** Zone conseillée pour le premier quartier, tant qu'il n'est pas tracé. */
     get spot() { return live() && get().S.flags.tour === 0 && !housed(get().S) ? spot() : null; },
     /** Où proposer ce bâtiment pendant les premiers pas : la cuisine près de la ferme, le marché près des maisons. */
@@ -130,12 +153,14 @@ export function createTour({ get, view }) {
     /** Centre et recul de caméra pour voir tout le chemin qui manque à un bâtiment. */
     way(b) { const { S } = get(); const w = live() && b?.far && connection(S, b.c, b.r); if (!w?.length) return null; const c = [b.c, ...w.map((k) => k % N)]; const r = [b.r, ...w.map((k) => Math.floor(k / N))]; const mid = (l) => (Math.min(...l) + Math.max(...l)) / 2; const far = Math.max(Math.max(...c) - Math.min(...c), Math.max(...r) - Math.min(...r)); return { c: mid(c), r: mid(r), d: (40 + far * 4) * (innerWidth < innerHeight ? Math.max(1, 844 / innerHeight) : 1) }; },
     skip() { const { S } = get(); S.flags.tour = DONE; for (const k of ['construire', 'quartier', 'terrain']) S.flags[`le_${k}`] = true; now = null; },
-    ok() { const { S, ui } = get(); if (!live()) return; if (S.flags.tour === 0 && ui.road?.lots) { S.flags.pens = (S.flags.pens || 0) + 1; return; } if (!STEPS[S.flags.tour]?.menu) return; if (STEPS[S.flags.tour].id === 'propre') ui.layer = ''; S.flags.tour += 1; if (S.flags.tour >= STEPS.length) this.skip(); },
+    help() { const { S } = get(); S.flags.help = STEPS[S.flags.tour]?.id; },
+    ok() { const { S, ui } = get(); if (!live()) return; if (now?.say === 'idee') { S.flags.idee = true; return; } if (S.flags.tour === 0 && ui.road?.lots) { S.flags.pens = (S.flags.pens || 0) + 1; return; } if (!STEPS[S.flags.tour]?.menu) return; if (['terre', 'propre'].includes(STEPS[S.flags.tour].id)) ui.layer = ''; S.flags.tour += 1; if (S.flags.tour >= STEPS.length) this.skip(); },
     /** Texte de la bulle, ou une chaîne vide quand la visite est finie. */
     html() {
-      if (!live()) { now = null; return ''; } const { S, ui } = get(); const s = step(); now = { s, ...s.now(S, ui, spot) }; const list = STEPS.length;
-      if (now.at && now.at !== last && now.at.closest('#pbody')) now.at.scrollIntoView({ block: 'nearest' }); last = now.at; aim(ui);
-      return `<div class="face">${FACES[s.who]}</div><div class="say"><b>${t(`tt_${s.id}`)}<i>${Math.min(S.flags.tour + 1, list)} / ${list}</i></b><p>${t(`tu_${s.id}_${now.say}`, { n: BUILDINGS[s.id]?.cost || 0 })}</p><div class="row">${now.ok ? `<button type="button" class="btn main small" data-a="guide-ok">${t(s.id === 'fin' ? 'in_go' : 'ok')}</button>` : ''}${s.id === 'fin' ? '' : `<button type="button" class="btn soft small" data-a="tour-skip">${t('tour_skip')}</button>`}</div></div>`;
+      if (!live()) { now = null; return ''; } const { S, ui } = get(); const s = step(); now = { s, ...s.now(S, ui, spot) }; const part = PARTS.filter((k) => at(k) <= S.flags.tour).length;
+      const eye = now.far ? s.id : now.look ? `${s.id}${now.look.id}` : ''; if (eye && eye !== eyed) { if (now.far) view.overview(); else view.lookAt(now.look, 46); } eyed = eye;
+      if (now.at && now.at !== last && now.at.closest('#pbody, #ptabs')) now.at.scrollIntoView({ block: 'nearest', inline: 'nearest' }); last = now.at; aim(ui);
+      return `<div class="face">${FACES[s.who]}</div><div class="say"><b>${t(`tt_${s.id}`)}<i>${t('tour_part', { a: part, b: PARTS.length })}</i></b><p>${t(`tu_${s.id}_${now.say}`, { n: BUILDINGS[s.id]?.cost || 0 })}</p>${now.art || ''}<div class="row">${now.ok ? `<button type="button" class="btn main small" data-a="guide-ok">${t(s.id === 'fin' ? 'in_go' : 'ok')}</button>` : ''}${now.help ? `<button type="button" class="btn main small" data-a="tour-help">${t('tour_help')}</button>` : ''}${s.id === 'fin' ? '' : `<button type="button" class="btn soft small" data-a="tour-skip">${t('tour_skip')}</button>`}</div></div>`;
     },
     /** Place le doigt à chaque image : sur un bouton, ou le long d'un tracé sur la carte. */
     frame(time) {

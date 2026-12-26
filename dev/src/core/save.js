@@ -26,6 +26,8 @@ export function open(env) {
 export function migrate(S) { // ajoute ici chaque évolution de format, sans jamais effacer une partie
   for (const r of RES_KEYS) { S.stock[r] ??= 0; S.reserve[r] ??= RES[r].reserve; } S.stage = Math.min(S.stage, STAGES.length); S.flags ??= {}; S.hist ??= [];
   // V2 : arrivée des services. Une ville déjà bâtie reçoit un réseau provisoire, le temps de construire les siens.
+  // 0.7.5 : le didacticiel a de nouvelles étapes. Une visite commencée reprend à la même leçon.
+  if (S.flags.tour != null && !S.flags.tour2) { S.flags.tour2 = 1; S.flags.tour = [0, 6, 7, 8, 9, 14, 15, 16, 12, 13, 17, 18][S.flags.tour] ?? S.flags.tour; }
   if (S.sat.eau == null) { for (const k of SERVICE_KEYS) S.sat[k] = 1; S.relief = S.time > 60 ? RELIEF : 0; S.goal = 0; if (S.relief) S.flags.news = 'services'; }
   // V3 : entretien et pollution. Les machines repartent neuves ; la liste des objectifs a changé, on la relit depuis le début.
   S.sat.entretien ??= 1; if (S.gv !== 2) { S.gv = 2; S.goal = 0; if (S.flags.tuto >= 11) S.flags.tuto = 99; else if (S.flags.tuto) S.flags.tuto = 0; if (S.time > 60 && S.flags.tuto !== 0) S.flags.news ??= 'visite'; }

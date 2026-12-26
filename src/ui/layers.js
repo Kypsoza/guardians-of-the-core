@@ -5,13 +5,13 @@ import { airOf, airAt } from '../core/economy.js';
 import { farLot } from '../core/town.js';
 import { ic } from './icons.js';
 
-const ICON = { air: 'air', champ: 'ble', nappe: 'eau', mines: 'fer', maisons: 'home', routes: 'route' };
+const ICON = { air: 'air', champ: 'ble', nappe: 'eau', mines: 'pierre', maisons: 'home', routes: 'route' };
 const hex = (n) => `#${n.toString(16).padStart(6, '0')}`;
 const dot = (color, text) => `<span><i style="background:${hex(color)}"></i>${text}</span>`;
 const scale = (cls, a, b) => `<span class="lscale">${a}<i class="${cls}"></i>${b}</span>`;
 function legend(S, k) {
   if (k === 'air') return scale('smog', t('ly_clean'), t('ly_dirty')); if (k === 'champ' || k === 'nappe') return scale('soil', t('ly_poor'), t('ly_rich'));
-  if (k === 'mines') return [...new Set(oresOf(S).map(([, o]) => o))].map((o) => dot(ORES[o], t(`r_${o}`))).join('');
+  if (k === 'mines') return [...new Set(oresOf(S).map(([, o]) => o))].map((o) => dot(ORES[o], t(`r_${o === 'foret' ? 'bois' : o}`))).join('');
   if (k === 'maisons') return dot(TONE.good, t('ly_h_good')) + dot(TONE.warn, t('ly_h_warn')) + dot(TONE.bad, t('ly_h_bad'));
   return dot(TONE.road, t('ly_r_road')) + dot(TONE.bad, t('ly_r_bad')) + dot(TONE.warn, t('ly_r_lot'));
 }

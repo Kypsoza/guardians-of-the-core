@@ -19,7 +19,7 @@ export function introPage(n) {
 }
 
 // Ordre du guide. `who` : personnage qui parle. Le moment où la leçon arrive est décidé plus bas.
-export const LESSONS = { terrain: 'marcel', chantier: 'marcel', construire: 'marcel', routes: 'marcel', quartier: 'camille', usine: 'marcel', alerte: 'camille', tech: 'camille', labo: 'ines', eau: 'marcel', courant: 'ines', dechets: 'marcel', entretien: 'marcel', fumee: 'ines', air: 'ines', net: 'camille', vente: 'camille', store: 'camille', carte: 'camille', mission: 'camille', pays: 'marcel', event: 'ines', soir: 'ines', vent: 'marcel', coupure: 'ines', spec: 'marcel', prix: 'camille', contrat: 'camille', bonheur: 'camille', conseil: 'camille', arbre: 'ines', transport: 'marcel', ligne: 'marcel', voisins: 'camille', directeur: 'ines' };
+export const LESSONS = { habitants: 'camille', types: 'camille', ressources: 'ines', boucle: 'camille', terrain: 'marcel', chantier: 'marcel', construire: 'marcel', routes: 'marcel', quartier: 'camille', usine: 'marcel', alerte: 'camille', tech: 'camille', labo: 'ines', eau: 'marcel', courant: 'ines', dechets: 'marcel', entretien: 'marcel', fumee: 'ines', air: 'ines', net: 'camille', vente: 'camille', store: 'camille', carte: 'camille', mission: 'camille', pays: 'marcel', event: 'ines', soir: 'ines', vent: 'marcel', coupure: 'ines', spec: 'marcel', prix: 'camille', contrat: 'camille', bonheur: 'camille', conseil: 'camille', arbre: 'ines', transport: 'marcel', ligne: 'marcel', voisins: 'camille', directeur: 'ines' };
 export const LESSON_IDS = Object.keys(LESSONS);
 /** Page du guide, dans les paramètres : toutes les leçons, à relire quand on veut. */
 export const guidePage = () => `<p class="hintt">${t('guide_d')}</p><button type="button" class="btn soft wide" data-a="replay">${t('in_again')}</button>${LESSON_IDS.map((k) => `<div class="box less"><div class="face">${FACES[LESSONS[k]]}</div><div><b>${t(`lt_${k}`)}</b><p>${t(`le_${k}`)}</p></div></div>`).join('')}`;
@@ -29,6 +29,7 @@ export function createGuide({ get, box, tour }) {
   const panel = (k) => ui().panel?.k === k; const free = () => !ui().panel && !ui().place && !ui().road;
   // `when` : la mécanique vient d'apparaître. `spot` : l'endroit de l'écran dont on parle, simplement entouré.
   const WHEN = {
+    ...Object.fromEntries(['habitants', 'types', 'ressources', 'boucle'].map((k) => [k, { when: () => false }])), // vues dans le didacticiel, à relire dans le guide
     terrain: { when: () => panel('site') && ui().site === 'etape' && S().prep != null }, chantier: { when: () => panel('site') && ui().site === 'etape' && !S().land && S().prep == null }, construire: { when: () => panel('build') }, quartier: { when: () => !!ui().road?.lots },
     usine: { when: () => panel('building') && !!def(S().buildings.find((b) => b.id === ui().panel.id) || S().buildings[0]).out, spot: () => q('#pbody .duo') },
     routes: { when: () => free() && S().buildings.some((b) => b.far) }, alerte: { when: () => free() && !!q('#signs button'), spot: () => q('#signs') },

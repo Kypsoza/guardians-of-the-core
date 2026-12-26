@@ -30,3 +30,8 @@ test('Le calque Terre suit la fertilité, celui des gisements ne montre que des 
   const S = town(); const f = field(S.seed, 'champ'); for (const [k] of layerCells(S, 'champ')) { assert.ok(f[k] > 0); assert.ok(mine(S, k % N, Math.floor(k / N))); }
   const ores = oresOf(S); assert.ok(ores.length); for (const [, o] of ores) assert.ok(o in ORES);
 });
+test('Une visite commencée avant la 0.7.5 reprend à la même leçon, une seule fois', async () => {
+  const { migrate } = await import('../src/core/save.js'); const old = (n) => { const S = town(); S.flags.tour = n; return migrate(JSON.parse(JSON.stringify(S))).flags.tour; };
+  assert.equal(old(0), 0); assert.equal(old(1), 6); assert.equal(old(8), 12); assert.equal(old(99), 99);
+  const S = town(); S.flags.tour = 4; S.flags.tour2 = 1; assert.equal(migrate(S).flags.tour, 4);
+});
