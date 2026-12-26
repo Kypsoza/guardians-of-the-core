@@ -3,7 +3,7 @@ const own = (type) => (S) => S.buildings.some((b) => b.type === type && !b.far);
 export const GAMES = {
   degustation: { who: 'camille', if: own('marche') }, soudure: { who: 'marcel', if: from(2) }, reseau: { who: 'ines', if: (S) => S.stage >= 3 && (S.flow?.power?.need || 0) > 30 }, trieur: { who: 'marcel', if: own('tri') },
   pompiers: { who: 'marcel', if: from(2) }, train: { who: 'marcel', if: from(3) }, laser: { who: 'ines', if: from(4) }, convoi: { who: 'marcel', if: from(4) }, froid: { who: 'ines', if: from(5) },
-  puzzle: { who: 'ines', if: from(6) }, bobinage: { who: 'ines', if: from(6) }, fusee: { who: 'camille', if: from(7) }, isotopes: { who: 'ines', if: from(8) }, decoupe: { who: 'marcel', if: from(5) },
+  puzzle: { who: 'ines', if: from(6) }, bobinage: { who: 'ines', if: from(6) }, fusee: { who: 'camille', if: from(7) }, isotopes: { who: 'ines', if: from(8) }, decoupe: { who: 'marcel', if: from(5) }, levage: { who: 'marcel', if: from(3) },
 };
 export const GAME_KEYS = Object.keys(GAMES); export const PRIZES = ['chantier', 'argent', 'recherche'];
 export const REST = 480; // secondes entre deux récompenses gagnées en rejouant

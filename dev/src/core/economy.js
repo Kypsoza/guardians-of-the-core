@@ -26,7 +26,8 @@ import { PROJECTS, SITES, ALTS, NEAR, crewGain, seasonOf } from './chapters.js';
 import { wantCharge, openIter, note, CELL_MAX } from './shots.js';
 import { natStage, natTrait, natPace, natCost, natCut, natHome, natPerks, natOf, nationTick } from './nations.js';
 import { startPerks, startupsTick, centreNeed } from './startups.js';
-import { wasteStep, wasteOk, haul, PARK_PERK } from './decom.js';
+import { wasteStep, wasteOk, haul, PARK_PERK, soilOk, robotsOn, ROBOTS } from './decom.js';
+import { gapPerks } from './gaps.js';
 
 const ALT = Object.fromEntries(Object.entries(ALTS).map(([k, a]) => [k, { ...BUILDINGS[k], ...a }]));
 /** Fiche d'un bâtiment, avec la recette choisie par le joueur. */
@@ -44,7 +45,7 @@ export const perkOf = (S, id) => { const d = PROJECTS[id]; return d.ways ? d.way
 export function perksOf(S) {
   const p = {}; const add = (o, k = 1) => { for (const [n, v] of Object.entries(o || {})) p[n] = (p[n] || 0) + v * k; };
   for (const id of S.done || []) add(perkOf(S, id)); for (const [k, u] of Object.entries(S.sites || {})) add(SITES[k][u]); for (const b of S.buildings) if (BUILDINGS[b.type].perk && !b.far && !b.paused && !b.susp) add(BUILDINGS[b.type].perk); for (const k of S.deals?.gifts || []) add(CLIENTS[k].gift); if (S.decom?.park) add(PARK_PERK);
-  for (const o of [...techPerks(S), ...lawPerks(S), ...boostPerks(S), joyPerk(S), ...mapPerks(S), movePerk(S), ...mayorPerks(S), ...natPerks(S), ...startPerks(S)]) add(o);
+  for (const o of [...techPerks(S), ...lawPerks(S), ...boostPerks(S), joyPerk(S), ...mapPerks(S), movePerk(S), ...mayorPerks(S), ...natPerks(S), ...startPerks(S), ...gapPerks(S)]) add(o);
   return p;
 }
 export const perk = (S, k) => (S.root || S).perk?.[k] || 0;
@@ -136,7 +137,7 @@ export const placeOf = (S, p) => (p.land && S.partners[p.land]?.mode === 'self' 
 /** État de chaque condition d'un projet : valeur, but, et réussite. */
 export function meets(S, p) {
   const L = placeOf(S, p); const F = L.flow; if (!F) return []; return (p.cond || []).map((c) => { let v = 0; let to = c.v;
-    if (c.k === 'serv') { const s = steady(F, c.s); v = s.need > 0.01 ? Math.min(9, s.cap / s.need) : 9; } else if (c.k === 'margin') { const s = steady(F, c.s); v = s.cap - s.need; } else if (c.k === 'net') v = L.land ? F.net * 3 : F.net; else if (c.k === 'job') v = (S.flow || F).jobs.s.have; else if (c.k === 'cov') v = F.cov[c.n]; else if (c.k === 'dech') return { ...c, ok: !S.decom || wasteOk(S) }; else if (c.k === 'clean') { v = L.buildings.filter((b) => def(b).serv?.courant && def(b).poll > 0 && running(b)).length; to = 0; return { ...c, v, to, ok: v === 0 }; }
+    if (c.k === 'serv') { const s = steady(F, c.s); v = s.need > 0.01 ? Math.min(9, s.cap / s.need) : 9; } else if (c.k === 'margin') { const s = steady(F, c.s); v = s.cap - s.need; } else if (c.k === 'net') v = L.land ? F.net * 3 : F.net; else if (c.k === 'job') v = (S.flow || F).jobs.s.have; else if (c.k === 'cov') v = F.cov[c.n]; else if (c.k === 'sol') return { ...c, ok: soilOk(S) }; else if (c.k === 'dech') return { ...c, ok: !S.decom || wasteOk(S) }; else if (c.k === 'clean') { v = L.buildings.filter((b) => def(b).serv?.courant && def(b).poll > 0 && running(b)).length; to = 0; return { ...c, v, to, ok: v === 0 }; }
     return { ...c, now: v, v, to, ok: v >= to - 1e-6 }; });
 }
 export const stageLeft = (S, r) => Math.max(0, (stageOf(S)?.need[r] || 0) - (S.site[r] || 0));
@@ -410,7 +411,7 @@ export function step(S, dt = 1, opts = {}) {
   const st = stageOf(S);
   if (S.land) nationTick(S, dt, ev, away);
   else if (st?.ch) { // projet : la condition doit être tenue pendant un certain temps ; diriger soi-même le pays va deux fois plus vite
-    if ((S.hold || 0) < st.hold) { S.flow = F; if (meets(S, st).every((c) => c.ok)) { S.hold = Math.min(st.hold, (S.hold || 0) + dt * (placeOf(S, st) === S ? 1 : 2)); if (st.ch === 'demontage') wasteStep(S, st.id, dt, (r) => capFor(S, r) - S.stock[r]); } }
+    if ((S.hold || 0) < st.hold) { S.flow = F; if (meets(S, st).every((c) => c.ok)) { const quick = st.ch === 'demontage' && robotsOn(S) ? ROBOTS.speed : 1; S.hold = Math.min(st.hold, (S.hold || 0) + dt * quick * (placeOf(S, st) === S ? 1 : 2)); if (st.ch === 'demontage') wasteStep(S, st.id, dt * quick, (r) => capFor(S, r) - S.stock[r]); } }
     if (S.hold >= st.hold && Object.keys(st.need).every((r) => stageLeft(S, r) < 1e-6)) { S.done.push(st.id); S.project = null; S.site = {}; S.hold = 0; S.credits += st.credits; S.pr += st.pr; S.perk = perksOf(S); push(ev, 'projet', { id: st.id, credits: st.credits, pr: st.pr }); note(S, 'projet', st.id); }
   } else if (S.prep != null) {
     if (st && Object.keys(st.need).every((r) => stageLeft(S, r) < 1e-6)) { if (st.id === 'acces') { S.roads = [...new Set([...S.roads, ...ringRoads()])]; relink(S); } S.site = {}; S.paid = false; if (S.prep + 1 < PREP.length) S.prep += 1; else { delete S.prep; delete S.paid; } push(ev, 'travaux', { id: st.id }); }

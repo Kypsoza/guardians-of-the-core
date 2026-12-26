@@ -29,6 +29,7 @@ import { byThePort } from '../core/maps.js';
 import { nationCard, nationPage, startsPage, gridLines, nameOf, flagOf } from './nations.js';
 import { nationsOpen, nationState, natOf } from '../core/nations.js';
 import { NATIONS } from '../core/atlas.js';
+import * as Gap from './gaps.js';
 import { housePanel, peoplePage, moneyPage, counter } from './city.js';
 
 export const fmtTime = (s) => { const m = Math.round(s / 60); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} ${t('h')} ${String(m % 60).padStart(2, '0')}`; };
@@ -68,7 +69,7 @@ export const whyText = (w) => (w.startsWith('sol:') ? t(`p_sol_${w.slice(4)}`) :
 /** Un manque expliqué. Le « ? » donne un conseil écrit, seulement si le joueur le demande : aucun menu ne s'ouvre à sa place. */
 export const tip = { on: '' };
 export const why = (S, key, text, fix, cls = 'warn') => { const h = fix ? hint(S, fix) : ''; const on = h && tip.on === key; return `<div class="why ${cls}"><p>${text}${on ? `<small class="tipt">${h}</small>` : ''}</p>${h && !on ? `<button type="button" class="ask" data-a="tip" data-v="${key}" aria-label="${t('tip')}">?</button>` : ''}</div>`; };
-export const iconOf = (b) => { const d = E.def(b); if (b.type === 'residence') return ['home', 'home2', 'home3', 'home4'][(b.act || 1) - 1]; if (d.monument) return d.monument; if (PLANT_ICON[b.type]) return PLANT_ICON[b.type]; if (d.out) return Object.keys(d.out)[0]; if (d.serv) return Object.keys(d.serv)[0]; return { musee: 'musee', caserne: 'caserne', quantique: 'quantique', mairie: 'hall', marche: 'shop', parc: 'tree', labo: 'pr', institut: 'pr', entrepot: 'stock', depot: 'coffre', comptoir: 'credits', clinique: 'sante', ecole: 'savoirs', bus: 'bus', tramway: 'tramway', gare: 'gare', port: 'port', aeroport: 'aeroport' }[b.type]; };
+export const iconOf = (b) => { const d = E.def(b); if (b.type === 'residence') return ['home', 'home2', 'home3', 'home4'][(b.act || 1) - 1]; if (d.monument) return d.monument; if (PLANT_ICON[b.type]) return PLANT_ICON[b.type]; if (d.out) return Object.keys(d.out)[0]; if (d.serv) return Object.keys(d.serv)[0]; if (d.start) return 'atome'; return { musee: 'musee', cinema: 'cinema', plage: 'plage', stade: 'stade', decoupe: 'decoupe', caserne: 'caserne', quantique: 'quantique', mairie: 'hall', marche: 'shop', parc: 'tree', labo: 'pr', institut: 'pr', entrepot: 'stock', depot: 'coffre', comptoir: 'credits', clinique: 'sante', ecole: 'savoirs', bus: 'bus', tramway: 'tramway', gare: 'gare', port: 'port', aeroport: 'aeroport' }[b.type]; };
 /** Tableaux des bulles du haut : ressources, services, vitesse du temps. */
 /** Gain par minute, entier. Un écart trop faible pour être compté s'affiche « stable ». */
 /** Ce qu'il faudrait produire en plus, quand la demande n'est pas couverte. */
@@ -92,7 +93,7 @@ const GOODS = { bp_goods: ['repas', 'mobilier', 'vetements', 'electronique'], bp
 /** Bâtiments montrés par un onglet de Construire, ou par la chaîne du produit choisi. */
 export function buildTypes(S, ui) {
   if (ui.cat === 'produits') return ui.prod ? chainOf(S, ui.prod).map((l) => l.type).filter((k) => !BUILDINGS[k].partner) : [];
-  return Object.keys(BUILDINGS).filter((k) => { const d = BUILDINGS[k]; const s = shelf(k); return (d.cat === 'pays' ? ui.cat === 'pays' : s.cat === ui.cat || (ui.cat === 'energie' && k === 'biogaz')) && k !== 'residence' && !d.fixed && !d.partner && (!d.land || d.land === S.land) && (d.nation ? !!natOf(S) || S.buildings.some((b) => b.type === k) : d.cat !== 'pays' || !natOf(S)) && !(d.unique && S.buildings.some((b) => b.type === k)); });
+  return Object.keys(BUILDINGS).filter((k) => { const d = BUILDINGS[k]; const s = shelf(k); return (d.cat === 'pays' ? ui.cat === 'pays' : s.cat === ui.cat || (ui.cat === 'energie' && k === 'biogaz')) && k !== 'residence' && !d.fixed && !d.partner && (!(d.start || d.decom) || C.available(S, k)) && (!d.land || d.land === S.land) && (d.nation ? !!natOf(S) || S.buildings.some((b) => b.type === k) : d.cat !== 'pays' || !natOf(S)) && !(d.unique && S.buildings.some((b) => b.type === k)); });
 }
 function goodsPage(S, ui, thumb) {
   if (ui.prod) return `<div class="prodh"><button type="button" class="round" data-a="prod" data-v="" aria-label="${t('bp_all')}">${ic('back')}</button><h3>${ic(ui.prod)}<span>${t(`r_${ui.prod}`)}<small>${t('bp_chain')}</small></span></h3></div><div class="cards steps1">${buildTypes(S, ui).map((k, i) => buildCard(S, ui, thumb, k, i + 1)).join('')}</div>`;
@@ -188,7 +189,7 @@ export function resourcePanel(S, r) {
 }
 
 const PAGES = {
-  bilan: (S) => moneyPage(S), habitants: (S) => moodBox(S) + peoplePage(S), conseil: (S, ui) => councilPage(S, ui), jeux: (S) => gamesPage(S), commerce: (S, ui) => tradePage(S, ui), contrats: (S, ui) => dealsPage(S, ui),
+  bilan: (S) => moneyPage(S), habitants: (S) => moodBox(S) + Gap.folkBox(S) + peoplePage(S), conseil: (S, ui) => councilPage(S, ui), jeux: (S) => gamesPage(S), commerce: (S, ui) => tradePage(S, ui), contrats: (S, ui) => dealsPage(S, ui),
   stocks(S) {
     const cap = E.storeCap(S);
     return `<div class="storage"><span>${t('storage', { b: num(cap) })}</span></div>${E.storeCap(S) > BASE_STORE * (S.land ? 3 : 1) ? '' : `<p class="hintt">${t('store_no')}</p>`}<table class="grid"><thead><tr><th>${t('h_res')}</th><th>${t('h_stock')}</th><th>${t('h_gain')}</th></tr></thead><tbody>${knownRes(S).map((r) => { const g = gainOf(S, r); return `<tr data-a="res" data-v="${r}" tabindex="0"><td>${ic(r)}<b>${t(`r_${r}`)}</b></td><td>${num(Math.floor(S.stock[r]))}${RES[r].part ? '' : ` / ${num(E.capFor(S, r))}${bar(S.stock[r] / Math.max(1, E.capFor(S, r)), S.stock[r] >= E.capFor(S, r) - 0.5 ? 'warn' : '')}`}</td><td class="${g.cls}">${g.text}</td></tr>`; }).join('')}</tbody></table>`;
@@ -267,7 +268,7 @@ function stagePage(S) {
   if (S.prep != null) return prepPage(S);
   if (S.stage >= STAGES.length) return A.projectsPage(S); const st = E.stageOf(S); const p = prereqs(S, st);
   const cond = p.cond.map((c) => `<li class="${c.ok ? 'ok' : 'no'}">${ic(c.k)}<span>${c.k === 's' ? t('jobs_s') : t(c.ok ? `st_${c.k}_ok` : `st_${c.k}`)}</span>${c.need ? `<b>${t('pr_have', { a: num(c.have), b: num(c.need) })}</b>` : ''}${ic(c.ok ? 'check' : 'close')}</li>`).join('');
-  return `<div class="stage"><small>${t('stage_n', { n: S.stage + 1 })}</small><h2>${t(`s_${st.id}`)}</h2><div class="hold">${bar(p.part)}<b>${num(Math.floor(p.part * 100))} %</b></div><h3>${t('pr_mats')}</h3><ul class="need">${p.mats.map((m) => matRow(S, m.r, m.q, m.got)).join('')}</ul>${p.mats.every((m) => m.ok) ? '' : `<p class="hintt">${t('pr_key')}</p>`}${cond ? `<h3>${t('pr_cond')}</h3><ul class="conds card2">${cond}</ul>` : ''}${reqLists(S, p)}<p class="fore">${t('reward', { a: num(st.credits), b: st.pr })}</p>${sw('feed', S.feedSite, t('feed'), t('feed_d'))}<p class="fun"><b>${t('fact')}</b>${t(`sf_${st.id}`)}</p></div>`;
+  return `<div class="stage"><small>${t('stage_n', { n: S.stage + 1 })}</small><h2>${t(`s_${st.id}`)}</h2><div class="hold">${bar(p.part)}<b>${num(Math.floor(p.part * 100))} %</b></div>${Gap.wayBox(S)}<h3>${t('pr_mats')}</h3><ul class="need">${p.mats.map((m) => matRow(S, m.r, m.q, m.got)).join('')}</ul>${p.mats.every((m) => m.ok) ? '' : `<p class="hintt">${t('pr_key')}</p>`}${cond ? `<h3>${t('pr_cond')}</h3><ul class="conds card2">${cond}</ul>` : ''}${reqLists(S, p)}<p class="fore">${t('reward', { a: num(st.credits), b: st.pr })}</p>${sw('feed', S.feedSite, t('feed'), t('feed_d'))}<p class="fun"><b>${t('fact')}</b>${t(`sf_${st.id}`)}</p></div>`;
 }
 const landDone = (S, id) => LANDS[id].lines.every((r) => E.awaited(S, r) - S.stock[r] <= 0.01);
 /** Carte d'un pays partenaire : ce qu'il fabrique, ce qu'il reçoit, qui le dirige. */
@@ -293,7 +294,7 @@ export function sitePanel(S, ui) {
   const plan = () => `<ol class="steps">${STAGES.map((s, i) => `<li class="${i < S.stage ? 'done' : i === S.stage ? 'now' : ''}">${i < S.stage ? ic('check') : `<i>${i + 1}</i>`}<span>${t(`s_${s.id}`)}</span></li>`).join('')}</ol>`;
   const order = (k) => { const s = C.landState(S, k); return s === 'pret' ? 0 : s === 'plus_tard' ? 3 : landDone(S, k) && S.partners[k].mode === 'dir' ? 4 : LANDS[k].lines.some((r) => E.stageLeft(S, r) > 0) ? 1 : 2; }; // d'abord ceux qui comptent maintenant
   const lands = () => `<div class="acts">${btn('world', t('world_t'), { cls: 'soft', icon: 'monde' })}</div><p class="hintt">${t(S.stage < LANDS.inde.from ? 'pays_none' : 'pays_d')}</p>${[...LAND_KEYS].sort((a, b) => order(a) - order(b)).map((k) => landCard(S, k, ui)).join('')}`;
-  return { title: t('site'), tabs: (S.stage >= STAGES.length ? ['iter', 'etape', ...(S.starts ? ['starts'] : []), 'plan'] : ['etape', 'pays', 'plan']).map((k) => ['spage', k, t(k === 'etape' && S.stage >= STAGES.length ? 'page_projets' : `page_${k}`)]), tab: page, body: page === 'iter' && S.stage >= STAGES.length ? iterPage(S, ui) : page === 'starts' && S.starts ? startsPage(S) : page === 'pays' ? lands() : page === 'plan' ? plan() : stagePage(S) };
+  return { title: t('site'), tabs: (S.stage >= STAGES.length ? ['iter', 'etape', ...(S.starts ? ['starts'] : []), 'plan'] : ['etape', 'pays', 'plan']).map((k) => ['spage', k, t(k === 'etape' && S.stage >= STAGES.length ? 'page_projets' : `page_${k}`)]), tab: page, body: page === 'iter' && S.stage >= STAGES.length ? iterPage(S, ui) : page === 'starts' && S.starts ? startsPage(S, ui.thumb) : page === 'pays' ? lands() : page === 'plan' ? plan() : stagePage(S) };
 }
 // Carte du monde. Position des pastilles (centre, unités de la carte) : écartées des pays trop serrés, reliées par un trait.
 export const PINS = { usa: [90, 165, 90, 165], allemagne: [285, 78, 397, 116], cadarache: [285, 236, 385, 143], russie: [600, 72, 600, 72], chine: [650, 212, 650, 212], japon: [748, 315, 765, 169], coree: [618, 350, 736, 167], inde: [478, 345, 593, 213] };

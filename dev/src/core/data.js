@@ -4,7 +4,7 @@
 import { MONUMENTS } from './chapters.js';
 import { NATIONS, NATION_KEYS } from './atlas.js';
 
-export const VERSION = '0.6.12';
+export const VERSION = '0.6.13';
 // La carte fait 6 × 6 zones de 12 cases. Les quatre du centre sont offertes, les autres s'achètent de proche en proche.
 export const N = 72; export const ZONE = 12; export const OFF = 24; // OFF : décalage de l'ancienne carte de 24 cases
 export const RING = 12; // largeur de la couronne ajoutée autour de la carte de 48 cases (0.6.6)
@@ -85,6 +85,14 @@ export const BUILDINGS = {
   parc: { cat: 'ville', poll: -0.8, cost: 90, jobs: {}, upkeep: [2, 0] },
   musee: { size: 3, cat: 'ville', from: 3, fun: 250, cost: 900, mats: { beton: 25, mobilier: 15 }, jobs: { o: 4 }, use: { courant: 5 }, upkeep: [10, 8] },
   caserne: { size: 3, cat: 'ville', from: 4, essential: true, guard: 450, cost: 800, mats: { beton: 25, acier: 8 }, jobs: { o: 4 }, use: { eau: 4, courant: 3 }, upkeep: [9, 8] },
+  cinema: { size: 3, cat: 'ville', from: 5, fun: 300, cost: 1800, mats: { beton: 40, mobilier: 30 }, jobs: { o: 5 }, use: { courant: 9 }, upkeep: [14, 12] },
+  plage: { size: 3, cat: 'ville', from: 4, shore: true, fun: 260, sun: true, cost: 1100, mats: { bois: 60, mobilier: 20 }, jobs: { o: 4 }, use: { eau: 3 }, upkeep: [8, 6] },
+  stade: { size: 4, cat: 'ville', from: 6, fun: 800, cost: 5200, mats: { beton: 160, acier: 50 }, jobs: { o: 10 }, use: { courant: 12, eau: 6 }, upkeep: [34, 26] },
+  decoupe: { size: 3, cat: 'services', from: 12, decom: true, unique: true, cost: 9000, mats: { acier: 120, electronique: 40, outils: 60 }, jobs: { t: 6 }, use: { courant: 24 }, upkeep: [40, 30] },
+  m_petit: { size: 3, cat: 'ville', start: 'petit', unique: true, fun: 220, cost: 6000, mats: { acier: 60 }, jobs: { t: 2 }, use: { courant: 6 }, upkeep: [12, 10] },
+  m_ruban: { size: 3, cat: 'ville', start: 'ruban', unique: true, fun: 220, cost: 6000, mats: { acier: 60 }, jobs: { t: 2 }, use: { courant: 6 }, upkeep: [12, 10] },
+  m_pistons: { size: 3, cat: 'ville', start: 'pistons', unique: true, fun: 220, cost: 6000, mats: { acier: 60 }, jobs: { t: 2 }, use: { courant: 6 }, upkeep: [12, 10] },
+  m_anneaux: { size: 3, cat: 'ville', start: 'anneaux', unique: true, fun: 220, cost: 6000, mats: { acier: 60 }, jobs: { t: 2 }, use: { courant: 6 }, upkeep: [12, 10] },
   marche: { cat: 'ville', essential: true, service: { commerce: 60 }, cost: 160, jobs: { o: 3 }, upkeep: [4, 6] },
   clinique: { size: 3, cat: 'ville', from: 4, essential: true, service: { sante: 60 }, cost: 600, mats: { beton: 15, acier: 5 }, jobs: { t: 4 }, use: { courant: 5, eau: 3 }, upkeep: [10, 14] },
   ecole: { size: 3, cat: 'ville', from: 6, essential: true, service: { savoirs: 50 }, cost: 1400, mats: { beton: 30, mobilier: 20 }, jobs: { i: 3 }, use: { courant: 5 }, upkeep: [16, 24] },
@@ -242,9 +250,27 @@ export const STAGES = [
   { id: 'fermeture', need: { acier: 5000, poutre: 1100, pieces: 900 }, credits: 20000, pr: 200 },
   { id: 'tokamak', need: { electronique: 2000, outils: 1500, conducteur: 1000, deuterium: 300, tritium: 120, helium: 150, lithium: 200 }, add: ['helium', 'lithium'], service: 'courant', cond: 's', credits: 50000, pr: 500 },
 ];
-const plain = new Map();
+const plain = new Map(); // étapes modifiées par la partie, calculées une seule fois
 /** Étape telle que la partie la vit : celle qui était en cours à l'arrivée des nouvelles matières (0.6.7) garde son ancienne liste. */
-export function stageAt(S, i = S.stage) { const st = STAGES[i]; if (!st?.add || S.skip !== i) return st; if (!plain.has(i)) plain.set(i, { ...st, need: Object.fromEntries(Object.entries(st.need).filter(([r]) => !st.add.includes(r))) }); return plain.get(i); }
+export function stageAt(S, i = S.stage) {
+  const st = STAGES[i]; if (!st) return st; const old = st.add && S.skip === i; const way = S.plan?.[st.id]; if (!old && !way) return st;
+  const k = `${i}${old ? '-' : ''}${way || ''}`; if (!plain.has(k)) { const cut = (way && WAYS[st.id]?.[way]?.mats) || {}; plain.set(k, { ...st, need: Object.fromEntries(Object.entries(st.need).filter(([r]) => !old || !st.add.includes(r)).map(([r, q]) => [r, Math.round(q * (cut[r] || 1))])) }); } return plain.get(k);
+}
+/** Deux façons de bâtir chaque étape. `mats` : facteur sur une matière, `perk` : tant que l'étape dure, `keep` : ensuite, pour toujours.
+ *  Les pièces des pays partenaires ne changent jamais de nombre. La première étape n'a pas de choix : elle sert à apprendre. */
+export const WAYS = {
+  excavation: { a: { perk: { chantier: 0.3, joie: -5 }, keep: { extraction: 0.02 } }, b: { mats: { bois: 0.6 }, perk: { chantier: -0.1, joie: 4 }, keep: { savoir: 0.03 } } },
+  fondations: { a: { mats: { beton: 1.2 }, perk: { chantier: 0.25 }, keep: { usure: -0.03 } }, b: { mats: { beton: 0.8 }, perk: { chantier: -0.1 }, keep: { charges: 0.01 } } },
+  structure: { a: { mats: { poutre: 1.25 }, perk: { chantier: 0.3 }, keep: { usines: 0.01 } }, b: { mats: { acier: 0.75 }, perk: { conso: 0.05 }, keep: { conso: 0.02 } } },
+  hall: { a: { mats: { acier: 0.8 }, perk: { chantier: 0.15 }, keep: { ventes: 0.02 } }, b: { mats: { beton: 0.8 }, perk: { joie: 4 }, keep: { courant: 0.02 } } },
+  cryostat: { a: { mats: { beton: 1.15 }, perk: { chantier: 0.35, joie: -4 }, keep: { usines: 0.02 } }, b: { mats: { beton: 0.75 }, perk: { usure: 0.1 }, keep: { usure: -0.04 } } },
+  module: { a: { perk: { chantier: 0.3, conso: -0.06 }, keep: { savoir: 0.04 } }, b: { perk: { savoir: 0.15, chantier: -0.05 }, keep: { equipe: 0.01 } } },
+  anneau: { a: { perk: { chantier: 0.3, joie: -6 }, keep: { usines: 0.02 } }, b: { perk: { joie: 5, savoir: 0.1 }, keep: { joie: 1 } } },
+  solenoide: { a: { mats: { conducteur: 1.15 }, perk: { chantier: 0.35 }, keep: { courant: 0.03 } }, b: { mats: { conducteur: 0.8, pieces: 0.85 }, perk: { conso: -0.05 }, keep: { conso: 0.02 } } },
+  equipements: { a: { mats: { tungstene: 0.7 }, perk: { usure: 0.1 }, keep: { extraction: 0.03 } }, b: { mats: { electronique: 0.8 }, perk: { chantier: -0.05 }, keep: { savoir: 0.05 } } },
+  fermeture: { a: { mats: { poutre: 0.8 }, perk: { chantier: 0.25, air: -0.05 }, keep: { ventes: 0.03 } }, b: { mats: { acier: 0.8 }, perk: { equipe: -0.03 }, keep: { charges: 0.02 } } },
+  tokamak: { a: { mats: { outils: 0.75 }, perk: { chantier: 0.3, conso: -0.06 }, keep: { ventes: 0.03 } }, b: { mats: { electronique: 0.85 }, perk: { savoir: 0.15 }, keep: { savoir: 0.05 } } },
+};
 export const SCIENTISTS = 30; // équipe demandée pour le premier plasma
 export const SITE_RATE = 40; // unités par minute que le chantier peut recevoir
 

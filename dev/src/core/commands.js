@@ -19,7 +19,8 @@ import * as Chief from './chiefs.js';
 import { compute, has, saleGain, roomFor, capFor, tradeOpen, promotionBlock, running, def, attach, clone } from './economy.js';
 import { PROJECTS, PROJECT_KEYS, MISSIONS_FOR_CITIES, CITIES_FOR_END, SITE_KEYS, DECOM_KEYS, ALTS, NEAR, CREW, CREW_MAX, crewPrice } from './chapters.js';
 import { fire, FILL, repairCost, repairNeed, repairTime, note } from './shots.js';
-import { newDecom, sendConvoy, siteFree, parkLeft, STEP_COST, PARK_COST } from './decom.js';
+import { newDecom, sendConvoy, siteFree, parkLeft, STEP_COST, PARK_COST, cleanSoil } from './decom.js';
+import * as G from './gaps.js';
 
 const err = (error, data) => ({ error, ...data });
 const zero = () => Object.fromEntries(RES_KEYS.map((r) => [r, 0]));
@@ -28,7 +29,7 @@ const uid = () => (globalThis.crypto?.randomUUID?.() || `g${Date.now().toString(
 /** Une campagne commence sur un terrain vague : une route, de l'argent, ni matière ni chantier. `village` ajoute une petite ville, pour les pays, les essais et le bac à sable. */
 export function newGame({ village = false, mode = 'normal', map = 'provence', boon = '', seed = seedFor(map), slot = 'campagne', id = uid() } = {}) {
   const S = {
-    v: 2, life: 1, id, slot, seed, mode, time: 0, credits: MODES[mode].start + (village ? 0 : EMPTY.credits), pr: 0, advance: 0, redress: 0, stage: 0, site: {}, feedSite: true,
+    v: 2, life: 1, gaps: 1, id, slot, seed, mode, time: 0, credits: MODES[mode].start + (village ? 0 : EMPTY.credits), pr: 0, advance: 0, redress: 0, stage: 0, site: {}, feedSite: true,
     stock: { ...zero(), pierre: village ? 20 : 0, bois: village ? 10 : 0, repas: village ? 40 : 0 }, reserve: Object.fromEntries(RES_KEYS.map((r) => [r, RES[r].reserve])), autosell: {},
     buildings: [], nextId: 1, roads: startRoads(village), sat: { repas: 1, commerce: 1, eau: 1, courant: 1, mobilier: 1, dechets: 1, entretien: 1, vetements: 1, electronique: 1, sante: 1, savoirs: 1 }, relief: 0, gv: 2, occ: 1, hunger: 0, restore: 0, promo: 0,
     techs: [], seenTech: [], orders: [], ordersDone: 0, orderSeq: 0, priority: 'equilibre', speed: 1, goal: 0, flags: {}, made: {}, hist: [], wide: N, zones: [], partners: {}, lands: {}, prog: {}, chal: {}, held: 0, event: null, done: [], sites: {}, ways: {}, project: null, hold: 0, crew: {}, tax: newTax(), lots: [], each: true, grid: newGrid(), order: [...GROUPS], charge: 0, autobuy: {}, ships: [], merchant: null, mis: {}, rails: [], trams: [],
@@ -139,7 +140,7 @@ export function demolish(S, id) {
   return { ok: true };
 }
 /** Un bâtiment apparaît dans le menu quand l'étape du chantier qui le demande est finie. */
-export const available = (S, type) => { const d = BUILDINGS[type]; if (byThePort(S)) { if (type === 'comptoir') return false; if (type === 'port') return true; } if (S.land && d.cat === 'transport') return false; if (d.nation) return S.land === d.land && !!(natOf(S) || natDone(S.root, S.land)); if ((d.tech && !has(S, d.tech)) || S.stage < (d.from || 0) || (d.after && !S.done.includes(d.after))) return false; return !d.monument || (!S.land && (d.monument === 'france' || !!S.partners[d.monument])); };
+export const available = (S, type) => { const d = BUILDINGS[type]; if (byThePort(S)) { if (type === 'comptoir') return false; if (type === 'port') return true; } if (S.land && d.cat === 'transport') return false; if (d.nation) return S.land === d.land && !!(natOf(S) || natDone(S.root, S.land)); if (d.decom) return S.slot === 'libre' || (!!S.decom || S.done.includes('derniere')) && !S.land && !siteFree(S); if (d.start) { const s = S.starts?.[d.start]; return !!s?.on && (s.stake > 0 || s.own); } if ((d.tech && !has(S, d.tech)) || S.stage < (d.from || 0) || (d.after && !S.done.includes(d.after))) return false; return !d.monument || (!S.land && (d.monument === 'france' || !!S.partners[d.monument])); };
 export const levelOf = (b) => b.lvl;
 export const scrapOf = (b) => { let n = def(b).cost; for (let l = 2; l <= levelOf(b); l += 1) n += levelCost(b.type, l).cost; return Math.round(n * SCRAP); };
 export const upgradePrice = (b) => levelCost(b.type, levelOf(b) + 1).cost;
@@ -199,6 +200,12 @@ export function dropDeal(S) { const r = X.dropDeal(S); if (r.ok) S.flow = comput
 /** Une réponse à un imprévu, une fête, une loi : le hasard suit la graine de la partie. */
 export const dice = (S) => () => { S.dice = (S.dice || 0) + 1; return rng(S.seed + 7919 * S.dice)(); };
 export function reply(S, n) { const r = Ch.answer(S, n, dice(S)); if (r.ok) S.flow = compute(S); return r; }
+/** Façon de bâtir l'étape, spécialité d'un quartier, aide à un habitant, nettoyage du sol. */
+const then = (S, r) => { if (r.ok) S.flow = compute(S); return r; };
+export const pickWay = (S, w) => then(S, G.pickWay(S, w));
+export const setHood = (S, at, kind) => then(S, G.setHood(S, at, kind));
+export const helpFolk = (S, k) => then(S, G.helpFolk(S, k, Ch.unit(S)));
+export const soil = (S, how) => then(S, cleanSoil(S, how));
 export function feast(S) { const f = festState(S); if (!f.ok) return err(f.why); S.stock.repas -= f.meals; S.credits -= f.cost; S.fest = S.time + FEST.every; Ch.boost(S, 'fete', { joie: 12, foyers: 0.15 }, FEST.length / 60); S.flow = compute(S); return { ok: true, ...f }; }
 export function pass(S, k, force) { const r = L.vote(S, k, force); if (r.ok) S.flow = compute(S); return r; }
 export function unpass(S, k) { const r = L.repeal(S, k); if (r.ok) S.flow = compute(S); return r; }

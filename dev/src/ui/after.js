@@ -9,6 +9,7 @@ import * as C from '../core/commands.js';
 import { makerOf } from '../core/goals.js';
 import { t, num, signed } from '../core/i18n.js';
 import { ic } from './icons.js';
+import { soilBox, robotLine } from './gaps.js';
 import { crewFace } from './faces.js';
 import { btn, bar, matRow, sw } from './panels.js';
 
@@ -22,16 +23,16 @@ export const projectIcon = (id) => PROJECTS[id].land || OWN[id] || ICON[PROJECTS
 const goods = (need) => `<p class="meta">${Object.entries(need).map(([r, q]) => `<span>${ic(r)}${num(q)}</span>`).join('')}</p>`;
 /** Une condition, en clair, avec où elle en est si on la mesure. */
 function condRow(S, c, live) {
-  const label = c.k === 'serv' ? t('cd_serv', { x: t(`v_${c.s}`), n: num(c.v * 100) }) : c.k === 'margin' ? t('cd_margin', { x: t(`v_${c.s}`), n: num(c.v) }) : c.k === 'net' ? t('cd_net', { n: num(c.v) }) : c.k === 'job' ? t('cd_job', { n: num(c.v) }) : c.k === 'cov' ? t('cd_cov', { n: num(c.v * 100) }) : c.k === 'dech' ? t('cd_dech') : t('cd_clean');
-  const icon = c.s || { net: 'credits', job: 's', cov: 'savoirs', clean: 'air', dech: 'dechets' }[c.k]; if (!live) return `<li>${ic(icon)}<span>${label}</span></li>`;
-  const pct = c.k === 'serv' || c.k === 'cov'; const now = c.k === 'dech' ? (c.ok ? '' : t('cd_dech_no')) : c.k === 'clean' ? (c.ok ? '' : t('cd_clean_v', { n: c.now })) : t('cd_now', { n: pct ? `${c.now > 8 ? '∞' : num(Math.floor(c.now * 100))} %` : num(Math.floor(c.now)) });
+  const label = c.k === 'serv' ? t('cd_serv', { x: t(`v_${c.s}`), n: num(c.v * 100) }) : c.k === 'margin' ? t('cd_margin', { x: t(`v_${c.s}`), n: num(c.v) }) : c.k === 'net' ? t('cd_net', { n: num(c.v) }) : c.k === 'job' ? t('cd_job', { n: num(c.v) }) : c.k === 'cov' ? t('cd_cov', { n: num(c.v * 100) }) : c.k === 'dech' ? t('cd_dech') : c.k === 'sol' ? t('cd_sol') : t('cd_clean');
+  const icon = c.s || { net: 'credits', job: 's', cov: 'savoirs', clean: 'air', dech: 'dechets', sol: 'tree' }[c.k]; if (!live) return `<li>${ic(icon)}<span>${label}</span></li>`;
+  const pct = c.k === 'serv' || c.k === 'cov'; const now = c.k === 'sol' ? '' : c.k === 'dech' ? (c.ok ? '' : t('cd_dech_no')) : c.k === 'clean' ? (c.ok ? '' : t('cd_clean_v', { n: c.now })) : t('cd_now', { n: pct ? `${c.now > 8 ? '∞' : num(Math.floor(c.now * 100))} %` : num(Math.floor(c.now)) });
   const cure = { serv: { a: 'open', v: 'services' }, margin: { a: 'open', v: 'services' }, net: { a: 'open', v: 'bilan' }, job: { a: 'open', v: 'habitants' }, cov: { a: 'open', v: 'habitants' }, clean: { a: 'open', v: 'services' } }[c.k];
   return `<li class="${c.ok ? 'ok' : 'no'}">${ic(icon)}<span>${label}<small>${now}</small></span>${c.ok ? ic('check') : !cure ? ic('close') : btn(cure.a, t('x_open'), { v: cure.v, cls: 'soft small' })}</li>`;
 }
 export function currentProject(S) {
   const p = E.stageOf(S); if (!p?.ch) return ''; const id = p.id; const live = E.meets(S, p); const held = (S.hold || 0) / p.hold; const own = p.land && E.placeOf(S, p) !== S;
   const rows = Object.entries(p.need).map(([r, q]) => matRow(S, r, q, Math.min(q, S.site[r] || 0))).join('');
-  return `<div class="stage"><small>${t('pj_now')}</small><h2 class="ih">${ic(projectIcon(id))}<span>${t(`x_${id}`)}</span></h2><p>${t(`xd_${id}`)}</p>${p.ways ? `<p class="hintt">${t(`way_${id}_${S.ways[id] || 'a'}`)}</p>` : ''}<h3>${t('pj_mats')}</h3><ul class="need">${rows}</ul><h3>${t('pj_hold')}</h3><div class="hold">${bar(held, held >= 1 ? '' : live.every((c) => c.ok) ? '' : 'warn')}<b>${num(Math.floor((S.hold || 0) / 60))} / ${num(p.hold / 60)} min</b></div>${held >= 1 ? '' : `<ul class="conds">${live.map((c) => condRow(S, c, true)).join('')}</ul>`}<p class="hintt">${t('pj_hold_d', { n: num(p.hold / 60) })}${p.land && p.land !== 'france' ? ` ${t(own ? 'pj_self' : 'pj_dir')}` : ''}</p>${gain(p.perk)}<p class="fore">${p.credits ? t('reward', { a: num(p.credits), b: p.pr }) : `+${num(p.pr)} ${t('pr')}`}</p>${sw('feed', S.feedSite, t('feed'), t('feed_d'))}</div>`;
+  return `<div class="stage">${soilBox(S)}<small>${t('pj_now')}</small><h2 class="ih">${ic(projectIcon(id))}<span>${t(`x_${id}`)}</span></h2><p>${t(`xd_${id}`)}</p>${p.ways ? `<p class="hintt">${t(`way_${id}_${S.ways[id] || 'a'}`)}</p>` : ''}<h3>${t('pj_mats')}</h3><ul class="need">${rows}</ul><h3>${t('pj_hold')}</h3><div class="hold">${bar(held, held >= 1 ? '' : live.every((c) => c.ok) ? '' : 'warn')}<b>${num(Math.floor((S.hold || 0) / 60))} / ${num(p.hold / 60)} min</b></div>${held >= 1 ? '' : `<ul class="conds">${live.map((c) => condRow(S, c, true)).join('')}</ul>`}<p class="hintt">${t('pj_hold_d', { n: num(p.hold / 60) })}${p.land && p.land !== 'france' ? ` ${t(own ? 'pj_self' : 'pj_dir')}` : ''}</p>${p.ch === 'demontage' ? robotLine(S) : ''}${gain(p.perk)}<p class="fore">${p.credits ? t('reward', { a: num(p.credits), b: p.pr }) : `+${num(p.pr)} ${t('pr')}`}</p>${sw('feed', S.feedSite, t('feed'), t('feed_d'))}</div>`;
 }
 function projectCard(S, id) {
   const p = PROJECTS[id]; const st = C.projectState(S, id); const name = t(`x_${id}`);

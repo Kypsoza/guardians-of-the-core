@@ -79,6 +79,10 @@ const STYLES = {
   russie: { wall: [0xd9905a, 0xf0d28a, 0x8fc3d8, 0xe6a5a0], tile: [0x3f7fae, 0x4f8f63, 0x9a4b3b], blue: 0xffffff, pitch: 1.6, eave: 0.12, trim: 0xffffff },
   inde: { wall: [0xf5b48a, 0xf7d9a0, 0xf2a1a8, 0xfaf0dc], tile: [0xe8d9b8, 0xd98f5a, 0xf1e4c8], blue: 0x2f9d8f, pitch: 0.45, eave: 0.06, trim: 0xffffff },
   usa: { wall: [0xffffff, 0xb9d3e6, 0xf3e6b8, 0xcfdcc0], tile: [0x5b6470, 0x6d5a50, 0x48525f], blue: 0x33415c, pitch: 1.25, eave: 0.14, trim: 0xffffff },
+  // Spécialités de quartier : brique et tôle, couleurs vives, ou façades claires et volets verts
+  industriel: { wall: [0xb8694e, 0xa85a44, 0xc98468, 0x9c5a48], tile: [0x5b6470, 0x4d5562, 0x6b7582], blue: 0x33415c, pitch: 0.7, eave: 0.06, trim: 0x7b4638 },
+  etudiant: { wall: [0x7cc7e8, 0xffd166, 0xf79ab5, 0x9ad9b0], tile: [0x7b57c4, 0x5b4aa8, 0x9a76d8], blue: 0xffffff, pitch: 0.9, eave: 0.14, trim: 0xffffff },
+  calme: { wall: [0xfdf8ea, 0xf3f0dc, 0xffffff, 0xeaf1dc], tile: [0x7fae5f, 0x6d9c52, 0x93bf70], blue: 0x4f8f63, pitch: 1.1, eave: 0.2, trim: 0xcfe0b8 },
   allemagne: { wall: [0xfbf7ec, 0xf6e7c8, 0xffffff, 0xf0d9b0], tile: [0xa8432f, 0x8f3a2b, 0xb8523a], blue: 0x5b3a28, pitch: 1.5, eave: 0.12, trim: 0x5b3a28 },
 };
 export const isHome = (name) => /^p\/(house|flats|condo|tower)/.test(name);

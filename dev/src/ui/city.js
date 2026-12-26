@@ -6,6 +6,7 @@ import { t, num, signed } from '../core/i18n.js';
 import { alerts } from '../core/goals.js';
 import { growthBlock, conditions, nextIn } from '../core/town.js';
 import { ic } from './icons.js';
+import { hoodRow, hoodBox } from './gaps.js';
 import { btn, sw, bar, why as whyRow, alertRows, fmtTime, knownRes } from './panels.js';
 import { LISTS, ready, cure, needIcon } from './advice.js';
 
@@ -27,7 +28,7 @@ export function housePanel(S, b) {
     const to = JOBS[b.lvl]; const why = E.promotionBlock(S, b, S.flow, true) || S.climb; const f = why && cure(S, why);
     h += `<h3>${t('need_next', { x: t(`jobs_${to}`).toLowerCase() })}</h3><div class="nts">${LISTS[b.lvl].map((n) => tile(n, ready(S, n))).join('')}</div>${whyRow(S, 'evo', t(b.act < b.lvl ? 'w_act' : why === 'act' ? 'w_act' : `w_${why || 'pret'}`), f, why ? '' : 'good')}${sw('lock', !!b.lock, t('lock_t'), t('lock_d', { x: t(`jobs_${JOBS[b.lvl - 1]}`).toLowerCase() }), b.id)}`;
   } else if (b.type === 'residence') h += `<div class="why good"><p>${t('w_max')}</p></div>`;
-  if (b.type === 'residence') h += sizeBox(S, b);
+  if (b.type === 'residence') h += hoodRow(S, b) + sizeBox(S, b);
   if (air > AIR.bad) h += whyRow(S, 'air', t('air_home', { n: num(air * AIR.loss * 100) }), { build: 'parc' });
   return h;
 }
@@ -41,8 +42,8 @@ export const waitIcon = (why) => ({ repas: 'repas', eau: 'eau', commerce: 'shop'
 /** Liste de tout ce qu'il faut pour qu'une maison se construise, coché ou non. */
 export const checklist = (S) => `<ul class="rows cond">${conditions(S).map((c) => `<li class="${c.ok ? 'ok' : 'no'}">${ic(waitIcon(c.k))}<span>${t(`co_${c.k}`)}</span>${ic(c.ok ? 'check' : 'close')}</li>`).join('')}</ul>`;
 /** Fiche d'un quartier : ouverte en touchant une parcelle libre. */
-export function lotsPanel(S) {
-  const g = growthBlock(S); return { title: t('quarter'), icon: 'home', body: `${growthBox(S)}<h3>${t('co_t')}</h3>${checklist(S)}<p class="hintt">${g?.ok ? t('co_in', { n: num(nextIn(S)) }) : t('co_d')}</p>` };
+export function lotsPanel(S, at = S.lots[0]) {
+  const g = growthBlock(S); return { title: t('quarter'), icon: 'home', body: `${growthBox(S)}<h3>${t('co_t')}</h3>${checklist(S)}<p class="hintt">${g?.ok ? t('co_in', { n: num(nextIn(S)) }) : t('co_d')}</p>${hoodBox(S, at)}` };
 }
 const locks = (S, i) => { const n = S.buildings.filter((b) => b.type === 'residence' && b.lock && b.lvl === i + 1).length; return n ? `<p class="hintt">${ic('cadenas')} ${t(n > 1 ? 'locks' : 'lock1', { n: num(n) })}</p>` : ''; };
 export function peoplePage(S) {

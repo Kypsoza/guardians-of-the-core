@@ -35,7 +35,22 @@ const COUNCIL_FACES = {
   lila: face({ bg: '#c8ecc0', skin: '#e9b083', suit: '#2aa58c', back: long('#3a2a6b'), hair: `${mop('#3a2a6b')}<path d="M46 15c4-7 12-4 9 2-2 4-6 4-9-2z" fill="#6cc24a"/>`, extra: '<path d="M31 45q5 3 10 0" fill="none"/>' }),
   amar: face({ bg: '#bfe8df', skin: '#7a4a2e', suit: '#fff', hair: '<path d="M21 30c-2-22 32-22 30 0-3-6-8-8-15-8s-12 2-15 8z" fill="#2a2230"/>', extra: '<path d="M24 40c1 15 23 15 24 0-3 4-8 3-12 3s-9 1-12-3z" fill="#2a2230"/><path d="M32 45q4 2 8 0" fill="none" stroke="#e8a98a"/><path d="M27 55c0 9 6 12 9 12s9-3 9-12" fill="none" stroke="#2678dc" stroke-width="3"/>' }),
 };
-export const councilFace = (k) => COUNCIL_FACES[k] || '';
+export const councilFace = (k) => COUNCIL_FACES[k] || FOLK_FACES[k] || '';
+
+// Habitants qui ont une histoire, et l'inspectrice qui contrôle le chantier.
+const FOLK_FACES = {
+  viviane: face({ bg: '#d6e2ec', skin: '#e9b98f', suit: '#46505f', back: long('#4a2f2a'), hair: `${mop('#4a2f2a')}${helmet('#fff')}`, extra: '<path d="M24 32h9v6h-9zM39 32h9v6h-9zM33 34h6" fill="none"/><path d="M22 58l4 14M50 58l-4 14" stroke="#9ccf3a" stroke-width="5"/>' }),
+  lea: face({ bg: '#ffe6a8', skin: '#f6cfae', suit: '#e85d75', back: '<circle cx="15" cy="34" r="8" fill="#c98a3a"/><circle cx="57" cy="34" r="8" fill="#c98a3a"/>', hair: `${mop('#c98a3a')}<path d="M19 32l5 3M53 32l-5 3" stroke="#e85d75" stroke-width="4"/>`, extra: '<path d="M31 44h10v3H31z" fill="#fff" stroke-width="1.500"/>' }),
+  paulette: face({ bg: '#f7d6dc', skin: '#f6d3b3', suit: '#5a8f45', back: '<circle cx="36" cy="14" r="10" fill="#f1efe9"/>', hair: mop('#f1efe9'), extra: '<circle cx="29" cy="35" r="6" fill="none"/><circle cx="43" cy="35" r="6" fill="none"/><path d="M35 34h2" fill="none"/><path d="M26 56c6 5 14 5 20 0" fill="none" stroke="#fff" stroke-width="4"/>' }),
+  nadia: face({ bg: '#cfeef0', skin: '#c98d62', suit: '#4b9cf0', back: long('#231a2e'), hair: `${mop('#231a2e')}<path d="M23 17c4-7 22-7 26 0v6H23z" fill="#fff"/><path d="M36 13v8M32 17h8" stroke="#e8543f" stroke-width="3"/>` }),
+  hugo: face({ bg: '#ffd3b0', skin: '#e2ab82', suit: '#5f4a3a', hair: `${mop('#8a4b2a')}<path d="M19 25c3-19 31-19 34 0z" fill="#58677c"/><path d="M26 14h20v8H26z" fill="#7cc4e6"/>` }),
+  gaston: face({ bg: '#d9efbf', skin: '#efb48c', suit: '#4f7f3a', hair: '<path d="M12 25c8-4 40-4 48 0-2 4-46 4-48 0z" fill="#d9b36a"/><path d="M22 24c0-17 28-17 28 0z" fill="#e6c65c"/>', extra: '<path d="M22 38c1 20 27 20 28 0-3 5-8 3-14 3s-11 2-14-3z" fill="#f1efe9"/><path d="M31 45q5 3 10 0" fill="none"/>' }),
+  sami: face({ bg: '#c9d6fb', skin: '#8d5a3a', suit: '#7b57c4', hair: '<path d="M20 31c-5-28 37-28 32 0-3-5-6-8-8-9-6 3-12 3-17 1-3 2-5 4-7 8z" fill="#1d1a26"/>', extra: '<path d="M18 36c-4-26 40-26 36 0" fill="none" stroke="#ffb61b" stroke-width="4"/><path d="M14 33h7v11h-7zM51 33h7v11h-7z" fill="#ffb61b"/>' }),
+  rose: face({ bg: '#e9c7d4', skin: '#f3c19a', suit: '#7a2f4c', back: '<path d="M15 32c-2-32 44-32 42 0 3 10 0 18-4 22H19c-4-4-7-12-4-22z" fill="#d8562f"/>', hair: mop('#d8562f'), extra: '<path d="M28 57h16l-8 7z" fill="#ffd23f"/><path d="M31 42q5 5 10 0" fill="#e8543f"/>' }),
+  enzo: face({ bg: '#bfe6c4', skin: '#d99e70', suit: '#ffb61b', hair: `${mop('#2b2140')}<path d="M20 27h32v5H20z" fill="#e8543f"/>`, extra: '<path d="M30 60h12M36 60v10" stroke="#12284a" stroke-width="3"/>' }),
+  marin: face({ bg: '#bfe0f2', skin: '#dba47c', suit: '#24324c', hair: `<path d="M20 30c-2-20 34-20 32 0z" fill="#dfe4ea"/>${cap('#24324c')}`, extra: '<path d="M21 36c-1 24 31 24 30 0-4 5-9 4-15 4s-11 1-15-4z" fill="#dfe4ea"/><path d="M31 45h10" stroke="#c98d62"/>' }),
+  olga: face({ bg: '#f3e2b3', skin: '#f6d9bf', suit: '#35b08d', hair: '<path d="M16 34C8 4 64 4 56 34c-3-7-6-11-10-13-7 3-14 3-20 0-4 2-7 6-10 13z" fill="#b7bcc6"/><path d="M21 22h30v7H21z" fill="#7cc4e6"/>', extra: '<path d="M29 43q7 5 14 0" fill="none"/>' }),
+};
 
 // Maires des villes voisines.
 const MAYOR_FACES = {

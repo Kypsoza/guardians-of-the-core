@@ -1,5 +1,6 @@
 // Joueur automatique : vérifie le rythme de la campagne (temps simulé à chaque étape), une décision toutes les 15 secondes.
 // Il ne suit que ce que le jeu affiche : objectifs, alertes et maillon faible de l'étape. Usage : npm run bot [heures] [log]
+import { wayState, folkNow, folkState } from '../src/core/gaps.js';
 import { ASKS, canPick } from '../src/core/choices.js';
 import { lawState, wins } from '../src/core/laws.js';
 import { causesOf } from '../src/core/mood.js';
@@ -59,7 +60,7 @@ function after(S) {
     const I = S.iter; if (I.mode !== 'vite') C.fillMode(S, 'vite'); if (I.wear >= 50) for (const [r, q] of Object.entries(repairNeed(S))) if (S.stock[r] < q) { const u = C.buy(S, r, Math.ceil(q - S.stock[r])); if (u?.error) return grow(S, r === 'outils' ? 'outillage' : 'mecanique'); }
     if (I.wear >= 50) return C.mend(S); const id = SHOT_KEYS.find((k) => !I.done[k] && shotOpen(S, k)); return shotBlock(S, id) ? null : C.shoot(S, id, 'normal');
   }
-  if (S.decom?.high >= HIGH_MAX * 0.7) C.convoy(S);
+  if (S.decom?.soil?.st === 'sale') C.soil(S, 'laver'); if (S.decom?.high >= HIGH_MAX * 0.7) C.convoy(S);
   if (!S.project) { const id = PROJECT_KEYS.find((k) => C.projectState(S, k) === 'pret'); return id ? C.startProject(S, id, 'a') : null; }
   for (const c of E.meets(S, PROJECTS[S.project])) {
     if (c.ok) continue; let r = null;
@@ -88,6 +89,7 @@ function country(R) {
 const order = ['inde', 'chine', 'japon', 'coree', 'russie', 'usa', 'allemagne'];
 function decide(S) {
   if (!S.land && S.stage >= STAGES.length && S.sat.repas > 0.95 && S.flow.r.repas.made >= S.flow.r.repas.demand - 0.05) { const r = after(S); if (r?.ok) return r; } if (!S.land && S.time % 300 === 0) team(S);
+  if (!S.land && wayState(S) === 'choix') C.pickWay(S, 'ab'[S.stage % 2]); const who = !S.land && folkNow(S); if (who && folkState(S, who) === 'pret') C.helpFolk(S, who);
   const F = S.flow; for (const b of S.buildings) if (b.susp && S.credits > 300) C.setPaused(S, b.id, false);
   if (!S.land && C.redressReady(S)) C.startRedress(S); for (const c of C.challenges(S)) if (c.ready) C.claim(S, c.k);
   if (!S.land) for (const o of S.orders) if (!o.on && RES[o.res].rank > 0 && F.r[o.res].made > 3 && S.stage !== 3) { C.acceptOrder(S, o.id); break; } if (!S.land) C.refreshOrders(S);
@@ -100,7 +102,7 @@ function decide(S) {
   }
   if (!S.land && S.time % 120 === 0 && F.net > 200) for (const k of ['bus', 'aeroport']) if (C.available(S, k) && !S.buildings.some((b) => b.type === k) && S.credits > BUILDINGS[k].cost * 2.5) { const r = place(S, k); if (r.ok) return r; }
   if (!S.land && S.time % 300 === 0) for (const k of CHIEF_KEYS) if (S.credits > CHIEFS[k].cost * 3 && F.net > 200) C.hireChief(S, k);
-  if (!S.land && S.credits > 1500) for (const [k, why] of [['musee', 'loisirs'], ['caserne', 'securite']]) if (C.available(S, k) && causesOf(S)[why] < 0) { const r = place(S, k); if (r.ok) return r; }
+  if (!S.land && S.credits > 1500) for (const [k, why] of [['musee', 'loisirs'], ['cinema', 'loisirs'], ['caserne', 'securite']]) if (C.available(S, k) && causesOf(S)[why] < 0) { const r = place(S, k); if (r.ok) return r; }
   if (!Object.keys(TECHS).some((t) => !['faite', 'fermee'].includes(C.techState(S, t)))) for (const k of Object.keys(PROGRAMS)) if (S.pr > C.programCost(S, k)) return C.advanceProgram(S, k);
   // 1. ce qui manque aux habitants et aux services
   if (F.r.repas.made < F.r.repas.demand - 0.05 || S.sat.repas < 0.9) { const f = bottleneck(S, 'repas'); const r = f.build ? grow(S, f.build) : { error: 'x' }; if (r.ok) return r; }

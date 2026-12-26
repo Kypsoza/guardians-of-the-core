@@ -1,4 +1,4 @@
-// Les 14 mini-jeux : un joueur soigneux obtient trois étoiles, un joueur absent n'obtient rien.
+// Les 15 mini-jeux : un joueur soigneux obtient trois étoiles, un joueur absent n'obtient rien.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as Hands from '../src/ui/games/hands.js';
@@ -21,6 +21,7 @@ const hand = {
   train: [0.2, (g, p) => { const near = (k) => p.L.filter((w) => w.to === k).sort((a, b) => b.d - a.d)[0]; const a = near('a'); const b = near('b'); if (a && p.sw.a !== (p.goal.z === a.k ? 1 : 0)) g.down(...p.N.a); if (b && p.sw.b !== (p.goal.x === b.k ? 0 : 1)) g.down(...p.N.b); }],
   laser: [0, (g, p) => { if (!(p.stop > 0) && Math.abs(p.off) < 6) g.down(); }], fusee: [0, (g, p) => { if (!(p.hold > 0) && Math.abs(p.off) < 0.02) g.down(); }],
   puzzle: [0.7, (g, p, m) => { m.go ??= solve(p); if (m.go.length) g.down(...p.at(m.go.pop())); }],
+  levage: [0, (g, p) => g.move(p.goal, 0)],
   bobinage: [0.25, (g, p) => { if (!p.won && p.route[p.n] != null) { g.down(...p.mid(p.route[p.n])); g.up(); } }],
 };
 /** Retrouve l'anneau : chaque morceau doit toucher deux voisins, on essaie les sens un à un. */
