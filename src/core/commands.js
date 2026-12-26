@@ -155,13 +155,15 @@ export function editPlots(S, id, cells, on = true, keepUndo = false) {
 export function move(S, id, c, r, turn = null) {
   const b = find(S, id); if (!b || def(b).fixed) return err('type'); const plots = b.plots; delete b.plots; const side = turn ?? (tallOf(b) > wideOf(b) ? 1 : 0); const box = areaOf(S, b.type, id, side);
   const p = placeError(S, b.type, c, r, id, undefined, box); if (p) { if (plots) b.plots = plots; return err('place', { why: p }); }
-  const dc = c - b.c; const dr = r - b.r; b.c = c; b.r = r; if (box[0] !== box[1]) { [b.w, b.h] = box; } delete b.ground;
+  unlot(S, b, [c, r]); const dc = c - b.c; const dr = r - b.r; b.c = c; b.r = r; if (box[0] !== box[1]) { [b.w, b.h] = box; } delete b.ground;
   if (plots) { b.plots = []; const occ = occupancy(S); const set = new Set(); let left = plots.map((k) => [(k % N) + dc, Math.floor(k / N) + dr]); for (let more = true; more;) { more = false; left = left.filter(([x, y]) => { if (plotError(S, b, x, y, occ, set)) return true; set.add(key(x, y)); more = true; return false; }); } b.plots = [...set]; } // les champs suivent la ferme, là où le sol le permet
   relink(S); S.undo = null; S.flow = compute(S);
   return { ok: true, b };
 }
+/** La parcelle d'une maison que l'on démolit ou déplace se libère : sinon une autre maison y reviendrait aussitôt. */
+function unlot(S, b, to = null) { if (b.type !== 'residence') return; const old = new Set(footprint(b.c, b.r).map(([x, y]) => key(x, y))); if (!S.lots.some((k) => old.has(k))) return; const lots = new Set(S.lots.filter((k) => !old.has(k))); if (to) for (const [x, y] of footprint(...to)) lots.add(key(x, y)); S.lots = [...lots]; }
 export function demolish(S, id) {
-  const b = find(S, id); if (!b || def(b).fixed) return err('type');
+  const b = find(S, id); if (!b || def(b).fixed) return err('type'); unlot(S, b);
   S.credits += scrapOf(b); S.buildings.splice(S.buildings.indexOf(b), 1); S.undo = null; relink(S); S.flow = compute(S);
   return { ok: true };
 }
