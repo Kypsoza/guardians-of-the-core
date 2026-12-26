@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+  <title>Guardians of the Core (ancienne version)</title>
+  <meta name="claude:search" content="Guardians of the Core est un jeu de chaînes de production en 3D façon Production Chain Tycoon : les ressources servent de monnaie. On raconte l'histoire de Cadarache, du moulin sur la Durance jusqu'à ITER et DEMO, en posant scieries, mines et usines sur leur terrain, reliées par la route à un entrepôt, avec du courant à distribuer et des zones à acheter, puis des centrales à fusion dans le monde." />
+  <meta name="theme-color" content="#58c3ff" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="assets/v3/icon-192.png" />
+  <link rel="apple-touch-icon" href="assets/v3/icon-192.png" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&display=swap" />
+  <link rel="stylesheet" href="css/game.css" />
+</head>
+<body>
+  <main id="game">
+    <div id="stage"></div>
+
+    <header id="hud">
+      <div id="resbar" role="list" aria-label="Ressources"></div>
+      <button class="roundb small-r" id="btn-full" type="button" aria-label="Plein écran">⛶</button>
+      <button class="roundb small-r" id="btn-settings" type="button" aria-label="Réglages">⚙</button>
+    </header>
+    <div id="resdrop" role="list" aria-label="Autres ressources" hidden></div>
+    <button id="alertbubble" type="button" hidden aria-label="Alertes"><span></span><b id="alertcount"></b></button>
+    <div id="alertlist" hidden></div>
+    <button id="marketbubble" type="button" hidden aria-label="Comptoir"><span></span><b id="marketcount"></b></button>
+    <div id="marketlist" hidden></div>
+    <div id="diplobox" hidden></div>
+    <div id="toasts" aria-live="polite"></div>
+    <div id="placebar" hidden></div>
+
+    <section id="panel" hidden><button class="close" type="button" data-act="close" aria-label="Fermer">✕</button><div id="panel-body"></div></section>
+
+    <nav id="tabs" aria-label="Menu principal">
+      <button class="tab" type="button" data-tab="build"><span>🔨</span><b>Construire</b><i class="badge" id="badge-build" hidden></i></button>
+      <button class="tab" type="button" data-tab="quests"><span>📜</span><b>Quêtes</b><i class="badge" id="badge-quests" hidden></i></button>
+      <button class="tab" type="button" data-tab="chantier"><span>🏗️</span><b>Chantier</b><i class="badge" id="badge-chantier" hidden>!</i></button>
+      <button class="tab" type="button" data-tab="shop"><span>🛍️</span><b>Boutique</b></button>
+    </nav>
+
+    <div id="tip" hidden><span id="tip-avatar"></span><p id="tip-text"></p><button id="tip-ok" class="primary small" type="button">OK</button></div>
+
+    <section id="modal" hidden><div class="mwrap"><button class="xbtn" id="modal-x" type="button" data-act="modal-close" aria-label="Fermer">✕</button><div id="modal-body"></div></div></section>
+
+    <div id="tuto" hidden>
+      <div id="tuto-veil"></div>
+      <div id="tuto-hole"></div>
+      <div id="tuto-hand" aria-hidden="true">👆</div>
+      <div id="tuto-panel" class="bottom">
+        <div class="who"><span id="tuto-avatar"></span><span><b id="tuto-name"></b><small id="tuto-role"></small></span></div>
+        <p id="tuto-text"></p>
+        <div class="row"><button id="tuto-next" class="primary small" type="button">Suivant</button></div>
+        <button id="tuto-skip" class="skip" type="button">Passer</button>
+      </div>
+    </div>
+
+    <div id="story" hidden>
+      <div class="story-box">
+        <div class="who"><span id="story-avatar"></span><span><b id="story-name"></b><small id="story-role"></small></span></div>
+        <small id="story-title"></small>
+        <p id="story-text"></p>
+        <div class="row"><button id="story-next" class="primary small" type="button">Suivant</button></div>
+      </div>
+    </div>
+
+    <div id="loading"><h1>Guardians of the Core</h1><p>Chargement… <span id="load-pct">0 %</span></p></div>
+  </main>
+
+  <dialog id="auth-modal">
+    <form id="auth-form" method="dialog">
+      <h2>Compte joueur</h2>
+      <p class="muted">Sauvegarde cloud pour jouer sur plusieurs appareils.</p>
+      <label>Email <input id="auth-email" type="email" name="email" required autocomplete="email" /></label>
+      <label>Mot de passe <input id="auth-password" type="password" name="password" required minlength="8" autocomplete="current-password" /></label>
+      <p id="auth-error" class="muted"></p>
+      <div class="row">
+        <button type="submit" value="signin" class="primary small">Se connecter</button>
+        <button type="submit" value="signup" class="secondary small">Créer un compte</button>
+        <button type="button" class="ghost small" data-close-auth>Annuler</button>
+      </div>
+      <p class="muted tiny" style="text-align:center;margin:8px 0 2px">— ou —</p>
+      <button type="button" id="auth-google" class="secondary small wide">🔑 Continuer avec Google</button>
+    </form>
+  </dialog>
+
+  <script type="importmap">{ "imports": { "three": "./vendor/three/three.module.min.js", "three/addons/": "./vendor/three/addons/", "@stackframe/js": "https://esm.sh/@stackframe/js@2.8.108" } }</script>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

@@ -8,3 +8,4 @@ worker/.dev.vars
 desktop.ini
 worker/.wrangler/
 assets/kenney_*/
+ancien/assets/kenney_*/

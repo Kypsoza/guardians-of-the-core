@@ -2,7 +2,7 @@
 // La partie vit dans IndexedDB : elle n'est jamais touchée ici.
 import { VERSION } from './core/data.js';
 
-const CACHES = 'gotc-v5-dev-'; // seulement les copies de la V5 : l'autre version du jeu partage la même adresse
+const CACHES = location.pathname.includes('/dev/') ? 'gotc-v5-dev-' : 'gotc-jeu-'; // les mêmes noms que dans sw.js : le jeu, sa version dev et l'ancien jeu partagent la même adresse
 
 /** Version publiée. Lève une erreur sans connexion. */
 export async function latest() {

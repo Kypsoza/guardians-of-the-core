@@ -1,6 +1,6 @@
 # Guardians of the Core V5 (version de développement)
 
-Nouvelle base du jeu selon le GDD V5.1. Ce dossier est autonome : il n'utilise aucun fichier du jeu actuel et peut être déplacé tel quel dans un autre dépôt.
+Nouvelle base du jeu selon le GDD V5.1. Ce dossier est autonome : il n'utilise aucun fichier de la racine ni de l'ancien jeu (`ancien/`) et peut être déplacé tel quel dans un autre dépôt.
 
 ## Lancer
 
@@ -51,7 +51,7 @@ Mode test (Paramètres, onglet Test) : huit villes toutes prêtes (`assets/tests
 
 Le joueur décide (version 9) : rien n'ouvre un menu ni ne pose un bâtiment à sa place. `src/ui/guide.js` donne la présentation en trois écrans puis une leçon par mécanique nouvelle (`LESSONS`, `WHEN`) ; `src/ui/advice.js` raconte la cause de chaque alerte (`signals`) et garde le remède pour le « ? » (`hint`) ; `prereqs` et `shortages` (goals.js) calculent les prérequis du chantier et les manques des usines ; `src/core/missions.js` contient les missions facultatives. `GOALS` ne sert plus qu'au joueur automatique.
 
-Les données du joueur utilisent leurs propres noms (`gotc5_`, base `gotc-v5`). La sauvegarde du jeu actuel n'est jamais ouverte ni modifiée : on regarde seulement si elle existe, pour offrir le cadeau de départ.
+Les données du joueur utilisent leurs propres noms (`gotc5_`, base `gotc-v5`). La sauvegarde de l'ancien jeu n'est jamais ouverte ni modifiée : on regarde seulement si elle existe, pour offrir le cadeau de départ.
 
 ## Contenus tiers
 
