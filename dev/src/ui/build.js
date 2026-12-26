@@ -41,7 +41,7 @@ function expoBox(S, b) {
 export function sheet(S, b) {
   const d = E.def(b); let h = ''; if (d.expo) return expoBox(S, b); if (d.item) return `<p>${t(`d_${b.type}`)}</p>`;
   if (farms(b)) h += `${b.plots.length ? `<p class="lockt good">${ic('ble')}${t('fields_line', { n: b.plots.length, p: pct(plotRich(S, b)) })}</p>` : `<div class="why warn"><p>${t('fields_none')}</p></div>`}${btn('fields', t('fields_btn'), { v: b.id, cls: `${b.far || b.plots.length >= PLOTS.full ? 'soft' : 'main'} wide`, icon: 'ble' })}`;
-  if (b.trees != null) h += `<p class="lockt good">${ic('tree')}${t('trees_line', { p: pct(woodRich(b.trees)) })}</p>`; const dig = digs(b.type) ? digOf(S, b) : 1;
+  if (b.trees != null) h += `<p class="lockt good">${ic('tree')}${t('trees_line', { p: pct(b.trees) })}</p>`; const dig = digs(b.type) ? digOf(S, b) : 1;
   if (dig < 0.985) h += `<div class="box dig"><b class="ih">${ic(Object.keys(d.out)[0])}<span>${t('dig_line', { p: pct(dig) })}</span></b>${bar(dig, dig < 0.6 ? 'warn' : '')}<small>${t('dig_help')}</small></div>`;
   if (b.dry) { const n = C.drillPrice(b); h += `<div class="box ask1"><b>${t('drill_dry')}</b><p>${t('drill_odds', { p: pct(C.drillOdds(S)) })}</p>${btn('drillagain', t('drill_again', { n: num(n) }), { v: b.id, cls: 'main', icon: 'credits', off: S.credits < n })}</div>`; }
   if (d.tank) { const top = E.capFor(S, 'gaz'); h += `<div class="box"><b class="ih">${ic('gaz')}<span>${t('tank_line', { n: num(Math.floor(S.stock.gaz)), m: num(top) })}</span></b>${bar(S.stock.gaz / Math.max(1, top))}</div>`; }
