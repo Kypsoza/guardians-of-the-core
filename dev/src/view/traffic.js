@@ -1,7 +1,7 @@
 // Transports et vie de la ville : modèles, voies, trains, trams, bus, avion, bateaux, vélos, oiseaux.
 // Purement décoratif : lit les lignes tracées par le joueur, ne change jamais un résultat du jeu.
 import { N, BUILDINGS } from '../core/data.js';
-import { key, inside, around, wideOf, riverEdge, shoreOf, railKinds } from '../core/world.js';
+import { key, inside, around, wideOf, tallOf, riverEdge, sideOf, railKinds } from '../core/world.js';
 import { linesOf } from '../core/transit.js';
 import { mapOf } from '../core/maps.js';
 import { Shape } from './geo.js';
@@ -87,7 +87,7 @@ export function createTraffic({ put, path, door }) {
   function refresh(state) {
     if (state !== S) { S = state; sign = ''; buses.length = 0; bikes.length = 0; plane = null; freighter = null; } const k = `${JSON.stringify(S.lines || [])}|${(S.rails || []).length}|${(S.trams || []).length}|${S.roads.length}|${S.buildings.length}`; if (k === sign) return; sign = k; const live = S.land ? [] : linesOf(S).filter((l) => l.on); trains = []; trams = []; const kinds = railKinds(S);
     for (const l of live) {
-      const set = new Set(l.cells); const spots = l.stops.map((id) => { const b = S.buildings.find((x) => x.id === id); return new Set(around(b.c, b.r, wideOf(b)).map(([c, r]) => key(c, r)).filter((q) => set.has(q))); });
+      const set = new Set(l.cells); const spots = l.stops.map((id) => { const b = S.buildings.find((x) => x.id === id); return new Set(around(b.c, b.r, wideOf(b), tallOf(b)).map(([c, r]) => key(c, r)).filter((q) => set.has(q))); });
       if (l.k === 'train') { const first = [...spots[0]]; let best = null; for (const q of spots.slice(1)) { const p = route(set, first[Math.floor(first.length / 2)], (n) => q.has(n)); if (p && (!best || p.length > best.length)) best = p; } if (best && best.length > 1) trains.push({ dark: best.map((q) => kinds.get(q) === 'tunnel'), p: best, t: 0, dir: 1, rest: 2 }); }
       else { const a = [...(spots[0] || [])][0]; if (a == null) continue; const p0 = route(set, a, null); const p = route(set, p0.at(-1), null); const n = Math.min(3, 1 + Math.floor(p.length / 14)); for (let i = 0; i < n; i += 1) trams.push({ p, t: ((i + 0.5) / n) * (p.length - 1), dir: i % 2 ? -1 : 1, rest: 0 }); }
     }
@@ -108,13 +108,13 @@ export function createTraffic({ put, path, door }) {
   }
   const ease = (x) => x * x * (3 - 2 * x);
   function sky(dt, now, live, calm, cam) {
-    const b = S.buildings.find((x) => x.type === 'aeroport' && !x.far && !x.paused && !x.susp); if (b) { plane ||= { t: 4 }; if (live) plane.t += dt; if (plane.t > 46) plane.t = 0; const t = plane.t; const x = b.c * T - HALF + 4 + 2.1; const z0 = b.r * T - HALF + 4; let z = 0; let y = 0.1; let show = true; if (t < 11) { const u = t / 11; z = -70 + 68 * (1 - (1 - u) ** 1.7); y = 0.1 + 17 * (1 - ease(Math.min(1, u / 0.93))); } else if (t < 14) z = -2 + ease((t - 11) / 3) * 0.8; else if (t < 24) z = -1.2; else if (t < 36) { const u = (t - 24) / 12; z = -1.2 + 80 * u * u; y = 0.1 + 19 * ease(Math.max(0, (u - 0.16) / 0.84)); } else show = false; if (show) { put('p/jet', x, y, z0 + z, 0, 0.85, 2); if (y < 6) put('p/shade', x, 0.17, z0 + z, 0, 2); } }
+    const b = S.buildings.find((x) => x.type === 'aeroport' && !x.far && !x.paused && !x.susp); if (b) { plane ||= { t: 4 }; if (live) plane.t += dt; if (plane.t > 46) plane.t = 0; const t = plane.t; const long = wideOf(b) > tallOf(b) ? 1 : tallOf(b) > wideOf(b) ? 2 : 0; const off = long ? 1.55 : 2.1; const x0 = b.c * T - HALF + wideOf(b); const z0 = b.r * T - HALF + tallOf(b); let z = 0; let y = 0.1; let show = true; if (t < 11) { const u = t / 11; z = -70 + 68 * (1 - (1 - u) ** 1.7); y = 0.1 + 17 * (1 - ease(Math.min(1, u / 0.93))); } else if (t < 14) z = -2 + ease((t - 11) / 3) * 0.8; else if (t < 24) z = -1.2; else if (t < 36) { const u = (t - 24) / 12; z = -1.2 + 80 * u * u; y = 0.1 + 19 * ease(Math.max(0, (u - 0.16) / 0.84)); } else show = false; if (show) { const [x, w, turn] = long === 1 ? [x0 + z, z0 + off, Math.PI / 2] : [x0 + off, z0 + z, 0]; put('p/jet', x, y, w, turn, 0.85, 2); if (y < 6) put('p/shade', x, 0.17, w, turn, 2); } }
     if (calm) return; const day = cam.d < 120; if (day) for (const g of birds) { if (live) g.a += dt * g.v; const cx = cam.x + Math.sin(now * 0.00005) * 8; put('p/gull', cx + Math.cos(g.a) * g.r * 1.6, g.h + Math.sin(now * 0.001 + g.r) * 0.4, cam.z + Math.sin(g.a) * g.r * 1.6, -g.a, 0.95, 8); }
     if (S.fest > S.time) for (let i = 0; i < 3; i += 1) put('p/balloon', cam.x - 9 + i * 8 + Math.sin(now * 0.0001 + i) * 3, 6 + i * 1.3 + Math.sin(now * 0.0006 + i * 2) * 0.5, cam.z - 8 + (i % 2) * 7, now * 0.0002, 1, 3);
   }
   function sea(dt, now, live) {
     const b = S.buildings.find((x) => x.type === 'port' && !x.far && !x.paused && !x.susp); const bob = (i) => -0.55 + Math.sin(now * 0.0014 + i) * 0.05; const isle = mapOf(S.seed) === 'ile' && !S.land;
-    if (b) { const side = shoreOf(S.seed, b.c, b.r, wideOf(b)) || 1; const x = b.c * T - HALF + 3 + side * 5.0; const z = b.r * T - HALF + 3; freighter ||= { t: 0 }; if (live) freighter.t += dt; if (freighter.t > 80) freighter.t = 0; const t = freighter.t; const far = isle ? 60 : 90; const u = t < 22 ? 1 - ease(t / 22) : t < 52 ? 0 : t < 74 ? -ease((t - 52) / 22) : 2; if (u < 2) { const pz = z + u * far; const r = Math.max(0, Math.min(N - 1, Math.floor((pz + HALF) / T))); const base = Math.floor(b.r + 1); const shift = isle ? side * Math.abs(u) * 26 : (riverEdge(S.seed, r) - riverEdge(S.seed, base)) * T; const turn = isle ? -Math.sign(u) * side * 0.42 * Math.min(1, Math.abs(u) * 6) : 0; put('p/ship', x + shift + side * 0.35, bob(0), pz, Math.PI + turn, 0.78, 2); } }
+    if (b) { const side = sideOf(S.seed, b); const x = b.c * T - HALF + wideOf(b) + side * (wideOf(b) > 3 ? 4.1 : 5.0); const z = b.r * T - HALF + tallOf(b); freighter ||= { t: 0 }; if (live) freighter.t += dt; if (freighter.t > 80) freighter.t = 0; const t = freighter.t; const far = isle ? 60 : 90; const u = t < 22 ? 1 - ease(t / 22) : t < 52 ? 0 : t < 74 ? -ease((t - 52) / 22) : 2; if (u < 2) { const pz = z + u * far; const r = Math.max(0, Math.min(N - 1, Math.floor((pz + HALF) / T))); const base = Math.floor(b.r + 1); const shift = isle ? side * Math.abs(u) * 26 : (riverEdge(S.seed, r) - riverEdge(S.seed, base)) * T; const turn = isle ? -Math.sign(u) * side * 0.42 * Math.min(1, Math.abs(u) * 6) : 0; put('p/ship', x + shift + side * 0.35, bob(0), pz, Math.PI + turn, 0.78, 2); } }
     if (isle) for (let i = 0; i < 5; i += 1) { const a = i * 1.26 + now * 0.000012 * (i % 2 ? 1 : -1); const R = HALF * (0.98 + (i % 3) * 0.12); put('p/sail', Math.cos(a) * R, bob(i), Math.sin(a) * R, -a + (i % 2 ? 0 : Math.PI), 1.1, 6); }
   }
   return {

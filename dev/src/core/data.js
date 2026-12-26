@@ -41,7 +41,7 @@ export const RES = {
   alliage: { rank: 1, price: 24, sale: 4, reserve: 8 },
   poutre: { rank: 2, price: 70, sale: 2, reserve: 4 },
   outils: { rank: 2, price: 36, sale: 4, reserve: 8 },
-  electronique: { size: 3, deep: 2, rank: 2, price: 55, sale: 4, reserve: 8 },
+  electronique: { rank: 2, price: 55, sale: 4, reserve: 8 },
   conducteur: { rank: 2, price: 80, sale: 1, reserve: 6 },
   helium: { rank: 2, price: 42, sale: 3, reserve: 8 }, // froid extrême des aimants
   pieces: { rank: 3, price: 110, sale: 2, reserve: 5 },
@@ -126,7 +126,7 @@ export const BUILDINGS = {
   outillage: { poll: 0.4, cat: 'industrie', from: 4, in: { acier: 4 }, out: { outils: 4 }, cost: 700, mats: { beton: 15, acier: 10 }, jobs: { t: 5 }, use: { entretien: 4, courant: 8, dechets: 3 }, upkeep: [14, 36] },
   mecanique: { size: 3, poll: 0.5, cat: 'industrie', from: 5, in: { acier: 4, outils: 2 }, out: { pieces: 2 }, cost: 1200, mats: { beton: 20, acier: 15, outils: 5 }, jobs: { i: 8 }, use: { entretien: 5, courant: 10, dechets: 3 }, upkeep: [24, 60] },
   verrerie: { poll: 0.6, cat: 'industrie', from: 5, in: { sable: 8, charbon: 2 }, out: { silicium: 4 }, cost: 900, mats: { beton: 20, acier: 10 }, jobs: { t: 6 }, use: { entretien: 4, courant: 14, eau: 4, dechets: 3 }, upkeep: [18, 44] },
-  electronique: { size: 3, cat: 'industrie', from: 5, in: { cuivre: 4, silicium: 4 }, out: { electronique: 4 }, cost: 1600, mats: { beton: 20, outils: 10 }, jobs: { i: 10 }, use: { entretien: 4, courant: 12, eau: 4, dechets: 3 }, upkeep: [30, 70] },
+  electronique: { size: 3, deep: 2, cat: 'industrie', from: 5, in: { cuivre: 4, silicium: 4 }, out: { electronique: 4 }, cost: 1600, mats: { beton: 20, outils: 10 }, jobs: { i: 10 }, use: { entretien: 4, courant: 12, eau: 4, dechets: 3 }, upkeep: [30, 70] },
   fonderie: { size: 3, poll: 0.9, cat: 'industrie', from: 5, in: { fer: 4, charbon: 4 }, out: { alliage: 4 }, cost: 1300, mats: { beton: 25, acier: 15 }, jobs: { t: 8 }, use: { entretien: 5, courant: 14, eau: 4, dechets: 5 }, upkeep: [24, 70] },
   usine_alu: { size: 4, deep: 2, poll: 0.7, cat: 'industrie', from: 5, in: { bauxite: 8 }, out: { aluminium: 4 }, cost: 1500, mats: { beton: 30, acier: 15 }, jobs: { t: 6 }, use: { entretien: 4, courant: 28, eau: 4, dechets: 4 }, upkeep: [22, 44] },
   plasturgie: { poll: 0.2, cat: 'industrie', from: 5, in: { fibres: 5 }, out: { plastique: 4 }, cost: 900, mats: { beton: 20, outils: 5 }, jobs: { o: 5 }, use: { entretien: 3, courant: 6, eau: 3, dechets: 2 }, upkeep: [10, 22] },
