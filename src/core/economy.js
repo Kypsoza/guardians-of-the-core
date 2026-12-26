@@ -8,7 +8,7 @@ import {
   JOBS, WANTS, SHIP, BUY_RATE, MERCHANT, LANDS, PROGRAMS, EVENTS, EVENT, SCIENTISTS, stageAt, DIRECTOR_KEEPS, LAND_TAX,
 } from './data.js';
 import { growTown, canClimb } from './town.js';
-import { ringRoads, richAt, wideOf, tallOf, sizeOf, farms, plotRich, treesAt, woodRich } from './world.js';
+import { richAt, wideOf, tallOf, sizeOf, farms, plotRich, treesAt, woodRich } from './world.js';
 import { digOf, cyclePerks, cycles, cyclesWait } from './cycles.js';
 import { gains, outOf, spec, EXTRA, EXTRA_RATE } from './levels.js';
 import { dispatch, storageOf, sourceNow, sourceMean, homeCurve, hourOf, windOf, sunAt, powerPrice, lineCap, groupOf, newGrid, GROUPS, SELL_PART, LOSS } from './power.js';
@@ -434,7 +434,7 @@ export function step(S, dt = 1, opts = {}) {
     if ((S.hold || 0) < st.hold) { S.flow = F; if (meets(S, st).every((c) => c.ok)) { const quick = st.ch === 'demontage' ? (robotsOn(S) ? ROBOTS.speed : 1) * pilotGain(S) * paceNow(S) : 1; S.hold = Math.min(st.hold, (S.hold || 0) + dt * quick * (placeOf(S, st) === S ? 1 : 2)); if (st.ch === 'demontage') wasteStep(S, st.id, dt * quick, (r) => capFor(S, r) - S.stock[r]); } }
     if (S.hold >= st.hold && Object.keys(st.need).every((r) => stageLeft(S, r) < 1e-6)) { S.done.push(st.id); S.project = null; S.site = {}; S.hold = 0; S.credits += st.credits; S.pr += st.pr; S.perk = perksOf(S); push(ev, 'projet', { id: st.id, credits: st.credits, pr: st.pr }); note(S, 'projet', st.id); }
   } else if (S.prep != null) {
-    if (st && Object.keys(st.need).every((r) => stageLeft(S, r) < 1e-6)) { if (st.id === 'acces') { S.roads = [...new Set([...S.roads, ...ringRoads()])]; relink(S); } S.site = {}; S.paid = false; if (S.prep + 1 < PREP.length) S.prep += 1; else { delete S.prep; delete S.paid; } push(ev, 'travaux', { id: st.id }); }
+    if (st && Object.keys(st.need).every((r) => stageLeft(S, r) < 1e-6)) { S.site = {}; S.paid = false; if (S.prep + 1 < PREP.length) S.prep += 1; else { delete S.prep; delete S.paid; } push(ev, 'travaux', { id: st.id }); }
   } else if (st && Object.keys(st.need).every((r) => stageLeft(S, r) < 1e-6) && serviceReady(S, st)) {
     S.stage += 1; S.site = {}; S.credits += st.credits; S.pr += st.pr; push(ev, 'jalon', { id: st.id, credits: st.credits, pr: st.pr }); note(S, 'jalon', st.id); openIter(S);
   }
