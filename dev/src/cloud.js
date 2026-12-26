@@ -40,7 +40,7 @@ export function createCloud({ store = Store, get = Store.prefs.get, set = Store.
   function disconnect() { Object.assign(mem, { on: false, token: '', until: 0, box: '', last: {}, at: 0 }); keep(); tell({ on: false, busy: false, paused: false, err: '', at: 0 }); }
   async function token(signal, fresh = false) {
     if (!fresh && mem.token && now() < mem.until) return mem.token; if (!mem.box) throw oops('expire'); if (signal?.aborted) throw oops('reseau');
-    accept(await post('/renew', { box: mem.box })); return mem.token;
+    const r = await post('/renew', { box: mem.box }); if (!mem.on) throw oops('expire'); accept(r); return mem.token; // déconnecté pendant l'attente : on n'y revient pas
   }
 
   // --- Google Drive
@@ -53,7 +53,7 @@ export function createCloud({ store = Store, get = Store.prefs.get, set = Store.
     const body = JSON.stringify(env); let r;
     if (file) r = await call(`${UPLOAD}/${file.id}?uploadType=media&fields=id,md5Checksum`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body }, signal);
     else { const cut = 'gotc5partie'; r = await call(`${UPLOAD}?uploadType=multipart&fields=id,md5Checksum`, { method: 'POST', headers: { 'Content-Type': `multipart/related; boundary=${cut}` }, body: `--${cut}\r\nContent-Type: application/json\r\n\r\n${JSON.stringify({ name: `${key}.json`, parents: ['appDataFolder'] })}\r\n--${cut}\r\nContent-Type: application/json\r\n\r\n${body}\r\n--${cut}--` }, signal); }
-    mem.last[key] = { md5: (await r.json()).md5Checksum, sum: env.sum };
+    const { md5Checksum } = await r.json(); if (mem.on) mem.last[key] = { md5: md5Checksum, sum: env.sum };
   }
   async function pull(key, env, md5, signal) { if (signal?.aborted) throw oops('reseau'); beforePull(key); const r = await store.write(key, env); if (r.error) throw oops('place'); mem.last[key] = { md5, sum: env.sum }; }
   async function one(key, file, signal) {
@@ -67,7 +67,7 @@ export function createCloud({ store = Store, get = Store.prefs.get, set = Store.
   /** Synchronise ces parties. Renvoie ce qui a été fait pour chacune ; [] si la connexion manque. */
   const sync = (keys, signal) => alone(async () => {
     if (!mem.on) return []; tell({ busy: true, err: '' }); const out = [];
-    try { const all = await files(signal); for (const k of keys) out.push(await one(k, all[k], signal)); mem.at = now(); keep(); tell({ busy: false, paused: false, at: mem.at }); } catch (e) { keep(); tell({ busy: false, paused: e.code === 'expire', err: e.code === 'expire' ? '' : e.code || 'reseau' }); }
+    try { const all = await files(signal); for (const k of keys) { if (!mem.on) return out; out.push(await one(k, all[k], signal)); } if (!mem.on) return out; mem.at = now(); keep(); tell({ busy: false, paused: false, at: mem.at }); } catch (e) { if (!mem.on) return out; keep(); tell({ busy: false, paused: e.code === 'expire', err: e.code === 'expire' ? '' : e.code || 'reseau' }); }
     return out;
   });
   /** Deux parties ont avancé chacune de leur côté : le joueur a choisi celle qu'il garde. L'autre reste dans la copie précédente de l'appareil. */

@@ -310,6 +310,8 @@ function game(k) {
 }
 /** Un jeu lancé pour lui-même, sans récompense au choix. */
 function play2(k, more, done) { modalOpen = true; $('modal').hidden = true; music.volume(prefs.mus * 0.5); const out = () => { music.volume(prefs.mus); modalOpen = false; }; openGame(k, { box: $('arcade'), more, sound: (n) => play(n, 0.35), quit: () => { out(); hud(); draw(true); }, done(stars) { out(); done(stars); } }); }
+/** Gestes à confirmer d'un deuxième toucher : tout autre geste annule la demande. */
+const CONFIRM = ['demolish', 'newgame', 'restore', 'dismantle', 'bookclear', 'sellship', 'law', 'switch', 'leave', 'dropdeal', 'g-out'];
 /** Ce que la fin d'un projet permet de bâtir, à annoncer une fois. */
 const opened = (id) => { const k = Object.keys(BUILDINGS).find((x) => BUILDINGS[x].after === id && id.startsWith('d_')); return k ? ` ${t('pl_new', { x: t(k) })}` : ''; };
 /** Tir de plasma piloté par le joueur : plus l'expérience est osée, plus le plasma se débat. */
@@ -327,7 +329,7 @@ function select(id) { const b = C.find(S, id); if (!b) return; const from = ui.p
 
 const after = (r, sound = 'ok') => { if (r.error) return fail(r); play(sound); dirty = true; settle(); view.sync(); prepare(); hud(); draw(true); return true; };
 function act(a, v, w, el) {
-  if (!['tip', 'sign', 'guide-ok', 'tour-skip'].includes(a)) P.tip.on = ''; if (a !== 'demolish' && !['newgame', 'restore', 'dismantle', 'bookclear', 'sellship', 'law', 'switch'].includes(a)) ui.sure = ''; if (ui.road && !['pen', 'undo', 'endroad', 'roads', 'quarter', 'drop', 'speed', 'turn', 'guide-ok', 'tour-skip', 'sign', 'tip', 'see'].includes(a)) endRoad();
+  if (!['tip', 'sign', 'guide-ok', 'tour-skip'].includes(a)) P.tip.on = ''; if (!CONFIRM.includes(a)) ui.sure = ''; if (ui.road && !['pen', 'undo', 'endroad', 'roads', 'quarter', 'drop', 'speed', 'turn', 'guide-ok', 'tour-skip', 'sign', 'tip', 'see'].includes(a)) endRoad();
   switch (a) {
     case 'tab': ui.hint = ''; if (ui.panel?.k === v || (v === 'manage' && ui.panel?.k === 'manage')) { closePanel(); break; } if (v === 'site') ui.site = R.stage >= STAGES.length && !R.done.includes('releve') && (!R.project || PROJECTS[R.project].ch === 'demontage') && C.chapterLock(R, 'projets') ? 'iter' : 'etape'; openPanel({ k: v }); if (v === 'site') view.lookSite(44); play('click', 0.3); break;
     case 'open': if (v === 'commandes') v = 'commerce'; if (v === 'chantier') return act('tab', 'site'); if (v === 'pays') return act('pays'); if (v === 'recherche') return act('tab', 'research'); ui.page = v; openPanel({ k: 'manage' }); break;
@@ -424,7 +426,7 @@ function act(a, v, w, el) {
     case 'trial': change(() => use(TRIALS[v].make())); break; case 'campaign': closeModal(); change(campaign); break;
     case 'kohello': hello(); break; case 'newgame': if (ui.sure !== 'new') { ui.sure = 'new'; draw(true); break; } hello(); break; case 'begin': { const mode = el?.dataset.m || 'normal'; if (!Store.prefs.get('vet')) { begin({ mode }); break; } ui.fresh = { mode }; play('click', 0.3); modal(Around.mapModal()); break; } case 'gift': closeModal(); hud(); break; case 'seepower': closeModal(); act('open', 'courant'); break; case 'seenews': closeModal(); act('open', 'services'); break; case 'closemodal': nextPlace = 0; closeModal(); break;
     case 'myplace': { const n = +v; if (R.slot === 'campagne' && n === place) break; play('click', 0.3); change(async () => { const r = await openSlot(placeKey(n)); if (r) { goPlace(n); use(r.st, { seen: r.env.seen, sum: r.env.sum }); if (R.flags.tuto !== 99) intro(0); } else { nextPlace = n; hello(); } }); break; }
-    case 'g-in': cloud.connect().then((ok) => { if (ok) { warned = false; play('done', 0.4); const before = R; syncNow().then(() => { if (modalOpen && R === before && R.time < 60) toast(t('google_none')); }); } else if (cloud.state.err && ui.panel?.k !== 'settings') toast(t(`gx_${cloud.state.err}`), 'bad'); }); break; case 'g-sync': syncNow(); break; case 'g-out': if (ui.sure !== 'gout') { ui.sure = 'gout'; draw(true); break; } ui.sure = ''; cloud.disconnect(); break;
+    case 'g-in': cloud.connect().then((ok) => { if (ok) { warned = false; play('done', 0.4); const before = R; syncNow().then(() => { if (modalOpen && R === before && R.time < 60) toast(t('google_none')); }); } else if (cloud.state.err && ui.panel?.k !== 'settings') toast(t(`gx_${cloud.state.err}`), 'bad'); }); break; case 'g-sync': syncNow(); break; case 'g-out': if (ui.sure !== 'gout') { ui.sure = 'gout'; draw(true); break; } ui.sure = ''; cloud.disconnect(); toast(t('google_bye'), 'good'); break;
     case 'g-keep': { const ask = ui.ask; ui.ask = null; closeModal(); if (ask) cloud.resolve(ask, v).then(async (ok) => { if (ok && v === 'remote') await settleCloud([{ ...ask, did: 'pull' }]); else if (ok) meta.seen = { ...ask.remote.seen, ...meta.seen }; readPlaces(); }); break; } default:
   }
 }
