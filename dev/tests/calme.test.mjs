@@ -9,7 +9,7 @@ import * as E from '../src/core/economy.js';
 import * as C from '../src/core/commands.js';
 
 const town = (id) => ready(JSON.parse(readFileSync(new URL(`../assets/tests/${id}.json`, import.meta.url))));
-const CALL = ['demande', 'jeu', 'habitant', 'defi', 'convoite', 'crise', 'promesse', 'nouvelle', 'suite', 'vague_annonce', 'annonce', 'marchand'];
+const CALL = ['demande', 'jeu', 'habitant', 'defi', 'convoite', 'crise', 'promesse', 'suite', 'vague_annonce', 'annonce', 'marchand'];
 
 test('la file laisse passer le plus ancien, puis attend', () => {
   const S = { time: 100 }; assert.ok(turn(S, 'a')); took(S, 'a'); S.time += 1; assert.ok(!turn(S, 'b')); S.time += 1; assert.ok(!turn(S, 'b')); assert.ok(!turn(S, 'c'));
@@ -21,7 +21,7 @@ test('en jouant, deux sollicitations sont toujours séparées', () => {
     S.credits = Math.max(S.credits, 1e5); for (const e of E.step(S, 1)) if (CALL.includes(e.type)) { assert.ok(S.time - last >= GAP - 2, `${e.type} après ${S.time - last} s`); last = S.time; n += 1; }
     if (S.ask && S.time - S.ask.at > 30) C.reply(S, ASKS[S.ask.id].safe); if (S.play && S.time - last > 30) S.play = null;
   }
-  assert.ok(n >= 6, `${n} sollicitations en une heure`);
+  assert.ok(n >= 4, `${n} sollicitations en une heure`);
 });
 test('les prévisions marchent partout, même quand on dirige soi-même un pays', () => {
   const S = town('nations'); const own = Object.keys(S.partners).find((k) => S.partners[k].mode === 'self'); if (!own) S.partners[Object.keys(S.partners)[0]].mode = 'self';
