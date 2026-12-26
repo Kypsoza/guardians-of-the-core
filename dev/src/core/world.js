@@ -276,6 +276,8 @@ export function suggest(S, type, c0 = OFF + 11, r0 = OFF + 17, ignoreId = 0, siz
 }
 /** Manque de bonne terre libre autour d'une ferme : 0 quand la pleine récolte y tient. */
 function roomy(S, c, r, w, h, occ, roads) { const f = field(S.seed, 'champ'); let n = 0; for (let y = Math.max(0, r - 2); y < Math.min(N, r + h + 2); y += 1) for (let x = Math.max(0, c - 2); x < Math.min(N, c + w + 2); x += 1) { const k = key(x, y); if (f[k] && !occ.has(k) && !roads.has(k) && mine(S, x, y) && !inSite(S, x, y) && !(x >= c && x < c + w && y >= r && y < r + h)) n += f[k]; } return Math.max(0, 1.5 - n / 16) * 5; }
+/** Une ferme sans route garde toujours un passage pour la sienne : ces champs le ferment-ils ? */
+export const shuts = (S, b, occ) => !!b.far && !connection(S, b.c, b.r, occ, wideOf(b), tallOf(b));
 /** Champs proposés autour d'une ferme : les plus riches d'abord, sans jamais fermer l'accès. Sert aux essais et au joueur automatique. */
 export function bestPlots(S, b) {
   const occ = occupancy(S); const set = new Set(b.plots || []); const f = field(S.seed, 'champ'); let sum = [...set].reduce((n, k) => n + f[k], 0);

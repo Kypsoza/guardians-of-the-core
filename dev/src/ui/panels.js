@@ -154,7 +154,7 @@ export function buildingPanel(S, id, ui) {
   if (b.trip) h += `<div class="why warn big"><p>${t('c_trip')}</p></div><div class="acts">${btn('repair', `${t('repair')} · ${num(REPAIR.cost)}`, { v: id, cls: 'main', icon: 'entretien', off: !!C.canPay(S, REPAIR.cost, REPAIR.mats).error })}</div><p class="meta">${Object.entries(REPAIR.mats).map(([r, q]) => `<span class="${S.stock[r] < q ? 'neg' : ''}">${ic(r)}${q}</span>`).join('')}</p>`;
   if (b.hurt) h += `<div class="why warn"><p>${t('c_hurt', { x: fmtTime(Math.max(60, b.hurt - S.time)) })}</p></div><div class="acts">${btn('natheal', t('jp_heal'), { cls: 'main', icon: 'entretien' })}</div>`; if (b.firm) h += `<p class="lockt good">${ic('check')}${t('firm_ok')}</p>`;
   if (b.old) h += `<div class="box spec new"><b>${t('old_t')}</b><p>${t('c_old', { n: num(Math.ceil((b.free || 0) / 60)) })}</p>${Object.entries(OLD_FUELS).map(([k, r]) => `<div class="way"><b>${ic(r)}${t(k)}</b><p>${t('old_have', { a: num(Math.floor(S.stock[r])), b: flowOf(F.r[r].made) })}</p>${btn('fuel', t('sp_go'), { v: id, w: k, cls: 'main small', icon: 'check' })}</div>`).join('')}</div>`;
-  if (b.far) { h += causeRows(S, b, f); acts.push(btn('roads', t('road_go'), { v: id, cls: 'main', icon: 'route' })); }
+  if (b.far) { h += causeRows(S, b, f); if (b.plots) h += sheet(S, b); acts.push(btn('roads', t('road_go'), { v: id, cls: 'main', icon: 'route' })); }
   else if (d.homes) h += housePanel(S, b); else if (d.expo || d.item) h += sheet(S, b);
   else {
     h += sheet(S, b);

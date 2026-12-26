@@ -10,7 +10,7 @@ import { moved, slide, freeLevel } from './market.js';
 import * as Cy from './cycles.js';
 import { natOf, natDone } from './nations.js';
 import { BUILDINGS, BUY_FACTOR, RES, RES_KEYS, MODES, MONEY, newTax, SHIP, TECHS, ORDERS, EMPTY, MAX_LEVEL, homeMats, LEVEL_CAP, SCRAP, SIZE, OFF, N, LANDS, LAND_KEYS, PROGRAMS, PROGRAMS_FROM, CHALLENGES, CHALLENGE_PAY, PREP, levelPrice, levelMats, branchOf, programPrice, zonePrice } from './data.js';
-import { rng, startRoads, placeError, connection, suggest, network, linked, fixedRoad, roadError, occupancy, footprint, key, zoneOpen, sizeOf, deepOf, wideOf, tallOf, areaOf, fitTurn, gapOf, farms, plotError, bestPlots, treesAt, woodRich, PLOTS } from './world.js';
+import { rng, startRoads, placeError, connection, suggest, network, linked, fixedRoad, roadError, occupancy, footprint, key, zoneOpen, sizeOf, deepOf, wideOf, tallOf, areaOf, fitTurn, gapOf, farms, plotError, shuts, bestPlots, treesAt, woodRich, PLOTS } from './world.js';
 import { levelCost, choices, worthOf, GROUP, SPEC_AT } from './levels.js';
 import { newGrid, linePrice, LINE, GROUPS } from './power.js';
 import { mapOf, byThePort, seedFor, BOONS } from './maps.js';
@@ -147,7 +147,7 @@ export function pave(S, b) { const p = connection(S, b.c, b.r, undefined, wideOf
 /** Sème (on) ou laisse en friche des cases autour d'une ferme. Gratuit. Une case isolée de sa ferme retourne à l'herbe. */
 export function editPlots(S, id, cells, on = true, keepUndo = false) {
   const b = find(S, id); if (!b || !farms(b)) return err('type'); const before = b.plots || []; const set = new Set(before); const occ = occupancy(S); let n = 0; let why = null;
-  for (const [c, r] of cells) { const k = key(c, r); if (!on) { if (set.delete(k)) n += 1; continue; } if (set.has(k)) continue; if (set.size >= PLOTS.max) { why ||= 'champ_plein'; break; } const e = plotError(S, b, c, r, occ, set); if (e) { why ||= e; continue; } set.add(k); occ.set(k, b.id); n += 1; }
+  for (const [c, r] of cells) { const k = key(c, r); if (!on) { if (set.delete(k)) n += 1; continue; } if (set.has(k)) continue; if (set.size >= PLOTS.max) { why ||= 'champ_plein'; break; } const e = plotError(S, b, c, r, occ, set); if (e) { why ||= e; continue; } occ.set(k, b.id); if (shuts(S, b, occ)) { occ.delete(k); why ||= 'champ_passage'; continue; } set.add(k); n += 1; }
   if (!n) return why ? err('place', { why }) : { ok: true, n: 0 };
   if (!on) { const net = new Set(); const ring = new Set(); for (let i = 0; i < wideOf(b); i += 1) for (const [x, y] of [[b.c + i, b.r - 1], [b.c + i, b.r + tallOf(b)]]) ring.add(key(x, y)); for (let i = 0; i < tallOf(b); i += 1) for (const [x, y] of [[b.c - 1, b.r + i], [b.c + wideOf(b), b.r + i]]) ring.add(key(x, y)); const q = [...ring].filter((k) => set.has(k)); while (q.length) { const k = q.pop(); if (net.has(k)) continue; net.add(k); for (const m of [k - 1, k + 1, k - N, k + N]) if (set.has(m) && !net.has(m)) q.push(m); } for (const k of set) if (!net.has(k)) set.delete(k); }
   b.plots = [...set]; if (!keepUndo) S.undo = { farm: id, plots: before }; relink(S); S.flow = compute(S); return { ok: true, n, why };

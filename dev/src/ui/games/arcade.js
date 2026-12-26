@@ -19,7 +19,7 @@ export function openGame(id, { box, sound, done, quit, rand = Math.random, more 
   cv.onpointerdown = (e) => { e.preventDefault(); cv.setPointerCapture?.(e.pointerId); if (on()) G.down?.(...at(e)); }; cv.onpointermove = (e) => { if (on() && (e.buttons || e.pointerType === 'touch')) for (const q of e.getCoalescedEvents?.() || [e]) if (on()) G.move?.(...at(q)); }; cv.onpointerup = cv.onpointercancel = () => G.up?.();
   function close() { cancelAnimationFrame(raf); removeEventListener('resize', size); box.hidden = true; box.innerHTML = ''; } box.querySelector('button').onclick = () => { if (over) return; over = true; close(); quit(); };
   function frame(now) {
-    raf = requestAnimationFrame(frame); const dt = Math.min(0.05, (now - prev) / 1000 || 0); prev = now; if (wait > 0) wait -= dt; else if (!over) { G.tick(dt); left -= dt; if (left <= 0) end(G.late()); } bar.style.width = `${Math.max(0, (left / G.time) * 100)}%`; bar.classList.toggle('low', left < 8);
+    raf = requestAnimationFrame(frame); const dt = Math.max(0, Math.min(0.05, (now - prev) / 1000 || 0)); prev = now; if (wait > 0) wait -= dt; else if (!over) { G.tick(dt); left -= dt; if (left <= 0) end(G.late()); } bar.style.width = `${Math.max(0, (left / G.time) * 100)}%`; bar.classList.toggle('low', left < 8);
     g.setTransform(k, 0, 0, k, 0, 0); g.save(); g.globalAlpha = 1; G.draw(g); g.restore(); if (wait > 0) { g.fillStyle = '#12284a90'; g.fillRect(0, 0, W, H); g.font = '900 110px Nunito, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff'; g.fillText(String(Math.ceil(wait)), W / 2, H / 2); }
   }
   raf = requestAnimationFrame(frame); return { game: G, close, W, H, skip() { wait = 0; } };
