@@ -268,7 +268,7 @@ function tell(ev) {
 const notes = []; // fenêtres qui attendent que le joueur ait fini son geste
 function tellLife(e) {
   const k = e.type; const show = (fn) => [t('show'), fn]; const market = show(() => act('open', 'commerce')); const council = show(() => act('open', 'conseil')); const at = show(() => { if (S.land) visit(''); select(e.id); });
-  if (k === 'gisement') toast(t('m_gisement', { x: t(e.building) }), '', at); else if (k === 'nouvelle') { play('click', 0.35); toast(t(`nw_${e.id}`), e.up ? 'good' : '', market); }
+  if (k === 'gisement') toast(t('m_gisement', { x: t(e.building) }), '', at); 
   else if (k === 'vague_annonce') { play('ok', 0.4); toast(t(`m_vague_${e.k}`), '', market); } else if (k === 'vague') toast(t(`wv_on_${e.k}`), e.k === 'essor' ? 'good' : 'bad', market); else if (k === 'vague_fin') toast(t('wv_end'));
   else if (k === 'promesse') { play('ok', 0.4); toast(t('vw_ask', { x: t(e.who).split(',')[0], y: t(`lw_${e.k}`) }), '', show(() => act('pleaopen'))); } else if (k === 'promesse_tenue' || k === 'promesse_rompue') { play(k === 'promesse_tenue' ? 'done' : 'error', 0.4); toast(t(`m_${k}`, { x: t(e.who).split(',')[0] }), k === 'promesse_tenue' ? 'good' : 'bad', council); }
   else if (k === 'election_bientot') { play('ok', 0.4); toast(t('el_soon'), '', council); } else if (k === 'election') notes.push({ html: () => Pol.electionModal(e), good: e.ok }); else if (k === 'journal') toast(t('m_journal'), '', show(() => act('paper')));

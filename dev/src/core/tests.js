@@ -27,7 +27,7 @@ const due = (o, k) => (S) => { o(S)[k] = S.time; }; const own = (S) => S; const 
 export const CALLS = {
   choix: [(S) => S.stage >= 1, turns(0), 'moment'], jeu: [(S) => S.stage >= 1, (S) => { turns(1)(S); S.played = []; }, 'moment'], habitant: [(S) => S.stage >= 1, (S) => { turns(2)(S); S.nextFolk = S.time; for (const f of Object.values(S.folk || {})) f.done = S.time - 1e6; }, 'moment'],
   chat: [(S) => S.stage >= 1, (S) => { S.cat = { n: Math.floor(S.time) % 997, end: S.time + 240 }; }], marchand: [(S) => S.stage >= MERCHANT.from && E.tradeOpen(S), (S) => { S.merchant = null; S.nextShop = S.time; }, 'marchand'],
-  prix: [(S) => S.stage >= 2, (S) => { S.wire = null; S.wave = null; S.nextNews = S.time; }, 'nouvelle'], vague: [(S) => S.stage >= WAVE.from, (S) => { S.wave = null; S.nextWave = S.time; }, 'vague'],
+  prix: [(S) => S.stage >= 2, (S) => { S.wire = null; S.wave = null; S.nextNews = S.time; }], vague: [(S) => S.stage >= WAVE.from, (S) => { S.wave = null; S.nextWave = S.time; }, 'vague'],
   promesse: [lawsOpen, (S) => { S.vow = null; S.plea = null; S.nextPlea = S.time; }, 'promesse'], election: [(S) => lawsOpen(S) && S.stage >= POLL.from, (S) => { S.poll = { at: S.time + 5, said: true }; }],
   defi: [mayorsOn, (S) => { box(S).race = null; due(box, 'nextRace')(S); }, 'defi'], crise: [mayorsOn, (S) => { box(S).crisis = null; due(box, 'nextCrisis')(S); }, 'crise'], evenement: [(S) => S.stage >= EVENT.from, (S) => { S.event = null; due(own, 'nextEv')(S); }, 'saison'],
   expo: [(S) => S.stage >= 2, (S) => { S.deals ??= { run: null, trust: {}, done: {}, rest: {}, gifts: [] }; S.deals.done.expo = (S.deals.done.expo || 0) + 1; }],

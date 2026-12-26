@@ -1,6 +1,6 @@
 // Une sollicitation à la fois : tout ce qui interpelle le joueur passe par la même file d'attente.
 // Chaque système garde son propre rythme ; quand il est prêt, il attend son tour ici. Le plus ancien passe d'abord.
-export const GAP = 300; // secondes de calme après chaque sollicitation
+export const GAP = 600; // secondes de calme après chaque sollicitation
 const FRESH = 3; // un système qui ne demande plus depuis trois secondes quitte la file
 
 /** Est-ce le tour de `kind` ? À appeler à chaque pas tant que le système a quelque chose à dire. */
