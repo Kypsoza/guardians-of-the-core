@@ -6,7 +6,7 @@ import { kindAt as hoodStyle } from '../core/gaps.js';
 import { CELL_MAX } from '../core/shots.js';
 import * as THREE from 'three';
 import { N, SITE, FERTILE, BUILDINGS, STAGES, stageAt, PREP, OFF, ZONE, LANDS } from '../core/data.js';
-import { terrain, field, soilOf, key, inside, placeError, occupancy, around, roadError, railError, railKinds, mine, owns, zoneAt, zoneBox, zoneOpen, riverEdge, ZONES, wideOf, tallOf, areaOf, sideOf, network, PLOTS } from '../core/world.js';
+import { inSite, STRIP, terrain, field, soilOf, key, inside, placeError, occupancy, around, roadError, railError, railKinds, mine, owns, zoneAt, zoneBox, zoneOpen, riverEdge, ZONES, wideOf, tallOf, areaOf, sideOf, network, PLOTS } from '../core/world.js';
 import { access, cellsOf } from '../core/town.js';
 import { layerCells, trailCells } from '../core/layers.js';
 import { airOf, awaited } from '../core/economy.js';
@@ -148,7 +148,7 @@ export function createScene(host, models, hooks = {}) {
       const near = [[c, r], [c - 1, r], [c, r - 1], [c - 1, r - 1]].map(([x, y]) => kindAt(x, y)); const wet = near.filter((k) => k === 'eau').length; const jx = !inside(c, r) || wet ? hash(c, r, 3) * 0.7 - 0.35 : 0;
       const h = wet === 4 ? -1.5 : wet ? -0.12 : hill(c, r); pos.push(wx(c) + jx * T * 0.5, h, wx(r) + jx * 0.6);
       cc.setRGB(0, 0, 0); for (const k of near) { const q = hue[k] || hue.herbe; cc.r += q.r / 4; cc.g += q.g / 4; cc.b += q.b / 4; }
-      if (vague() && c >= SITE.c && r >= SITE.r && c <= SITE.c + SITE.size && r <= SITE.r + SITE.size) cc.lerp(c2.set(0xc9a468), 0.25 + noise(c / 1.7, r / 1.7, 8) * 0.7); // terre sèche du terrain vague
+      if (vague() && c >= SITE.c - 1 && r >= SITE.r && c <= SITE.c + SITE.size + 1 && r <= SITE.r + SITE.size + 1) cc.lerp(c2.set(0xc9a468), 0.6 + noise(c / 1.7, r / 1.7, 8) * 0.4); // terre sèche du terrain vague
       if (wet) cc.set(0xf0e4c6); const v = 0.9 + noise(c / 2.6, r / 2.6, 5) * 0.2 - (h > 3 ? 0.05 : 0); if (rocky) { const snow = h + noise(c, r, 6); if (h > 2.6 || (h > 0.5 && inside(c, r))) cc.lerp(c2.set(0x98a1ad), Math.min(1, h / 3)); if (snow > (inside(c, r) ? 4.1 : 7.4)) cc.lerp(c2.set(0xffffff), 0.92); } else if (h > 6.2) cc.lerp(c2.set(0xe9dcbc), 0.75); const own = [[c, r], [c - 1, r], [c, r - 1], [c - 1, r - 1]].filter(([x, y]) => mine(S, x, y)).length; if (own < 4) cc.lerp(c2.set(0x5f7f74), (inside(c, r) ? 0.42 : 0.55) * (1 - own / 4)); // hors de la ville, le sol s'éteint
       col.push(cc.r * v, cc.g * v, cc.b * v * 0.98);
     }
@@ -212,7 +212,7 @@ export function createScene(host, models, hooks = {}) {
   function drawDecor() {
     const dry = place0() === 'desert'; const TALL = S.land === 'usa' || dry ? 'p/cactus' : S.land === 'japon' || S.land === 'coree' ? 'p/cherry' : 'p/cypress';
     const list = []; const occ = occupancy(S); const roads = new Set(S.roads); const land = terrain(S.seed); if (ghost) for (let y = 0; y < ghost.h; y += 1) for (let x = 0; x < ghost.w; x += 1) occ.set(key(ghost.c + x, ghost.r + y), -1);
-    const busy = (c, r) => !inside(c, r) || occ.has(key(c, r)) || roads.has(key(c, r)) || (!vague() && c >= SITE.c - 0 && r >= SITE.r && c < SITE.c + SITE.size && r < SITE.r + SITE.size);
+    const busy = (c, r) => !inside(c, r) || occ.has(key(c, r)) || roads.has(key(c, r)) || (!vague() && inSite(S, c, r));
     const [x0, z0, x1, z1] = bounds.map((v) => (v + HALF) / T); const beyond = (c, r) => c < x0 - 14 || r < z0 - 14 || c > x1 + 14 || r > z1 + 14; // trop loin de la ville : rien à dessiner
     const put = (m, c, r, o, j = 0.45) => list.push([m, mid(c) + (hash(c, r, 1) - 0.5) * 2 * j, mid(r) + (hash(c, r, 2) - 0.5) * 2 * j, { rot: hash(c, r, 4) * 6.3, ...o }]);
     for (let r = 0; r < N; r += 1) for (let c = 0; c < N; c += 1) {
@@ -275,11 +275,30 @@ export function createScene(host, models, hooks = {}) {
   const glow = new THREE.MeshBasicMaterial({ color: 0xff4fd0 });
   const plasma = new THREE.Mesh(new THREE.TorusGeometry(1.95, 0.42, 14, 60).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff7de0, transparent: true, opacity: 0.8, depthWrite: false, blending: THREE.AdditiveBlending })); plasma.visible = false; plasma.position.set(siteAt[0], 0.25, siteAt[1]); plasma.renderOrder = 3; scene.add(plasma); for (const [r, w, y] of [[2.95, 0.14, 1.95], [2.0, 0.11, 2.62]]) { const halo = new THREE.Mesh(new THREE.TorusGeometry(r, w, 8, 60).rotateX(Math.PI / 2), glow); halo.position.y = y; halo.renderOrder = 3; plasma.add(halo); }
   /** Terrain vague : un panneau au bord de la route. Une fois acheté, des piquets en marquent le tour. */
+  /** Bande qui entoure le chantier, jusqu'à la clôture : on voit d'un coup d'œil où la ville s'arrête. `look` : terrain nu, travaux, tokamak fini ou parc. */
+  function yard(g, look) {
+    const taken = new Set([...S.roads, ...(S.rails || [])]); const L = SITE.size + T; const ground = { lot: 0, works: 0xd9c398, done: 0xe8e2d3, park: 0x94c65c }[look];
+    for (const k of STRIP) {
+      if (taken.has(k)) continue; const c = k % N; const r = (k - c) / N; const x = mid(c) - siteAt[0]; const z = mid(r) - siteAt[1]; if (ground) g.box(x, -0.1, z, T, 0.18, T, ground);
+      const sides = [c < SITE.c && [-L, z, 0], c >= SITE.c + SITE.size && [L, z, 0], r >= SITE.r + SITE.size && [x, L, 1]].filter(Boolean); if (r === SITE.r) sides.push([x, -SITE.size, 1]);
+      for (const [px, pz, flat] of sides) {
+        const inX = flat ? 0 : -Math.sign(px); const inZ = flat ? -Math.sign(pz) : 0; const put = (d, y, along, w, h, th, hex) => g.box(px + inX * d + (flat ? along : 0), y, pz + inZ * d + (flat ? 0 : along), flat ? w : th, h, flat ? th : w, hex);
+        if (look === 'lot') { put(0.15, 0, -0.5, 0.13, 0.85, 0.13, 0x8a5a36); put(0.15, 0, 0.5, 0.13, 0.85, 0.13, 0x8a5a36); put(0.15, 0.6, 0, T, 0.09, 0.05, 0xf0503c); put(0.15, 0.36, 0, T, 0.05, 0.04, 0xffffff); }
+        if (look === 'works') { for (let i = 0; i < 4; i += 1) put(0.52, 0.08, -0.75 + i * 0.5, 0.5, 0.03, 0.42, i % 2 ? 0x2b2f3a : 0xffc21a); for (const i of [-0.5, 0.5]) put(0.15, 0.08, i, 0.92, 0.62, 0.08, i < 0 ? 0xffffff : 0xe8823a); }
+        if (look === 'done') { put(0.22, 0.08, 0, T, 0.42, 0.34, 0x6fae48); put(0.62, 0.08, 0, T, 0.04, 0.2, 0xffffff); }
+        if (look === 'park') put(0.2, 0.08, 0, T, 0.34, 0.3, 0x7fb552);
+      }
+    }
+    if (look !== 'works') return; const free = (c, r) => !taken.has(key(c, r)); const at = (c, r) => [mid(c) - siteAt[0], mid(r) - siteAt[1]]; const [a, b] = [SITE.c - 1, SITE.c + SITE.size]; // matériel posé au bord
+    if (free(a, SITE.r + 4)) { const [x, z] = at(a, SITE.r + 4); for (let i = 0; i < 3; i += 1) g.box(x + 0.35, 0.08 + i * 0.16, z, 0.8 - i * 0.15, 0.14, 1.7, 0xe8823a); }
+    if (free(b, SITE.r + 1)) { const [x, z] = at(b, SITE.r + 1); g.box(x - 0.3, 0.08, z, 0.8, 0.75, 1.7, 0x2678dc, 0.03); } if (free(b, SITE.r + 2)) { const [x, z] = at(b, SITE.r + 2); g.box(x - 0.3, 0.08, z, 0.8, 0.75, 1.7, 0x35a58f, 0.03); }
+    if (free(SITE.c + 4, b)) { const [x, z] = at(SITE.c + 4, b); for (let i = 0; i < 3; i += 1) g.cyl(x - 0.6 + i * 0.6, 0.08, z - 0.3, 0.26, 0.26, 0.42, i % 2 ? 0xffb61b : 0xc69c66, 10); }
+  }
   function lotShape(bought, f = 0) {
     const g = new Shape(); const H = SITE.size; for (const s of [-1, 1]) g.box(-2 + s * 0.95, 0, -H + 0.9, 0.12, 1.5, 0.12, 0x8a5a36);
     g.box(-2, 0.75, -H + 0.9, 2.5, 1.1, 0.1, 0xf4f8fb, 0.03).box(-2, 1.52, -H + 0.96, 2.5, 0.33, 0.04, bought ? 0x35a58f : 0x2678dc).box(-2, 1.2, -H + 0.96, 1.9, 0.09, 0.03, 0x8b95a5).box(-2, 0.98, -H + 0.96, 1.4, 0.09, 0.03, 0x8b95a5);
     if (bought) for (let k = 0; k < Math.round(36 * f); k += 1) g.box(-H + 1 + (k % 6) * 2, -0.1, -H + 1 + Math.floor(k / 6) * 2, 2, 0.17, 2, 0xc79f6c); // le terrain se dégage rangée par rangée
-    if (bought) { const P = 8; for (let i = 0; i <= P; i += 1) { const v = -H + 0.3 + (i / P) * (H * 2 - 0.6); for (const [x, z] of [[v, -H + 0.3], [v, H - 0.3], [-H + 0.3, v], [H - 0.3, v]]) g.box(x, 0, z, 0.1, 0.65, 0.1, i % 2 ? 0xffffff : 0xe8823a); } for (const s of [-1, 1]) g.box(0, 0.5, s * (H - 0.3), H * 2 - 0.6, 0.05, 0.03, 0xe8823a).box(s * (H - 0.3), 0.5, 0, 0.03, 0.05, H * 2 - 0.6, 0xe8823a); }
+    yard(g, bought ? 'works' : 'lot');
     return g;
   }
   function siteShape(stage, part, early = 1) {
@@ -305,8 +324,8 @@ export function createScene(host, models, hooks = {}) {
     const U = S.decom ? {} : S.sites || {}; reuse(g, U); const lv = giant(); if (stage >= 12 && lv >= 0) for (let i = 0; i < 6; i += 1) { const x = -3.1 + i * 1.02; g.box(x, 0.1, 5.35, 0.86, 1.15, 0.8, 0xf4f8fb, 0.05).box(x, 1.25, 5.35, 0.5, 0.12, 0.5, 0x33415c).box(x, 0.3, 5.76, 0.5, 0.7, 0.04, i < lv ? 0x3fe0b0 : 0x3a4a66); } // batteries géantes, une lumière par sixième
     // Abords : cabanes, matériaux, balisage
     const P = S.prep ?? 9; const got = (k) => (P > k ? 1 : P === k ? early : 0); const road = got(2); const base = got(3); // travaux d'avant chantier : piste, puis cabanes et clôture
-    if (stage < 4) for (let i = 0; i < 20; i += 1) if (nth(road, 20, i) >= 1) g.box(-5.1, 0.02, -H + 0.3 + i * 0.6, 1.3, 0.1, 0.62, i % 2 ? 0x59677f : 0x515f78);
-    if (stage < 12) for (let i = 0; i < 40; i += 1) { if (nth(base, 40, i) < 1) break; const side = Math.floor(i / 10); const v = -H + 0.6 + (i % 10) * 1.2; if (side % 2 === 0 && v < -2) continue; const turn = side % 2; const e = (side < 2 ? -1 : 1) * (H - 0.12); g.box(turn ? e : v, 0.15, turn ? v : e, turn ? 0.05 : 1.1, 0.42, turn ? 1.1 : 0.05, i % 2 ? 0xffffff : 0xe8823a); }
+    if (stage < 4) for (let i = 0; i < 20; i += 1) if (nth(road, 20, i) >= 1) g.box(-5.1, 0.02, -H + 0.3 + i * 0.6, 1.3, 0.1, 0.62, i % 2 ? 0xcdb98f : 0xc4ae82);
+    if (!S.land) yard(g, stage < 12 ? 'works' : 'done');
     if (!U.ateliers && base > 0) { g.add(new Shape().box(-5.1, 0.1, 4.9, 1.7, 0.8, 0.85, 0x2678dc, 0.04).box(-5.1, 0.9, 4.9, 1.7, 0.75, 0.85, 0xf4f6f8, 0.04).rise(base)); if (base >= 1) g.box(-5.5, 1.1, 5.34, 0.35, 0.35, 0.04, 0x7fc4e8).box(-4.7, 1.1, 5.34, 0.35, 0.35, 0.04, 0x7fc4e8).box(-5.1, 0.12, 5.34, 0.36, 0.62, 0.05, 0xf4f6f8); }
     if (!U.laboratoire && P > 2) for (let i = 0; i < 3; i += 1) g.box(5.0, 0.1 + i * 0.16, 4.9, 1.5, 0.14, 0.9 - i * 0.12, i % 2 ? 0xd9b98a : 0xc69c66);
     if (stage >= 3 && !U.hall) for (let i = 0; i < 4; i += 1) g.box(-5.0, 0.1 + i * 0.15, -5.0 + (i % 2) * 0.1, 1.7, 0.13, 0.7, 0xe8823a);
@@ -333,6 +352,7 @@ export function createScene(host, models, hooks = {}) {
   function ringShape(wood, park, f = 1) {
     const g = new Shape(); const H = SITE.size; const PI2 = Math.PI * 2; const R = 4.35; g.box(0, -0.1, 0, H * 2, 0.2, H * 2, wood ? 0x7fb552 : 0x94c65c); if (f < 1) g.box(0, 0.1 - 0.02, -H * f, H * 2, 0.05, H * 2 * (1 - f), 0xc79f6c); g.ring(0.1, R - 0.42, R + 0.42, 0.06, 0xd9cfb8, 60);
     for (let i = 0; i < Math.round(24 * f); i += 1) { const a = (i / 24) * PI2; const h = 0.62 + hash(i, 7, 3) * 0.34; g.add(new Shape().box(0, 0, 0, 0.5, h, 0.74, i % 3 ? 0xd3cab6 : 0xc2b8a2, 0.1), Math.cos(a) * R, 0.14, Math.sin(a) * R, -a); }
+    yard(g, 'park');
     if (f >= 1) g.cyl(0, 0.1, 0, 0.95, 0.95, 0.1, 0xe3dac4, 24).box(0, 0.2, 0, 0.34, 1.7, 0.34, 0xcabf9f, 0.06).ball(0, 2.05, 0, 0.26, 0xffb61b, 0.26, 10);
     const tree = (x, z, s, hue) => g.cyl(x, 0.1, z, 0.09 * s, 0.07 * s, 0.6 * s, 0x8a5a36, 6).ball(x, 0.1 + 1.0 * s, z, 0.52 * s, hue, 0.5 * s, 8); const n = Math.round((wood ? 34 : 9) * f);
     for (let i = 0; i < n; i += 1) { const a = i * 2.4; const e = i % 2; const r = e ? 5.35 + hash(i, 2, 9) * 0.5 : 1.7 + hash(i, 4, 9) * 1.7; const c = Math.cos(a); const s = Math.sin(a); const k = e ? r / Math.max(Math.abs(c), Math.abs(s)) : r; if (e || wood) tree(c * k, s * k, 0.6 + hash(i, 5, 5) * 0.55, i % 3 ? 0x6fae48 : 0x86b944); }
@@ -342,7 +362,7 @@ export function createScene(host, models, hooks = {}) {
   }
   function drawSite() {
     drawCities();
-    const nat = S.land && S.root?.nat?.at[S.land] ? { step: S.root.nat.at[S.land].step, part: Math.floor(natPart(S) * STEPS + 1e-6) / STEPS } : null; if (S.land) { const k = nat ? `${S.land}|${nat.step}|${nat.part}` : S.land; if (siteKey === k) return false; siteKey = k; } const st = S.land ? null : S.prep != null ? (S.paid ? PREP[S.prep] : null) : stageAt(S); const part = st ? Object.keys(st.need).reduce((n, r) => n + Math.min(1, (S.site[r] || 0) / st.need[r]), 0) / Object.keys(st.need).length : 0; const q = Math.floor(part * STEPS + 1e-6) / STEPS; siteStep = q; if (!S.land) { const k = `${S.prep}|${S.paid}|${S.stage}|${q}|${Object.values(S.sites || {})}|${undone() ?? giant()}|${S.decom?.park}`; if (k === siteKey) return false; siteKey = k; } plasma.visible = aglow(); const up = S.prep === 4 ? (S.paid ? q : 0) : 1; const off = undone(); if (nat && plasma.visible) { plasma.position.y = 1.75 * PLANTS[S.land].tall; plasma.children.forEach((o) => { o.visible = false; }); } else { plasma.position.y = 0.25; plasma.children.forEach((o) => { o.visible = true; }); } crane.visible = nat ? nat.step < 5 : !S.land && (S.stage < 5 || off > 0.5 && off < 11.5) && !(S.prep < 4) && up > 0; crane.scale.y = 0.1 + 0.9 * up;
+    const nat = S.land && S.root?.nat?.at[S.land] ? { step: S.root.nat.at[S.land].step, part: Math.floor(natPart(S) * STEPS + 1e-6) / STEPS } : null; if (S.land) { const k = nat ? `${S.land}|${nat.step}|${nat.part}` : S.land; if (siteKey === k) return false; siteKey = k; } const st = S.land ? null : S.prep != null ? (S.paid ? PREP[S.prep] : null) : stageAt(S); const part = st ? Object.keys(st.need).reduce((n, r) => n + Math.min(1, (S.site[r] || 0) / st.need[r]), 0) / Object.keys(st.need).length : 0; const q = Math.floor(part * STEPS + 1e-6) / STEPS; siteStep = q; if (!S.land) { const k = `${S.prep}|${S.paid}|${S.stage}|${q}|${Object.values(S.sites || {})}|${undone() ?? giant()}|${S.decom?.park}|${STRIP.filter((x) => S.roads.includes(x) || S.rails?.includes(x))}`; if (k === siteKey) return false; siteKey = k; } plasma.visible = aglow(); const up = S.prep === 4 ? (S.paid ? q : 0) : 1; const off = undone(); if (nat && plasma.visible) { plasma.position.y = 1.75 * PLANTS[S.land].tall; plasma.children.forEach((o) => { o.visible = false; }); } else { plasma.position.y = 0.25; plasma.children.forEach((o) => { o.visible = true; }); } crane.visible = nat ? nat.step < 5 : !S.land && (S.stage < 5 || off > 0.5 && off < 11.5) && !(S.prep < 4) && up > 0; crane.scale.y = 0.1 + 0.9 * up;
     if (siteMesh) { scene.remove(siteMesh); siteMesh.geometry.dispose(); }
     siteMesh = new THREE.Mesh(lights((nat ? plantShape(S.land, nat.step, nat.part, SITE.size) : S.land ? dockShape(S.land) : vague() ? lotShape(S.prep, S.prep && S.paid ? q : 0) : S.prep != null ? siteShape(0, 0, S.paid ? q : 0) : off != null ? off < 1 ? ringShape(S.ways?.d_terrain === 'b', S.decom?.park, 1 - off) : off >= 12 ? siteShape(12, 0) : siteShape(Math.floor(off), off % 1) : siteShape(S.stage, q)).geometry()), solid); siteMesh.position.set(siteAt[0], 0, siteAt[1]); siteMesh.castShadow = true; siteMesh.receiveShadow = true; scene.add(siteMesh); return true;
   }
@@ -355,8 +375,8 @@ export function createScene(host, models, hooks = {}) {
   models['p/cask'] = { g: new Shape().box(0, 0, 0, 0.95, 0.9, 2.1, 0xf2c21a, 0.08).box(0, 0.25, 0, 0.99, 0.3, 1.2, 0x24324c).box(0, 0.9, 0, 0.5, 0.14, 1.5, 0x8b95a5).geometry(), s: [1, 1, 2] };
   models['p/barge'] = { g: new Shape().box(0, 0, 0, 2.5, 0.55, 6.4, 0x24324c, 0.18).box(0, 0.55, 0, 2.2, 0.08, 6.0, 0xd8b27a).box(0, 0.6, 2.35, 1.5, 1.1, 1.0, 0xf4f8fb, 0.05).box(0, 1.2, 1.83, 1.2, 0.34, 0.05, 0x3c5a78).box(0, 1.7, 2.35, 1.7, 0.1, 1.2, 0xe8823a).box(0, 0.05, -3.1, 1.4, 0.4, 0.5, 0x24324c, 0.12).geometry(), s: [2.5, 1.8, 6.4] };
   models['p/crates'] = { g: new Shape().box(-0.5, 0, 0.9, 0.9, 0.6, 1.4, 0x2678dc, 0.02).box(0.5, 0, 0.9, 0.9, 0.6, 1.4, 0xffb61b, 0.02).box(-0.5, 0, -0.7, 0.9, 0.6, 1.4, 0x35a58f, 0.02).box(0.5, 0, -0.7, 0.9, 0.6, 1.4, 0xd83a3a, 0.02).box(-0.5, 0.6, 0.1, 0.9, 0.6, 1.4, 0xf4f8fb, 0.02).geometry(), s: [2, 1.2, 3] };
-  /** Où les camions déchargent : au bord de la route du pont tant que le tour du chantier n'est pas tracé. */
-  const gate = () => (S.prep <= 2 ? key(SITE.c + 2, SITE.r - 1) : key(SITE.c + 2, SITE.r + SITE.size));
+  /** Où les camions déchargent : à l'entrée du chantier, sur la route du pont. */
+  const gate = () => key(SITE.c + 2, SITE.r - 1);
   const boat = { z: 200, rest: 12, dir: 0, load: '' };
   /** Pièce qu'un pays partenaire est en train d'envoyer, pour la charger sur la barge puis sur le convoi. */
   function cargo() { if (S.land) return LANDS[S.land].lines[0]; const l = Object.entries(S.partners || {}).flatMap(([id]) => LANDS[id].lines).filter((r) => awaited(S, r) - S.stock[r] > 0.01); return l.length ? l[Math.floor(Math.random() * l.length)] : S.flow?.r.module.made > 0.05 ? 'module' : ''; }
@@ -502,11 +522,19 @@ export function createScene(host, models, hooks = {}) {
     for (const k of lots) { if (roads.has(k) || (occ.has(k) && !full) || !(full || near.has(k) || far.has(k))) continue; const x = wx(k % N) + 0.06; const z = wx(Math.floor(k / N)) + 0.06; const w = T - 0.12; s.quad([x, 0.15, z + w], [x + w, 0.15, z + w], [x + w, 0.15, z], [x, 0.15, z], near.has(k) || occ.has(k) ? 0x2fbf74 : 0xff8a1f); n += 1; }
     if (n) { lotMesh = new THREE.Mesh(s.geometry(), lotMat); scene.add(lotMesh); }
   }
-  let farm = 0; function setPen(on, what = on, id = 0) { pen = on; lay = what; farm = id; drawLots(); drag.stroke = null; drawAccess(); drawTint(); }
+  let farm = 0; function setPen(on, what = on, id = 0) { pen = on; lay = what; farm = id; drawLots(); drag.stroke = null; drawAccess(); drawTint(); drawNo(); }
   /** Un ouvrage du bord de l'eau se tourne vers la rivière. */
   const facing = (b, c = b.c, r = b.r) => (BUILDINGS[b.type].shore ? { ...b, side: sideOf(S.seed, { ...b, c, r }) } : b);
+  /** Pendant une pose ou un tracé, le terrain d'ITER se couvre de rayures rouges : rien ne s'y construit. */
+  const noMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.5, depthWrite: false, depthTest: false, side: THREE.DoubleSide }); let noMesh = null;
+  function drawNo() {
+    const on = !S.land && !!(ghost || lay); if (on === !!noMesh) return; if (!on) { scene.remove(noMesh); noMesh.geometry.dispose(); noMesh = null; return; }
+    const s = new Shape(); const x0 = wx(SITE.c - 1); const z0 = wx(SITE.r); const w = (SITE.size + 2) * T; const h = (SITE.size + 1) * T; const step = 1.5; const cut = (d) => [[Math.min(w, d), Math.max(0, d - w)], [Math.max(0, d - h), Math.min(h, d)]]; // bandes en biais, coupées aux bords
+    for (let i = 0; i * step < w + h; i += 1) { const [a, b] = cut(i * step); const [c, d] = cut(Math.min(w + h, (i + 1) * step)); const v = ([x, z]) => [x0 + x, 0.2, z0 + z]; const hex = i % 2 ? 0xffffff : 0xe5372f; const pts = [b]; const turn = (p, q, corner) => (p[0] !== q[0] && p[1] !== q[1] ? [corner] : []); pts.push(...turn(b, d, [0, h]), d, c, ...turn(c, a, [w, 0]), a); for (let j = 1; j < pts.length - 1; j += 1) s.tri(v(pts[0]), v(pts[j]), v(pts[j + 1]), hex); }
+    noMesh = new THREE.Mesh(s.geometry(), noMat); noMesh.renderOrder = 7; scene.add(noMesh);
+  }
   function setGhost(g) { // { type, c, r, id, turn, size } ou null
-    const same = g && ghost && g.type === ghost.type; const box = g && areaOf(S, g.type, g.id, g.turn, g.size); ghost = g ? { ...g, w: box[0], h: box[1] } : null; tile.visible = !!g;
+    const same = g && ghost && g.type === ghost.type; const box = g && areaOf(S, g.type, g.id, g.turn, g.size); ghost = g ? { ...g, w: box[0], h: box[1] } : null; tile.visible = !!g; drawNo();
     if (zoneMesh && !same) { scene.remove(zoneMesh); zoneMesh.geometry.dispose(); zoneMesh = null; } entities.delete('ghost');
     for (const e of entities.values()) if (e.id) e.hide = !!g?.id && e.id === g.id;
     if (g) {
@@ -540,6 +568,7 @@ export function createScene(host, models, hooks = {}) {
     if (!ghost && hooks.tagOf) for (const b of S.buildings) { const h = hooks.tagOf(b); if (h) { const [x, z] = center(b); const t = tag(b.id, h.cls, h.html); place(t.el, x, BUILDINGS[b.type].monument ? 5.2 : wideOf(b) > 2 ? 4.2 : wideOf(b) < 2 ? 2.1 : 2.9, z); } }
     const bx = (bounds[0] + bounds[2]) / 2; const bz = (bounds[1] + bounds[3]) / 2; if (!ghost && !lay && hooks.zoneTag) for (let z = 0; z < ZONES; z += 1) if (zoneOpen(S, z)) { const h = hooks.zoneTag(z); if (!h) break; const [c, r] = zoneBox(z); const t = tag(`z${z}`, h.cls, h.html); const k = 0.76; /* étiquette rapprochée de la ville, pour rester à l'écran */ place(t.el, bx + (wx(c + ZONE / 2) - bx) * k, 1, bz + (wx(r + ZONE / 2) - bz) * k); }
     if (!ghost && !lay && (!layer || layer === 'mines') && hooks.lodeTag) for (const l of lodes) { const h = hooks.lodeTag(l.kind, l.own); if (h) place(tag(l.id, h.cls, h.html).el, l.x, 2.9, l.z); }
+    const land = !S.land && hooks.iterTag?.(!!(ghost || lay)); if (land) place(tag('iter', land.cls, land.html).el, siteAt[0], ghost || lay ? 1.5 : 2.6, siteAt[1]);
     const wait = !ghost && !lay && hooks.lotTag?.(); if (wait) { const t = tag('lots', 'lots', wait.html); place(t.el, wx(wait.c) + T, 1.2, wx(wait.r) + T); }
     for (const [id, t] of tags) if (!t.on) { t.el.remove(); tags.delete(id); }
     for (const f of pool) place(f.el, f.x, 3.5 + f.t * 1.5, f.z);
@@ -568,7 +597,7 @@ export function createScene(host, models, hooks = {}) {
     for (const b of S.buildings) { const [x, z] = center(b); entities.set(b.id, { id: b.id, x, z, look: lookKey(b), off: entities.get(b.id)?.off, list: ghost?.id === b.id ? [] : full(b), scale: entities.get(b.id)?.scale }); }
     drawDecor(); layout(); drawAccess(); drawLots(); drawTint();
   }
-  function setState(next) { S = next; sig = ''; roadKey = ''; trackKey = ''; siteKey = ''; entities.clear(); trips.length = 0; people.length = 0; boat.dir = 0; boat.rest = 6; boat.x = null; farKey = '-'; ghost = null; pen = false; lay = false; tile.visible = false; selected = 0; roadSet = new Set(S.roads); landKey = ''; sync(true); sig ||= '-'; }
+  function setState(next) { S = next; sig = ''; roadKey = ''; trackKey = ''; siteKey = ''; entities.clear(); trips.length = 0; people.length = 0; boat.dir = 0; boat.rest = 6; boat.x = null; farKey = '-'; ghost = null; pen = false; lay = false; tile.visible = false; selected = 0; roadSet = new Set(S.roads); landKey = ''; sync(true); sig ||= '-'; drawNo(); }
 
   // --- Caméra -----------------------------------------------------------------------------------------
   const cam = { x: 0, z: 9, d: 50, yaw: Math.PI / 4, tx: 0, tz: 9, td: 50, tyaw: Math.PI / 4, vx: 0, vz: 0, ox: 0, oy: 0, tox: 0, toy: 0, tilt: 0 }; const size = { w: 1, h: 1 }; const LIM = { min: 20, max: 175 };
@@ -592,7 +621,7 @@ export function createScene(host, models, hooks = {}) {
     return (catAt = [wx(OFF + 11) + 1, wx(OFF + 11) + 1]);
   }
   function drawCat(now) { const at = stray(); if (!at) return; need(models, 'p/cat'); const k = mover('p/cat', 1); Q.setFromEuler(E3.set(0, 0.8 + Math.sin(now * 0.0006) * 0.7, 0)); const hop = Math.max(0, Math.sin(now * 0.0021)) ** 8 * 0.25; k.m.setMatrixAt(0, M.compose(V.set(at[0], 0.05 + hop, at[1]), Q, W.set(1.25, 1.25, 1.25))); k.n = 1; }
-  function pick(px, py) { const cat = stray(); if (cat) { const [x, z] = ground(px, py, 0.4); if (Math.hypot(x - cat[0], z - cat[1]) < Math.max(1.1, cam.d * 0.028)) return { cat: true }; } const occ = occupancy(S); for (const y of [1.7, 0.9, 0]) { const [c, r] = cellAt(px, py, y); if (!inside(c, r)) continue; const id = occ.get(key(c, r)); if (id > 0) return { id }; if (c >= SITE.c && r >= SITE.r && c < SITE.c + SITE.size && r < SITE.r + SITE.size) return { site: true }; } const lode = lodes.find((l) => { if (!l.own) return false; screen.set(l.x, 2.9, l.z).project(camera); return Math.abs((screen.x * 0.5 + 0.5) * size.w - px) < 44 && Math.abs((0.5 - screen.y * 0.5) * size.h - 18 - py) < 24; }); if (lode) return { land: lode.kind }; const [c, r] = cellAt(px, py, 0); const z = zoneAt(c, r); if (zoneOpen(S, z)) return { zone: z }; const k = inside(c, r) && mine(S, c, r) ? terrain(S.seed)[key(c, r)] : 'herbe'; return inside(c, r) && S.lots.includes(key(c, r)) ? { lot: true, at: key(c, r) } : /herbe|eau|champ|roc/.test(k) ? {} : { land: k }; }
+  function pick(px, py) { const cat = stray(); if (cat) { const [x, z] = ground(px, py, 0.4); if (Math.hypot(x - cat[0], z - cat[1]) < Math.max(1.1, cam.d * 0.028)) return { cat: true }; } const occ = occupancy(S); for (const y of [1.7, 0.9, 0]) { const [c, r] = cellAt(px, py, y); if (!inside(c, r)) continue; const id = occ.get(key(c, r)); if (id > 0) return { id }; if (inSite(S, c, r) && !roadSet.has(key(c, r))) return { site: true }; } const lode = lodes.find((l) => { if (!l.own) return false; screen.set(l.x, 2.9, l.z).project(camera); return Math.abs((screen.x * 0.5 + 0.5) * size.w - px) < 44 && Math.abs((0.5 - screen.y * 0.5) * size.h - 18 - py) < 24; }); if (lode) return { land: lode.kind }; const [c, r] = cellAt(px, py, 0); const z = zoneAt(c, r); if (zoneOpen(S, z)) return { zone: z }; const k = inside(c, r) && mine(S, c, r) ? terrain(S.seed)[key(c, r)] : 'herbe'; return inside(c, r) && S.lots.includes(key(c, r)) ? { lot: true, at: key(c, r) } : /herbe|eau|champ|roc/.test(k) ? {} : { land: k }; }
 
   // Gestes : un doigt déplace, deux doigts zooment ; un appui court sélectionne.
   const drag = { on: false, pts: new Map(), moved: 0, ghost: false, last: null, t: 0 }; const el = gl.domElement; el.style.touchAction = 'none';

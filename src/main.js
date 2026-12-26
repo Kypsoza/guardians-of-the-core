@@ -562,6 +562,8 @@ const hooks = {
   /** Sur un quartier où rien ne se construit : ce que les habitants attendent. */
   lotTag: () => (ui.wait ? { ...ui.wait, html: `${ic('home')}<b>${t(ui.wait.icon === 'route' ? 'lot_road' : 'lot_wait')}</b>${ic(ui.wait.icon)}` } : null),
   /** Prix affiché au milieu de chaque zone que l'on peut acheter. */
+  /** Terrain d'ITER : son nom avant l'ouverture du chantier, un cadenas pendant une pose ou un tracé. */
+  iterTag(busy) { return busy ? { cls: 'iter no', html: `${ic('lock')}<b>${t('it_no')}</b>` } : R.prep != null ? { cls: 'iter', html: `${ic('site')}<b>${t('it_land')}</b>` } : null; },
   /** Nom de chaque gisement de la ville, avec l'icône de sa matière. Dans une zone à vendre, l'icône seule. */
   lodeTag(kind, own) { const r = kind === 'foret' ? 'bois' : kind; return { cls: `lode l_${kind}${own ? '' : ' out'}`, html: `${ic(r)}${own ? `<b>${t(`r_${r}`)}</b>` : ''}` }; },
   zoneTag() { if (R.stage < 2 && !S.land) return null; const n = C.nextZonePrice(S); return { cls: `zone ${S.credits >= n ? 'ok' : ''}`, html: `${ic('plus')}<b>${short(n)}</b>` }; },

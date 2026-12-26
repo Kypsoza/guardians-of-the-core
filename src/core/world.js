@@ -130,7 +130,7 @@ export function areaOf(S, type, id = 0, turn = null, size = 0) {
 /** Toutes les cases prises par un bâtiment, champs compris. */
 export const landOf = (b) => { const l = footprint(b.c, b.r, wideOf(b), tallOf(b)); if (b.plots) for (const k of b.plots) l.push([k % N, Math.floor(k / N)]); return l; };
 
-/** Route qui fait le tour du chantier, tracée pendant sa préparation. */
+/** Ancien anneau de route autour du chantier : il ne sert plus qu'aux villages déjà bâtis (pays, essais). */
 export function ringRoads() { const s = []; const a = SITE.c - 1; const b = SITE.c + SITE.size; for (let k = a; k <= b; k += 1) s.push(key(k, a), key(k, b), key(a, k), key(b, k)); return s; }
 /** Routes du départ : celle du pont, seule sur un terrain vague. */
 export function startRoads(village = false) {
@@ -141,8 +141,17 @@ export function startRoads(village = false) {
 }
 
 const anchor = key(SITE.c - 1, SITE.r - 1);
-/** Anneau du chantier et route du pont : toujours en place, ils relient la ville au monde. */
-export const fixedRoad = (k) => { const c = k % N; const r = (k - c) / N; const a = SITE.c - 1; const b = SITE.c + SITE.size; return (r === a && c >= a) || (c >= a && c <= b && r >= a && r <= b); };
+/** Route du pont : toujours en place, elle relie la ville au monde. Dans un pays, l'anneau de son village aussi. */
+export const fixedRoad = (k, S = null) => { const c = k % N; const r = (k - c) / N; const a = SITE.c - 1; const b = SITE.c + SITE.size; return (r === a && c >= a) || (!!S?.land && c >= a && c <= b && r >= a && r <= b); };
+/** Bande d'une case à gauche, à droite et en bas du chantier. Elle lui appartient depuis la 0.7.6 : l'anneau de route passait là. */
+export const STRIP = (() => { const s = []; const a = SITE.c - 1; const b = SITE.c + SITE.size; for (let r = SITE.r; r <= b; r += 1) s.push(key(a, r), key(b, r)); for (let c = SITE.c; c < b; c += 1) s.push(key(c, b)); return s; })();
+/** Parties d'avant la 0.7.6 : retire de l'anneau tout ce qui ne sert pas. Aucun bâtiment, aucune parcelle, aucune rue du joueur ne perd son accès. */
+export function clearRing(S) {
+  const old = network(S.roads); const strip = new Set(STRIP); const trams = new Set(S.trams || []); const linkedBefore = S.buildings.filter((b) => linked(old, b.c, b.r, wideOf(b), tallOf(b))); const lots = (S.lots || []).filter((k) => beside(k).some((n) => old.has(n))); const own = S.roads.filter((k) => old.has(k) && !strip.has(k));
+  const fine = (roads) => { const net = network(roads); return own.every((k) => net.has(k)) && linkedBefore.every((b) => linked(net, b.c, b.r, wideOf(b), tallOf(b))) && lots.every((k) => beside(k).some((n) => net.has(n))); };
+  const all = S.roads.filter((k) => !strip.has(k) || trams.has(k)); if (fine(all)) { S.roads = all; return; }
+  for (const k of STRIP) { if (trams.has(k)) continue; const next = S.roads.filter((x) => x !== k); if (next.length < S.roads.length && fine(next)) S.roads = next; }
+}
 /** Cases de route réellement reliées au chantier. */
 const nets = new WeakMap(); // même tableau et même longueur : même réseau
 export function network(roads) {
@@ -167,8 +176,8 @@ export function railKinds(S, cells = S.rails || NONE) {
 }
 
 export const footprint = (c, r, w = SIZE, h = w) => { const out = []; for (let y = 0; y < h; y += 1) for (let x = 0; x < w; x += 1) out.push([c + x, r + y]); return out; };
-/** Terrain réservé à ITER. Tant que sa route n'existe pas, le tour est réservé aussi. */
-const inSite = (S, c, r) => { const e = S.prep <= 2 ? 1 : 0; return c >= SITE.c - e && r >= SITE.r - e && c < SITE.c + SITE.size + e && r < SITE.r + SITE.size + e; };
+/** Terrain réservé à ITER, jusqu'à la route du pont. Le joueur trace ses routes autour. Dans un pays, le terrain garde son ancienne taille. */
+export const inSite = (S, c, r) => { const e = S.land ? 0 : 1; return c >= SITE.c - e && r >= SITE.r && c < SITE.c + SITE.size + e && r < SITE.r + SITE.size + e; };
 
 export function occupancy(S, ignoreId = 0) {
   const o = new Map(); for (const k of S.rails || NONE) o.set(k, RAIL);

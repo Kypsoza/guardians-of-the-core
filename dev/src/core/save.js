@@ -6,7 +6,7 @@ import { attachAll } from './economy.js';
 import { lotsOf } from './commands.js';
 import { levelCost } from './levels.js';
 import { newGrid, GROUPS } from './power.js';
-import { zoneOld } from './world.js';
+import { clearRing, zoneOld } from './world.js';
 import { openIter } from './shots.js';
 import { PROJECTS } from './chapters.js';
 
@@ -70,6 +70,8 @@ export function migrate(S) { // ajoute ici chaque évolution de format, sans jam
   if (!S.gaps) { S.gaps = 1; if (S.time > 60 && S.stage >= 1) S.flags.villes = true; } // 0.6.13 : nouveautés présentées une fois
   // 0.7 : bâtiments à leur vraie taille, gisements, saisons du marché, diplomatie. Ce qui est déjà bâti garde sa taille, et le gaz déjà acheté se passe de cuve.
   if (!S.seven) { S.seven = 1; for (const T of [S, ...Object.values(S.lands || {})]) if (T.stage >= 6 || T.autobuy?.gaz > 0 || T.stock.gaz > 0) (T.flags ??= {}).gaz_libre = true; if (S.time > 60 && S.stage >= 1) S.flags.sept = true; }
+  // 0.7.6 : le chantier prend la place de sa route. Le joueur trace la sienne autour.
+  if (!S.yard) { S.yard = 1; clearRing(S); }
   return attachAll(S);
 }
 /** Compare deux révisions : 'same', 'left', 'right' (la plus récente contient l'autre) ou 'conflict' (les deux ont évolué). */
