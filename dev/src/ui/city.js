@@ -4,7 +4,7 @@ import * as E from '../core/economy.js';
 import * as C from '../core/commands.js';
 import { t, num, signed } from '../core/i18n.js';
 import { alerts } from '../core/goals.js';
-import { growthBlock, conditions, nextIn } from '../core/town.js';
+import { access, growthBlock, conditions, nextIn } from '../core/town.js';
 import { ic } from './icons.js';
 import { hoodRow, hoodBox } from './gaps.js';
 import { btn, sw, bar, why as whyRow, alertRows, fmtTime, knownRes } from './panels.js';
@@ -36,6 +36,7 @@ export function housePanel(S, b) {
 /** Pourquoi la ville grandit ou non, avec le geste qui débloque. */
 export function growthBox(S) {
   const g = growthBlock(S); if (!g || g.ok) return `<div class="why good"><p>${t('grow_ok')}</p></div>`;
+  if (g.far) return whyRow(S, 'grow', t('grow_far'), { roads: true });
   return whyRow(S, 'grow', t(`grow_${g.why}`), g.why === 'place' ? { quarter: true } : g.why === 'impots' ? { text: 'h_impots' } : g.why === 'emploi' ? { text: 'h_emploi' } : cure(S, g.why));
 }
 export const waitIcon = (why) => ({ repas: 'repas', eau: 'eau', commerce: 'shop', courant: 'courant', emploi: 'o', impots: 'credits' }[why] || 'home');
@@ -43,7 +44,7 @@ export const waitIcon = (why) => ({ repas: 'repas', eau: 'eau', commerce: 'shop'
 export const checklist = (S) => `<ul class="rows cond">${conditions(S).map((c) => `<li class="${c.ok ? 'ok' : 'no'}">${ic(waitIcon(c.k))}<span>${t(`co_${c.k}`)}</span>${ic(c.ok ? 'check' : 'close')}</li>`).join('')}</ul>`;
 /** Fiche d'un quartier : ouverte en touchant une parcelle libre. */
 export function lotsPanel(S, at = S.lots[0]) {
-  const g = growthBlock(S); return { title: t('quarter'), icon: 'home', body: `${growthBox(S)}<h3>${t('co_t')}</h3>${checklist(S)}<p class="hintt">${g?.ok ? t('co_in', { n: num(nextIn(S)) }) : t('co_d')}</p>${hoodBox(S, at)}` };
+  const g = growthBlock(S); return { title: t('quarter'), icon: 'home', body: `${access(S).far.has(at) ? whyRow(S, 'cut', t('grow_far'), { roads: true }) : growthBox(S)}<h3>${t('co_t')}</h3>${checklist(S)}<p class="hintt">${g?.ok ? t('co_in', { n: num(nextIn(S)) }) : t('co_d')}</p>${hoodBox(S, at)}` };
 }
 const locks = (S, i) => { const n = S.buildings.filter((b) => b.type === 'residence' && b.lock && b.lvl === i + 1).length; return n ? `<p class="hintt">${ic('cadenas')} ${t(n > 1 ? 'locks' : 'lock1', { n: num(n) })}</p>` : ''; };
 export function peoplePage(S) {

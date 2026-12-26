@@ -42,7 +42,7 @@ export function createGuide({ get, box, tour }) {
     soir: { when: () => free() && S().time > 300 && S().flow.power.need > 20 && hourOf(S()) > 19 && hourOf(S()) < 22 }, vent: { when: () => free() && has('eolienne'), spot: () => q('#sky') }, coupure: { when: () => free() && S().flow.power.short > 1 && S().time > 300 && !(S().relief > 0) }, spec: { when: () => panel('building') && S().buildings.some((b) => b.id === ui().panel.id && pending(b).length), spot: () => q('#pbody .spec.new') },
   };
   const spot = document.createElement('div'); spot.id = 'spot'; spot.hidden = true; document.body.append(spot);
-  let lesson = ''; let html = ''; let quiet = 0;
+  let lesson = ''; let html = ''; let foot = ''; let quiet = 0;
   function current() {
     const s = S(); if (get().modal || !s || s.slot !== 'campagne' || s.flags.tuto !== 99 || tour.on) return ''; const seen = (k) => s.flags[`le_${k}`];
     if (lesson && (seen(lesson) || !WHEN[lesson].when())) lesson = '';
@@ -54,6 +54,7 @@ export function createGuide({ get, box, tour }) {
     draw() {
       const k = current(); const h = tour.html() || (k ? `<div class="face">${FACES[LESSONS[k]]}</div><div class="say"><b>${t(`lt_${k}`)}</b><p>${t(`le_${k}`)}</p><button type="button" class="btn main small" data-a="guide-ok">${t('ok')}</button></div>` : '');
       if (h !== html) { html = h; box.innerHTML = h; box.hidden = !h; document.body.classList.toggle('guided', !!h); }
+      if (h) { const at = `${Math.ceil(box.getBoundingClientRect().bottom)}px`; if (at !== foot) { foot = at; document.body.style.setProperty('--foot', at); } } // un menu ne monte jamais sur la bulle
     },
     ok() { if (tour.on) { tour.ok(); quiet = performance.now() + 20000; return; } if (lesson) S().flags[`le_${lesson}`] = true; lesson = ''; quiet = performance.now() + 20000; },
     /** Entoure ce dont parle la leçon, à chaque image. */
