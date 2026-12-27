@@ -20,13 +20,13 @@ const LISTS = WANTS.map((l, i) => (i ? l : [...l, 'commerce']));
 /** État d'une maison : 'bad' sans route, 'warn' s'il lui manque un bien ou si l'air y est mauvais, sinon 'good'. */
 export const homeState = (S, b, m = airOf(S)) => (b.far ? 'bad' : LISTS.slice(0, b.act || 1).flat().some((n) => S.sat[n] < NEEDS.ok) || airAt(m, b) > AIR.bad ? 'warn' : 'good');
 /** Zone d'un seul bâtiment qui pollue, ou verdure d'un parc. */
-export function trailCells(S, b) { const out = []; trailOf(S, b).forEach((a, k) => { if (Math.abs(a) >= 0.05) out.push([k, a > 0 ? smog(a) : 0x1fae4b]); }); return out; }
+export function trailCells(S, b) { const out = []; trailOf(S, b).forEach((a, k) => { if (Math.abs(a) >= AIR.seen) out.push([k, a > 0 ? smog(a) : 0x1fae4b]); }); return out; }
 /** Maisons que ce bâtiment touche, en mal ou en bien. */
 export const touched = (S, b) => { const m = trailOf(S, b).map(Math.abs); return S.buildings.filter((x) => x.type === 'residence' && airAt(m, x) > 0.04).length; };
 /** Cases colorées d'un calque : [[case, couleur]]. */
 export function layerCells(S, id) {
   const out = [];
-  if (id === 'air') airOf(S).forEach((a, k) => { if (a >= 0.05) out.push([k, smog(a)]); });
+  if (id === 'air') airOf(S).forEach((a, k) => { if (a >= AIR.seen) out.push([k, smog(a)]); });
   else if (id === 'champ' || id === 'nappe') { const occ = occupancy(S); const roads = new Set(S.roads); field(S.seed, id).forEach((v, k) => { const c = k % N; if (v && mine(S, c, (k - c) / N) && !occ.has(k) && !roads.has(k)) out.push([k, soil(v)]); }); } else if (id === 'mines') for (const [k, o] of oresOf(S)) out.push([k, ORES[o]]);
   else if (id === 'maisons') { const m = airOf(S); for (const b of S.buildings) if (b.type === 'residence') { const st = homeState(S, b, m); for (const k of cellsOfB(b)) out.push([k, TONE[st]]); } } else if (id === 'routes') {
     const net = network(S.roads); for (const k of S.roads) out.push([k, net.has(k) ? TONE.road : TONE.bad]); for (const b of S.buildings) if (b.far) for (const k of cellsOfB(b)) out.push([k, TONE.bad]); for (const k of access(S).far) out.push([k, TONE.warn]);

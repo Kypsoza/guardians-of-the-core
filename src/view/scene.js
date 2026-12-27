@@ -5,7 +5,7 @@ import { decomAt } from '../core/decom.js';
 import { kindAt as hoodStyle } from '../core/gaps.js';
 import { CELL_MAX } from '../core/shots.js';
 import * as THREE from 'three';
-import { N, SITE, FERTILE, BUILDINGS, STAGES, stageAt, PREP, OFF, ZONE, LANDS } from '../core/data.js';
+import { N, AIR, SITE, FERTILE, BUILDINGS, STAGES, stageAt, PREP, OFF, ZONE, LANDS } from '../core/data.js';
 import { inSite, STRIP, footprint, terrain, field, soilOf, key, inside, placeError, occupancy, around, roadError, railError, railKinds, mine, owns, zoneAt, zoneBox, zoneOpen, riverEdge, ZONES, wideOf, tallOf, areaOf, sideOf, network, PLOTS } from '../core/world.js';
 import { access, cellsOf, lotKind, wantOf } from '../core/town.js';
 import { layerCells, trailCells } from '../core/layers.js';
@@ -481,7 +481,7 @@ export function createScene(host, models, hooks = {}) {
   /** Air pollué, du jaune au rouge, pendant la pose d'une résidence, d'une usine polluante ou d'un parc. */
   function drawAir(g) {
     if (airMesh) { scene.remove(airMesh); airMesh.geometry.dispose(); airMesh = null; } const d = g && BUILDINGS[g.type]; if (!d || (!d.homes && !d.poll)) return; const m = airOf(S, g); const s = new Shape(); let n = 0;
-    m.forEach((a, i) => { if (a < 0.05) return; const x = wx(i % N) + 0.05; const z = wx(Math.floor(i / N)) + 0.05; const w = T - 0.1; const k = Math.min(1, a / 0.7); const hex = (Math.round(255 - 23 * k) << 16) | (Math.round(205 - 150 * k) << 8) | Math.round(60 - 20 * k); s.quad([x, 0.145, z + w], [x + w, 0.145, z + w], [x + w, 0.145, z], [x, 0.145, z], hex); n += 1; });
+    m.forEach((a, i) => { if (a < AIR.seen) return; const x = wx(i % N) + 0.05; const z = wx(Math.floor(i / N)) + 0.05; const w = T - 0.1; const k = Math.min(1, a / 0.7); const hex = (Math.round(255 - 23 * k) << 16) | (Math.round(205 - 150 * k) << 8) | Math.round(60 - 20 * k); s.quad([x, 0.145, z + w], [x + w, 0.145, z + w], [x + w, 0.145, z], [x, 0.145, z], hex); n += 1; });
     if (n) { airMesh = new THREE.Mesh(s.geometry(), airMat); scene.add(airMesh); }
   }
   // Calque choisi par le joueur, ou zone du bâtiment touché. Une pose en cours passe devant.

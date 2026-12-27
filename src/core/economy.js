@@ -105,7 +105,13 @@ export const fuelOf = (S, b) => { const [r, q] = Object.entries(def(b).fuel || {
 export const wearOf = (b) => { const hp = b.hp ?? 1; return hp >= WEAR.ok ? 1 : WEAR.floor + (hp / WEAR.ok) * (1 - WEAR.floor); };
 /** Pollution (0 à 1) de chaque case. `extra` : bâtiment en cours de pose. */
 /** Portée d'un parc ou d'une fumée, en cases. Un parc de haut niveau nettoie plus loin. */
-export const reachOf = (b) => (def(b).poll < 0 ? AIR.reach + (b.k > 1 ? 1 : b.k < 1 ? -1 : 0) + Math.floor((b.lvl || 1) / 3) + (spec(b, 'allees') ? 2 : 0) : def(b).cat === 'extraction' ? AIR.mine + Math.max(wideOf(b), tallOf(b)) / 2 : AIR.reach);
+export const reachOf = (b) => (def(b).poll < 0 ? AIR.reach + (b.k > 1 ? 1 : b.k < 1 ? -1 : 0) + Math.floor((b.lvl || 1) / 3) + (spec(b, 'allees') ? 2 : 0) : smokeOf(b.type) + Math.max(wideOf(b), tallOf(b)) / 2);
+/** Cases que la fumée atteint à partir du bord du bâtiment. */
+export const smokeOf = (type) => BUILDINGS[type].smoke ?? AIR.mine;
+/** Force d'une pollution en un mot : 'soft', 'mid' ou 'hard'. */
+export const dirtOf = (p) => (p < AIR.soft ? 'soft' : p < AIR.hard ? 'mid' : 'hard');
+/** Pollution d'un bâtiment posé, filtres et recherches compris. */
+export const pollOf = (S, b) => def(b).poll * gains(b).poll * (def(b).poll > 0 ? calmOf(S) : 1);
 /** Ajoute à `m` la fumée d'un bâtiment, ou l'air propre d'un parc : fort à côté, nul à la limite de sa portée. */
 function puff(b, m, calm) {
   const park = def(b).poll < 0; const p = b.paused || b.susp ? 0 : def(b).poll * gains(b).poll * (park ? (1 + 0.12 * ((b.lvl || 1) - 1)) * Math.sqrt(b.k || 1) : calm); if (!p) return; const R = reachOf(b); const E = Math.ceil(R); const w = wideOf(b); const h = tallOf(b);

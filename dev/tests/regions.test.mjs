@@ -38,3 +38,8 @@ test('Ville de la 0.6.11 : tout ce qui part est remboursé, et la ville ne se vi
   const old = JSON.parse(readFileSync(new URL('./parties/villes-0.6.11.json', import.meta.url))); const S = migrate(structuredClone(old)); const x = S.flags.carte; assert.ok(x.n >= 0 && S.credits >= old.credits);
   let pop = 0; for (let i = 0; i < 900; i += 1) { E.step(S, 1); if (i === 60) pop = S.flow.pop; } assert.ok(S.flow.pop >= pop * 0.95, `${pop} → ${S.flow.pop}`); assert.ok(Number.isFinite(S.credits) && S.credits > 0);
 });
+test('Pollution : chaque bâtiment a sa force et sa zone, et la carte suit ce que le jeu annonce', () => {
+  const far = (type) => { const S = rich(); S.buildings = []; const w = BUILDINGS[type].size || 2; const b = put(S, type, 30, 30, { w }); delete b.far; const m = E.airOf(S); let n = 0; while (m[key(30 + w + n, 30 + Math.floor(w / 2))] > 0) n += 1; return { n, top: m[key(30 + w, 31)] }; };
+  const wood = far('menuiserie'); const cement = far('cimenterie'); assert.equal(E.smokeOf('menuiserie'), 2); assert.equal(E.smokeOf('cimenterie'), 6); assert.ok(cement.top > wood.top * 8, `${cement.top} ${wood.top}`);
+  for (const [type, d] of Object.entries(BUILDINGS)) if (d.poll > 0) { const x = E.smokeOf(type); assert.ok(x >= 1 && x <= 6, type); const n = far(type).n; assert.ok(Math.abs(n - x) <= 1, `${type} annonce ${x}, atteint ${n}`); if (E.dirtOf(d.poll) === 'soft') assert.ok(x <= 2, type); }
+});
