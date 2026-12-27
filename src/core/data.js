@@ -6,7 +6,7 @@ import { mapOf } from './maps.js';
 import { NATIONS, NATION_KEYS } from './atlas.js';
 import { OBJECTS, EXPOS } from './objects.js';
 
-export const VERSION = '0.8.0';
+export const VERSION = '0.8.1';
 // La carte fait 6 × 6 zones de 12 cases. Les quatre du centre sont offertes, les autres s'achètent de proche en proche.
 export const N = 72; export const ZONE = 12; export const OFF = 24; // OFF : décalage de l'ancienne carte de 24 cases
 export const RING = 12; // largeur de la couronne ajoutée autour de la carte de 48 cases (0.6.6)
@@ -74,8 +74,8 @@ export const SERVICES = {
 export const SERVICE_KEYS = Object.keys(SERVICES);
 // Usure : `hp` va de 1 (neuf) à 0. Au-dessus de `ok`, aucun effet ; en dessous la cadence baisse, jamais sous `floor`.
 export const WEAR = { unit: 0.005, ok: 0.5, floor: 0.5 };
-// Pollution de voisinage : `poll` au pied du bâtiment, nulle à `reach` cases. Un parc en retire autour de lui.
-export const AIR = { reach: 6, loss: 0.3, bad: 0.35 };
+// Pollution de voisinage : `poll` au pied du bâtiment, nulle à `reach` cases de son centre, ou à `mine` cases du bord d'une mine. Un parc en retire autour de lui.
+export const AIR = { reach: 6, mine: 3, loss: 0.3, bad: 0.35 };
 export const WASTE_LOSS = 0.2; // part du revenu des foyers perdue si aucun déchet n'est collecté
 export const RELIEF = 1200; // secondes de réseau provisoire pour une partie commencée avant l'arrivée des services
 

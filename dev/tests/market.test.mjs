@@ -44,5 +44,5 @@ test('Matières : tout ce que le chantier demande se fabrique avant l’étape q
   STAGES.forEach((s, i) => { for (const r of Object.keys(s.need)) assert.ok(Object.values(BUILDINGS).some((d) => d.out?.[r] && (d.from || 0) <= i), `${s.id} ${r}`); });
 });
 test('Parties en cours : rien ne bouge, l’étape en route garde ses besoins', () => {
-  for (const f of ['villes', 'anneau', 'debut', 'pays']) { const S = town(f); assert.ok(S.market, f); assert.equal(S.skip, S.stage); assert.ok(S.buildings.length); const again = migrate(JSON.parse(JSON.stringify({ ...S, flow: undefined }))); assert.equal(again.buildings.length, S.buildings.length); assert.equal(again.skip, S.skip); }
+  for (const f of ['villes', 'anneau', 'debut', 'pays']) { const old = town(f); delete old.market; delete old.skip; const S = migrate(JSON.parse(JSON.stringify({ ...old, flow: undefined }))); assert.ok(S.market, f); assert.equal(S.skip, S.stage); assert.ok(S.buildings.length); const again = migrate(JSON.parse(JSON.stringify({ ...S, flow: undefined }))); assert.equal(again.buildings.length, S.buildings.length); assert.equal(again.skip, S.skip); }
 });

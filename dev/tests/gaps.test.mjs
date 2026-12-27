@@ -44,7 +44,7 @@ test('Imprévus : les pompiers demandent une caserne, l’inspectrice juge la vi
   for (const id of ['incendie', 'abimee', 'inspection', 'retardp', 'decouverte']) { const A = ASKS[id]; assert.ok(A && TEXTS[`aq_${id}`] && TEXTS[`ad_${id}`] && TEXTS[A.who], id); A.opts.forEach((o, i) => assert.ok(TEXTS[`a${i}_${id}`], id)); }
   const S = town('anneau'); S.credits = 1e5; S.buildings = S.buildings.filter((b) => b.type !== 'caserne'); assert.equal(canPick(S, ASKS.incendie.opts[0]).error, 'batiment'); build(S, 'caserne'); S.ask = { id: 'incendie', at: S.time }; assert.ok(answer(S, 0, () => 0.5).ok); assert.equal(S.play.id, 'pompiers');
   for (const ok of [true, false]) { S.ask = { id: 'inspection', at: S.time }; S.sat.dechets = ok ? 1 : 0.3; if (ok) S.flow.airHomes = 0; assert.equal(CHECKS.ordre(S), ok); assert.equal(answer(S, 0, () => 0).won, ok); }
-  S.play = null; S.ask = null; S.event = null; S.turns = 2; S.nextAsk = 0; S.nextFolk = 0; S.folk = {}; const ev = []; moments(S, {}, () => 0.4, ev); assert.ok(ev.length === 1);
+  S.calm = null; S.play = null; S.ask = null; S.event = null; S.turns = 2; S.nextAsk = 0; S.nextFolk = 0; S.folk = {}; const ev = []; moments(S, {}, () => 0.4, ev); assert.ok(ev.length === 1);
 });
 test('Sol : contrôle à mi-chemin, nettoyage au choix, jamais d’impasse', () => {
   for (const how of ['laver', 'creuser']) {

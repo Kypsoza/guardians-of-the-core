@@ -4,6 +4,7 @@ import { BUILDINGS, JOBS, MODES, TAX, NEEDS, RES, SERVICES, WANTS } from '../cor
 import { alerts, shortages, bottleneck } from '../core/goals.js';
 import { growthBlock, jobless, kindOpen } from '../core/town.js';
 import * as E from '../core/economy.js';
+import { lacking, wayTo } from '../core/remap.js';
 import { t, num } from '../core/i18n.js';
 
 export const LISTS = WANTS.map((l, i) => (i ? l : [...l, 'commerce']));
@@ -51,6 +52,7 @@ export function signals(S) {
   // Terrain vide : c'est le premier problème à comprendre. Une fois le quartier dessiné, les maisons arrivent en quelques secondes.
   const g = empty && growthBlock(S); if (g && !g.ok) A.push({ id: 'vide', icon: 'pop', big: true, title: t('a_vide'), why: t(S.lots.length ? 'y_vide2' : 'y_vide'), fix: g.why === 'impots' ? { text: 'h_impots' } : g.far ? { roads: true } : { text: 'h_vide' }, at: 0 });
   if (S.camp > 0 && S.camp < 420 && S.flow.r.repas.cap < S.flow.pop * 0.09) A.push({ id: 'camp', icon: 'repas', soon: true, title: t('a_camp', { n: num(Math.ceil(S.camp / 60)) }), why: t('y_camp'), fix: bottleneck(S, 'repas'), at: 0 });
+  const need = lacking(S); if (need.length) A.push({ id: 'convois', icon: need[0], big: S.lend.left < 600, title: t('a_convois', { n: num(Math.ceil(S.lend.left / 60)) }), why: t('y_convois', { x: need.map((r) => low(`r_${r}`)).join(', ') }), fix: wayTo(S, need[0]), at: 0 });
   const idle = jobless(S); const wait = Math.ceil((MODES[S.mode].wait - (S.idle || 0)) / 60); if (idle || S.fled) A.push({ id: 'emploi', icon: 'o', big: !!S.fled, title: t('a_emploi', { n: num(Math.max(1, idle)) }), why: t(S.fled ? 'y_emploi_out' : 'y_emploi', { m: num(Math.max(1, wait)) }), fix: { text: 'h_emploi' }, at: 0 });
   const flee = JOBS.filter((k, i) => S.tax[k] > TAX.flee && S.flow.hab[i] > 0.5); if (flee.length) A.push({ id: 'impots', icon: 'credits', big: true, title: t('a_impots', { x: flee.map((k) => low(`jobs_${k}`)).join(', ') }), why: t('y_impots', { n: TAX.flee }), fix: { text: 'h_impots' }, at: 0 });
   if (S.tax.e > TAX.warn && S.flow.money.firms > 0.5) A.push({ id: 'taxe', icon: 'credits', title: t('a_taxe', { n: num((1 - E.taxDrag(S)) * 100) }), why: t('y_taxe'), fix: { text: 'h_taxe' }, at: 0 });

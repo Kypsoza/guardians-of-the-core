@@ -89,6 +89,6 @@ for (const f of readdirSync(dir)) test(`Partie 0.6.5 « ${f.slice(0, -5)} » : r
 });
 test('Panne : la mine qui nourrit une centrale est servie avant tout le monde', () => {
   const S = { grid: { lvl: 1, buy: false, sell: true }, credits: 0, charge: 0 }; const P = dispatch(S, { plants: [], asks: asks([50, 0], [40, 0], [30, 20]), first: 8, soft: 0, base: 20, m: 1 / 60, cells: [] }); near(P.firstGot, 1); near(P.got.maisons[0], 12); near(P.need, 148); near(P.short, 128);
-  const T = town('../../tests/parties/villes-0.6.11'); T.grid.buy = false; T.charge = 0; T.credits = 0; T.stock.charbon = 0; T.buildings = T.buildings.filter((b) => b.type === 'centrale' || !BUILDINGS[b.type].serv?.courant); for (const b of T.buildings) { delete b.free; delete b.old; } for (let i = 0; i < 300; i += 1) E.step(T, 1); assert.ok(T.flow.power.short > 0);
+  const T = migrate({ ...read('../../tests/parties/villes-0.6.11'), regions: 1 }); T.grid.buy = false; T.charge = 0; T.credits = 0; T.stock.charbon = 0; T.buildings = T.buildings.filter((b) => b.type === 'centrale' || !BUILDINGS[b.type].serv?.courant); for (const b of T.buildings) { delete b.free; delete b.old; } for (let i = 0; i < 300; i += 1) E.step(T, 1); assert.ok(T.flow.power.short > 0);
   const mines = T.buildings.filter((b) => b.type === 'mine_charbon' && T.flow.b.get(b.id)); assert.ok(mines.length && mines.every((b) => !b.cold && !T.flow.b.get(b.id).causes.some((c) => c.k === 'courant'))); assert.ok(T.stock.charbon > 0 || T.flow.r.charbon.made > 1);
 });

@@ -7,6 +7,7 @@ import { lotsOf } from './commands.js';
 import { levelCost } from './levels.js';
 import { newGrid, GROUPS } from './power.js';
 import { clearRing, zoneOld } from './world.js';
+import { remap } from './remap.js';
 import { openIter } from './shots.js';
 import { PROJECTS } from './chapters.js';
 
@@ -74,7 +75,10 @@ export function migrate(S) { // ajoute ici chaque évolution de format, sans jam
   if (!S.yard) { S.yard = 1; clearRing(S); }
   // 0.8 : un type par quartier. Les maisons gardent le leur et n'évoluent plus toutes seules, le verrou n'a plus de raison d'être.
   if (!S.types) { S.types = 1; for (const T of [S, ...Object.values(S.lands || {})]) for (const b of T.buildings) delete b.lock; if (S.time > 60) S.flags.types = true; }
-  return attachAll(S);
+  attachAll(S);
+  // 0.8.1 : la carte a de vraies régions. Les récoltes mal placées sont remboursées, des convois tiennent la ville le temps de rebâtir.
+  if (!S.regions) { S.regions = 1; const sum = { n: 0, credits: 0, lost: [] }; for (const T of [S, ...Object.values(S.lands || {})]) { const x = remap(T); sum.n += x.n; sum.credits += x.credits; if (T === S) Object.assign(sum, { lost: x.lost, zones: x.zones }); } if (S.time > 60) { S.credits += sum.credits; S.flags.carte = sum; } attachAll(S); }
+  return S;
 }
 /** Compare deux révisions : 'same', 'left', 'right' (la plus récente contient l'autre) ou 'conflict' (les deux ont évolué). */
 export function compare(a, b) {

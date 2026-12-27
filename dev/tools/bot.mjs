@@ -9,7 +9,7 @@ import * as E from '../src/core/economy.js';
 import { BUILDINGS, RES, RES_KEYS, TECHS, JOBS, STAGES, LAND_KEYS, PROGRAMS, SERVICES, SERVICE_KEYS } from '../src/core/data.js';
 import { suggest, walled, terrain, footprint, key, zoneOpen, zoneContent, ZONES } from '../src/core/world.js';
 import { pending, choices } from '../src/core/levels.js';
-import { SHOT_KEYS, machineOn, shotOpen, shotBlock, repairNeed } from '../src/core/shots.js';
+import { SHOT_KEYS, machineOn, shotOpen, toolOk, shotBlock, repairNeed } from '../src/core/shots.js';
 import { HIGH_MAX } from '../src/core/decom.js';
 import { prepOn, prepDone, prepState, PREP_KEYS, staffLeft, TRADE_KEYS } from '../src/core/crews.js';
 import * as Nat from '../src/core/nations.js';
@@ -18,6 +18,7 @@ import { drawDistrict, kindOpen, lotBlock, setTax, nextLot } from '../src/core/t
 import * as X from '../src/core/exports.js';
 import { byThePort } from '../src/core/maps.js';
 import { talk, wish, gift, sign as pact, TONES, MAYORS, MAYOR_KEYS, mayorsOn, waitOf, accept } from '../src/core/mayors.js';
+import { lacking, wayTo } from '../src/core/remap.js';
 import { CHIEFS, CHIEF_KEYS } from '../src/core/chiefs.js';
 import { zoneFor, fullOf, groundOf, currentGoal, bottleneck, makerOf, hasLand, serviceFix, plantFor } from '../src/core/goals.js';
 
@@ -62,7 +63,7 @@ function climb(S, top = 3, kind = 0) {
 function after(S) {
   if (machineOn(S) && !S.done.includes('derniere')) { // essais : tout remplir, réparer, tirer
     const I = S.iter; if (I.mode !== 'vite') C.fillMode(S, 'vite'); if (I.wear >= 50) for (const [r, q] of Object.entries(repairNeed(S))) if (S.stock[r] < q) { const u = C.buy(S, r, Math.ceil(q - S.stock[r])); if (u?.error) return grow(S, r === 'outils' ? 'outillage' : 'mecanique'); }
-    if (I.wear >= 50) return C.mend(S); const id = SHOT_KEYS.find((k) => !I.done[k] && shotOpen(S, k)); return shotBlock(S, id) ? null : C.shoot(S, id, 'normal');
+    if (I.wear >= 50) return C.mend(S); const id = SHOT_KEYS.find((k) => !I.done[k] && shotOpen(S, k) && toolOk(S, k)); return shotBlock(S, id) ? null : C.shoot(S, id, 'normal');
   }
   if (S.decom?.soil?.st === 'sale') C.soil(S, 'laver'); if (S.decom?.high >= HIGH_MAX * 0.7) C.convoy(S);
   if (S.decom && prepOn(S) && !prepDone(S)) for (const k of PREP_KEYS) if (prepState(S, k) === 'faire') { const r = C.prepare(S, k); if (r.ok) return r; if (r.error === 'matiere') { C.buy(S, r.res, r.lack); return null; } }
@@ -120,6 +121,7 @@ function decide(S) {
   for (const k of SERVICE_KEYS) if (E.steady(F, k).need * (k === 'courant' ? 1.15 : 1) > E.steady(F, k).cap * 0.95 && S.stage >= (k === 'eau' ? 0 : 1)) { const r = grow(S, k === 'courant' ? plantFor(S) : SERVICES[k].maker); if (r.ok) return r; }
   for (const [k, type] of [['commerce', 'marche'], ['sante', 'clinique'], ['savoirs', 'ecole']]) if (F.care[k].need > F.care[k].cap * 0.95) { const r = grow(S, type); if (r.ok) return r; }
   if (S.grow && S.time % 60 === 0) { const w = S.grow.why; const q = w === 'repas' ? grow(S, bottleneck(S, 'repas').build || 'cuisine') : w === 'eau' ? grow(S, 'pompe') : w === 'courant' ? grow(S, plantFor(S)) : w === 'commerce' ? grow(S, 'marche') : w === 'place' ? quarter(S) : null; if (q?.ok) return q; }
+  for (const r0 of lacking(S)) { const f = wayTo(S, r0); const r = f.zone ? buyLand(S, f.zone) : grow(S, f.build); if (r.ok) return r; } // les convois ne durent pas
   if (S.prep != null && C.startPrep(S).ok) return { ok: true };
   // 2. l'objectif affiché
   if (S.prep == null && !alive(S, 'entrepot').length || S.flow.pop > 60 && !alive(S, 'entrepot').length) { const q = place(S, 'entrepot'); if (q.ok) return q; }
