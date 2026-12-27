@@ -66,6 +66,7 @@ const I = {
   aeroport: `<path d="M16 2c2 0 3 3 3 6v4l10 6v3l-10-3v6l4 3v2l-7-2-7 2v-2l4-3v-6L3 21v-3l10-6V8c0-3 1-6 3-6z" fill="#fff" ${O}/><path d="M14.500 7h3" stroke="#4b9cf0" stroke-width="2.600"/>`,
   maires: `<circle cx="11" cy="11" r="5" fill="#f3b98c" ${O}/><circle cx="22" cy="12" r="4.500" fill="#c98d62" ${O}/><path d="M2 27c0-6 3-9 9-9s9 3 9 9z" fill="#7b57c4" ${O}/><path d="M18 27c0-5 2-8 6-8 4 0 6 3 6 8z" fill="#35b08d" ${O}/>`,
   plus: `<path ${L} stroke-width="4" d="M16 6v20M6 16h20"/>`,
+  cloche: `<path d="M16 4a8 8 0 0 0-8 8v6l-3 5h22l-3-5v-6a8 8 0 0 0-8-8z" fill="#ffb61b" ${O}/><path d="M13 26a3 3 0 0 0 6 0" fill="none" ${O}/>`,
   trophy: `<path d="M9 5h14v8c0 5-3 8-7 8s-7-3-7-8z" fill="#ffb61b" ${O}/><path d="M9 8H4c0 5 2 7 6 7M23 8h5c0 5-2 7-6 7M16 21v4M10 28h12" fill="none" ${O}/>`,
   map: `<path ${L} d="M4 8l8-3 8 3 8-3v19l-8 3-8-3-8 3zM12 5v19M20 8v19"/>`,
   canicule: `<circle cx="16" cy="16" r="6.5" fill="#ffb61b" ${O}/><path d="M16 3v4M16 25v4M3 16h4M25 16h4M7 7l3 3M22 22l3 3M7 25l3-3M22 10l3-3" stroke="#f08a24" stroke-width="2.8" stroke-linecap="round"/>`,

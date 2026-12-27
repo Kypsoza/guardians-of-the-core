@@ -50,6 +50,7 @@ import * as Gap from './ui/gaps.js';
 import { folkNow, folkState, wayState } from './core/gaps.js';
 import { signals, hint, homeLack, needIcon } from './ui/advice.js';
 import { layerBar } from './ui/layers.js';
+import { createBell } from './ui/bell.js';
 import { music } from './ui/music.js';
 import * as Update from './update.js';
 import { createCloud } from './cloud.js';
@@ -68,10 +69,25 @@ setLang(prefs.lang); const whole = (s) => s.slot === 'campagne' || s.slot === 't
 const audio = {};
 const BUZZ = { build: 18, ok: 12, done: [25, 50, 40], error: [30, 40, 30] };
 function play(name, v = 0.4) { if (prefs.vib && ui.can.vib && BUZZ[name]) navigator.vibrate(BUZZ[name]); if (!prefs.sfx) return; try { const a = (audio[name] ||= new Audio(`assets/sfx/${name}.mp3`)).cloneNode(); a.volume = Math.min(1, (v * prefs.sfx) / 70); a.play().catch(() => {}); } catch { /* son indisponible */ } }
+/** Les nouvelles de la ville vont dans la cloche. Seule la réponse à un geste du joueur s'affiche en barre, le temps de la lire. */
+const bell = createBell(); let telling = false;
+function inform(text, cls = '', action = null) { bell.add(text, cls, action, performance.now() / 1000); drawBell(); }
+function drawBell() {
+  const el = $('bell'); const b = R && bell.state(R); el.hidden = !b?.on || modalOpen || !!ui.place || !!ui.road || !!ui.panel || !$('drop').hidden || !!guide?.on || document.body.classList.contains('touring'); if (el.hidden) return;
+  put('bell', `${ic('cloche')}${b.n ? `<i>${b.n > 9 ? '9+' : b.n}</i>` : ''}`); el.classList.toggle('bad', b.bad); el.setAttribute('aria-label', `${t('be_t')} : ${num(b.n)}`);
+  if (b.n > (+el.dataset.n || 0)) { el.classList.remove('ring'); void el.offsetWidth; el.classList.add('ring'); } el.dataset.n = b.n;
+  if (!R.flags.cloche && !telling) { R.flags.cloche = 1; toast(t('be_first')); }
+}
+/** Mène à une récompense : la page des missions, sur la bonne ligne. */
+function seePrize(k, a) {
+  closeModal(); if (S.land) visit(''); act('open', 'defis'); const row = document.querySelector(`#pbody [data-a=${a}][data-v=${k}]`)?.closest('.order'); if (!row) return;
+  row.scrollIntoView({ block: 'center' }); row.classList.add('here');
+}
 function toast(text, cls = '', action = null) {
+  if (telling) { if (telling !== 'vu') inform(text, cls, action); return; }
   const el = document.createElement('div'); el.className = `toast ${cls}`; const p = document.createElement('p'); p.textContent = text; el.append(p);
   if (action) { const b = document.createElement('button'); b.className = 'btn soft small'; b.textContent = action[0]; b.onclick = () => { el.remove(); action[1](); }; el.append(b); }
-  const box = $('toasts'); for (const old of [...box.children]) if (old.firstChild.textContent === text) old.remove(); while (box.children.length > 2) box.firstChild.remove(); box.append(el); setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 300); }, action ? 7000 : 3800);
+  const box = $('toasts'); for (const old of [...box.children]) if (old.firstChild.textContent === text) old.remove(); while (box.children.length > 1) box.firstChild.remove(); box.append(el); setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 300); }, action ? 5000 : 2600);
 }
 /** Ouvre la recherche demandée : le bon onglet, la découverte choisie et visible. La flèche ramène au panneau d'avant. */
 function seeTech(id, toggle) {
@@ -92,7 +108,7 @@ async function save() {
 }
 let chainSave = Promise.resolve(); const queueSave = () => (chainSave = chainSave.then(save, save));
 function use(state, m = {}) {
-  S = R = state; meta = m; frozen = false; later = null; if (S.slot === 'campagne' && S.stage >= 3) Store.prefs.set('vet', true); Store.prefs.set('slot', /^essai-/.test(S.slot) ? 'campagne' : S.slot); S.flow = E.compute(S); C.refreshOrders(S); C.relink(S); if (S.slot !== 'campagne' || S.time > 60) S.flags.tuto = 99; music.era(S.stage); S.flow = E.compute(S); Object.assign(ui, { panel: null, place: null, road: null, sure: '', hint: '', importing: false }); notes.length = 0; force = urgent(R); view.setState(S); for (const L of Object.values(S.lands || {})) L.flow = E.compute(L); if (S.buildings.length) view.look(1, 7, innerWidth < innerHeight ? 62 : 56); else view.lookSite(innerWidth < innerHeight ? 78 : 60); closePanel(); placeBar(); hud(true);
+  S = R = state; meta = m; frozen = false; later = null; if (S.slot === 'campagne' && S.stage >= 3) Store.prefs.set('vet', true); Store.prefs.set('slot', /^essai-/.test(S.slot) ? 'campagne' : S.slot); S.flow = E.compute(S); C.refreshOrders(S); C.relink(S); if (S.slot !== 'campagne' || S.time > 60) S.flags.tuto = 99; music.era(S.stage); S.flow = E.compute(S); Object.assign(ui, { panel: null, place: null, road: null, sure: '', hint: '', importing: false }); notes.length = 0; bell.clear(); force = urgent(R); view.setState(S); for (const L of Object.values(S.lands || {})) L.flow = E.compute(L); if (S.buildings.length) view.look(1, 7, innerWidth < innerHeight ? 62 : 56); else view.lookSite(innerWidth < innerHeight ? 78 : 60); closePanel(); placeBar(); hud(true);
 }
 /** Trois parties au choix. La première garde le nom d'origine, pour les sauvegardes d'avant. */
 const placeKey = (n) => (n === 1 ? 'campagne' : `campagne-${n}`); const KEYS = [1, 2, 3].map(placeKey); let place = Store.prefs.get('place') || 1; let nextPlace = 0; const keyOf = () => (R.slot === 'campagne' ? placeKey(place) : R.slot);
@@ -104,7 +120,7 @@ const cloud = createCloud({ onChange: () => { if (ui.panel?.k === 'settings') dr
 /** Synchronise, au plus `ms` millisecondes si le joueur attend, puis charge la partie affichée si l'autre appareil a avancé. */
 async function sync(keys, ms = 0) {
   if (!ui.can.google || !cloud.state.on) return []; const stop = new AbortController(); const timer = ms ? setTimeout(() => stop.abort(), ms) : 0; cloudAt = performance.now();
-  const out = await cloud.sync(keys, stop.signal); clearTimeout(timer); if (!out.some((x) => x.did === 'pull')) holding = false; if (cloud.state.paused && !warned && R) { warned = true; cloud.prepare(); toast(t('google_toast'), '', [t('google_back'), () => act('g-in')]); } return out;
+  const out = await cloud.sync(keys, stop.signal); clearTimeout(timer); if (!out.some((x) => x.did === 'pull')) holding = false; if (cloud.state.paused && !warned && R) { warned = true; cloud.prepare(); inform(t('google_toast'), '', [t('google_back'), () => act('g-in')]); } return out;
 }
 async function settleCloud(out) {
   try {  if (R?.slot === 'campagne' && out.some((x) => x.did === 'pull' && x.key === keyOf())) { const r = await openSlot(keyOf()); if (r) { use(r.st, { seen: r.env.seen, sum: r.env.sum }); toast(t('google_new'), 'good'); if (modalOpen) closeModal(); if (R.flags.tuto !== 99) intro(0); } }
@@ -158,7 +174,7 @@ function hud(force = false) {
   $('sky').hidden = !skyOn(S); if (!$('sky').hidden) { put('sky', skyChip(S)); $('sky').setAttribute('aria-label', t('page_courant')); }
   $('drop').hidden = !drop; if (drop) { $('drop').className = `d-${drop}`; put('drop', drop === 'res' ? P.resTable(S, known, lack) : drop === 'serv' ? P.servTable(load) : P.clockMenu(R)); }
   const G = goalOf(); $('goal').hidden = !G || !!ui.place || !!ui.road; if (G) put('goal', `${ic(G.icon)}<span>${G.text}${G.sub ? `<small>${G.sub}</small>` : ''}${G.part != null ? `<i class="gbar"><u style="width:${Math.min(100, G.part * 100).toFixed(0)}%"></u></i>` : ''}</span>`); drawSigns(); guide?.draw();
-  const won = checkMissions(R); if (won.length) { dirty = true; toast(won.length > 1 ? t('mi_many', { n: won.length }) : t('mi_ok', { x: t(`mi_${won[0]}`) }), 'good', [t('show'), () => act('open', 'defis')]); }
+  if (checkMissions(R).length) { dirty = true; play('ok', 0.35); } drawBell();
   const dot = Object.keys(TECHS).some((k) => C.techState(R, k) === 'prete'); $('tabs').children[2].classList.toggle('dot', dot); $('tabs').children[1].classList.toggle('dot', C.challenges(R).some((c) => c.ready) || missions(R).some((m) => m.ready)); $('tabs').children[3].classList.toggle('dot', R.stage >= LANDS.inde.from && Object.keys(LANDS).some((k) => C.landState(R, k) === 'pret' && R.credits >= LANDS[k].fee));
   if (force) { for (const b of $('tabs').children) b.innerHTML = `${ic(b.dataset.v)}<span>${t(b.dataset.v)}</span><kbd>${[...$('tabs').children].indexOf(b) + 1}</kbd>`; for (const b of $('camera').querySelectorAll('[data-a=turn]')) b.setAttribute('aria-label', t(b.dataset.v === '1' ? 'turnR' : 'turnL')); }
 }
@@ -263,9 +279,11 @@ function drawRoad(cells, first, last) {
 function endPlace() { ui.place = null; view.setGhost(null); placeBar(); hud(); inset(); }
 
 // --- Évènements de la simulation --------------------------------------------------------------------------------
-function tell(ev) {
+const SIGNED = ['demande', 'jeu', 'defi', 'habitant', 'crise', 'promesse', 'equipes_libres', 'sol_sale']; // déjà signalés par une bulle à gauche
+function tell(ev) { telling = true; try { spread(ev); } finally { telling = false; } drawBell(); }
+function spread(ev) {
   for (const e of ev) {
-    dirty = true; if (e.land && e.land !== S.land && ['promotion', 'retour'].includes(e.type)) continue; // un autre territoire : on ne signale que ce qui demande d'agir
+    telling = SIGNED.includes(e.type) ? 'vu' : true; dirty = true; if (e.land && e.land !== S.land && ['promotion', 'retour'].includes(e.type)) continue; // un autre territoire : on ne signale que ce qui demande d'agir
     const go = (fn) => () => { if ((e.land || null) !== (S.land || null)) visit(e.land || ''); fn(); }; const from = e.land ? `${P.landName(R.lands[e.land])} : ` : ''; if (tellNation(e, from)) continue;
     if (e.type === 'jalon') { if (S.land) visit(''); if (R.stage === 3 && R.slot === 'campagne') Store.prefs.set('vet', true); music.era(S.stage); play('done', 0.6); if (!ui.road && !ui.place) view.lookSite(44); for (let i = 0; i < 3; i += 1) setTimeout(() => view.float(null, ic('credits')), i * 250); toast(t('m_jalon', { x: t(`s_${e.id}`), n: num(e.credits) }), 'good'); if (e.id !== 'tokamak') later = { icon: 'site', small: t('mo_stage', { n: S.stage }), title: t(`s_${e.id}`), text: t(`sf_${e.id}`), next: t('mo_next', { x: t(`s_${STAGES[S.stage].id}`) }) }; }
     else if (e.type === 'travaux') { if (S.land) visit(''); view.sync(); play('done', 0.5); if (!ui.road && !ui.place) view.lookSite(44); toast(t('m_travaux', { x: t(`pp_${e.id}`) }), 'good'); if (R.prep == null) later = { icon: 'site', small: t('pp_open_s'), title: t('pp_open'), text: t('pp_open_d'), next: t('mo_next', { x: t(`s_${STAGES[0].id}`) }) }; }
@@ -281,7 +299,7 @@ function tell(ev) {
     else if (e.type === 'defi') { play('ok', 0.4); toast(t('m_defi'), '', [t('show'), () => act('raceopen')]); } else if (e.type === 'defi_fin') { play(e.won ? 'done' : 'error', 0.5); toast(t(e.won ? 'm_defi_win' : 'm_defi_lose', { n: num(e.credits) }), e.won ? 'good' : 'bad'); }
     else if (e.type === 'rupture') { play('error', 0.35); toast(t('m_rupture', { x: t(My.MAYORS[e.k].who) }), 'bad', [t('show'), () => act('mayorsee', e.k)]); } else if (['convoite', 'rafle', 'garde'].includes(e.type)) { play(e.type === 'garde' ? 'ok' : 'click', 0.4); toast(t(`m_${e.type}`, { x: t(`cl_${e.k}`) }), e.type === 'garde' ? 'good' : '', e.type === 'convoite' ? [t('show'), () => act('open', 'contrats')] : null); }
     else if (e.type === 'directeur') toast(t(e.n === 1 ? 'm_directeur1' : 'm_directeur', { x: t(`ch_${e.k}`).split(',')[0], y: t(e.building), n: e.n }), 'good', [t('show'), () => act('open', 'equipe')]);
-    else if (e.type === 'livraison') { play('coin'); toast(t('m_livraison', { x: t(`cl_${e.k}`), n: e.leg + 1, c: num(e.credits) }), 'good'); } else if (e.type === 'contrat') { play('done', 0.6); if (e.item) setTimeout(() => toast(t('ct_item', { x: t(e.item) }), 'good', [t('show'), () => act('things', 'objets')]), 1500); if (e.expo) setTimeout(() => toast(t('ct_expo'), 'good', [t('show'), () => act('things', 'expos')]), 1500); toast(e.gift ? t('m_contrat_gift', { x: t(`cl_${e.k}`), g: t(`gf_${e.k}`) }) : t('m_contrat', { x: t(`cl_${e.k}`), n: e.trust }), 'good'); } else if (e.type === 'retard' || e.type === 'presse') { play('error', 0.35); toast(t(`m_${e.type}`, { x: t(`cl_${e.k}`) }), e.type === 'retard' ? 'bad' : ''); }
+    else if (e.type === 'livraison') { play('coin'); toast(t('m_livraison', { x: t(`cl_${e.k}`), n: e.leg + 1, c: num(e.credits) }), 'good'); } else if (e.type === 'contrat') { play('done', 0.6); if (e.item) toast(t('ct_item', { x: t(e.item) }), 'good', [t('show'), () => act('things', 'objets')]); if (e.expo) toast(t('ct_expo'), 'good', [t('show'), () => act('things', 'expos')]); toast(e.gift ? t('m_contrat_gift', { x: t(`cl_${e.k}`), g: t(`gf_${e.k}`) }) : t('m_contrat', { x: t(`cl_${e.k}`), n: e.trust }), 'good'); } else if (e.type === 'retard' || e.type === 'presse') { play('error', 0.35); toast(t(`m_${e.type}`, { x: t(`cl_${e.k}`) }), e.type === 'retard' ? 'bad' : ''); }
     else if (e.type === 'convois_fin') toast(t('m_convois_fin'), 'good'); else if (e.type === 'commande') { play('coin'); toast(t('m_commande', { n: num(e.credits) }), 'good'); C.refreshOrders(S); } else if (e.type === 'promotion') { if (S.buildings.some((b) => b.to)) continue; play('ok'); toast(from + t(`m_promotion_${e.to}`), 'good'); } else if (e.type === 'fuite') { play('error', 0.35); toast(from + t(`m_fuite_${e.why}`, { x: t(`jobs_${e.job}`).toLowerCase() }), 'bad', [t('show'), go(() => act('open', e.why === 'impots' ? 'bilan' : 'habitants'))]); } else if (e.type === 'depart') { play('error', 0.35); toast(from + t('m_depart', { x: t(`n_${e.res}`).toLowerCase() }), 'bad', [t('show'), go(() => act('open', 'habitants'))]); } else if (e.type === 'recul') { play('error', 0.25); toast(from + t('m_recul'), 'bad', [t('show'), go(() => act('open', 'habitants'))]); } else if (e.type === 'provisoire') toast(t('m_provisoire'), alerts(S).some((a) => SERVICES[a.id]) ? 'bad' : '', [t('show'), () => act('open', 'services')]); else if (e.type === 'retour') toast(t('m_retour'), 'good'); else if (e.type === 'maison' || e.type === 'etage') { if (!e.land || e.land === S.land) view.pop(e.id); } else if (e.type === 'marchand') { play('ok', 0.4); toast(t('m_marchand'), 'good', [t('show'), go(() => act('open', 'commerce'))]); } else if (e.type === 'alerte_faillite') { play('error', 0.4); toast(t('m_faillite1', { n: e.min }), 'bad', [t('show'), go(() => act('open', 'bilan'))]); } else if (e.type === 'faillite') bankrupt(); else if (e.type === 'veille') toast(from + t('m_veille', { x: t(e.building) }), 'bad', [t('show'), go(() => select(e.id))]); else if (e.type === 'noir') { play('error', 0.4); toast(from + t('m_noir'), 'bad', [t('show'), go(() => act('open', 'courant'))]); } else if (e.type === 'fin_libre') toast(from + t('m_libre'), 'bad', [t('show'), go(() => select(e.id))]); else if (e.type === 'arret_reacteur') { play('error', 0.4); toast(from + t('m_arret'), 'bad', [t('show'), go(() => select(e.id))]); } else if (e.type === 'annonce') play('click', 0.4); else if (e.type === 'fin') { play(e.win ? 'coin' : 'click', 0.4); toast(e.win ? t('ev_win', { n: num(e.credits), m: e.pr }) : e.need ? t('ev_lost') : t('ev_end', { x: t(`ev_${e.id}`) }), e.win ? 'good' : ''); } else if (e.type === 'redressement') { play('coin'); toast(t('m_redressement', { n: num(e.credits) }), 'good'); } else if (e.type === 'recherche') toast(t('m_recherche', { x: t(e.id) }), '', [t('x_open'), () => act('tab', 'research')]);
   }
 }
@@ -397,6 +415,7 @@ function act(a, v, w, el) {
     case 'visit': visit(v || ''); break; case 'signland': { const r = C.sign(R, v); if (after(r, 'done')) toast(t('m_signed', { x: t(v) }), 'good'); break; } case 'raise': after(C.raiseDirector(R, v)); break; case 'rest': after(C.restPartner(R, v, !R.partners[v].off), 'click'); break;
     case 'take': { const r = C.takeLand(R, v); if (r.error) { fail(r); break; } dirty = true; visit(v); if (!S.buildings.some((b) => E.def(b).land)) toast(t('take_ok', { x: t(v) }), 'good'); break; } case 'leave': if (S.land === v && ui.sure !== 'leave') { ui.sure = 'leave'; draw(true); break; } ui.sure = ''; if (S.land === v) visit(''); after(C.leaveLand(R, v)); toast(t('leave_ok'), 'good'); break;
     case 'film': closeModal(); finale(); break; case 'filmskip': show?.skip(); play('click', 0.3); break;
+    case 'bell': if (!R) break; { const page = bell.page(R, performance.now() / 1000); bell.read(); modal(page); play('click', 0.3); hud(); break; } case 'bellgo': { const go = bell.action(+v); closeModal(); go?.(); hud(); break; } case 'bellprize': seePrize(v, w); play('click', 0.3); break; case 'bellclear': bell.clear(); closeModal(); play('click', 0.3); hud(); break;
     case 'zones': { closePanel(); const z = zoneFor(S, v || true); if (z < 0) { toast(t('zones_all')); break; } if (v) { view.lookZone(z, 80); toast(t('zone_need', { x: t(`z_${v}`) }), '', [t('x_open'), () => act('zone', z)]); } else { view.overview(); toast(t('zones_hint')); } play('click', 0.3); break; } case 'zone': openPanel({ k: 'zone', z: +v }); view.lookZone(+v, 62); play('click', 0.3); break;
     case 'buyzone': { const r = C.buyZone(S, +v); if (r.error) { fail(r); break; } closePanel(); dirty = true; view.sync(); view.lookZone(+v, 60); play('done', 0.4); toast(t('zone_ok'), 'good'); hud(); break; }
     case 'program': after(C.advanceProgram(R, v), 'done'); break; case 'claim': { const r = C.claim(R, v); if (after(r, 'coin')) toast(t('m_claim', { n: num(r.credits), m: r.pr }), 'good'); break; }
@@ -514,7 +533,7 @@ document.addEventListener('fullscreenchange', () => { ui.full = !!document.fulls
 async function checkUpdate(quiet = false) {
   if (!ui.can.update) { ui.update = { state: 'preview', found: '' }; return draw(); } if (ui.update.state === 'run') return; if (!quiet) ui.update = { state: 'look', found: '' };
   try { const v = await Update.latest(); ui.update = { state: Update.isNew(v) ? 'new' : 'same', found: v }; } catch { ui.update = { state: 'offline', found: '' }; }
-  if (quiet && ui.update.state === 'new') toast(t('up_new', { x: ui.update.found }), 'good', [t('up_go'), () => update()]); draw();
+  if (quiet && ui.update.state === 'new') inform(t('up_new', { x: ui.update.found }), 'good', [t('up_go'), () => update()]); draw();
 }
 async function update() {
   if (ui.update.state === 'run') return; ui.update = { state: 'run', found: '' }; draw(true); dirty = true; await queueSave();
@@ -591,10 +610,10 @@ async function boot() {
     if (ui.can.google && cloud.state.on) $('loadt').textContent = t('google_find'); const found = await pullFirst(6000); const r = await openSlot(slot === 'campagne' ? placeKey(place) : slot).catch(() => null);
     if (r?.st.flags.old8 && slot === 'campagne') await campaign(); // partie d'avant la version 8 : rangée à part
     else if (r) { use(r.st, { seen: r.env.seen, sum: r.env.sum }); ui.saveText = t('saved', { t: '' }); report((Date.now() - new Date(r.env.savedAt)) / 1000); if (!modalOpen && R.flags.tuto !== 99) intro(0); if (!modalOpen) offer(); if (!modalOpen) news(); } else { use(C.newGame({ seed: 7 })); S.speed = 1; frozen = true; hello(); }
-    $('loading').classList.add('out'); setTimeout(() => $('loading').remove(), 500); prevT = performance.now(); requestAnimationFrame(loop); addEventListener('resize', inset); if (!modalOpen) settleCloud(found.filter((x) => x.did === 'ask')); if (cloud.state.paused && !warned) { warned = true; cloud.prepare(); toast(t('google_toast'), '', [t('google_back'), () => act('g-in')]); }
-    if (location.search.includes('debug')) window.game = { get S() { return S; }, get R() { return R; }, visit, view, act, E, C, ui, hooks, use, loop };
+    $('loading').classList.add('out'); setTimeout(() => $('loading').remove(), 500); prevT = performance.now(); requestAnimationFrame(loop); addEventListener('resize', inset); if (!modalOpen) settleCloud(found.filter((x) => x.did === 'ask')); if (cloud.state.paused && !warned) { warned = true; cloud.prepare(); inform(t('google_toast'), '', [t('google_back'), () => act('g-in')]); }
+    if (location.search.includes('debug')) window.game = { get S() { return S; }, get R() { return R; }, visit, view, act, E, C, ui, hooks, use, loop, tell };
     if ('serviceWorker' in navigator && location.protocol === 'https:' && !/claude/.test(location.hostname)) navigator.serviceWorker.register('sw.js').catch(() => {});
-    if (location.search.includes('maj')) { history.replaceState(null, '', location.pathname); toast(t('up_done', { x: VERSION }), 'good'); } else setTimeout(() => checkUpdate(true), 4000);
+    if (location.search.includes('maj')) { history.replaceState(null, '', location.pathname); inform(t('up_done', { x: VERSION }), 'good'); } else setTimeout(() => checkUpdate(true), 4000);
   } catch (e) { console.error(e); $('loadt').textContent = t('err_load'); }
 }
 addEventListener('pointerup', () => { started = true; music.volume(prefs.mus); }, { once: true });
