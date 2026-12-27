@@ -1,5 +1,5 @@
 // Pose et entretien des bâtiments de la 0.7 : taille, orientation, champs, arbres, gisements, forage, cuve, monuments d'exposition.
-import { BUILDINGS } from '../core/data.js';
+import { BUILDINGS, MAX_LEVEL } from '../core/data.js';
 import * as C from '../core/commands.js';
 import * as E from '../core/economy.js';
 import { areaOf, turnsOf, farms, plotRich, PLOTS, treesAt, woodRich, soilOf, richAt } from '../core/world.js';
@@ -17,8 +17,14 @@ export const canTurn = (S, p) => { const [w, h] = boxFor(S, p); return w !== h &
 /** Boutons ajoutés sous la pose : trois tailles, et « Tourner ». */
 export function placeTools(S, p) {
   const l = p.id ? [] : C.sizesOf(p.type); const now = p.size || BUILDINGS[p.type].size || 2; const turn = canTurn(S, p); if (!l.length && !turn) return '';
-  return `<div class="popt">${l.length ? `<div class="seg">${l.map((n, i) => `<button type="button" data-a="sizeplace" data-v="${n}" aria-pressed="${n === now}">${t(`size_${i + 1}`)}<small>${n === 1 ? t('size_one') : t('size_cells', { a: n, b: n })}</small></button>`).join('')}</div>` : ''}${turn ? btn('turnplace', t('turn_btn'), { cls: 'soft', icon: 'turnR' }) : ''}</div>`;
+  return `<div class="popt">${l.length ? `<div class="seg">${l.map((n, i) => `<button type="button" data-a="sizeplace" data-v="${n}" aria-pressed="${n === now}">${t(`size_${i + 1}`)}<small>${n === 1 ? t('size_one') : t('size_cells', { a: n, b: n })}</small><em>${sizeGain(p.type, n)}</em></button>`).join('')}</div>` : ''}${turn ? btn('turnplace', t('turn_btn'), { cls: 'soft', icon: 'turnR' }) : ''}${l.length ? `<p class="psize">${sizeNote(S, p.type, now)}</p>` : ''}</div>`;
 }
+/** Le bâtiment neuf que donnerait cette taille, pour annoncer son effet avant la pose. */
+const sample = (type, n, lvl = 1) => ({ type, lvl, w: n, k: C.scaleOf(type, n) });
+/** Ce qu'apporte une taille, écrit dans son bouton. */
+const sizeGain = (type, n) => (BUILDINGS[type].store ? t('size_store', { n: num(E.storeOf(sample(type, n))) }) : t('size_reach', { n: E.reachOf(sample(type, n)) }));
+/** Ce que la taille choisie change pour la ville. */
+const sizeNote = (S, type, n) => { if (!BUILDINGS[type].store) return t('size_park'); const top = E.storeCap(S); return t('size_room', { a: num(top), b: num(top + E.storeOf(sample(type, n))), m: num(E.storeOf(sample(type, n, MAX_LEVEL))) }); };
 /** Ce que vaut l'endroit choisi : terre, arbres autour, gisement. */
 export function soilText(S, p) {
   const k = soilOf(p.type); if (!k) return ''; const old = p.id && C.find(S, p.id); const [w, h] = boxFor(S, p);
