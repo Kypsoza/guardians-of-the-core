@@ -4,12 +4,12 @@ import * as E from '../core/economy.js';
 import * as C from '../core/commands.js';
 import { t, num, signed } from '../core/i18n.js';
 import { alerts } from '../core/goals.js';
-import { access, growthBlock, conditions, nextIn, kindOpen, quarterAt, nextLot, lotBlock } from '../core/town.js';
+import { access, growthBlock, conditions, nextIn, kindOpen, quarterAt, nextLot, lotBlock, helpFor } from '../core/town.js';
 import { key } from '../core/world.js';
 import { ic } from './icons.js';
 import { hoodRow, hoodBox } from './gaps.js';
 import { btn, sw, bar, why as whyRow, alertRows, fmtTime, knownRes } from './panels.js';
-import { LISTS, ready, cure, needIcon } from './advice.js';
+import { LISTS, ready, cure, needIcon, fullText, roomFix } from './advice.js';
 
 const ICON = { commerce: 'shop' };
 const tile = (n, ok) => `<span class="nt ${ok ? 'ok' : 'no'}">${ic(ICON[n] || n)}<b>${t(`n_${n}`)}</b>${ic(ok ? 'check' : 'close')}</span>`;
@@ -50,6 +50,7 @@ export function housePanel(S, b) {
 export function growthBox(S) {
   const g = growthBlock(S); if (!g || g.ok) return `<div class="why good"><p>${t('grow_ok')}</p></div>`;
   if (g.far) return whyRow(S, 'grow', t('grow_far'), { roads: true });
+  const full = fullText(S, g); if (full) return whyRow(S, 'grow', full, roomFix(S, g));
   if (g.kind > 1 || !(GROW.has(g.why) || g.why === 'place')) return whyRow(S, 'grow', t('kd_come', { x: low(g.kind || 1), y: needName(g.why) }), cure(S, g.why));
   return whyRow(S, 'grow', t(`grow_${g.why}`), g.why === 'place' ? { quarter: true } : g.why === 'impots' ? { text: 'h_impots' } : g.why === 'emploi' ? { text: 'h_emploi' } : cure(S, g.why));
 }
@@ -60,9 +61,11 @@ export const checklist = (S) => `<ul class="rows cond">${conditions(S).map((c) =
 export function lotsPanel(S, at = S.lots[0]) {
   const g = growthBlock(S); const k = quarterAt(S, at)?.kind || 1; return { title: t('quarter'), icon: 'home', body: `${access(S).far.has(at) ? whyRow(S, 'cut', t('grow_far'), { roads: true }) : kindWhy(S, k) || growthBox(S)}<h3>${t('kd_t')}</h3>${kindSeg(S, k, 'setkind', at)}${k > 1 ? `<h3>${needText(S, k)}</h3>${kindNeeds(S, k)}` : `<p class="hintt">${t('kd_d')}</p>`}<h3>${t('co_t')}</h3>${checklist(S)}<p class="hintt">${g?.ok ? t('co_in', { n: num(nextIn(S)) }) : t('co_d')}</p>${hoodBox(S, at)}` };
 }
+/** Un type manque : ses maisons grandissent-elles, ou faut-il agir ? Rien si le haut de la page le dit déjà. */
+function roomRow(S, k) { if (!kindOpen(S, k)) return ''; const x = helpFor(S, k); const full = fullText(S, x); return x.ok ? `<p class="hintt">${t(x.g ? 'full_ok' : 'grow_ok')}</p>` : full && growthBlock(S)?.kind !== k ? whyRow(S, `room${k}`, full, roomFix(S, x)) : ''; }
 export function peoplePage(S) {
   const F = S.flow; const top = Math.min(JOBS.length - 1, Math.max(0, ...F.hab.map((n, i) => (n > 0.5 ? i : 0))) + 1);
-  return `${growthBox(S)}${checklist(S)}${JOBS.slice(0, top + 1).map((k, i) => { const j = F.jobs[k]; const miss = Math.ceil(j.need - j.have - 0.05); return `<div class="box ppl"><div class="sline">${ic(k)}<b>${t(`jobs_${k}`)}</b><em>${num(F.hab[i])}</em></div>${miss > 0 ? `<p class="lack">${t(`a_jobs_${k}`, { n: num(miss) })}</p>` : ''}<div class="nts">${LISTS[i].map((n) => tile(n, F.hab[i] > 0.5 ? S.sat[n] >= NEEDS.ok : ready(S, n))).join('')}</div>${kindOpen(S, i + 1) && (miss > 0 || (i && F.hab[i] < 0.5)) ? btn('quarter', t('kd_draw', { x: low(i + 1) }), { v: i + 1, cls: miss > 0 ? 'main wide' : 'soft wide', icon: 'home' }) : ''}</div>`; }).join('')}<p class="hintt">${t('people_d')}</p>`;
+  return `${growthBox(S)}${checklist(S)}${JOBS.slice(0, top + 1).map((k, i) => { const j = F.jobs[k]; const miss = Math.ceil(j.need - j.have - 0.05); return `<div class="box ppl"><div class="sline">${ic(k)}<b>${t(`jobs_${k}`)}</b><em>${num(F.hab[i])}</em></div>${miss > 0 ? `<p class="lack">${t(`a_jobs_${k}`, { n: num(miss) })}</p>${roomRow(S, i + 1)}` : ''}<div class="nts">${LISTS[i].map((n) => tile(n, F.hab[i] > 0.5 ? S.sat[n] >= NEEDS.ok : ready(S, n))).join('')}</div>${kindOpen(S, i + 1) && (miss > 0 || (i && F.hab[i] < 0.5)) ? btn('quarter', t('kd_draw', { x: low(i + 1) }), { v: i + 1, cls: miss > 0 && !helpFor(S, i + 1).ok ? 'main wide' : 'soft wide', icon: 'home' }) : ''}</div>`; }).join('')}<p class="hintt">${t('people_d')}</p>`;
 }
 
 // --- Argent

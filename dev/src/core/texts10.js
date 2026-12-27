@@ -19,7 +19,7 @@ export const MORE10 = {
   // Maisons
  
   size_t: ['Taille de la maison', 'Size of the home'], size_n: ['{n} habitants au plus', '{n} residents at most'], size_next: ['Taille suivante, {n} habitants :', 'Next size, {n} residents:'], size_go: ['Agrandir maintenant', 'Enlarge now'], size_max: ['C’est la plus grande taille.', 'This is the largest size.'],
-  hold_t: ['Garder cette taille', 'Keep this size'], hold_d: ['Sinon elle s’agrandit seule quand le quartier est plein et que tu as du surplus.', 'Otherwise it grows by itself when the district is full and you have a surplus.'], m_etage: ['Une maison s’est agrandie', 'A home has grown'],
+  hold_t: ['Garder cette taille', 'Keep this size'], hold_d: ['Sinon elle s’agrandit seule, jusqu’à la plus grande taille, quand la ville a besoin de monde.', 'Otherwise it grows by itself, up to the largest size, when the town needs people.'], m_etage: ['Une maison s’est agrandie', 'A home has grown'],
  
   // Production et stockage
   this_one: ['Cette usine', 'This building'], store_all: ['Place par produit', 'Room per product'],

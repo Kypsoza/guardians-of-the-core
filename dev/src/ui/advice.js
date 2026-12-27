@@ -2,7 +2,7 @@
 // Rien ici n'ouvre un menu ni ne pose un bâtiment : c'est au joueur de décider.
 import { BUILDINGS, JOBS, MODES, TAX, NEEDS, RES, SERVICES, WANTS } from '../core/data.js';
 import { alerts, shortages, bottleneck } from '../core/goals.js';
-import { growthBlock, jobless, kindOpen } from '../core/town.js';
+import { growthBlock, jobless, kindOpen, helpFor, justShort } from '../core/town.js';
 import * as E from '../core/economy.js';
 import { lacking, wayTo } from '../core/remap.js';
 import { t, num } from '../core/i18n.js';
@@ -34,19 +34,30 @@ function whyRes(S, r) {
   }
   return head + t('y_full');
 }
+/** Les logements d'un type ne peuvent plus grandir : pourquoi, et quoi faire. Vide si ce n'est pas eux qui bloquent. */
+export function fullText(S, x) {
+  if (!x || x.ok || x.why !== 'place' || !x.full || !x.kind) return ''; const n = { x: low(`jobs_${JOBS[x.kind - 1]}`) };
+  if (x.full === 'matiere') return t('full_matiere', { ...n, y: low(`r_${x.res}`) }); return t(S.buildings.some((b) => b.type === 'residence' && (b.to || b.lvl) === x.kind) ? `full_${x.full}` : 'full_none', n);
+}
+/** Remède : la matière qui manque pour agrandir, sinon un quartier de plus. */
+export const roomFix = (S, x) => (x.far ? { roads: true } : x.full === 'matiere' ? bottleneck(S, x.res) : x.kind > 1 ? { open: 'habitants' } : { quarter: true });
 /** Pourquoi il manque des habitants de ce métier. */
 function whyJob(S, k) {
+  const i = JOBS.indexOf(k); const full = kindOpen(S, i + 1) && S.flow && fullText(S, helpFor(S, i + 1)); if (full) return full;
   if (k === 'o') { const g = growthBlock(S); return t(g?.ok || !g ? 'grow_ok' : g.kind > 1 ? 'h_quarter' : `grow_${g.why}`); }
-  const i = JOBS.indexOf(k); const head = t('y_evolve', { b: low(`jobs_${k}`), x: list(LISTS[i]) }); if (!kindOpen(S, i + 1)) return `${head} ${t('y_nobody', { a: low(`jobs_${JOBS[i - 1]}`) })}`;
+  const head = t('y_evolve', { b: low(`jobs_${k}`), x: list(LISTS[i]) }); if (!kindOpen(S, i + 1)) return `${head} ${t('y_nobody', { a: low(`jobs_${JOBS[i - 1]}`) })}`;
   const miss = new Set([...LISTS.slice(0, i).flat().filter((n) => S.sat[n] < NEEDS.ok), ...LISTS[i].filter((n) => !ready(S, n))]); return `${head} ${miss.size ? t('y_lacks', { x: list([...miss]) }) : ''}`.trim();
 }
 const WORDS = new Set(['route', 'commerce', 'sante', 'savoirs', 'eau', 'courant', 'dechets', 'entretien', 'air', 'solde', 'veille', 'stock', 'coffre', 'reacteur']);
+/** Ces travailleurs arrivent déjà : une maison se bâtit ou s'agrandit pour eux, le joueur n'a rien à faire. */
+function comes(S, k) { const i = JOBS.indexOf(k) + 1; if (S.tax.o >= TAX.stop || !kindOpen(S, i)) return false; const x = helpFor(S, i); return x.ok || justShort(S, x); }
 /** Tous les problèmes du moment, chacun avec son icône, son titre, sa cause et le remède gardé pour le conseil. */
 export function signals(S) {
-  const empty = !S.flow?.popMax; const A = alerts(S).filter((a) => !(empty && (a.id === 'solde' || a.id.startsWith('jobs_')))).map((a) => {
+  const empty = !S.flow?.popMax; const A = alerts(S).filter((a) => !(empty && (a.id === 'solde' || a.id.startsWith('jobs_'))) && !(a.id.startsWith('jobs_') && comes(S, a.id.slice(5)))).map((a) => {
     const n = { n: num(a.n), m: num(a.min || 0), x: a.res ? low(`r_${a.res}`) : '' }; const title = t(a.soon ? `a_${a.id}_soon` : `a_${a.id}`, n) + (SERVICES[a.id] && S.relief > 0 && a.min ? ` ${t('relief_s', { n: num(a.min) })}` : '');
     const job = a.id.startsWith('jobs_') ? a.id.slice(5) : ''; const why = job ? whyJob(S, job) : a.id === 'commerce' && !S.buildings.some((b) => b.type === 'marche') ? t('y_commerce0') : a.id === 'stock' ? t('y_full_l', { x: a.list.slice(0, 4).map((r) => low(`r_${r}`)).join(', ') }) : a.id === 'fuel' ? `${t('y_fuel')} ${whyRes(S, a.res)}` : a.id === 'choix_centrale' ? t('y_choix_centrale', n) : WORDS.has(a.id) ? t(`y_${a.id}`) : RES[a.id] ? whyRes(S, a.id) : '';
     let fix = a.id === 'reacteur' || a.id === 'choix_centrale' ? { text: `h_${a.id}` } : a.fix; if (job === 'o') { const g = growthBlock(S); if (g && !g.ok) fix = g.far ? { roads: true } : g.why === 'place' ? { quarter: true } : g.why === 'impots' ? { text: 'h_impots' } : g.why === 'emploi' ? { text: 'h_emploi' } : cure(S, g.why); }
+    if (job && kindOpen(S, JOBS.indexOf(job) + 1)) { const x = helpFor(S, JOBS.indexOf(job) + 1); if (x.full) fix = roomFix(S, x); }
     return { id: a.id, icon: a.id === 'fuel' ? a.res : ICONS[a.id] || (job || a.id), big: a.big, soon: a.soon, title, why, fix, at: a.at || a.id === 'air' ? a.at || sick(S) : fix?.roads || fix?.idle || 0 };
   });
   // Terrain vide : c'est le premier problème à comprendre. Une fois le quartier dessiné, les maisons arrivent en quelques secondes.

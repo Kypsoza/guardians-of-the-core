@@ -4,7 +4,7 @@ import * as C from '../src/core/commands.js';
 import * as E from '../src/core/economy.js';
 import { TAX, QUALITY, RES, SHIP, MONEY, OFF, N } from '../src/core/data.js';
 import { suggest, zoneOpen, footprint, key, network, field, richAt, placeError, roadError } from '../src/core/world.js';
-import { editLots, setTax, forecastTax, conditions, growthBlock, lotsFree, drawDistrict, nextLot, access, farLot, cellsOf, kindOpen, lotKind, lotWaiting, quarterAt, setQuarter } from '../src/core/town.js';
+import { editLots, setTax, forecastTax, conditions, growthBlock, lotsFree, drawDistrict, nextLot, access, farLot, cellsOf, kindOpen, lotKind, lotWaiting, quarterAt, setQuarter, roomFor } from '../src/core/town.js';
 import { migrate } from '../src/core/save.js';
 
 const run = (S, n) => { const ev = []; for (let i = 0; i < n; i += 1) ev.push(...E.step(S, 1)); return ev; };
@@ -93,4 +93,11 @@ test('Sol : une ferme refuse une terre stérile, une terre riche donne plus, et 
   const S = C.newGame({ seed: 7 }); S.credits = 1e4; const f = field(7, 'champ'); let poor = null; let best = null; for (let r = OFF; r < OFF + 23; r += 1) for (let c = OFF; c < OFF + 19; c += 1) { const w = placeError(S, 'ferme', c, r); if (w === 'sol:champ') poor = [c, r]; else if (!w) { const v = richAt(7, 'ferme', c, r); if (!best || v > best.v) best = { v, c, r }; } }
   assert.ok(poor && best.v > 1.15); assert.ok(f.some((v) => v === 0) && Math.max(...f) <= 1.3); const b = C.build(S, 'ferme', best.c, best.r).b; assert.ok(E.capOf(S, b) < 4, 'sans champs, presque rien'); C.pave(S, b); assert.ok(b.plots.length >= 9 && b.plots.length <= 16 && E.capOf(S, b) > 11, `${b.plots.length} champs`);
   const o = JSON.parse(JSON.stringify({ ...town(['pompe', 'ferme']), flow: undefined, undo: undefined })); delete o.each; delete o.types; o.time = 100; o.stay = { o: true }; const h = o.buildings.find((x) => x.type === 'residence'); h.lvl = 2; h.act = 2; h.ext = 4; const M = migrate(o); assert.ok(M.flags.comptoir); assert.equal(E.homesOf(M.buildings.find((x) => x.id === h.id)), 22); assert.ok(M.flags.types && M.buildings.every((x) => !x.lock)); assert.equal(M.buildings.find((x) => x.id === h.id).lvl, 2); for (const x of M.buildings) if (/pompe|ferme/.test(x.type)) assert.ok(E.richOf(M, x) >= 1);
+});
+test('Maisons : elles grandissent seules pour le type qui manque, même si un autre quartier a de la place', () => {
+  const S = town(['ferme', 'ferme', 'cuisine', 'cuisine', 'cuisine', 'marche', 'marche', 'pompe', 'entrepot']); draw(S, 3); S.feedSite = false; const fill = () => { for (const r of ['mobilier', 'beton', 'acier', 'vetements', 'repas']) S.stock[r] = 60; };
+  const b = S.buildings.find((x) => x.type === 'residence'); Object.assign(b, { lvl: 2, act: 2 }); fill(); for (const x of S.buildings) if (x.id !== b.id && x.type === 'atelier') delete x.paused; S.flow = E.compute(S);
+  const want = (n) => { S.flow = E.compute(S); S.flow.jobs.t = { need: S.flow.jobs.t.have + n, have: S.flow.jobs.t.have }; };
+  want(5); const r = roomFor(S, 2); assert.ok(r.g || !['place'].includes(r.why), JSON.stringify(r)); if (r.ok) { const g = growthBlock(S); assert.equal(g.g?.b.id, b.id, 'la maison des techniciens passe avant les parcelles des ouvriers'); }
+  b.size = 4; want(5); assert.equal(roomFor(S, 2).full, 'max'); b.size = 3; b.hold = true; assert.equal(roomFor(S, 2).full, 'tenu'); delete b.hold; S.stock.mobilier = 0; const m = roomFor(S, 2); assert.equal(m.full, 'matiere'); assert.equal(m.res, 'mobilier');
 });
