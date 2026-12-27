@@ -2,7 +2,7 @@
 // Rien ici n'ouvre un menu ni ne pose un bâtiment : c'est au joueur de décider.
 import { BUILDINGS, JOBS, MODES, TAX, NEEDS, RES, SERVICES, WANTS } from '../core/data.js';
 import { alerts, shortages, bottleneck } from '../core/goals.js';
-import { growthBlock, jobless } from '../core/town.js';
+import { growthBlock, jobless, kindOpen } from '../core/town.js';
 import * as E from '../core/economy.js';
 import { t, num } from '../core/i18n.js';
 
@@ -35,11 +35,9 @@ function whyRes(S, r) {
 }
 /** Pourquoi il manque des habitants de ce métier. */
 function whyJob(S, k) {
-  if (k === 'o') { const g = growthBlock(S); return t(g?.ok || !g ? 'grow_ok' : `grow_${g.why}`); }
-  const i = JOBS.indexOf(k); const from = JOBS[i - 1]; const a = low(`jobs_${from}`); const needs = LISTS[i]; const head = t('y_evolve', { a, b: low(`jobs_${k}`), x: list(needs) });
-  const homes = S.buildings.filter((b) => b.type === 'residence' && b.lvl === i); if (!homes.length) return `${head} ${t('y_nobody', { a })}`; if (homes.every((b) => b.lock)) return `${head} ${t('y_locked', { a })}`;
-  const miss = new Set([...LISTS.slice(0, i).flat().filter((n) => S.sat[n] < NEEDS.ok), ...needs.filter((n) => !ready(S, n))]); if (S.climb && t(`n_${S.climb}`) !== `n_${S.climb}`) miss.add(S.climb);
-  return `${head} ${miss.size ? t('y_lacks', { x: list([...miss]) }) : t('y_soon')}`;
+  if (k === 'o') { const g = growthBlock(S); return t(g?.ok || !g ? 'grow_ok' : g.kind > 1 ? 'h_quarter' : `grow_${g.why}`); }
+  const i = JOBS.indexOf(k); const head = t('y_evolve', { b: low(`jobs_${k}`), x: list(LISTS[i]) }); if (!kindOpen(S, i + 1)) return `${head} ${t('y_nobody', { a: low(`jobs_${JOBS[i - 1]}`) })}`;
+  const miss = new Set([...LISTS.slice(0, i).flat().filter((n) => S.sat[n] < NEEDS.ok), ...LISTS[i].filter((n) => !ready(S, n))]); return `${head} ${miss.size ? t('y_lacks', { x: list([...miss]) }) : ''}`.trim();
 }
 const WORDS = new Set(['route', 'commerce', 'sante', 'savoirs', 'eau', 'courant', 'dechets', 'entretien', 'air', 'solde', 'veille', 'stock', 'coffre', 'reacteur']);
 /** Tous les problèmes du moment, chacun avec son icône, son titre, sa cause et le remède gardé pour le conseil. */

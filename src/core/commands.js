@@ -17,7 +17,7 @@ import { mapOf, byThePort, seedFor, BOONS } from './maps.js';
 import * as T from './transit.js';
 import * as My from './mayors.js';
 import * as Chief from './chiefs.js';
-import { compute, has, gasOk, saleGain, roomFor, capFor, tradeOpen, promotionBlock, running, def, attach, clone, perksOf } from './economy.js';
+import { compute, has, gasOk, saleGain, roomFor, capFor, tradeOpen, running, def, attach, clone, perksOf } from './economy.js';
 import { PROJECTS, PROJECT_KEYS, MISSIONS_FOR_CITIES, CITIES_FOR_END, SITE_KEYS, DECOM_KEYS, ALTS, NEAR, CREW, CREW_MAX, crewPrice } from './chapters.js';
 import * as Pol from './politics.js';
 import { fire, pickWall as pickWallOf, FILL, repairCost, repairNeed, repairTime, note } from './shots.js';
@@ -32,7 +32,7 @@ const uid = () => (globalThis.crypto?.randomUUID?.() || `g${Date.now().toString(
 /** Une campagne commence sur un terrain vague : une route, de l'argent, ni matière ni chantier. `village` ajoute une petite ville, pour les pays, les essais et le bac à sable. */
 export function newGame({ village = false, mode = 'normal', map = 'provence', boon = '', seed = seedFor(map), slot = 'campagne', id = uid() } = {}) {
   const S = {
-    v: 2, yard: 1, life: 1, gaps: 1, seven: 1, id, slot, seed, mode, time: 0, credits: MODES[mode].start + (village ? 0 : EMPTY.credits), pr: 0, advance: 0, redress: 0, stage: 0, site: {}, feedSite: true,
+    v: 2, yard: 1, types: 1, life: 1, gaps: 1, seven: 1, id, slot, seed, mode, time: 0, credits: MODES[mode].start + (village ? 0 : EMPTY.credits), pr: 0, advance: 0, redress: 0, stage: 0, site: {}, feedSite: true,
     stock: { ...zero(), pierre: village ? 20 : 0, bois: village ? 10 : 0, repas: village ? 40 : 0 }, reserve: Object.fromEntries(RES_KEYS.map((r) => [r, RES[r].reserve])), autosell: {},
     buildings: [], nextId: 1, roads: startRoads(village), sat: { repas: 1, commerce: 1, eau: 1, courant: 1, mobilier: 1, dechets: 1, entretien: 1, vetements: 1, electronique: 1, sante: 1, savoirs: 1 }, relief: 0, gv: 2, occ: 1, hunger: 0, restore: 0, promo: 0,
     techs: [], seenTech: [], orders: [], ordersDone: 0, orderSeq: 0, priority: 'equilibre', speed: 1, goal: 0, flags: {}, made: {}, hist: [], wide: N, zones: [], partners: {}, lands: {}, prog: {}, chal: {}, held: 0, event: null, done: [], sites: {}, ways: {}, project: null, hold: 0, crew: {}, tax: newTax(), lots: [], each: true, grid: newGrid(), order: [...GROUPS], charge: 0, autobuy: {}, ships: [], merchant: null, mis: {}, rails: [], trams: [],
@@ -104,7 +104,7 @@ export function build(S, type, c, r, turn = null, size = 0) {
 /** Annule la dernière pose : remboursement intégral, tant qu'aucune autre action ne l'a suivie. */
 export function undo(S) {
   if (S.undo?.line) { const u = S.undo; S.rails = u.rails; S.trams = u.trams; S.credits = Math.max(0, S.credits + u.cash); S.undo = null; relink(S); S.flow = compute(S); return { ok: true }; }
-  const u = S.undo; if (u?.lots) { S.lots = u.lots; if (u.roads) { S.roads = u.roads; relink(S); S.flow = compute(S); } S.undo = null; return { ok: true }; } if (u?.roads) { S.roads = u.roads; S.undo = null; relink(S); S.flow = compute(S); return { ok: true }; }
+  const u = S.undo; if (u?.lots) { S.lots = u.lots; if (u.tos) { S.kinds = u.kinds; for (const [id, to] of u.tos) { const b = find(S, id); if (b) { if (to && to !== b.lvl) b.to = to; else delete b.to; } } } if (u.roads) { S.roads = u.roads; relink(S); S.flow = compute(S); } S.undo = null; return { ok: true }; } if (u?.roads) { S.roads = u.roads; S.undo = null; relink(S); S.flow = compute(S); return { ok: true }; }
   if (u?.plots) { const f = find(S, u.farm); if (f) { f.plots = u.plots; relink(S); S.flow = compute(S); } S.undo = null; return { ok: !!f }; }
   const b = u && find(S, u.id); if (!b || b.lvl > 1) return err('rien');
   const d = priceOf(b.type, BUILDINGS[b.type].sizes ? wideOf(b) : 0); S.credits += d.cost; for (const [r, q] of Object.entries(d.mats || {})) S.stock[r] += q;
@@ -213,8 +213,6 @@ export function setPaused(S, id, on) { const b = find(S, id); b.paused = !!on; i
 export function canEnlarge(S, b) { const mats = homeMats(S, (b.size || 1) + 1); return !mats || b.type !== 'residence' ? err('max') : canPay(S, 0, mats); }
 export function enlarge(S, id) { const b = find(S, id); const can = canEnlarge(S, b); if (can.error) return can; b.size = (b.size || 1) + 1; delete b.room; pay(S, 0, homeMats(S, b.size)); S.flow = compute(S); return { ok: true, b }; }
 export function setHold(S, id, on) { find(S, id).hold = !!on; return { ok: true }; }
-export function setLock(S, id, on) { find(S, id).lock = !!on; return { ok: true }; }
-export function promote(S, id) { const b = find(S, id); const why = promotionBlock(S, b, S.flow, true); if (why) return err('promotion', { why }); b.lvl += 1; b.act = b.lvl; S.flow = compute(S); return { ok: true, b }; }
 
 export function sell(S, r, q) { if (RES[r].danger) return err('danger'); if (!tradeOpen(S)) return err('comptoir'); const x = Math.min(q, Math.floor(S.stock[r])); if (x <= 0) return err('stock'); S.stock[r] -= x; const gain = x * saleGain(S, r) * slide(S, r, x); S.credits += gain; moved(S, r, x); return { ok: true, q: x, gain }; }
 export function buy(S, r, q) { if (RES[r].danger) return err('danger'); if (RES[r].nation || natOf(S)) return err('sur_place'); if (r === 'gaz' && !gasOk(S)) return err('cuve');
@@ -278,7 +276,6 @@ export function forecast(S, change) {
 }
 export const forecastBuild = (S, type, size = 0) => forecast(S, (T) => { const b = make(T, type, 0, 0, null, size); b.id = 'x'; T.buildings.push(b); for (const i of Object.keys(BUILDINGS[type].in || {})) T.stock[i] = Math.max(T.stock[i], 5); return b.id; });
 export const forecastUpgrade = (S, id) => forecast(S, (T) => { raise(find(T, id)); return id; });
-export const forecastPromote = (S, id) => forecast(S, (T) => { const b = find(T, id); b.lvl += 1; b.act = b.lvl; return id; });
 export const forecastPause = (S, id) => forecast(S, (T) => { const b = find(T, id); const on = running(b); b.paused = on; b.susp = false; return id; });
 
 // --- Agrandir la carte
