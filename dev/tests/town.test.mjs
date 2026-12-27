@@ -101,3 +101,11 @@ test('Maisons : elles grandissent seules pour le type qui manque, même si un au
   want(5); const r = roomFor(S, 2); assert.ok(r.g || !['place'].includes(r.why), JSON.stringify(r)); if (r.ok) { const g = growthBlock(S); assert.equal(g.g?.b.id, b.id, 'la maison des techniciens passe avant les parcelles des ouvriers'); }
   b.size = 4; want(5); assert.equal(roomFor(S, 2).full, 'max'); b.size = 3; b.hold = true; assert.equal(roomFor(S, 2).full, 'tenu'); delete b.hold; S.stock.mobilier = 0; const m = roomFor(S, 2); assert.equal(m.full, 'matiere'); assert.equal(m.res, 'mobilier');
 });
+
+test('Trois quartiers, trois types : chaque maison naît du type dessiné, et changer un quartier ne touche pas celui d’en face', () => {
+  const S = town(RICH); for (const b of S.buildings) if (b.type === 'residence') { b.lvl = 3; b.act = 3; } S.lots = []; S.kinds = {}; run(S, 1); const boxes = [];
+  const free = () => { for (let r = 1; r < N - 2; r += 1) for (let c = 1; c < N - 2; c += 1) { const l = cellsOf([c, r, c + 1, r + 1]).map(([x, y]) => key(x, y)); if (access(S, l).n && !l.some((k) => S.lots.includes(k)) && boxes.every((b) => Math.abs(b[0] - c) + Math.abs(b[1] - r) > 2)) return [c, r, c + 1, r + 1]; } return null; };
+  for (const k of [1, 2, 3]) { const b = free(); assert.ok(b); assert.ok(drawDistrict(S, b, k).ok); boxes.push(b); } const had = new Set(S.buildings.map((b) => b.id));
+  boxes.forEach((b, i) => assert.equal(quarterAt(S, key(b[0], b[1])).kind, i + 1)); for (let i = 0; i < 40; i += 1) { for (const r of Object.keys(S.stock)) S.stock[r] = 90; run(S, 30); for (const h of S.buildings) if (h.type === 'residence' && !had.has(h.id)) { const at = boxes.findIndex((b) => b[0] === h.c && b[1] === h.r); if (at >= 0) assert.deepEqual([h.lvl, h.act, h.to], [at + 1, at + 1, undefined]); } }
+  const T = { ...S, buildings: [], lots: [key(10, 10), key(11, 10), key(13, 10), key(14, 10)], kinds: {}, roads: [] }; assert.equal(quarterAt(T, key(10, 10)).cells.size, 2, 'une rue sépare');
+});
