@@ -19,6 +19,8 @@ import { mapOf } from '../core/maps.js';
 import { LINES } from '../core/transit.js';
 import { CUSTOM, parts, rotor, smokeOf, coil, sample, FLAG } from './buildings.js';
 import { NATION_MODELS, PLANTS, plantShape, isHome, styledHome } from './nations.js';
+import { createUpgrades, homeUps, homeShape } from './upgrades.js';
+import { smokeKept } from '../core/marks.js';
 import { natPart } from '../core/nations.js';
 
 const T = 2; const HALF = (N * T) / 2;
@@ -188,7 +190,7 @@ export function createScene(host, models, hooks = {}) {
     return g;
   }
   /** Lumière au sol, sous chaque réverbère. Une seule nappe transparente pour toute la ville. */
-  const poolMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { k: { value: 0 } }, vertexShader: 'attribute vec2 uv2d; varying vec2 u; void main(){ u = uv2d; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'uniform float k; varying vec2 u; void main(){ float d = max(0., 1. - length(u)); gl_FragColor = vec4(vec3(1., .68, .3) * d * d * k, 1.); }' }); let poolMesh = null;
+  const poolMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { k: { value: 0 }, c: { value: new THREE.Vector3(1, 0.68, 0.3) } }, vertexShader: 'attribute vec2 uv2d; varying vec2 u; void main(){ u = uv2d; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'uniform float k; uniform vec3 c; varying vec2 u; void main(){ float d = max(0., 1. - length(u)); gl_FragColor = vec4(c * d * d * k, 1.); }' }); let poolMesh = null;
   function drawPools() {
     if (poolMesh) { scene.remove(poolMesh); poolMesh.geometry.dispose(); poolMesh = null; } const p = []; const u = []; const land = terrain(S.seed); for (const k of S.roads) { const c = k % N; const r = (k - c) / N; if ((c * 3 + r * 5) % 7 || land[k] === 'eau') continue; const x = mid(c); const z = mid(r); const R = 2.6; for (const [a, b] of [[-1, 1], [1, 1], [1, -1], [-1, 1], [1, -1], [-1, -1]]) { p.push(x + a * R, 0.17, z + b * R); u.push(a, b); } }
     if (!p.length) return; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv2d', new THREE.Float32BufferAttribute(u, 2)); poolMesh = new THREE.Mesh(g, poolMat); poolMesh.renderOrder = 2; poolMesh.visible = false; scene.add(poolMesh);
@@ -442,7 +444,7 @@ export function createScene(host, models, hooks = {}) {
       if (live) w.f += (dt * w.v) / T; if (w.f >= 1 || !roadSet.has(w.b)) { if (!roadSet.has(w.b)) w.b = cells[0]; const x = w.b % N; const y = (w.b - x) / N; const o = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => (inside(x + dx, y + dy) ? key(x + dx, y + dy) : -1)).filter((k) => roadSet.has(k)); const fwd = o.filter((k) => k !== w.a); const list = fwd.length ? fwd : o; if (!list.length) continue; const nb = list[Math.floor(Math.random() * list.length)]; w.a = w.b; w.b = nb; w.f = 0; }
       const [x, z, rot] = along([w.a, w.b], w.f, w.side); w.x = w.x == null ? x : w.x + (x - w.x) * Math.min(1, dt * 5); w.z = w.z == null ? z : w.z + (z - w.z) * Math.min(1, dt * 5); putMover(w.m, w.x, 0.1 + Math.abs(Math.sin(now * 0.009 + w.ph)) * 0.05, w.z, rot, 0.62);
     }
-    if (live && !quality.low && !hooks.calm?.()) for (const b of S.buildings) { const pts = smokeOf(b); if (pts && S.flow?.b.get(b.id)?.x > 0.05 && Math.random() < dt * 1.6) { const [x, z] = center(b); const p = pts[Math.floor(Math.random() * pts.length)]; puffs.push({ x: x + p[0], y: p[1] + 0.1, z: z + p[2], t: 0 }); } }
+    if (live && !quality.low && !hooks.calm?.()) for (const b of S.buildings) { const pts = smokeOf(b); if (pts && S.flow?.b.get(b.id)?.x > 0.05 && Math.random() < dt * 1.6 * smokeKept(S, b)) { const [x, z] = center(b); const p = pts[Math.floor(Math.random() * pts.length)]; puffs.push({ x: x + p[0], y: p[1] + 0.1, z: z + p[2], t: 0 }); } }
     for (let i = puffs.length - 1; i >= 0; i -= 1) { const p = puffs[i]; p.t += dt; if (p.t > 2.4) { puffs.splice(i, 1); continue; } const k = p.t / 2.4; putMover('p/puff', p.x + k * 0.8, p.y + k * 1.7, p.z - k * 0.3, 0, 0.12 + 0.22 * Math.sin(Math.PI * Math.min(1, k * 1.05)), 60); }
     if (film || bursts.length || mood.heat < 1) filming(dt, now);
     for (const k of movers.values()) { k.m.count = k.n; k.m.instanceMatrix.needsUpdate = true; }
@@ -464,7 +466,7 @@ export function createScene(host, models, hooks = {}) {
   const nightAt = (h) => (h < 12 ? 1 - smooth(5, 7.5, h) : smooth(18.5, 21, h)); const DUSK = new THREE.Color(0xf6b98a); const WARM = new THREE.Color(0xff9a55); const NOON = new THREE.Color(0xfff0d2); let lightKey = '';
   function daylight(dt) {
     const h = hourOf(S); const deep = hooks.night?.() ?? 1; const aimed = film ? film.night || 0 : nightAt(h) * 0.78 * deep; const d = aimed - mood.night; mood.night = Math.abs(d) < 0.002 ? aimed : mood.night + d * (1 - Math.exp(-dt * 1.6)); const k = mood.night; const red = film ? 0 : deep * Math.max(0, 1 - Math.abs(h - 19.3) / 1.6, 1 - Math.abs(h - 6.2) / 1.2) * 0.75; const id = `${k.toFixed(3)}|${red.toFixed(2)}`; if (id === lightKey) return; lightKey = id;
-    sky.intensity = 2 - k * 1.42; sun.intensity = 2.1 - k * 1.8; sun.color.lerpColors(NOON, WARM, red); scene.fog.color.lerpColors(DAY, NIGHT, k).lerp(DUSK, red * 0.55 * (1 - k)); gl.setClearColor(scene.fog.color); water.material.uniforms.fogc.value.copy(scene.fog.color); water.material.uniforms.dim.value = 1 - k * 0.62; lit.value = smooth(0.12, 0.5, k) * 0.95; poolMat.uniforms.k.value = lit.value * 0.75;
+    sky.intensity = 2 - k * 1.42; sun.intensity = 2.1 - k * 1.8; sun.color.lerpColors(NOON, WARM, red); scene.fog.color.lerpColors(DAY, NIGHT, k).lerp(DUSK, red * 0.55 * (1 - k)); gl.setClearColor(scene.fog.color); water.material.uniforms.fogc.value.copy(scene.fog.color); water.material.uniforms.dim.value = 1 - k * 0.62; lit.value = smooth(0.12, 0.5, k) * 0.95; poolMat.uniforms.k.value = S?.laws?.includes('nuit_noire') ? 0 : lit.value * 0.75; if (S?.techs?.includes('en1')) poolMat.uniforms.c.value.set(0.72, 0.8, 0.95); else poolMat.uniforms.c.value.set(1, 0.68, 0.3);
   }
   function filming(dt, now) {
     const ease = 1 - Math.exp(-dt * 1.6); const heat = film ? film.heat : 1;
@@ -580,18 +582,22 @@ export function createScene(host, models, hooks = {}) {
   const anims = new Map(); let sig = '';
   function pop(id, kind = 'pop') { anims.set(id, { t: 0, kind }); }
   const styleNow = () => S.land || S.root?.style || S.style || ''; /** Une maison prend le style du pays choisi, sinon celui de la spécialité de son quartier. */
-  const homeStyle = (b) => (b.act ? styleNow() || hoodStyle(S, b) : ''); const lookKey = (b) => `${b.lvl}${b.act || ''}${b.size || ''}${b.raw ? `r${b.raw}` : ''}${b.plots?.length ?? ''}${b.plots?.at(-1) ?? ''}${homeStyle(b)}`;
+  const homeStyle = (b) => (b.act ? styleNow() || hoodStyle(S, b) : ''); const lookKey = (b) => `${b.lvl}${b.act || ''}${b.size || ''}${b.raw ? `r${b.raw}` : ''}${b.plots?.length ?? ''}${b.plots?.at(-1) ?? ''}${homeStyle(b)}${upgrades.sig(b)}`;
   /** Pièces d'un bâtiment, avec les maisons au style du pays, ou à celui choisi pour Cadarache. */
-  function dressed(b) { const l = parts(facing(b)); for (const p of l) need(models, p[0]); const k = homeStyle(b); if (!k) return l; return l.map(([m, ...o]) => { if (!isHome(m)) return [m, ...o]; const name = `${m}~${k}`; if (!models[name]) { const g = lights(styledHome(m, k).geometry()); g.computeBoundingBox(); const s = new THREE.Vector3(); g.boundingBox.getSize(s); models[name] = { g, s: [s.x, s.y, s.z] }; } return [name, ...o]; }); }
+  function dressed(b, bare = false) {
+    const l = parts(facing(b)); for (const p of l) need(models, p[0]); if (!b.act) return l; const k = homeStyle(b);
+    return l.map(([m, ...o]) => { if (!isHome(m)) return [m, ...o]; const ups = bare ? '' : homeUps(m, upgrades.on()); if (!k && !ups) return [m, ...o]; const name = `${m}~${k}${ups && `+${ups}`}`; if (!models[name]) { const g = lights((ups ? homeShape(m, k, ups) : styledHome(m, k)).geometry()); g.computeBoundingBox(); const s = new THREE.Vector3(); g.boundingBox.getSize(s); models[name] = { g, s: [s.x, s.y, s.z] }; } return [name, ...o]; });
+  }
+  const upgrades = createUpgrades(models, (b) => dressed(b, true)); // ce que les découvertes, spécialités et lois ajoutent
   /** Le bâtiment, plus ce qui l'entoure : ses champs, ou les souches laissées par les bûcherons. */
   function full(b) {
-    const l = dressed(b); const [x, z] = center(b);
+    const l = [...dressed(b), ...upgrades.list(b)]; const [x, z] = center(b);
     if (b.plots?.length) for (const k of b.plots) { const c = k % N; const r = (k - c) / N; const m = `p/f_${b.type === 'ferme' ? 'ble' : 'fib'}${(c + r) % 2}`; need(models, m); l.push([m, mid(c) - x, mid(r) - z, { s: 1, y: -0.08 }]); }
     if (b.trees != null && !S.land) { need(models, 'p/stump'); const occ = occupancy(S); const roads = new Set(S.roads); const land = terrain(S.seed); let n = 0; for (let r = b.r - 2; r < b.r + tallOf(b) + 2; r += 1) for (let c = b.c - 2; c < b.c + wideOf(b) + 2; c += 1) { if (!inside(c, r) || land[key(c, r)] !== 'foret' || occ.has(key(c, r)) || roads.has(key(c, r)) || hash(c, r, 55) > 0.62) continue; if ((n += 1) > 7) break; l.push(['p/stump', mid(c) - x + (hash(c, r, 3) - 0.5), mid(r) - z + (hash(c, r, 8) - 0.5), { s: 1, y: -0.1, rot: hash(c, r, 4) * 6 }]); } }
     return l;
   }
   function sync(force = false) {
-    if (!S) return; const lk = `${S.seed}|${S.zones.length}|${seasonNow()}|${vague()}`; const grown = lk !== landKey; if (grown) { landKey = lk; frameZones(); drawLand(); } const st = drawSite(); const rails = drawTracks(); const r = drawRoads() || rails || grown || (st && vague()); if (r) roadSet = new Set(S.roads);
+    if (!S) return; const lk = `${S.seed}|${S.zones.length}|${seasonNow()}|${vague()}`; const grown = lk !== landKey; if (grown) { landKey = lk; frameZones(); drawLand(); } const st = drawSite(); const rails = drawTracks(); const r = drawRoads() || rails || grown || (st && vague()); if (r) roadSet = new Set(S.roads); upgrades.update(S);
     const s = S.buildings.map((b) => `${b.id}${b.type}${b.c},${b.r},${lookKey(b)}`).join('|'); if (!force && !r && s === sig) { if (st) gl.shadowMap.needsUpdate = true; return; }
     if (sig) for (const b of S.buildings) { const o = entities.get(b.id); if (!o) pop(b.id, 'new'); else if (o.look !== lookKey(b)) pop(b.id); }
     sig = s; for (const [id, e] of [...entities]) if (e.id && !S.buildings.some((b) => b.id === id)) entities.delete(id);
@@ -668,6 +674,8 @@ export function createScene(host, models, hooks = {}) {
     /** Calque affiché ('' : aucun). À rappeler quand la ville change : rien n'est refait si rien n'a bougé. */
     setLayer(k) { layer = k; drawTint(); },
     look(x, z, d) { cam.tx = x; cam.tz = z; cam.vx = 0; cam.vz = 0; if (d) cam.td = d; },
+    /** Le bâtiment le plus proche qui montre cette découverte, ou null. */
+    shows(why) { upgrades.update(S); const l = upgrades.holders(S, why); if (!l.length) return null; return l.map((b) => { const [x, z] = center(b); return [Math.hypot(x - cam.tx, z - cam.tz), b]; }).sort((a, b) => a[0] - b[0])[0][1]; }, upgrades,
     lookAt(b, d) { const [x, z] = center(b); this.look(x, z, d ?? Math.min(cam.td, 40)); },
     lookZone(z, d = 60) { const [c, r] = zoneBox(z); this.look(wx(c + ZONE / 2), wx(r + ZONE / 2), d); }, overview() { this.look((bounds[0] + bounds[2]) / 2, (bounds[1] + bounds[3]) / 2, size.w < size.h ? 168 : 112); },
     lookSite(d = 40) { this.look(siteAt[0], siteAt[1], d); },

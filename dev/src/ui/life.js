@@ -2,6 +2,7 @@
 import { ic } from './icons.js';
 import { FACES, crewFace, councilFace, mayorFace } from './faces.js';
 import { btn, fmtTime } from './panels.js';
+import { markLine } from './marks.js';
 import { t, num, getLang } from '../core/i18n.js';
 import * as Mood from '../core/mood.js';
 import * as Laws from '../core/laws.js';
@@ -33,7 +34,7 @@ export function moodBox(S) {
 const heads = (S, k) => `<div class="heads">${Laws.votes(S, k).map((v) => `<span class="${v.yes ? 'yes' : 'no'}" aria-label="${t(v.who)} : ${v.yes ? 'oui' : 'non'}">${councilFace(v.who)}<i>${ic(v.yes ? 'check' : 'close')}</i></span>`).join('')}</div>`;
 const extra = (S, k) => { const L = Laws.LAWS[k]; return L.tax ? `<p>${t('lw_taxe_air_x', { n: L.tax })}</p>` : L.stop && S.buildings.some((b) => b.type === L.stop) ? `<p>${t(`lw_${k}_x`)}</p>` : ''; };
 function lawRow(S, ui, k) {
-  const st = Laws.lawState(S, k); const L = Laws.LAWS[k]; const ok = Laws.wins(S, k); const head = `<b>${t(`lw_${k}`)}</b><div class="fxs">${effects(L.perk)}</div>${extra(S, k)}`;
+  const st = Laws.lawState(S, k); const L = Laws.LAWS[k]; const ok = Laws.wins(S, k); const head = `<b>${t(`lw_${k}`)}</b><div class="fxs">${effects(L.perk)}</div>${extra(S, k)}${markLine(`loi:${k}`, st === 'votee')}`;
   if (st === 'votee') return `<div class="box law on">${head}${btn('unlaw', t('co_drop'), { v: k, cls: 'soft small', off: (S.nextVote || 0) > S.time })}</div>`; if (st === 'plus_tard') return `<div class="box law later"><b>${t(`lw_${k}`)}</b><p class="lockt">${ic('cadenas')}${t('soon_n', { n: L.from })}</p></div>`;
   const sure = ui.sure === `law${k}`; return `<div class="box law">${head}${st === 'contraire' ? `<p class="lockt">${ic('cadenas')}${t('co_not', { x: t(`lw_${L.not}`) })}</p>` : `${heads(S, k)}${btn('law', t(ok ? 'co_vote' : sure ? 'co_force_sure' : 'co_force'), { v: k, cls: ok ? 'main' : 'soft', off: st !== 'pret' })}`}</div>`;
 }
