@@ -91,10 +91,12 @@ const tooIdle = (S) => S.flow.idle > LEAVE.idle + S.flow.hab.reduce((n, x) => n 
 /** Travailleurs sans poste, quand ils sont trop nombreux pour que la ville grandisse encore. Sinon 0. */
 export const jobless = (S) => (S.flow && !S.land && tooIdle(S) ? Math.floor(S.flow.idle) : 0);
 
-/** Prochaine maison à agrandir, payée avec le surplus : jamais avec ce que le joueur garde en réserve. `res` : ce qui manque. */
-function nextSize(S) {
-  const b = homes(S).filter((x) => !x.far && !x.hold && (x.size || 1) < 4).sort((x, y) => (x.size || 1) - (y.size || 1))[0]; if (!b) return { why: 'max' };
-  const mats = homeMats(S, (b.size || 1) + 1); for (const [r, q] of Object.entries(mats)) if (S.stock[r] - (S.aside?.[r] || 0) < q + reserveOf(S, r) * 0.5) return { why: 'matiere', res: r, b }; return { b, mats };
+/** Prochaine maison à agrandir, la plus petite d'abord. `kind` : un type d'habitants dont la ville a besoin, qui peut entamer la réserve ;
+ * 0 pour tous, payée alors avec le surplus seulement. Ce que le joueur met de côté pour un projet n'est jamais touché.
+ * `why` : 'matiere' (`res` manque), 'max' (toutes au plus grand) ou 'tenu' (le joueur garde la taille des dernières). */
+function nextSize(S, kind = 0) {
+  const small = homes(S).filter((x) => !x.far && (x.size || 1) < 4 && (!kind || (wantOf(x) === kind && x.act === kind))).sort((x, y) => (x.size || 1) - (y.size || 1)); const b = small.find((x) => !x.hold); if (!b) return { why: small.length ? 'tenu' : 'max' };
+  const mats = homeMats(S, (b.size || 1) + 1); for (const [r, q] of Object.entries(mats)) if (S.stock[r] - (S.aside?.[r] || 0) < q + (kind ? 0 : reserveOf(S, r) * 0.5)) return { why: 'matiere', res: r, b, mats }; return { b, mats };
 }
 const bigger = (b) => ({ ...b, size: (b.size || 1) + 1, room: 0 });
 /** Les premiers habitants viennent sans rien attendre : sans eux, personne ne pourrait tenir la première cuisine. */
@@ -106,34 +108,51 @@ export function conditions(S) {
   const short = lacks(S, after(S, p, g?.b), true); const miss = (n) => (short || []).includes(n) || (n === 'courant' ? S.flow.power.mean + S.flow.power.help < S.flow.power.meanNeed : S.sat[n] < NEEDS.ok);
   return [...out, ...['repas', 'eau', 'commerce', 'courant'].map((k) => ({ k, ok: !miss(k) && (k !== 'repas' || S.occ >= 0.98) })), { k: 'emploi', ok: !tooIdle(S) }];
 }
-/** Pourquoi personne ne s'installe sur cette parcelle libre (null : une famille peut venir). */
-export function lotBlock(S, p) {
+/** Pourquoi personne ne s'installe sur cette parcelle libre, ou dans la maison `big` une fois agrandie (null : une famille peut venir). */
+export function lotBlock(S, p, big = null) {
   const k = p.kind || 1; if (k === 1 && isNew(S)) return null; for (const n of ['repas', 'eau', 'commerce']) if (S.sat[n] < NEEDS.ok) return n; if (S.occ < 0.98) return 'repas'; if (keepOf(S, 0) < 0.98) return S.fled && k === 1 ? 'emploi' : S.fled ? null : 'impots';
-  const j = S.flow.jobs[JOBS[k - 1]]; if (tooIdle(S) && !(k > 1 && j.need > j.have + 0.05)) return 'emploi'; const e = k > 1 ? jobBlock(S, S.flow, 0, k, homesOf({ type: 'residence', size: 1 })) : null; return e || lacks(S, after(S, p));
+  const j = S.flow.jobs[JOBS[k - 1]]; if (tooIdle(S) && !(k > 1 && j.need > j.have + 0.05)) return 'emploi'; const e = k > 1 ? jobBlock(S, S.flow, 0, k, homesOf({ type: 'residence', size: 1 })) : null; return e || lacks(S, after(S, big ? null : p, big));
 }
 /** Une parcelle libre par type dessiné, le type qui manque le plus aux usines d'abord. */
 function openLots(S) {
-  const kinds = new Set(S.lots.map((k) => lotKind(S, k))); const miss = (k) => { const j = S.flow.jobs[JOBS[k - 1]]; return j.need - j.have; };
-  return [...kinds].sort((a, b) => miss(b) - miss(a) || a - b).map((k) => nextLot(S, k)).filter(Boolean);
+  return [...new Set(S.lots.map((k) => lotKind(S, k)))].sort((a, b) => missing(S, b) - missing(S, a) || a - b).map((k) => nextLot(S, k)).filter(Boolean);
+}
+/** Travailleurs de ce type que les bâtiments attendent encore. */
+const missing = (S, k) => { const j = S.flow.jobs[JOBS[k - 1]]; return j.need - j.have; };
+/** Comment loger plus d'habitants de ce type : une parcelle libre d'abord, sinon une maison qui s'agrandit.
+ * { ok, p } ou { ok, g }, sinon { why, kind } ; `why` vaut 'place' quand les logements bloquent, et `full` dit pourquoi : 'max', 'tenu' ou 'matiere'. */
+export function roomFor(S, kind) {
+  const p = nextLot(S, kind); if (p) { const why = lotBlock(S, p); return why ? { why, kind } : { ok: true, p }; }
+  const g = nextSize(S, kind); if (g.why) return { why: 'place', full: g.why, res: g.res, mats: g.mats, kind }; const why = lotBlock(S, { kind }, g.b); return why ? { why, kind } : { ok: true, p: null, g };
 }
 /** Première parcelle qui attend quelque chose, avec sa raison, pour l'étiquette sur la carte. */
 export function lotWaiting(S) { if (!S.flow || S.tax.o >= TAX.stop) return null; for (const p of openLots(S)) { const why = lotBlock(S, p); if (why) return { ...p, why }; } return null; }
-/** Pourquoi personne ne s'installe en ce moment. { ok } : une maison arrive bientôt. */
+/** Qui peut tenir les postes de ce type : ses propres habitants, sinon des plus qualifiés, qui acceptent aussi les postes simples. */
+export function helpFor(S, kind) {
+  const own = roomFor(S, kind); if (own.ok || own.why !== 'place') return own; for (let k = kind + 1; k <= JOBS.length; k += 1) { const x = kindOpen(S, k) && homes(S).some((b) => b.act === k) && roomFor(S, k); if (x?.ok) return x; } return own;
+}
+/** Pourquoi personne ne s'installe en ce moment. { ok } : une maison arrive ou s'agrandit bientôt. */
 export function growthBlock(S) {
   if (!S.flow) return null; if (S.tax.o >= TAX.stop) return { why: 'impots' };
-  const l = openLots(S); if (isNew(S)) { const p = l.find((x) => x.kind === 1); return p ? { ok: true, p } : { why: 'place', far: !l.length && !!farLot(S) }; }
-  let stuck = null; for (const p of l) { const why = lotBlock(S, p); if (!why) return { ok: true, p }; stuck ||= { why, kind: p.kind }; } if (stuck && l.some((p) => p.kind === 1)) return stuck;
-  // Plus de parcelle, ou seulement des parcelles qui attendent des biens rares : les maisons déjà là s'agrandissent.
-  const far = !l.length && !!farLot(S); for (const n of ['repas', 'eau', 'commerce']) if (S.sat[n] < NEEDS.ok) return { why: n }; if (S.occ < 0.98) return { why: 'repas' }; if (keepOf(S, 0) < 0.98) return { why: S.fled ? 'emploi' : 'impots' }; if (tooIdle(S)) return { why: 'emploi' };
-  const g = nextSize(S); if (g.why) return stuck || { why: 'place', res: g.res, far }; const why = lacks(S, after(S, null, g.b)); return why ? { why } : { ok: true, p: null, g };
+  if (isNew(S)) { const l = openLots(S); const p = l.find((x) => x.kind === 1); return p ? { ok: true, p } : { why: 'place', far: !l.length && !!farLot(S) }; }
+  // Le type qui manque le plus aux bâtiments passe d'abord, même s'il reste des parcelles pour les autres.
+  let stuck = null; const lack = JOBS.map((_, i) => i + 1).filter((k) => missing(S, k) > 0.05 && kindOpen(S, k)).sort((a, b) => missing(S, b) - missing(S, a));
+  for (const k of lack) { const x = helpFor(S, k); if (x.ok) return x; stuck ||= x; }
+  // Personne ne manque, ou rien ne peut venir pour eux : la ville grandit quand même, avec ses parcelles puis ses maisons.
+  const l = openLots(S).filter((p) => !lack.includes(p.kind)); for (const p of l) { const why = lotBlock(S, p); if (!why) return { ok: true, p }; stuck ||= { why, kind: p.kind }; } if (stuck && l.some((p) => p.kind === 1)) return stuck;
+  const far = !openLots(S).length && !!farLot(S); for (const n of ['repas', 'eau', 'commerce']) if (S.sat[n] < NEEDS.ok) return { why: n }; if (S.occ < 0.98) return { why: 'repas' }; if (keepOf(S, 0) < 0.98) return { why: S.fled ? 'emploi' : 'impots' };
+  if (tooIdle(S)) return stuck || { why: 'emploi' }; const g = nextSize(S); if (g.why) return stuck ? { ...stuck, far } : { why: 'place', full: g.why, res: g.res, far }; const why = lacks(S, after(S, null, g.b)); return why ? { why } : { ok: true, p: null, g };
 }
 const waitOf = (S) => (S.flow && isNew(S) ? GROW.soon : GROW.every) * (1 + Math.max(0, S.tax.o - TAX.base) / 5) * joyWait(S);
 /** Secondes avant la prochaine maison. */
 export const nextIn = (S) => Math.max(1, Math.ceil(waitOf(S) - (S.settle || 0)));
+/** Des meubles ou du béton viennent de manquer : la ville patiente un peu avant d'en parler, car ses usines en refont. */
+export const PATIENCE = 90;
+export const justShort = (S, x) => x.full === 'matiere' && S.flow.r[x.res].made > 0.05 && !(S.grow?.res && S.time - S.grow.since >= PATIENCE);
 /** Une maison de plus, ou une maison plus grande quand le quartier est plein. */
 export function growTown(S, dt, push) {
   S.settle = (S.settle || 0) + dt; if (S.settle < waitOf(S)) return; S.settle = 0;
-  const g = growthBlock(S); S.grow = g && !g.ok ? { why: g.why, res: g.res } : null; if (!g?.ok) return;
+  const g = growthBlock(S); const was = S.grow; S.grow = g && !g.ok ? { why: g.why, res: g.res, mats: g.mats, since: was?.why === g.why && was.res === g.res ? was.since ?? S.time : S.time } : null; if (!g?.ok) return;
   if (g.g) { for (const [r, q] of Object.entries(g.g.mats)) S.stock[r] -= q; g.g.b.size = (g.g.b.size || 1) + 1; delete g.g.b.room; push('etage', { id: g.g.b.id }); return; }
   const b = { id: S.nextId++, type: 'residence', c: g.p.c, r: g.p.r, lvl: g.p.kind || 1, act: g.p.kind || 1 }; S.buildings.push(b); push('maison', { id: b.id, kind: b.lvl });
 }

@@ -174,10 +174,12 @@ export const running = (b) => !b.paused && !b.susp && !b.far && !b.trip && !b.hu
 
 /** Réserve gardée avant de vendre, dans la limite de la place disponible. */
 export const reserveOf = (S, r) => Math.min(S.reserve[r], capFor(S, r) * 0.9);
+/** Matières que le chantier et les usines laissent : celles mises de côté par le joueur, plus de quoi agrandir la prochaine maison quand la ville manque de monde. */
+function setApart(S) { const set = { ...S.aside }; for (const [r, q] of Object.entries(S.grow?.mats || {})) set[r] = (set[r] || 0) + q; return set; }
 
 export function compute(S, dt = 1, opts = {}) {
   if (!S.land) S.perk = perksOf(S);
-  const m = dt / 60; const ev = eventNow(S); const top1 = storeCap(S); const top2 = safeCap(S); const top3 = top1 + tankCap(S); const topOf = (r) => (RES[r].part ? Infinity : RES[r].danger ? top2 : r === 'gaz' ? top3 : top1); const open = tradeOpen(S); const set = S.aside || {}; const kept = (r) => Math.max(set[r] || 0, Math.min(S.reserve[r], topOf(r) * 0.9)); /* `aside` : matières gardées pour une amélioration choisie par le joueur */ const paces = new Map(); const paceOf = (b) => { let v = paces.get(b.id); if (v === undefined) paces.set(b.id, v = pace(S, b)); return v; };
+  const m = dt / 60; const ev = eventNow(S); const top1 = storeCap(S); const top2 = safeCap(S); const top3 = top1 + tankCap(S); const topOf = (r) => (RES[r].part ? Infinity : RES[r].danger ? top2 : r === 'gaz' ? top3 : top1); const open = tradeOpen(S); const set = setApart(S); const kept = (r) => Math.max(set[r] || 0, Math.min(S.reserve[r], topOf(r) * 0.9)); /* `aside` : matières gardées pour une amélioration choisie par le joueur */ const paces = new Map(); const paceOf = (b) => { let v = paces.get(b.id); if (v === undefined) paces.set(b.id, v = pace(S, b)); return v; };
   const capOf = (_, b) => { for (const r in def(b).out) return def(b).out[r] * paceOf(b); return 0; }; // même valeur, gardée en mémoire pour ce calcul
   const F = { b: new Map(), r: {}, jobs: Object.fromEntries(JOBS.map((k) => [k, { have: 0, need: 0, used: 0 }])), pop: 0, popMax: 0, cov: {}, money: {} };
   const list = S.buildings.filter((b) => running(b) && !(opts.essentialOnly && !def(b).essential && !def(b).homes)).concat(partnersOf(S));
