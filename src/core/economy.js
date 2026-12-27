@@ -132,9 +132,11 @@ export const payOf = (S, i) => payList(S, i).reduce((n, x) => n + x.v, 0);
 /** Habitants sans poste, par métier. On compte les postes, pas l'activité : une usine au stock plein garde son équipe. */
 export function idleOf(S, own, posts) { let open = 0; return JOBS.map((k, i) => { const x = own[i] - posts[i]; if (x <= 0) { open -= x; return 0; } const y = Math.min(open, x); open -= y; return x - y; }); }
 /** Place pour chaque matière, l'une après l'autre : un produit en trop ne bloque jamais les autres. */
-export const storeCap = (S) => BASE_STORE * (S.land ? 3 : 1) + S.buildings.reduce((n, b) => n + (b.far ? 0 : (def(b).store || 0) * (b.k || 1) * storeOut(b.lvl) * gains(b).out), 0);
+/** Place qu'un bâtiment ajoute, selon sa taille, son niveau et ses spécialités. */
+export const storeOf = (b) => (def(b).store || def(b).safe || 0) * (b.k || 1) * storeOut(b.lvl) * gains(b).out;
+export const storeCap = (S) => BASE_STORE * (S.land ? 3 : 1) + S.buildings.reduce((n, b) => n + (b.far || !def(b).store ? 0 : storeOf(b)), 0);
 /** Place pour chaque matière dangereuse : rien sans dépôt sécurisé. */
-export const safeCap = (S) => S.buildings.reduce((n, b) => n + (b.far ? 0 : (def(b).safe || 0) * storeOut(b.lvl) * gains(b).out), 0);
+export const safeCap = (S) => S.buildings.reduce((n, b) => n + (b.far || !def(b).safe ? 0 : storeOf(b)), 0);
 /** Réservoirs de gaz : ils ajoutent de la place pour le gaz, et permettent d'en acheter. */
 export const tankCap = (S) => S.buildings.reduce((n, b) => n + (BUILDINGS[b.type].tank && !b.far ? BUILDINGS[b.type].tank * storeOut(b.lvl) : 0), 0);
 export const gasOk = (S) => !!(S.root || S).flags?.gaz_libre || S.buildings.some((b) => BUILDINGS[b.type].tank && !b.far);

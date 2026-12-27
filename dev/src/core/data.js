@@ -6,7 +6,7 @@ import { mapOf } from './maps.js';
 import { NATIONS, NATION_KEYS } from './atlas.js';
 import { OBJECTS, EXPOS } from './objects.js';
 
-export const VERSION = '0.7.7';
+export const VERSION = '0.7.8';
 // La carte fait 6 × 6 zones de 12 cases. Les quatre du centre sont offertes, les autres s'achètent de proche en proche.
 export const N = 72; export const ZONE = 12; export const OFF = 24; // OFF : décalage de l'ancienne carte de 24 cases
 export const RING = 12; // largeur de la couronne ajoutée autour de la carte de 48 cases (0.6.6)
@@ -158,7 +158,7 @@ export const BUILDINGS = {
   universite: { size: 3, cat: 'savoir', from: 12, after: 'd_terrain', unique: true, pr: 6, perk: { equipe: 0.04 }, cost: 14000, mats: { pierre: 150, mobilier: 60 }, jobs: { s: 6 }, use: { courant: 12 }, upkeep: [40, 40] },
   institut: { size: 3, cat: 'savoir', from: 7, pr: 9, cost: 3500, mats: { beton: 40, electronique: 15 }, jobs: { s: 10 }, use: { courant: 12 }, upkeep: [40, 60] },
   quantique: { size: 3, cat: 'savoir', from: 6, tech: 'quantique1', unique: true, study: 1, cost: 9000, mats: { electronique: 60, helium: 40, beton: 40 }, jobs: { i: 4 }, use: { courant: 40 }, upkeep: [60, 20] },
-  entrepot: { size: 3, sizes: { 2: 0.45, 3: 1, 4: 1.9 }, cat: 'savoir', store: 100, cost: 150, mats: { bois: 10 }, jobs: { o: 1 }, upkeep: [2, 2] },
+  entrepot: { size: 3, sizes: { 2: 0.45, 3: 1, 4: 1.9 }, cat: 'savoir', store: 200, cost: 150, mats: { bois: 10 }, jobs: { o: 1 }, upkeep: [2, 2] },
   depot: { size: 3, cat: 'savoir', from: 7, safe: 100, cost: 4000, mats: { beton: 60, acier: 40 }, jobs: { t: 2 }, use: { courant: 6 }, upkeep: [20, 10] },
   comptoir: { cat: 'savoir', trade: true, unique: true, cost: 150, mats: { bois: 10 }, jobs: { o: 1 }, upkeep: [2, 2] },
   // Transports : `ride` est le nombre d'habitants emmenés, `perk` un avantage tant que le bâtiment est ouvert
@@ -169,7 +169,7 @@ export const BUILDINGS = {
   aeroport: { size: 7, deep: 3, poll: 0.4, cat: 'transport', from: 6, unique: true, perk: { foyers: 0.04, savoir: 0.05 }, cost: 6000, mats: { beton: 120, acier: 40, electronique: 15 }, jobs: { t: 6 }, use: { entretien: 5, courant: 18, dechets: 3 }, upkeep: [40, 30] },
   // Autour du port et de l'aéroport : le joueur les agrandit morceau par morceau. `beside` : à deux cases au plus de l'un de ces bâtiments
   quai: { size: 3, deep: 2, wet: 2, cat: 'transport', from: 4, beside: ['port'], max: 3, perk: { ventes: 0.03 }, cost: 900, mats: { beton: 30, bois: 30 }, jobs: { o: 2 }, upkeep: [6, 4] },
-  hangar: { size: 3, deep: 2, cat: 'transport', from: 4, beside: ['port', 'aeroport'], max: 4, store: 70, cost: 700, mats: { acier: 15, beton: 15 }, jobs: { o: 1 }, upkeep: [4, 2] },
+  hangar: { size: 3, deep: 2, cat: 'transport', from: 4, beside: ['port', 'aeroport'], max: 4, store: 150, cost: 700, mats: { acier: 15, beton: 15 }, jobs: { o: 1 }, upkeep: [4, 2] },
   piste: { size: 7, deep: 2, cat: 'transport', from: 7, beside: ['aeroport'], max: 2, perk: { foyers: 0.03, savoir: 0.03 }, cost: 5000, mats: { beton: 160 }, jobs: { t: 2 }, use: { courant: 6 }, upkeep: [16, 8] },
   cuve: { cat: 'energie', from: 6, tank: 60, essential: true, cost: 600, mats: { acier: 15, beton: 10 }, jobs: {}, upkeep: [3, 0] }, // garde le gaz acheté
   // Technologies de la 0.7
@@ -182,13 +182,13 @@ export const BUILDINGS = {
   suberaie: { size: 3, cat: 'extraction', from: 4, terrain: 'foret', out: { liege: 6 }, cost: 300, mats: { bois: 10 }, jobs: { o: 4 }, use: { entretien: 1 }, upkeep: [3, 8] },
   eol_mer: { size: 4, deep: 2, wet: 3, sea: true, cat: 'energie', from: 6, tech: 'large', gap: 1, essential: true, source: 'large', serv: { courant: 90 }, cost: 3800, mats: { acier: 50, terres: 10 }, jobs: { t: 1 }, upkeep: [10, 0] },
   geothermie: { size: 3, cat: 'energie', from: 6, tech: 'chaleur_terre', drill: 0.6, essential: true, source: 'terre', serv: { courant: 80 }, cost: 3000, mats: { acier: 40, outils: 20 }, jobs: { t: 2 }, use: { eau: 4, entretien: 2 }, upkeep: [10, 4] },
-  logistique: { size: 4, deep: 3, cat: 'savoir', from: 12, after: 'd_aimants', unique: true, store: 150, perk: { ventes: 0.1 }, cost: 10000, mats: { acier: 120, beton: 120 }, jobs: { t: 6 }, use: { courant: 12 }, upkeep: [34, 26] },
+  logistique: { size: 4, deep: 3, cat: 'savoir', from: 12, after: 'd_aimants', unique: true, store: 1000, perk: { ventes: 0.1 }, cost: 10000, mats: { acier: 120, beton: 120 }, jobs: { t: 6 }, use: { courant: 12 }, upkeep: [34, 26] },
   maison_pays: { size: 3, cat: 'ville', from: 12, after: 'd_batiments', unique: true, fun: 160, perk: { savoir: 0.06, equipe: 0.03, ventes: 0.04 }, cost: 11000, mats: { pierre: 120, mobilier: 60, verre: 40 }, jobs: { i: 4 }, use: { courant: 8 }, upkeep: [26, 20] },
   ...MONUMENTS, ...EXPOS, ...OBJECTS,
 };
 export const CATS = ['ville', 'vivres', 'services', 'energie', 'extraction', 'industrie', 'savoir', 'transport', 'monuments', 'expos', 'objets'];
 export const SIZE = 2; // parcelle ordinaire de 2 × 2 cases ; `size` dans une fiche en demande une plus grande
-export const BASE_STORE = 20; // place pour chaque matière avant le premier entrepôt
+export const BASE_STORE = 50; // place pour chaque matière avant le premier entrepôt
 /** Ce qu'il faut pour agrandir une maison à la taille 2, 3 ou 4. La taille règle le nombre d'habitants, le métier règle qui y vit. */
 export const WOOD_MATS = { 2: { mobilier: 4, bois: 8 }, 3: { mobilier: 8, bois: 16 }, 4: { mobilier: 12, bois: 24, verre: 4 } }; // maisons en bois, une fois la recherche faite
 export const homeMats = (S, n) => (S.techs.includes('bois_maisons') ? WOOD_MATS : HOME_MATS)[n];
@@ -196,8 +196,10 @@ export const HOME_MATS = { 2: { mobilier: 4, beton: 5 }, 3: { mobilier: 8, beton
 /** Rendement d'un bâtiment selon le sol, du plus pauvre au plus riche. `min` : en dessous, le sol ne donne rien. */
 export const FERTILE = { min: 0.3, low: 0.7, high: 1.3 };
 // Dix niveaux : la production monte plus vite que l'équipe et les charges, agrandir vaut donc mieux que multiplier.
-/** Un entrepôt de niveau 10 garde dix fois plus qu'au niveau 1 : tous les plafonds montent ensemble. */
-export const storeOut = (l = 1) => l;
+/** Place d'un entrepôt, d'un dépôt ou d'une cuve selon le niveau. Elle suit les besoins du chantier : un entrepôt moyen garde
+ *  1 600 par produit au niveau 5 et 5 200 au niveau 10, assez pour la plus grosse livraison d'une étape. */
+const STORE_OUT = [1, 2, 3.5, 5.5, 8, 11, 14, 18, 22, 26];
+export const storeOut = (l = 1) => STORE_OUT[Math.min(l, STORE_OUT.length) - 1];
 export const LEVEL = { out: (l) => 1 + 0.25 * (l - 1), jobs: (l) => 1 + 0.125 * (l - 1), upkeep: (l) => 1 + 0.175 * (l - 1) };
 export const MAX_LEVEL = 10;
 export const LEVEL_CAP = [3, 5, 8, 10]; // niveau permis selon la recherche de la branche (aucune, I, II, III)
@@ -272,10 +274,10 @@ export const STAGES = [
   { id: 'cryostat', need: { paroi: 54, beton: 600 }, credits: 5000, pr: 50 },
   { id: 'module', need: { secteur: 1, bobine: 2, ecran: 48 }, credits: 6000, pr: 70 },
   { id: 'anneau', need: { secteur: 8, bobine: 16, ecran: 392 }, credits: 15000, pr: 120 },
-  { id: 'solenoide', need: { solenoide: 6, conducteur: 1100, pieces: 400, niobium: 300 }, add: ['niobium'], credits: 12000, pr: 140 },
-  { id: 'equipements', need: { diverteur: 54, alim: 32, electronique: 1500, tungstene: 250, helium: 100 }, add: ['tungstene', 'helium'], credits: 16000, pr: 160 },
-  { id: 'fermeture', need: { acier: 5000, poutre: 1100, pieces: 900 }, credits: 20000, pr: 200 },
-  { id: 'tokamak', need: { electronique: 2000, outils: 1500, conducteur: 1000, deuterium: 300, tritium: 120, helium: 150, lithium: 200 }, add: ['helium', 'lithium'], service: 'courant', cond: 's', credits: 50000, pr: 500 },
+  { id: 'solenoide', need: { solenoide: 6, conducteur: 900, pieces: 350, niobium: 300 }, add: ['niobium'], credits: 12000, pr: 140 },
+  { id: 'equipements', need: { diverteur: 54, alim: 32, electronique: 1200, tungstene: 250, helium: 100 }, add: ['tungstene', 'helium'], credits: 16000, pr: 160 },
+  { id: 'fermeture', need: { acier: 3500, poutre: 900, pieces: 700 }, credits: 20000, pr: 200 },
+  { id: 'tokamak', need: { electronique: 1600, outils: 1200, conducteur: 800, deuterium: 300, tritium: 120, helium: 150, lithium: 200 }, add: ['helium', 'lithium'], service: 'courant', cond: 's', credits: 50000, pr: 500 },
 ];
 const plain = new Map(); // étapes modifiées par la partie, calculées une seule fois
 /** Étape telle que la partie la vit : celle qui était en cours à l'arrivée des nouvelles matières (0.6.7) garde son ancienne liste. */
