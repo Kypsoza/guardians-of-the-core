@@ -202,7 +202,7 @@ export function resourcePanel(S, r) {
     ${E.tradeOpen(S) ? `<div class="acts">${btn('sell', `${t('sell', { n: 10 })} · +${num(E.priceOf(S, r) * Math.min(10, Math.max(1, Math.floor(S.stock[r]))))}`, { v: r, cls: 'soft', off: S.stock[r] < 1 })}${btn('buy', `${t('buy', { n: 10 })} · −${num(E.buyPrice(S, r) * 10)}`, { v: r, cls: 'soft', off: S.credits < E.buyPrice(S, r) })}</div>` : ''}`}` };
 }
 
-const PAGES = {
+export const PAGES = {
   bilan: (S) => moneyPage(S), habitants: (S) => moodBox(S) + Gap.folkBox(S) + peoplePage(S), conseil: (S, ui) => councilPage(S, ui), jeux: (S) => gamesPage(S), commerce: (S, ui) => tradePage(S, ui), contrats: (S, ui) => dealsPage(S, ui),
   stocks(S) {
     const cap = E.storeCap(S);
