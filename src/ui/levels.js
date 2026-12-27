@@ -15,7 +15,7 @@ export function specBox(S, b, ui) {
 }
 /** Prix pour monter tout un type d'un niveau. */
 function groupLine(S, type) {
-  const can = C.canUpgradeAll(S, type); if (can.error === 'max') return ''; if (can.error === 'recherche') return `<p class="hintt">${t('lv_all_no', { x: t(can.tech) })}</p>`; const p = can.plan || C.groupPlan(S, type);
+  const can = C.canUpgradeAll(S, type); if (can.error === 'max') return ''; if (can.error === 'recherche') return `<p class="hintt">${t('lv_all_no', { x: t(can.tech) })}</p>${btn('tech', t('research'), { v: can.tech, cls: 'soft wide', icon: 'research' })}`; const p = can.plan || C.groupPlan(S, type);
   return `${Object.keys(p.mats).length ? `<p class="meta mats"><span>${t('needs_mats')}</span>${Object.entries(p.mats).map(([r, q]) => `<button type="button" class="${S.stock[r] < q ? 'neg' : ''}" data-a="res" data-v="${r}">${ic(r)}${num(q)}</button>`).join('')}</p>` : ''}${btn('upall', t('ls_go', { n: num(p.cost) }), { v: type, cls: can.error ? 'soft wide' : 'main wide', icon: 'up', off: !!can.error })}`;
 }
 export function listPage(S, ui) {
