@@ -72,7 +72,7 @@ const works = (land) => { const [a, b, c] = flag(land); const g = new Shape(); g
 export const NATION_MODELS = Object.fromEntries(Object.keys(PLANTS).map((k) => [`p/x_${k}`, () => works(k)]));
 
 // --- Maisons : la même forme, avec les murs, les volets et les toits du pays
-const STYLES = {
+export const STYLES = {
   chine: { wall: [0xf4efe4, 0xe9dcc4, 0xf7f2e8, 0xdf6b52], tile: [0x4d6b63, 0x3f5d57, 0x5b7a70], blue: 0xb8402f, pitch: 0.9, eave: 0.3, trim: 0xc8321f },
   japon: { wall: [0xfaf6ec, 0xe7d9bf, 0xf3ece0, 0xcbb08a], tile: [0x46505f, 0x3b4452, 0x56616f], blue: 0x8a5a36, pitch: 0.75, eave: 0.32, trim: 0x7d4b2a },
   coree: { wall: [0xf1ece0, 0xfaf7f0, 0xe3d9c6, 0xd9c7a4], tile: [0x2f7f7a, 0x276b68, 0x3b918b], blue: 0xb5563a, pitch: 0.8, eave: 0.28, trim: 0x3f8f77 },
@@ -87,7 +87,7 @@ const STYLES = {
 };
 export const isHome = (name) => /^p\/(house|flats|condo|tower)/.test(name);
 /** Modèle d'une maison dans le style d'un pays, fabriqué à la première demande. */
-export function styledHome(name, k) {
-  const s = STYLES[k]; const g = withPalette(s, CUSTOM[name]); if (/house/.test(name)) { const f = Number(name.split('_')[1]) || 1; const h = f * 0.86 + 0.18; for (const x of [-0.75, 0.75]) for (const z of [-0.6, 0.6]) g.box(x, 0, z, 0.09, h, 0.09, s.trim); if (k === 'allemagne' || k === 'japon') g.box(0, h * 0.62, 0.61, 1.5, 0.07, 0.04, s.trim).box(0, h * 0.62, -0.61, 1.5, 0.07, 0.04, s.trim); }
+export function styledHome(name, k, own = STYLES[k]) {
+  if (!own) return CUSTOM[name](); const s = own; const g = withPalette(s, CUSTOM[name]); if (!k) return g; if (/house/.test(name)) { const f = Number(name.split('_')[1]) || 1; const h = f * 0.86 + 0.18; for (const x of [-0.75, 0.75]) for (const z of [-0.6, 0.6]) g.box(x, 0, z, 0.09, h, 0.09, s.trim); if (k === 'allemagne' || k === 'japon') g.box(0, h * 0.62, 0.61, 1.5, 0.07, 0.04, s.trim).box(0, h * 0.62, -0.61, 1.5, 0.07, 0.04, s.trim); }
   if (/flats/.test(name)) { const h = 0.17 + (Number(name.at(-1)) + 1) * 0.86; for (const x of [-1.4, 0.7]) for (const z of [-1.05, 0.65]) g.box(x, 0, z, 0.1, h, 0.1, s.trim); } return g;
 }
