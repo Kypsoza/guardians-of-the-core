@@ -77,6 +77,7 @@ export function migrate(S) { // ajoute ici chaque évolution de format, sans jam
   if (!S.types) { S.types = 1; for (const T of [S, ...Object.values(S.lands || {})]) for (const b of T.buildings) delete b.lock; if (S.time > 60) S.flags.types = true; }
   attachAll(S);
   // 0.8.1 : la carte a de vraies régions. Les récoltes mal placées sont remboursées, des convois tiennent la ville le temps de rebâtir.
+  if (!S.smoke) { S.smoke = 1; if (S.time > 60) S.flags.fumee = 1; } // pollution propre à chaque bâtiment (0.8.4)
   if (!S.regions) { S.regions = 1; const sum = { n: 0, credits: 0, lost: [] }; for (const T of [S, ...Object.values(S.lands || {})]) { const x = remap(T); sum.n += x.n; sum.credits += x.credits; if (T === S) Object.assign(sum, { lost: x.lost, zones: x.zones }); } if (S.time > 60) { S.credits += sum.credits; S.flags.carte = sum; } attachAll(S); }
   return S;
 }

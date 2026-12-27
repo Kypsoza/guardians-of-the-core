@@ -91,7 +91,7 @@ function buildCard(S, ui, thumb, k, step = '') {
   const d = BUILDINGS[k]; const f = ui.fore?.[k]; const none = groundOf(k) && !hasLand(S, groundOf(k)); const own = S.buildings.filter((b) => b.type === k).length; const open = C.available(S, k);
   const mark = own ? `<span class="own">${ic('check')}${t('bp_own', { n: own })}</span>` : step ? `<span class="own no">${t(open ? 'bp_miss' : 'pr_later')}</span>` : ''; const name = `<b>${ic(iconOf({ type: k, act: 1, lvl: 1 }))}${step ? `${step}. ` : ''}${t(k)}</b>`;
   if (!open) { const id = A.techNeed(S, k); const text = `${name}${mark}<small>${A.laterText(S, k)}</small>`; return id ? `<button type="button" class="card shut" data-a="tech" data-v="${id}">${text}</button>` : `<div class="card shut">${text}</div>`; }
-  return `<button type="button" class="card" data-a="${none ? 'zones' : 'build'}" data-v="${none ? groundOf(k) : k}"><img alt="" src="${thumb(k)}" width="96" height="84"><span class="ct">${name}${mark}<small>${none ? t('zone_need', { x: t(`z_${groundOf(k)}`) }) : t(`d_${k}`)}</small><span class="meta">${d.perk && !d.item ? `<span class="pk">${A.perkText(d.perk)}</span>` : ''}${flowText(d)}${d.item ? '' : `<span>${sizeText(d)}</span>`}${d.shore ? `<span>${ic('riviere')}${t('shore_c')}</span>` : ''}${jobText(d.jobs)}${useText(d)}${d.poll > 0 ? `<span>${ic('air')}${t('pollutes')}</span>` : ''}${f != null ? `<span class="${tone(f)}">${ic('credits')}${signed(f)}${t('permin')}</span>` : ''}</span>${d.item ? '' : price(S, d)}</span></button>`;
+  return `<button type="button" class="card" data-a="${none ? 'zones' : 'build'}" data-v="${none ? groundOf(k) : k}"><img alt="" src="${thumb(k)}" width="96" height="84"><span class="ct">${name}${mark}<small>${none ? t('zone_need', { x: t(`z_${groundOf(k)}`) }) : t(`d_${k}`)}</small><span class="meta">${d.perk && !d.item ? `<span class="pk">${A.perkText(d.perk)}</span>` : ''}${flowText(d)}${d.item ? '' : `<span>${sizeText(d)}</span>`}${d.shore ? `<span>${ic('riviere')}${t('shore_c')}</span>` : ''}${jobText(d.jobs)}${useText(d)}${d.poll > 0 ? `<span>${ic('air')}${smokeText(k, d.poll)}</span>` : ''}${f != null ? `<span class="${tone(f)}">${ic('credits')}${signed(f)}${t('permin')}</span>` : ''}</span>${d.item ? '' : price(S, d)}</span></button>`;
 }
 const GOODS = { bp_goods: ['repas', 'mobilier', 'vetements', 'electronique', 'medicaments'], bp_works: ['beton', 'acier', 'poutre', 'outils', 'pieces', 'silicium', 'alliage', 'aluminium', 'plastique', 'verre', 'helium', 'module'], bp_power: ['gaz', 'uranium', 'combustible', 'hydrogene'], bp_danger: ['deuterium', 'tritium'], bp_raw: ['ble', 'pierre', 'bois', 'fer', 'fibres', 'sable', 'cuivre', 'charbon', 'bauxite', 'lithium', 'niobium', 'tungstene', 'liege', 'terres'] };
 /** Autres façons de fabriquer le même produit. */
@@ -151,10 +151,12 @@ function grow(S, b, ui, id, gain, word = 'upgrade') {
 }
 const pips = (b) => `<span class="pips l${lookOf(C.levelOf(b))}" aria-hidden="true">${Array.from({ length: MAX_LEVEL }, (_, i) => `<i class="${i < C.levelOf(b) ? 'on' : ''}"></i>`).join('')}</span>`;
 
+/** Force et portée d'une pollution : « Pollution forte, 6 cases ». */
+export const smokeText = (type, p) => t(E.smokeOf(type) === 1 ? 'pl_soft1' : `pl_${E.dirtOf(p)}`, { n: E.smokeOf(type) });
 /** Ce que le bâtiment fait à l'air autour de lui : sa zone est en couleur sur la carte tant que la fiche est ouverte. */
 function airRow(S, b) {
-  const p = BUILDINGS[b.type].poll; if (!p) return ''; if (!E.running(b)) return p > 0 ? `<p class="hintt">${t('pl_off')}</p>` : ''; const n = touched(S, b);
-  if (p > 0 && n) return why(S, 'smoke', t(n > 1 ? 'pl_bad' : 'pl_bad1', { n: num(n) }), { text: 'h_smoke' }); return `<p class="hintt">${t(p > 0 ? 'pl_ok' : n > 1 ? 'pl_park' : n ? 'pl_park1' : 'pl_park0', { n: num(n) })}</p>`;
+  const p = BUILDINGS[b.type].poll; if (!p) return ''; if (!E.running(b)) return p > 0 ? `<p class="hintt">${t('pl_off')}</p>` : ''; const n = touched(S, b); const how = p > 0 ? `${smokeText(b.type, E.pollOf(S, b))}. ` : '';
+  if (p > 0 && n) return why(S, 'smoke', how + t(n > 1 ? 'pl_bad' : 'pl_bad1', { n: num(n) }), { text: 'h_smoke' }); return `<p class="hintt">${how}${t(p > 0 ? 'pl_ok' : n > 1 ? 'pl_park' : n ? 'pl_park1' : 'pl_park0', { n: num(n) })}</p>`;
 }
 export function buildingPanel(S, id, ui) {
   const b = C.find(S, id); if (!b) return null; const d = E.def(b); const f = S.flow.b.get(id); const F = S.flow; let h = ''; const acts = [];
@@ -176,7 +178,7 @@ export function buildingPanel(S, id, ui) {
     h += specBox(S, b, ui); const g = grow(S, b, ui, id, maxGain(S, b, r)); if (g.html) h += `<div class="box up">${g.html}${g.acts.length ? `<div class="acts">${g.acts.join('')}</div>` : ''}</div>`;
     if (!d.monument) {
       const lines = []; if (k) lines.push([t(`jobs_${k}`), `${num(f?.staff[k] || 0)} / ${num(Math.max(1, jobs[k]))}`]); for (const [x] of Object.entries(d.in || {})) lines.push([t('h_eats', { x: t(`r_${x}`).toLowerCase() }), flowOf((d.in[x] / Object.values(d.out)[0]) * (f?.rate || 0))]); if (cost >= 0.5) lines.push([t('upkeep'), `−${num(cost)} ${t('permin')}`]); for (const x of Object.keys(d.use || {})) if (x !== 'entretien') lines.push([t(`v_${x}`), num(Math.ceil(E.useOf(S, b, x) * (f?.x || 0)))]); if (d.use?.entretien) lines.push([t('state'), `${num((b.hp ?? 1) * 100)} %`]);
-      h += btn('more', t(ui.more ? 'less' : 'more'), { cls: 'soft', icon: ui.more ? 'up' : 'gear' }); if (ui.more) h += `<ul class="rows">${lines.map(([n, v]) => `<li><span>${n}</span><b>${v}</b></li>`).join('')}</ul>${d.poll ? `<p class="hintt">${t(d.poll > 0 ? 'poll_d' : 'park_d')}</p>` : ''}${A.extras(S, b, ui)}${r ? `<h3>${t('chain')}</h3><div class="chain">${chain(S, r)}</div>` : ''}`;
+      h += btn('more', t(ui.more ? 'less' : 'more'), { cls: 'soft', icon: ui.more ? 'up' : 'gear' }); if (ui.more) h += `<ul class="rows">${lines.map(([n, v]) => `<li><span>${n}</span><b>${v}</b></li>`).join('')}</ul>${d.poll ? `<p class="hintt">${d.poll > 0 ? t('poll_d', { n: E.smokeOf(b.type) }) : t('park_d', { n: num(Math.round(E.reachOf(b))) })}</p>` : ''}${A.extras(S, b, ui)}${r ? `<h3>${t('chain')}</h3><div class="chain">${chain(S, r)}</div>` : ''}`;
     }
     if (!d.monument) acts.push(E.running(b) ? btn('pause', t('pauseb'), { v: id, cls: 'soft', icon: 'pause' }) : btn('pause', t('resume'), { v: id, cls: 'main', icon: 'play' }));
   }
