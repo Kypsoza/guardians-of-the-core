@@ -65,11 +65,11 @@ test('Déficit : la trésorerie s’arrête à zéro et les usines passent en ve
   assert.ok(ev.some((e) => e.type === 'veille')); assert.equal(S.buildings.length, n); assert.ok(S.credits >= 0); assert.ok(S.flow.net > 0, `solde final ${S.flow.net}`);
 });
 
-test('Population : changement choisi, recul puis restauration sans dépense', () => {
+test('Population : changement choisi, un besoin manque sans jamais changer de type', () => {
   const S = rich(); for (const t of ['ferme', 'cuisine', 'cuisine', 'cuisine', 'marche', 'scierie', 'menuiserie', 'residence', 'residence', 'labo']) add(S, t); const home = S.buildings.find((b) => b.type === 'residence'); home.to = 2;
   const ev = run(S, 200); assert.deepEqual([...new Set(ev.filter((e) => e.type === 'promotion').map((e) => e.id))], [home.id], 'personne d’autre ne change'); assert.equal(home.act, 2);
-  const farm = S.buildings.find((b) => b.type === 'ferme'); C.setPaused(S, farm.id, true); S.stock.repas = 0; S.stock.ble = 0; run(S, 900); assert.equal(home.act, 1, 'recul'); assert.equal(home.lvl, 2, 'niveau acquis');
-  const c0 = S.credits; C.setPaused(S, farm.id, false); run(S, 600); assert.equal(home.act, 2, 'restauration'); assert.ok(S.credits > c0);
+  const farm = S.buildings.find((b) => b.type === 'ferme'); C.setPaused(S, farm.id, true); S.stock.repas = 0; S.stock.ble = 0; run(S, 900); assert.equal(home.act, 2, 'type gardé'); assert.equal(home.lvl, 2);
+  const c0 = S.credits; C.setPaused(S, farm.id, false); run(S, 600); assert.equal(home.act, 2); assert.ok(S.credits > c0);
 });
 
 test('Absence : ni crise, ni dette, ni recul, quel que soit le solde', () => {

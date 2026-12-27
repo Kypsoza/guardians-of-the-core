@@ -216,4 +216,5 @@ export const MORE20 = {
   pc_foyer: ['un second foyer en brique', 'a second brick furnace'],
   pc_convoyeur: ['un tapis roulant chargé de caisses', 'a conveyor loaded with crates'],
   pc_caisse_outils: ['une caisse à outils rouge', 'a red toolbox'],
+  co_tk: ['Ce qu’il faut pour une maison de plus ({x})', 'What one more home needs ({x})'], quarter_of: ['Quartier : {x}', 'District: {x}'],
 };

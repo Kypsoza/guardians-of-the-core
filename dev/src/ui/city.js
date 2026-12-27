@@ -36,7 +36,6 @@ function sizeBox(S, b) {
 export function housePanel(S, b) {
   const i = (b.act || 1) - 1; const people = Math.round(E.liveIn(S, b)); const pay = Math.round(people * E.payOf(S, i)); const air = E.airAt(E.airOf(S), b); let h = '';
   h += `<div class="duo"><div><small>${t(`jobs_${JOBS[i]}`)}</small><b>${ic(JOBS[i])}${num(people)} / ${num(E.homesOf(b))}</b></div><div><small>${t('tax_h')}</small><b>${ic('credits')}${num(pay)} ${t('permin')}</b></div></div><h3>${t('need_now')}</h3><div class="nts">${tiles(S, i)}</div><h3>${t('pay_t')}</h3><ul class="rows pay">${E.payList(S, i).map((x) => `<li>${ic(needIcon(x.k))}<span>${t(`n_${x.k}`)}</span><b class="${x.v < x.top * 0.9 ? 'neg' : ''}">${num(x.v * people)} / ${num(x.top * people)}</b></li>`).join('')}</ul>`;
-  if (b.act < b.lvl) h += `<div class="why warn"><p>${t('w_act')}</p></div>`;
   if (b.type === 'residence') {
     if (b.to) { const why = E.promotionBlock(S, b, S.flow) || S.climb; const x = low(b.to); h += whyRow(S, 'evo', why && why !== 'act' ? t('kd_wait', { x, y: needName(why) }) : t('kd_soon', { x }), why && cure(S, why), why ? '' : 'good'); }
     h += `<h3>${t('kd_t')}</h3>${kindSeg(S, b.to || b.lvl, 'setkind', key(b.c, b.r))}<p class="hintt">${t('kd_d')}</p>`;
@@ -56,10 +55,10 @@ export function growthBox(S) {
 }
 export const waitIcon = (why) => ({ repas: 'repas', eau: 'eau', commerce: 'shop', courant: 'courant', emploi: 'o', impots: 'credits' }[why] || 'home');
 /** Liste de tout ce qu'il faut pour qu'une maison se construise, coché ou non. */
-export const checklist = (S) => `<ul class="rows cond">${conditions(S).map((c) => `<li class="${c.ok ? 'ok' : 'no'}">${ic(waitIcon(c.k))}<span>${t(`co_${c.k}`)}</span>${ic(c.ok ? 'check' : 'close')}</li>`).join('')}</ul>`;
+export const checklist = (S, kind = 0) => `<ul class="rows cond">${conditions(S, kind).filter((c) => kind < 2 || c.k !== 'impots' || !c.ok).map((c) => `<li class="${c.ok ? 'ok' : 'no'}">${ic(waitIcon(c.k))}<span>${t(`co_${c.k}`)}</span>${ic(c.ok ? 'check' : 'close')}</li>`).join('')}</ul>`;
 /** Fiche d'un quartier : ouverte en touchant une parcelle libre. */
 export function lotsPanel(S, at = S.lots[0]) {
-  const g = growthBlock(S); const k = quarterAt(S, at)?.kind || 1; return { title: t('quarter'), icon: 'home', body: `${access(S).far.has(at) ? whyRow(S, 'cut', t('grow_far'), { roads: true }) : kindWhy(S, k) || growthBox(S)}<h3>${t('kd_t')}</h3>${kindSeg(S, k, 'setkind', at)}${k > 1 ? `<h3>${needText(S, k)}</h3>${kindNeeds(S, k)}` : `<p class="hintt">${t('kd_d')}</p>`}<h3>${t('co_t')}</h3>${checklist(S)}<p class="hintt">${g?.ok ? t('co_in', { n: num(nextIn(S)) }) : t('co_d')}</p>${hoodBox(S, at)}` };
+  const g = growthBlock(S); const k = quarterAt(S, at)?.kind || 1; return { title: t('quarter_of', { x: low(k) }), icon: JOBS[k - 1], body: `${access(S).far.has(at) ? whyRow(S, 'cut', t('grow_far'), { roads: true }) : kindWhy(S, k) || growthBox(S)}<h3>${t('kd_t')}</h3>${kindSeg(S, k, 'setkind', at)}${k > 1 ? `<h3>${needText(S, k)}</h3>${kindNeeds(S, k)}` : `<p class="hintt">${t('kd_d')}</p>`}<h3>${t('co_tk', { x: low(k) })}</h3>${checklist(S, k)}<p class="hintt">${g?.ok ? t('co_in', { n: num(nextIn(S)) }) : t('co_d')}</p>${hoodBox(S, at)}` };
 }
 /** Un type manque : ses maisons grandissent-elles, ou faut-il agir ? Rien si le haut de la page le dit déjà. */
 function roomRow(S, k) { if (!kindOpen(S, k)) return ''; const x = helpFor(S, k); const full = fullText(S, x); return x.ok ? `<p class="hintt">${t(x.g ? 'full_ok' : 'grow_ok')}</p>` : full && growthBlock(S)?.kind !== k ? whyRow(S, `room${k}`, full, roomFix(S, x)) : ''; }

@@ -590,7 +590,7 @@ const hooks = {
   onRoad: drawRoad,
   onTap(hit) { if (ui.road) return toast(t('pen_first'), ''); if (hit.cat) { const r = C.findCat(R); if (r.ok) { dirty = true; play('done', 0.6); view.sync(); hud(); toast(t('cat_found', { n: num(r.cr) }), 'good'); } return; } if (hit.lot) { openPanel({ k: 'lots', at: hit.at }); play('click', 0.3); return; } if (hit.id) select(hit.id); else if (hit.site) { if (ui.panel?.k !== 'site') act('tab', 'site'); } else if (hit.zone >= 0 && R.stage >= 1) act('zone', hit.zone); else { closePanel(); if (hit.land) tellLand(hit.land); } },
   /** Sur un quartier où rien ne se construit : ce que les habitants attendent. */
-  lotTag: () => (ui.wait ? { ...ui.wait, html: `${ic('home')}<b>${t(ui.wait.icon === 'route' ? 'lot_road' : 'lot_wait')}</b>${ic(ui.wait.icon)}` } : null),
+  lotTag: () => (ui.wait ? { ...ui.wait, html: `${ic(JOBS[(ui.wait.kind || Town.lotKind(S, ui.wait.r * N + ui.wait.c)) - 1])}<b>${t(ui.wait.icon === 'route' ? 'lot_road' : 'lot_wait')}</b>${ic(ui.wait.icon)}` } : null),
   /** Prix affiché au milieu de chaque zone que l'on peut acheter. */
   /** Terrain d'ITER : son nom avant l'ouverture du chantier, un cadenas pendant une pose ou un tracé. */
   iterTag(busy) { return busy ? { cls: 'iter no', html: `${ic('lock')}<b>${t('it_no')}</b>` } : R.prep != null ? { cls: 'iter', html: `${ic('site')}<b>${t('it_land')}</b>` } : null; },
