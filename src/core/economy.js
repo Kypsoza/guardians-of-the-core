@@ -535,12 +535,9 @@ function wear(S, F, m, away) {
 }
 
 function people(S, F, dt, ev) {
-  const slow = MODES[S.mode].regress; const homes = S.buildings.filter((b) => b.type === 'residence');
-  // Un métier recule quand l'un de ses besoins manque longtemps ; les plus exigeants cèdent d'abord.
-  const weak = homes.filter((b) => b.act > 1 && vitalOf(S, b.act) < NEEDS.bad).sort((a, b) => b.act - a.act)[0];
-  if (weak) { S.hunger += dt; if (S.hunger >= NEEDS.regressAfter * slow) { S.hunger = (NEEDS.regressAfter - NEEDS.regressNext) * slow; weak.act -= 1; push(ev, 'recul', { id: weak.id }); } } else S.hunger = Math.max(0, S.hunger - dt * 2);
-  const lit = F.power.mean + F.power.help >= F.power.meanNeed; const back = homes.find((b) => b.act < b.lvl && lit && vitalOf(S, b.act + 1) > NEEDS.back);
-  if (back) { S.restore += dt; if (S.restore >= NEEDS.restoreEvery) { S.restore = 0; back.act += 1; push(ev, 'retour', { id: back.id }); } } else S.restore = 0;
+  const homes = S.buildings.filter((b) => b.type === 'residence');
+  // Une maison garde toujours son type : si un besoin manque, ses habitants paient moins et sont moins heureux, sans changer de métier.
+  for (const b of homes) if (b.act !== b.lvl) b.act = b.lvl;
   // Le type d'une maison ne change que si le joueur a repeint son quartier (`to`) : vers le bas tout de suite, vers le haut quand tout suit.
   for (const b of homes) if (b.to && b.to <= b.lvl) { const was = b.lvl; b.lvl = b.to; b.act = Math.min(b.act, b.lvl); delete b.to; if (was !== b.lvl) push(ev, 'promotion', { id: b.id, to: JOBS[b.lvl - 1] }); }
   const next = homes.find((b) => b.to && !promotionBlock(S, b, F));

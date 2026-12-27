@@ -58,19 +58,6 @@ export function plantShape(land, step, part, H) {
   g.cyl(-5.4, 0.1, -3.6, 0.05, 0.05, 4.2, 0xffffff, 6); [a, b, c].forEach((h, i) => g.box(-4.8, 4.0 - i * 0.26, -3.6, 1.15, 0.26, 0.04, h)); return g;
 }
 
-// --- Usines des produits exclusifs : la halle du pays et sa pièce en exposition
-const GOODS = {
-  chine: () => new Shape().torus(0.55, 0.7, 0.2, 0xe0a53a, 22, 8).torus(0.95, 0.7, 0.2, 0xc8321f, 22, 8),
-  japon: () => new Shape().cyl(0, 0, 0, 0.42, 0.36, 0.3, 0x33415c, 14).box(0.05, 0.3, 0, 0.26, 1.1, 0.3, 0xff8a3c, 0.05).box(-0.42, 1.3, 0, 1.2, 0.24, 0.26, 0xff8a3c, 0.05).box(-0.95, 0.9, 0.12, 0.1, 0.45, 0.1, 0x33415c).box(-0.95, 0.9, -0.12, 0.1, 0.45, 0.1, 0x33415c),
-  coree: () => { const g = new Shape().box(0, 0, 0, 1.7, 0.22, 1.7, 0x1f3f63, 0.04).box(0, 0.22, 0, 0.95, 0.16, 0.95, 0x35c08a, 0.03); for (let i = 0; i < 5; i += 1) g.box(-0.64 + i * 0.32, 0.22, 0.72, 0.12, 0.08, 0.2, 0xffd95a).box(-0.64 + i * 0.32, 0.22, -0.72, 0.12, 0.08, 0.2, 0xffd95a); return g; },
-  russie: () => new Shape().cyl(-0.4, 0, 0, 0.36, 0.36, 1.0, 0xe8eef3, 14).cyl(-0.4, 0.4, 0, 0.38, 0.38, 0.18, 0x9ccf3a, 14, false).cyl(0.5, 0, 0.1, 0.36, 0.36, 1.0, 0xe8eef3, 14).cyl(0.5, 0.4, 0.1, 0.38, 0.38, 0.18, 0x9ccf3a, 14, false),
-  inde: () => new Shape().ring(0, 0.85, 1.0, 1.1, 0xc9d3dc, 26).ring(0.45, 1.0, 1.08, 0.14, 0xd98a3d, 26).ring(1.05, 0.8, 1.06, 0.1, 0xe8eef3, 26),
-  usa: () => new Shape().cyl(0, 0, 0, 0.75, 0.75, 0.14, 0x33415c, 20).cyl(0, 0.14, 0, 0.5, 0.5, 0.75, 0xe8823a, 20).cyl(0, 0.89, 0, 0.75, 0.75, 0.14, 0x33415c, 20),
-  allemagne: () => { const g = new Shape(); QUARTERS.forEach((h, i) => g.torus(0.6, 0.75, 0.38, h, 6, 9, (i / 4) * PI2 + 0.06, ((i + 1) / 4) * PI2 - 0.06)); return g; },
-};
-const works = (land) => { const [a, b, c] = flag(land); const g = new Shape(); g.box(0, 0, -1.0, 5.0, 2.0, 2.6, 0xf4f6f8, 0.05).gable(0, 2.0, -1.0, 5.0, 2.6, 0.8, PLANTS[land].shell, 0.14, 0xf4f6f8); [a, b, c].forEach((h, i) => g.box(0, 1.55 - i * 0.16, 0.32, 5.04, 0.16, 0.04, h)); for (const x of [-1.6, 0, 1.6]) g.box(x, 0, 0.32, 1.1, 1.0, 0.05, 0x33415c); for (const x of [-1.2, 1.2]) g.box(x, 2.5, -1.0, 0.5, 0.5, 0.5, 0xc3ced9, 0.04); g.box(-1.35, 0, 1.75, 1.9, 0.16, 1.9, 0x3b4a63, 0.03).add(GOODS[land](), -1.35, 0.16, 1.75); for (let i = 0; i < 3; i += 1) g.box(1.2 + i * 0.62, 0, 1.9, 0.5, 0.45, 0.6, [0x2678dc, 0xe8823a, 0x35a58f][i], 0.03); return g; };
-export const NATION_MODELS = Object.fromEntries(Object.keys(PLANTS).map((k) => [`p/x_${k}`, () => works(k)]));
-
 // --- Maisons : la même forme, avec les murs, les volets et les toits du pays
 export const STYLES = {
   chine: { wall: [0xf4efe4, 0xe9dcc4, 0xf7f2e8, 0xdf6b52], tile: [0x4d6b63, 0x3f5d57, 0x5b7a70], blue: 0xb8402f, pitch: 0.9, eave: 0.3, trim: 0xc8321f },

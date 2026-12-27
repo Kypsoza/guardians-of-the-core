@@ -161,7 +161,7 @@ export function move(S, id, c, r, turn = null) {
   return { ok: true, b };
 }
 /** La parcelle d'une maison que l'on démolit ou déplace se libère : sinon une autre maison y reviendrait aussitôt. */
-function unlot(S, b, to = null) { if (b.type !== 'residence') return; const old = new Set(footprint(b.c, b.r).map(([x, y]) => key(x, y))); if (!S.lots.some((k) => old.has(k))) return; const lots = new Set(S.lots.filter((k) => !old.has(k))); if (to) for (const [x, y] of footprint(...to)) lots.add(key(x, y)); S.lots = [...lots]; }
+function unlot(S, b, to = null) { if (b.type !== 'residence') return; const old = new Set(footprint(b.c, b.r).map(([x, y]) => key(x, y))); if (!S.lots.some((k) => old.has(k))) return; const lots = new Set(S.lots.filter((k) => !old.has(k))); const kinds = { ...S.kinds }; for (const k of old) delete kinds[k]; if (to) for (const [x, y] of footprint(...to)) { const k = key(x, y); lots.add(k); if ((b.to || b.lvl) > 1) kinds[k] = b.to || b.lvl; else delete kinds[k]; } S.kinds = kinds; S.lots = [...lots]; }
 export function demolish(S, id) {
   const b = find(S, id); if (!b || def(b).fixed) return err('type'); unlot(S, b);
   S.credits += scrapOf(b); S.buildings.splice(S.buildings.indexOf(b), 1); S.undo = null; relink(S); S.flow = compute(S);
