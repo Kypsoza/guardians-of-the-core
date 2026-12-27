@@ -18,7 +18,7 @@ import { createTraffic, tracks } from './traffic.js';
 import { mapOf } from '../core/maps.js';
 import { LINES } from '../core/transit.js';
 import { CUSTOM, parts, rotor, smokeOf, coil, sample, FLAG } from './buildings.js';
-import { NATION_MODELS, PLANTS, plantShape, isHome, styledHome } from './nations.js';
+import { PLANTS, plantShape, isHome, styledHome } from './nations.js';
 import { createUpgrades, homeUps, homeShape } from './upgrades.js';
 import { smokeKept } from '../core/marks.js';
 import { natPart } from '../core/nations.js';
@@ -38,7 +38,7 @@ export async function loadModels(onProgress) {
   if (reader) { const dec = new TextDecoder(); let got = 0; for (;;) { const { done, value } = await reader.read(); if (done) break; got += value.length; text += dec.decode(value, { stream: true }); onProgress?.(Math.min(0.9, got / total)); } } else text = await res.text();
   const models = {}; const raw = JSON.parse(text);
   for (const k of Object.keys(raw)) { models[k] = unpack(raw[k]); lights(models[k].g); }
-  for (const [k, make] of Object.entries({ ...CUSTOM, ...NATION_MODELS })) { const g = lights(make().geometry()); g.computeBoundingBox(); const s = new THREE.Vector3(); g.boundingBox.getSize(s); models[k] = { g, s: [s.x, s.y, s.z] }; }
+  for (const [k, make] of Object.entries(CUSTOM)) { const g = lights(make().geometry()); g.computeBoundingBox(); const s = new THREE.Vector3(); g.boundingBox.getSize(s); models[k] = { g, s: [s.x, s.y, s.z] }; }
   models['p/rotor'] = { g: rotor().geometry(), s: [5, 5, 0.3] }; onProgress?.(1); return models;
 }
 
@@ -87,7 +87,7 @@ export function createScene(host, models, hooks = {}) {
     const [name, x, z, o] = p; const s = models[name].s; const k = o.w ? o.w / s[0] : o.h ? o.h / s[1] : o.s || 1;
     Q.setFromAxisAngle(UP, o.rot || 0); const sy = e.scale ?? 1; const sx = 1 + (1 - sy) * 0.35;
     V.set(e.x + x * sx, (0.11 + (o.y || 0)) * sy + (e.lift || 0), e.z + z * sx); if (name === 'p/plot' || name === 'p/garden' || e.flat) V.y = (o.y || 0) + (e.lift || 0);
-    return M.compose(V, Q, W.set(k * sx, k * sy, k * sx));
+    return M.compose(V, Q, W.set(k * sx, k * sy * (o.v || 1), k * sx));
   }
   function layout() {
     const count = new Map(); for (const e of entities.values()) for (const p of e.list) count.set(p[0], (count.get(p[0]) || 0) + 1);

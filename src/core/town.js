@@ -21,10 +21,10 @@ function retype(S, cells, kind) {
   S.kinds = kinds; let n = 0; for (const b of homes(S)) if (at.has(key(b.c, b.r)) && wantOf(b) !== kind) { if (b.lvl === kind) delete b.to; else b.to = kind; n += 1; } return { homes: n, free };
 }
 const tosOf = (S) => homes(S).map((b) => [b.id, wantOf(b)]);
-/** Le quartier autour d'une case : les parcelles du même type qui se touchent, même de part et d'autre d'une rue. */
+/** Le quartier autour d'une case : les parcelles du même type qui se touchent. Une rue sépare deux quartiers : changer l'un ne touche jamais l'autre. */
 export function quarterAt(S, at) {
   const kind = new Map(S.lots.map((k) => [k, lotKind(S, k)])); for (const b of homes(S)) for (const [c, r] of footprint(b.c, b.r)) kind.set(key(c, r), wantOf(b)); const mine = kind.get(at); if (!mine) return null;
-  const cells = new Set([at]); const q = [at]; while (q.length) { const k = q.pop(); const c = k % N; const r = (k - c) / N; for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1], [2, 0], [-2, 0], [0, 2], [0, -2]]) { if (!inside(c + x, r + y)) continue; const m = key(c + x, r + y); if (!cells.has(m) && kind.get(m) === mine) { cells.add(m); q.push(m); } } }
+  const cells = new Set([at]); const q = [at]; while (q.length) { const k = q.pop(); const c = k % N; const r = (k - c) / N; for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { if (!inside(c + x, r + y)) continue; const m = key(c + x, r + y); if (!cells.has(m) && kind.get(m) === mine) { cells.add(m); q.push(m); } } }
   return { kind: mine, cells, homes: homes(S).filter((b) => cells.has(key(b.c, b.r))) };
 }
 /** Tout un quartier change de type d'un seul geste. Annulable. */
@@ -103,8 +103,8 @@ const bigger = (b) => ({ ...b, size: (b.size || 1) + 1, room: 0 });
 export const isNew = (S) => { const n = S.flow.popMax; return n === 0 || (n < GROW.pioneers && S.occ >= 0.98 && (S.camp > 0 || S.stock.repas >= 1)); };
 const after = (S, p, b) => (p ? [...S.buildings, { id: -1, type: 'residence', c: p.c, r: p.r, lvl: p.kind || 1, act: p.kind || 1 }] : S.buildings.map((x) => (x === b ? bigger(x) : x)));
 /** Toutes les conditions pour qu'une maison de plus se construise, dans l'ordre où le jeu les regarde : [{ k, ok }]. */
-export function conditions(S) {
-  if (!S.flow) return []; const p = nextLot(S, 1) || nextLot(S); const first = isNew(S); const g = p ? null : nextSize(S); const out = [{ k: 'place', ok: !!p || !!g?.mats }, { k: 'impots', ok: S.tax.o < TAX.stop }]; if (first) return out;
+export function conditions(S, kind = 0) {
+  if (!S.flow) return []; const p = (kind > 1 && nextLot(S, kind)) || nextLot(S, 1) || nextLot(S); const first = isNew(S); const g = p ? null : nextSize(S); const out = [{ k: 'place', ok: !!p || !!g?.mats }, { k: 'impots', ok: S.tax.o < TAX.stop }]; if (first) return out;
   const short = lacks(S, after(S, p, g?.b), true); const miss = (n) => (short || []).includes(n) || (n === 'courant' ? S.flow.power.mean + S.flow.power.help < S.flow.power.meanNeed : S.sat[n] < NEEDS.ok);
   return [...out, ...['repas', 'eau', 'commerce', 'courant'].map((k) => ({ k, ok: !miss(k) && (k !== 'repas' || S.occ >= 0.98) })), { k: 'emploi', ok: !tooIdle(S) }];
 }
