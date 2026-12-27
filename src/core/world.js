@@ -25,16 +25,26 @@ const deepSea = (seed, z) => mapOf(seed) === 'ile' && (zoneContent(seed, z).eau 
 /** L'eau et la roche des sommets : ni route, ni bâtiment. */
 export const wild = (k) => k === 'eau' || k === 'roc';
 
-/** Zones de la couronne extérieure, dans l'ordre de la carte. */
-const OUTER = Array.from({ length: ZONES }, (_, z) => z).filter((z) => { const x = z % ACROSS; const y = (z - x) / ACROSS; return x === 0 || y === 0 || x === ACROSS - 1 || y === ACROSS - 1; });
-/** Gisements de la couronne (0.6.6) : l'uranium n'existe que là, le gaz et le charbon y sont plus riches. */
-function outer(seed, blob, mix) {
-  const Z = rng(seed + 31337); const goods = mix([['uranium', 'foret'], ['uranium', 'pierre'], ['uranium', 'champ'], ['gaz', 'fer'], ['gaz', 'sable'], ['gaz', 'champ'], ['gaz', 'cuivre'], ['charbon', 'foret'], ['charbon', 'champ'], ['charbon', 'pierre'],
-    ['cuivre', 'foret'], ['cuivre', 'champ'], ['sable', 'charbon'], ['sable', 'champ'], ['fer', 'foret'], ['fer', 'champ'], ['pierre', 'foret'], ['foret', 'champ'], ['foret', 'champ'], ['foret', 'gaz']]);
-  OUTER.forEach((z, i) => { const [c0, r0] = zoneBox(z); const [a, b] = goods[i]; blob(a, c0 + 2, r0 + 1, 6, 4, Z); blob(b, c0 + 3, r0 + 7, 6, 4, Z); });
+// --- Régions (0.8.1) : chaque zone a une vocation. Les mines se regroupent, les plaines restent libres pour habiter.
+const loopOf = (a) => { const l = []; const b = ACROSS - 1 - a; for (let x = a; x < b; x += 1) l.push(a * ACROSS + x); for (let y = a; y < b; y += 1) l.push(y * ACROSS + b); for (let x = b; x > a; x -= 1) l.push(b * ACROSS + x); for (let y = b; y > a; y -= 1) l.push(y * ACROSS + a); return l; };
+const OUTER = loopOf(0); const INNER = loopOf(1); // couronne du bord, puis celle qui touche la ville de départ
+/** Deux massifs miniers face à face, leurs champs de chaque côté, et de grandes plaines entre les deux. m : mines, c : champs, p : plaine. */
+const BELT = { outer: 'mmmmmcccpppmmmpppccc', inner: 'cmmccppmpppc' };
+/** Matières par paire. Les premières se trouvent à un seul achat du départ. */
+const NEAR_ORES = [['cuivre', 'charbon'], ['sable', 'fer'], ['cuivre', 'sable']];
+const FAR_ORES = [['uranium', 'charbon'], ['gaz', 'bauxite'], ['lithium', 'cuivre'], ['niobium', 'pierre'], ['tungstene', 'fer'], ['uranium', 'niobium'], ['gaz', 'tungstene'], ['bauxite', 'lithium']];
+const plans = new Map();
+/** Vocation et matières de chaque zone : { role: 'depart' | 'mines' | 'champs' | 'plaine', ores }. */
+function planOf(seed) {
+  if (plans.has(seed)) return plans.get(seed); const R = rng(seed + 81001); const plan = Array.from({ length: ZONES }, () => ({ role: 'depart', ores: [] })); const side = Math.floor(R() * 4); const back = R() < 0.5;
+  const mix = (l) => { const a = [...l]; for (let i = a.length - 1; i > 0; i -= 1) { const j = Math.floor(R() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }; const near = mix(NEAR_ORES); const far = mix(FAR_ORES);
+  for (const [loop, belt, ores] of [[INNER, BELT.inner, near], [OUTER, BELT.outer, far]]) { const n = loop.length / 4; loop.forEach((z, i) => { const at = (i + side * n) % loop.length; const k = belt[back ? (n + loop.length - i) % loop.length : i]; plan[loop[at]] = { role: { m: 'mines', c: 'champs', p: 'plaine' }[k], ores: k === 'm' ? ores.pop() : [] }; }); }
+  plans.set(seed, plan); return plan;
 }
+/** Ce qu'une zone apporte à la ville, connu avant de l'acheter. */
+export const roleOf = (seed, z) => planOf(seed)[z].role;
 const cache = new Map();
-/** Terrain calculé depuis la graine (jamais sauvegardé) : eau, pierre, fer, foret, champ, sable, cuivre, charbon ou herbe. */
+/** Terrain calculé depuis la graine (jamais sauvegardé) : eau, roc, forêt, champ, un gisement ou de l'herbe. */
 export function terrain(seed) {
   if (cache.has(seed)) return cache.get(seed);
   const R = rng(seed); const t = new Array(N * N).fill('herbe');
@@ -42,54 +52,50 @@ export function terrain(seed) {
     const edge = riverEdge(seed, r); for (let c = edge; c < edge + RIVER; c += 1) t[key(c, r)] = 'eau';
   }
   const swap = R() < 0.5;
-  const blob = (kind, c0, r0, w, h, R) => {
+  const blob = (kind, c0, r0, w, h) => {
     const dc = Math.round(R() * 2 - 1); const dr = Math.round(R() * 2 - 1);
     for (let r = 0; r < h; r += 1) for (let c = 0; c < w; c += 1) {
-      const corner = (c === 0 || c === w - 1) && (r === 0 || r === h - 1);
-      if (corner && R() < 0.6) continue;
-      const cc = c0 + c + dc; const rr = r0 + r + dr;
-      if (inside(cc, rr) && t[key(cc, rr)] !== 'eau') t[key(cc, rr)] = kind;
+      const corner = (c === 0 || c === w - 1) && (r === 0 || r === h - 1); if (corner && R() < 0.6) continue;
+      const cc = c0 + c + dc; const rr = r0 + r + dr; if (inside(cc, rr) && t[key(cc, rr)] !== 'eau') t[key(cc, rr)] = kind;
     }
   };
-  // Les zones de départ d'abord : leur tirage ne doit jamais changer, des parties y sont bâties.
-  blob(swap ? 'fer' : 'pierre', OFF + 2, OFF + 1, 6, 5, R);
-  blob(swap ? 'pierre' : 'fer', OFF + 14, OFF + 1, 6, 5, R);
-  blob('foret', OFF + 1, OFF + 16, 6, 7, R);
-  blob('champ', OFF + 13, OFF + 17, 8, 6, R);
-  const X = rng(seed + 7919); const mix = (a) => { for (let i = a.length - 1; i > 0; i -= 1) { const j = Math.floor(X() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-  const deal = (zones, goods) => zones.forEach((o, i) => { const z = zoneOld(o); const [c0, r0] = zoneBox(z); const east = o % 4 === 3 ? 3 : 0; blob(goods[i][0], c0 + 1 + east, r0 + 1, 5, 4, X); blob(goods[i][1], c0 + (east ? 5 : 6), r0 + 7, 5, 4, X); });
-  // Une zone voisine sur deux au moins porte chaque matière nouvelle : le choix existe dès le premier achat.
-  deal([1, 2, 4, 7, 8, 11, 13, 14], mix([['cuivre', 'pierre'], ['cuivre', 'champ'], ['sable', 'foret'], ['sable', 'fer'], ['charbon', 'fer'], ['charbon', 'champ'], ['cuivre', 'charbon'], ['sable', 'pierre']]));
-  deal([0, 3, 12, 15], mix([['cuivre', 'sable'], ['charbon', 'cuivre'], ['fer', 'sable'], ['champ', 'charbon']]));
-  // Terre agricole en plus, seulement sur l'herbe : une grande ville demande beaucoup de blé.
-  const Y = rng(seed + 104729); const field = (c0, r0, w, h) => { for (let r = r0; r < r0 + h; r += 1) for (let c = c0; c < c0 + w; c += 1) if (inside(c, r) && t[key(c, r)] === 'herbe') t[key(c, r)] = 'champ'; };
-  field(OFF + 7, OFF + 19, 7, 5); for (const z of [1, 2, 4, 8, 13, 14, 0, 12]) if (Y() < 0.6) { const [c0, r0] = zoneBox(zoneOld(z)); field(c0 + 1, r0 + 7, 4, 4); }
-  outer(seed, blob, mix);
-  // Matières de la 0.6.7 : sur l'herbe seulement, pour ne rien changer aux gisements déjà exploités.
-  const V = rng(seed + 60013); const rare = [...Array(6).fill('bauxite'), ...Array(5).fill('lithium'), ...Array(5).fill('niobium'), ...Array(4).fill('tungstene')]; for (let i = rare.length - 1; i > 0; i -= 1) { const j = Math.floor(V() * (i + 1)); [rare[i], rare[j]] = [rare[j], rare[i]]; }
-  OUTER.forEach((z, i) => { const [c0, r0] = zoneBox(z); const top = V() < 0.5 ? 0 : 5; for (let r = r0 + top; r < r0 + top + 7; r += 1) for (let c = c0 + 7; c < c0 + 12; c += 1) if (t[key(c, r)] === 'herbe') t[key(c, r)] = rare[i]; });
-  reshape(seed, t); cache.set(seed, t);
+  // Les zones de départ : leur tirage ne doit jamais changer, des parties y sont bâties.
+  blob(swap ? 'fer' : 'pierre', OFF + 2, OFF + 1, 6, 5); blob(swap ? 'pierre' : 'fer', OFF + 14, OFF + 1, 6, 5); blob('foret', OFF + 1, OFF + 16, 6, 7); blob('champ', OFF + 13, OFF + 17, 8, 6);
+  for (let r = OFF + 19; r < OFF + 24; r += 1) for (let c = OFF + 7; c < OFF + 14; c += 1) if (t[key(c, r)] === 'herbe') t[key(c, r)] = 'champ'; // une grande ville demande beaucoup de blé
+  shape(seed, t); regions(seed, t); cache.set(seed, t);
   return t;
 }
-/** Bosses douces d'une côte ou d'un relief, entre -1 et 1. */
+/** Bosses douces d'une côte, d'un relief ou d'un gisement, entre -1 et 1. */
 const swell = (seed, c, r) => { const p = seed % 89; return (Math.sin(c * 0.37 + p) + Math.sin(r * 0.43 - p * 1.7) + Math.sin((c - r) * 0.29 + p * 0.6)) / 3; };
-/** Les autres cartes partent de la Provence, puis la transforment. Les quatre zones de départ gardent leurs gisements. */
-function reshape(seed, t) {
-  const map = mapOf(seed); if (map === 'provence') return; const R = rng(seed + 424243); const home = (z) => HOME_ZONES.includes(z); const mid = N / 2;
+/** La mer autour de l'île, les sommets de la montagne. */
+function shape(seed, t) {
+  const map = mapOf(seed); const R = rng(seed + 424243); const mid = N / 2;
   if (map === 'ile') for (let r = 0; r < N; r += 1) for (let c = 0; c < N; c += 1) { const x = Math.abs(c + 0.5 - mid); const y = Math.abs(r + 0.5 - mid); if ((x ** 3 + y ** 3) ** (1 / 3) > 29 + swell(seed, c, r) * 2.5) t[key(c, r)] = 'eau'; }
   if (map === 'montagne') for (let z = 0; z < ZONES; z += 1) {
-    if (home(z)) continue; const [c0, r0] = zoneBox(z); const pc = c0 + 3 + R() * 6; const pr = r0 + 3 + R() * 6; const w = 1.9 + R() * 1.1; const less = R() < 0.65;
-    for (let r = r0 + 1; r < r0 + ZONE - 1; r += 1) for (let c = c0 + 1; c < c0 + ZONE - 1; c += 1) { const k = key(c, r); if (t[k] === 'champ' && less) t[k] = 'herbe'; if ((t[k] === 'herbe' || t[k] === 'champ') && Math.hypot(c + 0.5 - pc, r + 0.5 - pr) < w + swell(seed, c * 2, r * 2) * 0.8) t[k] = 'roc'; }
+    if (HOME_ZONES.includes(z)) continue; const [c0, r0] = zoneBox(z); const edge = (q) => (roleOf(seed, z) === 'mines' ? (q < 0.5 ? 1.5 + q * 2 : 8.5 + q * 2) : 3 + q * 6); const pc = c0 + edge(R()); const pr = r0 + edge(R()); const w = 1.9 + R() * 1.1; R(); // en zone minière, le sommet reste dans un coin : au milieu, il couperait les gisements en bandes trop fines
+    for (let r = r0 + 1; r < r0 + ZONE - 1; r += 1) for (let c = c0 + 1; c < c0 + ZONE - 1; c += 1) if (t[key(c, r)] === 'herbe' && Math.hypot(c + 0.5 - pc, r + 0.5 - pr) < w + swell(seed, c * 2, r * 2) * 0.8) t[key(c, r)] = 'roc';
   }
-  if (map === 'desert') for (let z = 0; z < ZONES; z += 1) { if (home(z)) continue; const [c0, r0] = zoneBox(z); const less = R() < 0.6; const dry = R() < 0.4; for (let r = r0; r < r0 + ZONE; r += 1) for (let c = c0; c < c0 + ZONE; c += 1) { const k = key(c, r); if ((t[k] === 'champ' && less) || (t[k] === 'foret' && dry)) t[k] = c < riverEdge(seed, r) ? 'sable' : 'herbe'; } }
-  // Tout ce que la partie réclame doit rester sur la carte : une matière trop rare reçoit un gisement de secours.
-  const rare = map === 'ile' ? 3 : 2; const need = { cuivre: 2, sable: 2, charbon: 2, pierre: 1, fer: 1, foret: map === 'ile' ? 5 : 2, champ: 2, gaz: rare, uranium: rare, bauxite: rare, lithium: rare, niobium: rare, tungstene: rare }; const PATCH = 4;
-  for (let n = 1; n <= 5; n += 1) for (const kind of Object.keys(need)) { // un premier gisement pour chacune, puis un deuxième, et ainsi de suite
-    if (need[kind] < n || patches(t, kind) >= n) continue;
-    const at = []; for (let r = 1; r < N - PATCH - 1; r += 1) for (let c = 1; c < N - PATCH - 1; c += 1) { const z = zoneAt(c, r); if (home(z) || zoneAt(c + PATCH - 1, r + PATCH - 1) !== z || r <= SITE.r - 1 && r + PATCH > SITE.r - 1) continue; let ok = true; for (let y = 0; y < PATCH && ok; y += 1) for (let x = 0; x < PATCH && ok; x += 1) ok = t[key(c + x, r + y)] === 'herbe'; if (ok) at.push([c, r]); }
-    if (!at.length) continue; const [c, r] = at[Math.floor(R() * at.length)]; for (let y = 0; y < PATCH; y += 1) for (let x = 0; x < PATCH; x += 1) t[key(c + x, r + y)] = kind;
+}
+const ORE_CELLS = 40; // un gisement : quatre mines à l'aise, plus riche en son milieu
+/** Remplit chaque zone selon sa vocation, sur la terre qui lui reste. */
+function regions(seed, t) {
+  const map = mapOf(seed); const R = rng(seed + 81002); const plan = planOf(seed);
+  /** Prend les `n` cases les plus proches d'un point, avec un bord irrégulier. */
+  const paint = (cells, kind, n) => { if (!cells.length) return; const c = cells.reduce((v, x) => v + x[0], 0) / cells.length; const r = cells.reduce((v, x) => v + x[1], 0) / cells.length; const jc = R() * 2 - 1; const jr = R() * 2 - 1; const d = ([x, y]) => Math.hypot(x - c - jc, y - r - jr) + swell(seed, x * 3, y * 3) * 0.9; for (const [x, y] of [...cells].sort((a, b) => d(a) - d(b)).slice(0, n)) t[key(x, y)] = kind; };
+  plan.forEach(({ role, ores }, z) => {
+    if (role === 'depart') return; const [c0, r0] = zoneBox(z); const land = []; for (let r = r0; r < r0 + ZONE; r += 1) for (let c = c0; c < c0 + ZONE; c += 1) if (t[key(c, r)] === 'herbe') land.push([c, r]);
+    if (land.length < 20) return; const wide = (i) => { const l = land.map((x) => x[i]); return Math.max(...l) - Math.min(...l); }; const long = wide(0) === wide(1) ? (R() < 0.5 ? 0 : 1) : wide(0) > wide(1) ? 0 : 1; const l = [...land].sort((a, b) => a[long] - b[long] || a[1 - long] - b[1 - long]); if (R() < 0.5) l.reverse(); const cut = Math.floor(l.length / 2);
+    if (role === 'mines') { const n = Math.min(ORE_CELLS, Math.floor(cut * 0.8)); paint(l.slice(0, cut), ores[0], n); paint(l.slice(cut), ores[1], n); }
+    else if (role === 'champs') { const at = Math.floor(l.length * 0.62); paint(l.slice(0, at), 'champ', Math.floor(at * { provence: 0.8, ile: 0.8, montagne: 0.65, desert: 0.4 }[map])); paint(l.slice(at), 'foret', Math.floor((l.length - at) * 0.75)); }
+    else paint(l.slice(0, Math.floor(l.length / 4)), 'foret', 9 + Math.floor(R() * 6)); // un bosquet, le reste est libre
+  });
+  // Tout ce que la partie réclame doit rester sur la carte : une matière trop rare reçoit un gisement de secours, en région minière si possible.
+  const need = { cuivre: 1, sable: 1, charbon: 1, gaz: 1, uranium: 1, bauxite: 1, lithium: 1, niobium: 1, tungstene: 1, foret: 2, champ: 2 }; const PATCH = 5;
+  for (const kind of Object.keys(need)) for (let guard = 0; (patches(t, kind) < need[kind] || t.filter((k) => k === kind).length < 30) && guard < 4; guard += 1) {
+    const at = []; for (let r = 0; r <= N - PATCH; r += 1) for (let c = 0; c <= N - PATCH; c += 1) { const z = zoneAt(c, r); if (HOME_ZONES.includes(z) || zoneAt(c + PATCH - 1, r + PATCH - 1) !== z) continue; let free = 0; for (let y = 0; y < PATCH; y += 1) for (let x = 0; x < PATCH; x += 1) if (t[key(c + x, r + y)] === 'herbe') free += 1; if (free >= 18) at.push([c, r, free + (plan[z].role === 'mines' ? 100 : 0)]); }
+    if (!at.length) break; const top = Math.max(...at.map((x) => x[2])); const l = at.filter((x) => x[2] >= top - 4); const [c, r] = l[Math.floor(R() * l.length)]; for (let y = 0; y < PATCH; y += 1) for (let x = 0; x < PATCH; x += 1) if (t[key(c + x, r + y)] === 'herbe') t[key(c + x, r + y)] = kind;
   }
-  if (map === 'ile') { const near = (c, r) => { for (let y = -3; y <= 3; y += 1) for (let x = -3; x <= 3; x += 1) if (!inside(c + x, r + y) || t[key(c + x, r + y)] === 'eau') return true; return false; }; const sand = []; t.forEach((k, i) => { const c = i % N; const r = (i - c) / N; if (k === 'herbe' && !home(zoneAt(c, r)) && near(c, r)) sand.push(i); }); for (const i of sand) t[i] = 'sable'; } // plages : le sable vient de la côte
+  if (map === 'ile') { const sand = []; t.forEach((k, i) => { const c = i % N; const r = (i - c) / N; if (k === 'herbe' && !HOME_ZONES.includes(zoneAt(c, r)) && beside(i).some((n) => t[n] === 'eau')) sand.push(i); }); for (const i of sand) t[i] = 'sable'; } // plages
 }
 /** Nombre de zones hors départ où cette matière occupe au moins 14 cases de terre. */
 function patches(t, kind) { const n = new Array(ZONES).fill(0); t.forEach((k, i) => { if (k === kind) n[zoneAt(i % N, Math.floor(i / N))] += 1; }); return n.filter((q, z) => q >= 14 && !HOME_ZONES.includes(z)).length; }

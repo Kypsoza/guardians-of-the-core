@@ -32,7 +32,7 @@ const uid = () => (globalThis.crypto?.randomUUID?.() || `g${Date.now().toString(
 /** Une campagne commence sur un terrain vague : une route, de l'argent, ni matière ni chantier. `village` ajoute une petite ville, pour les pays, les essais et le bac à sable. */
 export function newGame({ village = false, mode = 'normal', map = 'provence', boon = '', seed = seedFor(map), slot = 'campagne', id = uid() } = {}) {
   const S = {
-    v: 2, yard: 1, types: 1, life: 1, gaps: 1, seven: 1, id, slot, seed, mode, time: 0, credits: MODES[mode].start + (village ? 0 : EMPTY.credits), pr: 0, advance: 0, redress: 0, stage: 0, site: {}, feedSite: true,
+    v: 2, yard: 1, types: 1, regions: 1, life: 1, gaps: 1, seven: 1, id, slot, seed, mode, time: 0, credits: MODES[mode].start + (village ? 0 : EMPTY.credits), pr: 0, advance: 0, redress: 0, stage: 0, site: {}, feedSite: true,
     stock: { ...zero(), pierre: village ? 20 : 0, bois: village ? 10 : 0, repas: village ? 40 : 0 }, reserve: Object.fromEntries(RES_KEYS.map((r) => [r, RES[r].reserve])), autosell: {},
     buildings: [], nextId: 1, roads: startRoads(village), sat: { repas: 1, commerce: 1, eau: 1, courant: 1, mobilier: 1, dechets: 1, entretien: 1, vetements: 1, electronique: 1, sante: 1, savoirs: 1 }, relief: 0, gv: 2, occ: 1, hunger: 0, restore: 0, promo: 0,
     techs: [], seenTech: [], orders: [], ordersDone: 0, orderSeq: 0, priority: 'equilibre', speed: 1, goal: 0, flags: {}, made: {}, hist: [], wide: N, zones: [], partners: {}, lands: {}, prog: {}, chal: {}, held: 0, event: null, done: [], sites: {}, ways: {}, project: null, hold: 0, crew: {}, tax: newTax(), lots: [], each: true, grid: newGrid(), order: [...GROUPS], charge: 0, autobuy: {}, ships: [], merchant: null, mis: {}, rails: [], trams: [],
@@ -279,8 +279,9 @@ export const forecastUpgrade = (S, id) => forecast(S, (T) => { raise(find(T, id)
 export const forecastPause = (S, id) => forecast(S, (T) => { const b = find(T, id); const on = running(b); b.paused = on; b.susp = false; return id; });
 
 // --- Agrandir la carte
-export const nextZonePrice = (S) => Math.round(zonePrice(S.zones.length) * (S.land ? LANDS[S.land].trait.zone || 1 : 1));
-export function buyZone(S, z) { if (!zoneOpen(S, z)) return err('zone'); const can = canPay(S, nextZonePrice(S)); if (can.error) return can; S.credits -= nextZonePrice(S); S.zones.push(z); S.undo = null; relink(S); S.flow = compute(S); return { ok: true, z }; }
+/** `zfree` : zones offertes quand la carte a changé (0.8.1), `zgift` : celles déjà prises, qui ne font pas monter le prix. */
+export const nextZonePrice = (S) => (S.zfree > 0 ? 0 : 1) * Math.round(zonePrice(S.zones.length - (S.zgift || 0)) * (S.land ? LANDS[S.land].trait.zone || 1 : 1));
+export function buyZone(S, z) { if (!zoneOpen(S, z)) return err('zone'); const can = canPay(S, nextZonePrice(S)); if (can.error) return can; S.credits -= nextZonePrice(S); if (S.zfree > 0) { S.zfree -= 1; S.zgift = (S.zgift || 0) + 1; } S.zones.push(z); S.undo = null; relink(S); S.flow = compute(S); return { ok: true, z }; }
 
 // --- Recherche sans fin
 export const programCost = (S, k) => programPrice(S.prog[k] || 0);

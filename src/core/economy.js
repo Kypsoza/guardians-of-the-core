@@ -21,6 +21,7 @@ import { study, techPerks } from './research.js';
 import { boostPerks, moments, solarCut } from './choices.js';
 import { CLIENTS, dealAsks, deliver } from './exports.js';
 import { works } from './works.js';
+import { lend } from './remap.js';
 import { mapPerks } from './maps.js';
 import { movePerk, riders } from './transit.js';
 import { mayors, mayorPerks } from './mayors.js';
@@ -104,11 +105,11 @@ export const fuelOf = (S, b) => { const [r, q] = Object.entries(def(b).fuel || {
 export const wearOf = (b) => { const hp = b.hp ?? 1; return hp >= WEAR.ok ? 1 : WEAR.floor + (hp / WEAR.ok) * (1 - WEAR.floor); };
 /** Pollution (0 à 1) de chaque case. `extra` : bâtiment en cours de pose. */
 /** Portée d'un parc ou d'une fumée, en cases. Un parc de haut niveau nettoie plus loin. */
-export const reachOf = (b) => (def(b).poll < 0 ? AIR.reach + (b.k > 1 ? 1 : b.k < 1 ? -1 : 0) + Math.floor((b.lvl || 1) / 3) + (spec(b, 'allees') ? 2 : 0) : AIR.reach);
+export const reachOf = (b) => (def(b).poll < 0 ? AIR.reach + (b.k > 1 ? 1 : b.k < 1 ? -1 : 0) + Math.floor((b.lvl || 1) / 3) + (spec(b, 'allees') ? 2 : 0) : def(b).cat === 'extraction' ? AIR.mine + Math.max(wideOf(b), tallOf(b)) / 2 : AIR.reach);
 /** Ajoute à `m` la fumée d'un bâtiment, ou l'air propre d'un parc : fort à côté, nul à la limite de sa portée. */
 function puff(b, m, calm) {
-  const park = def(b).poll < 0; const p = b.paused || b.susp ? 0 : def(b).poll * gains(b).poll * (park ? (1 + 0.12 * ((b.lvl || 1) - 1)) * Math.sqrt(b.k || 1) : calm); if (!p) return; const R = reachOf(b); const w = wideOf(b); const h = tallOf(b);
-  for (let r = Math.max(0, b.r - R); r < Math.min(N, b.r + h + R); r += 1) for (let c = Math.max(0, b.c - R); c < Math.min(N, b.c + w + R); c += 1) { const d = Math.hypot(c + 0.5 - b.c - w / 2, r + 0.5 - b.r - h / 2); if (d < R) m[r * N + c] += p * (1 - d / R); }
+  const park = def(b).poll < 0; const p = b.paused || b.susp ? 0 : def(b).poll * gains(b).poll * (park ? (1 + 0.12 * ((b.lvl || 1) - 1)) * Math.sqrt(b.k || 1) : calm); if (!p) return; const R = reachOf(b); const E = Math.ceil(R); const w = wideOf(b); const h = tallOf(b);
+  for (let r = Math.max(0, b.r - E); r < Math.min(N, b.r + h + E); r += 1) for (let c = Math.max(0, b.c - E); c < Math.min(N, b.c + w + E); c += 1) { const d = Math.hypot(c + 0.5 - b.c - w / 2, r + 0.5 - b.r - h / 2); if (d < R) m[r * N + c] += p * (1 - d / R); }
 }
 const calmOf = (S) => (has(S, 'env3') ? 0.6 : 1) * (1 - perk(S, 'air'));
 /** Ce que ce seul bâtiment change dans l'air, case par case : positif s'il pollue, négatif s'il nettoie. */
@@ -422,6 +423,7 @@ export function step(S, dt = 1, opts = {}) {
   const cash = away ? Math.max(0, F.net) : F.net;
   if (F.money.repay) S.advance = Math.max(0, S.advance - F.money.repay * m);
   power(S, F, dt, m, away, ev);
+  lend(S, m, dt, away, (type) => push(ev, type));
   S.credits = Math.max(0, S.credits + cash * m); // sous zéro, le fonds de continuité couvre les services vitaux
 
   // Chantier et commandes : ce qui a quitté le stock est reçu dans le même pas

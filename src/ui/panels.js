@@ -1,7 +1,7 @@
 // Contenu des fiches, en HTML. Aucune décision de jeu ici : on lit l'état et on propose des actions (data-a).
 import { BUILDINGS, CATS, RES, RES_KEYS, STAGES, stageAt, TECHS, BRANCHES, MODES, MONEY, NEEDS, AIR, PEOPLE, SERVICES, SERVICE_KEYS, VERSION, TAX, QUALITY, JOBS, LEVEL, BASE_STORE, MAX_LEVEL, SCIENTISTS, LANDS, LAND_KEYS, PROGRAMS, PROGRAMS_FROM, PREP, lookOf, EVENTS } from '../core/data.js';
 import { VIEW, REST, SHAPES } from './worldmap.js';
-import { soilOf, zoneContent, ZONES, zoneOpen } from '../core/world.js';
+import { soilOf, roleOf, zoneContent, ZONES, zoneOpen } from '../core/world.js';
 import * as E from '../core/economy.js';
 import * as C from '../core/commands.js';
 import { t, num, short, signed, getLang } from '../core/i18n.js';
@@ -332,9 +332,11 @@ export function worldPanel(R, ui, here) {
   const card = id === (here || 'cadarache') ? `<p class="here">${ic('check')}${t('world_here')}</p>` : '';
   return { title: t('world_t'), icon: 'monde', body: `<div class="wmap"><svg viewBox="0 0 ${VIEW.join(' ')}" aria-hidden="true"><path class="rest" d="${REST}"/>${shapes}${links}${open ? gridLines(R) : ''}</svg>${pins}</div><div class="wside">${card}${id === 'cadarache' ? home() : open ? nationCard(R, id) : landCard(R, id, ui)}<p class="hintt">${t(ui.prefs?.still ? 'world_still' : 'world_d')}</p></div>` };
 }
+/** Une icône par vocation de zone. */
+export const ROLE = { mines: 'pierre', champs: 'ble', plaine: 'home' };
 export const LODE = { champ: 'ble', foret: 'bois' };
 export function zonePanel(S, z) {
   if (!zoneOpen(S, z)) return null; const has = Object.entries(zoneContent(S.seed, z)).filter(([k, n]) => k !== 'eau' && k !== 'roc' && n >= 4).sort((a, b) => b[1] - a[1]); const cost = C.nextZonePrice(S);
-  return { title: t('zone_t'), icon: 'map', body: `<h3>${t('zone_in')}</h3>${has.length ? `<div class="gains">${has.map(([k]) => `<span>${ic(LODE[k] || k)}${t(`z_${k}`)}</span>`).join('')}</div>` : ''}<p class="hintt">${t('zone_empty')}</p><p class="fore">${t('m_net')} : ${signed(S.flow.net)}</p>${S.credits < cost ? `<p class="lack">${t('e_credits', { n: num(Math.ceil(cost - S.credits)) })}</p>` : ''}<div class="acts">${btn('buyzone', `${t('zone_buy')} · ${num(cost)}`, { v: z, cls: 'main', icon: 'check', off: S.credits < cost })}</div>` };
+  return { title: `${t('zone_t')} · ${t(`ro_${roleOf(S.seed, z)}`).toLowerCase()}`, icon: ROLE[roleOf(S.seed, z)], body: `<p>${t(`rd_${roleOf(S.seed, z)}`)}</p><h3>${t('zone_in')}</h3>${has.length ? `<div class="gains">${has.map(([k]) => `<span>${ic(LODE[k] || k)}${t(`z_${k}`)}</span>`).join('')}</div>` : ''}<p class="fore">${t('m_net')} : ${signed(S.flow.net)}</p>${S.credits < cost ? `<p class="lack">${t('e_credits', { n: num(Math.ceil(cost - S.credits)) })}</p>` : ''}<div class="acts">${btn('buyzone', cost ? `${t('zone_buy')} · ${num(cost)}` : t(S.zfree > 1 ? 'zone_take_n' : 'zone_take', { n: num(S.zfree) }), { v: z, cls: 'main', icon: 'check', off: S.credits < cost })}</div>` };
 }
 export { short };
