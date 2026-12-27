@@ -15,12 +15,12 @@ export const MORE10 = {
   grow_commerce: ['Rien ne se construit : tes marchés ne servent pas une maison de plus.', 'Nothing is being built: your markets cannot serve one more home.'], grow_courant: ['Rien ne se construit : il n’y a pas assez de courant pour une maison de plus.', 'Nothing is being built: there is not enough power for one more home.'],
   grow_emploi: ['Rien ne se construit : trop d’habitants sont sans travail. Construis des usines.', 'Nothing is being built: too many residents have no job. Build factories.'], grow_impots: ['Rien ne se construit : l’impôt des ouvriers est trop haut.', 'Nothing is being built: the workers’ tax is too high.'],
   grow_place: ['Rien ne se construit : tes quartiers n’ont plus de place au bord d’une route. Trace une nouvelle zone, ou produis des meubles et du béton pour agrandir les maisons.', 'Nothing is being built: your districts have no room left beside a road. Draw a new area, or make furniture and concrete to enlarge homes.'],
-  le_quartier: ['Trace la zone où l’on peut habiter. Aucune route ne se fait seule : une parcelle verte touche une route, une parcelle orange attend la tienne. Si une maison bloque le passage, déplace-la ou démolis-la.', 'Mark the area where people may live. No road is laid for you: a green plot touches a road, an orange plot waits for yours. If a home is in the way, move it or demolish it.'],
+  le_quartier: ['Choisis qui va habiter là, puis trace la zone. Aucune route ne se fait seule : une parcelle orange attend la tienne. Si une maison bloque le passage, déplace-la ou démolis-la.', 'Choose who will live there, then draw the area. No road builds itself: an orange plot is waiting for yours. If a home blocks the way, move it or demolish it.'],
   // Maisons
-  lock_t: ['Garder ce type d’habitants', 'Keep this type of resident'], lock_d: ['Cette maison restera pour les {x}. Les autres ne changent pas.', 'This home stays for {x}. Others are not affected.'],
+ 
   size_t: ['Taille de la maison', 'Size of the home'], size_n: ['{n} habitants au plus', '{n} residents at most'], size_next: ['Taille suivante, {n} habitants :', 'Next size, {n} residents:'], size_go: ['Agrandir maintenant', 'Enlarge now'], size_max: ['C’est la plus grande taille.', 'This is the largest size.'],
-  hold_t: ['Garder cette taille', 'Keep this size'], hold_d: ['Sinon elle s’agrandit seule quand le quartier est plein et que tu as du surplus.', 'Otherwise it grows on its own when the district is full and you have a surplus.'], m_etage: ['Une maison s’est agrandie', 'A home has grown'],
-  w_verrou: ['Tu gardes cette maison à ce niveau.', 'You keep this home at this level.'], locks: ['{n} maisons gardées à ce niveau', '{n} homes kept at this level'], lock1: ['1 maison gardée à ce niveau', '1 home kept at this level'], y_locked: ['Tu as verrouillé toutes les maisons des {a}.', 'You locked every home for {a}.'],
+  hold_t: ['Garder cette taille', 'Keep this size'], hold_d: ['Sinon elle s’agrandit seule quand le quartier est plein et que tu as du surplus.', 'Otherwise it grows by itself when the district is full and you have a surplus.'], m_etage: ['Une maison s’est agrandie', 'A home has grown'],
+ 
   // Production et stockage
   this_one: ['Cette usine', 'This building'], store_all: ['Place par produit', 'Room per product'],
   c_full: ['Le stock est plein. L’usine ne fait plus que ce qui est utilisé. Agrandis tes entrepôts, ou vends le surplus.', 'Storage is full. The factory only makes what is used. Add storage, or sell the surplus.'], c_even: ['Le stock est plein, et tout ce qui est produit est utilisé.', 'Storage is full, and everything made is used.'], c_ok: ['Tourne à plein régime', 'Running at full pace'],
@@ -62,7 +62,7 @@ export const MORE10 = {
   tx_drag: ['production en baisse de {n} %', 'output down {n}%'],
   tx_push: ['production en hausse de {n} %', 'output up {n}%'],
   pay_t: ['Impôt payé pour chaque bien', 'Tax paid for each good'],
-  w_impots: ['L’impôt de ce métier est trop haut. Personne ne veut évoluer.', 'The tax on this group is too high. Nobody wants to evolve.'],
+  w_impots: ['L’impôt de ces habitants est trop haut. Personne ne veut venir.', 'These residents are taxed too much. Nobody wants to come.'],
   y_emploi: ['Il y a plus d’habitants que de postes. Sans travail, une partie va partir dans {m} min.', 'There are more residents than jobs. Without work, some will leave in {m} min.'],
   y_emploi_out: ['Des habitants sont restés trop longtemps sans travail et s’en vont. Ils reviendront quand il y aura des postes.', 'Some residents went without work for too long and are leaving. They will return once there are jobs.'],
   a_impots: ['Impôt trop haut : {x}', 'Tax too high: {x}'],

@@ -4,7 +4,8 @@ import * as E from '../core/economy.js';
 import * as C from '../core/commands.js';
 import { t, num, signed } from '../core/i18n.js';
 import { alerts } from '../core/goals.js';
-import { access, growthBlock, conditions, nextIn } from '../core/town.js';
+import { access, growthBlock, conditions, nextIn, kindOpen, quarterAt, nextLot, lotBlock } from '../core/town.js';
+import { key } from '../core/world.js';
 import { ic } from './icons.js';
 import { hoodRow, hoodBox } from './gaps.js';
 import { btn, sw, bar, why as whyRow, alertRows, fmtTime, knownRes } from './panels.js';
@@ -14,7 +15,18 @@ const ICON = { commerce: 'shop' };
 const tile = (n, ok) => `<span class="nt ${ok ? 'ok' : 'no'}">${ic(ICON[n] || n)}<b>${t(`n_${n}`)}</b>${ic(ok ? 'check' : 'close')}</span>`;
 const tiles = (S, i) => LISTS.slice(0, i + 1).flat().map((n) => tile(n, S.sat[n] >= NEEDS.ok)).join('');
 
-/** Taille d'une maison : combien de monde elle loge, ce que coûte la suivante, et son verrou. */
+const low = (k) => t(`jobs_${JOBS[k - 1]}`).toLowerCase(); const needName = (n) => t(n === 'emploi' ? 'co_emploi' : n === 'impots' ? 'tax_h' : `n_${n}`).toLowerCase();
+/** Les quatre types d'habitants, un seul choisi. Un type fermé dit pourquoi quand on le touche. */
+export const kindSeg = (S, cur, act, at = '') => `<div class="seg kinds">${JOBS.map((k, i) => { const on = kindOpen(S, i + 1); return `<button type="button" class="k${i + 1}${on ? '' : ' shut'}" data-a="${act}" data-v="${i + 1}" data-w="${at}" aria-pressed="${cur === i + 1}">${ic(on ? k : 'cadenas')}<span>${t(`jobs_${k}`)}</span></button>`; }).join('')}</div>`;
+/** Ce que rapporte une petite maison de ce type quand tout est servi, puis ce qu'il lui faut. */
+export const needText = (S, k) => t('kd_need', { x: t(`jobs_${JOBS[k - 1]}`), n: num(Math.round(E.payList(S, k - 1).reduce((n, x) => n + x.top, 0) * E.homesOf({ type: 'residence', size: 1 }))) });
+/** Ce que ce type demande en plus du précédent, coché ou non. */
+export const kindNeeds = (S, k) => `<div class="nts">${LISTS[k - 1].map((n) => tile(n, S.flow.hab[k - 1] > 0.5 && k === 1 ? S.sat[n] >= NEEDS.ok : ready(S, n))).join('')}</div>`;
+/** Pourquoi personne ne vient sur les parcelles libres de ce type. */
+function kindWhy(S, k) { const p = nextLot(S, k); if (!p) return ''; const why = lotBlock(S, p); return why ? whyRow(S, 'grow', k === 1 && GROW.has(why) ? t(`grow_${why}`) : t('kd_come', { x: low(k), y: needName(why) }), why === 'emploi' ? { text: 'h_emploi' } : cure(S, why)) : `<div class="why good"><p>${t('kd_ok', { x: low(k) })}</p></div>`; }
+const GROW = new Set(['repas', 'eau', 'commerce', 'courant', 'emploi', 'impots']);
+
+/** Taille d'une maison : combien de monde elle loge et ce que coûte la suivante. */
 function sizeBox(S, b) {
   const n = b.size || 1; const mats = homeMats(S, n + 1); const pips = `<span class="pips">${[1, 2, 3, 4].map((i) => `<i class="${i <= n ? 'on' : ''}"></i>`).join('')}</span>`; let h = `<h3>${t('size_t')}</h3><div class="lvl">${pips}<small>${t('size_n', { n: num(E.homesOf(b)) })}</small></div>`;
   if (!mats) return `${h}<p class="hintt">${t('size_max')}</p>`; const can = C.canEnlarge(S, b);
@@ -24,10 +36,11 @@ function sizeBox(S, b) {
 export function housePanel(S, b) {
   const i = (b.act || 1) - 1; const people = Math.round(E.liveIn(S, b)); const pay = Math.round(people * E.payOf(S, i)); const air = E.airAt(E.airOf(S), b); let h = '';
   h += `<div class="duo"><div><small>${t(`jobs_${JOBS[i]}`)}</small><b>${ic(JOBS[i])}${num(people)} / ${num(E.homesOf(b))}</b></div><div><small>${t('tax_h')}</small><b>${ic('credits')}${num(pay)} ${t('permin')}</b></div></div><h3>${t('need_now')}</h3><div class="nts">${tiles(S, i)}</div><h3>${t('pay_t')}</h3><ul class="rows pay">${E.payList(S, i).map((x) => `<li>${ic(needIcon(x.k))}<span>${t(`n_${x.k}`)}</span><b class="${x.v < x.top * 0.9 ? 'neg' : ''}">${num(x.v * people)} / ${num(x.top * people)}</b></li>`).join('')}</ul>`;
-  if (b.type === 'residence' && b.lvl < JOBS.length) {
-    const to = JOBS[b.lvl]; const why = E.promotionBlock(S, b, S.flow, true) || S.climb; const f = why && cure(S, why);
-    h += `<h3>${t('need_next', { x: t(`jobs_${to}`).toLowerCase() })}</h3><div class="nts">${LISTS[b.lvl].map((n) => tile(n, ready(S, n))).join('')}</div>${whyRow(S, 'evo', t(b.act < b.lvl ? 'w_act' : why === 'act' ? 'w_act' : `w_${why || 'pret'}`), f, why ? '' : 'good')}${sw('lock', !!b.lock, t('lock_t'), t('lock_d', { x: t(`jobs_${JOBS[b.lvl - 1]}`).toLowerCase() }), b.id)}`;
-  } else if (b.type === 'residence') h += `<div class="why good"><p>${t('w_max')}</p></div>`;
+  if (b.act < b.lvl) h += `<div class="why warn"><p>${t('w_act')}</p></div>`;
+  if (b.type === 'residence') {
+    if (b.to) { const why = E.promotionBlock(S, b, S.flow) || S.climb; const x = low(b.to); h += whyRow(S, 'evo', why && why !== 'act' ? t('kd_wait', { x, y: needName(why) }) : t('kd_soon', { x }), why && cure(S, why), why ? '' : 'good'); }
+    h += `<h3>${t('kd_t')}</h3>${kindSeg(S, b.to || b.lvl, 'setkind', key(b.c, b.r))}<p class="hintt">${t('kd_d')}</p>`;
+  }
   if (b.type === 'residence') h += hoodRow(S, b) + sizeBox(S, b);
   if (air > AIR.bad) h += whyRow(S, 'air', t('air_home', { n: num(air * AIR.loss * 100) }), { build: 'parc' });
   return h;
@@ -37,6 +50,7 @@ export function housePanel(S, b) {
 export function growthBox(S) {
   const g = growthBlock(S); if (!g || g.ok) return `<div class="why good"><p>${t('grow_ok')}</p></div>`;
   if (g.far) return whyRow(S, 'grow', t('grow_far'), { roads: true });
+  if (g.kind > 1 || !(GROW.has(g.why) || g.why === 'place')) return whyRow(S, 'grow', t('kd_come', { x: low(g.kind || 1), y: needName(g.why) }), cure(S, g.why));
   return whyRow(S, 'grow', t(`grow_${g.why}`), g.why === 'place' ? { quarter: true } : g.why === 'impots' ? { text: 'h_impots' } : g.why === 'emploi' ? { text: 'h_emploi' } : cure(S, g.why));
 }
 export const waitIcon = (why) => ({ repas: 'repas', eau: 'eau', commerce: 'shop', courant: 'courant', emploi: 'o', impots: 'credits' }[why] || 'home');
@@ -44,12 +58,11 @@ export const waitIcon = (why) => ({ repas: 'repas', eau: 'eau', commerce: 'shop'
 export const checklist = (S) => `<ul class="rows cond">${conditions(S).map((c) => `<li class="${c.ok ? 'ok' : 'no'}">${ic(waitIcon(c.k))}<span>${t(`co_${c.k}`)}</span>${ic(c.ok ? 'check' : 'close')}</li>`).join('')}</ul>`;
 /** Fiche d'un quartier : ouverte en touchant une parcelle libre. */
 export function lotsPanel(S, at = S.lots[0]) {
-  const g = growthBlock(S); return { title: t('quarter'), icon: 'home', body: `${access(S).far.has(at) ? whyRow(S, 'cut', t('grow_far'), { roads: true }) : growthBox(S)}<h3>${t('co_t')}</h3>${checklist(S)}<p class="hintt">${g?.ok ? t('co_in', { n: num(nextIn(S)) }) : t('co_d')}</p>${hoodBox(S, at)}` };
+  const g = growthBlock(S); const k = quarterAt(S, at)?.kind || 1; return { title: t('quarter'), icon: 'home', body: `${access(S).far.has(at) ? whyRow(S, 'cut', t('grow_far'), { roads: true }) : kindWhy(S, k) || growthBox(S)}<h3>${t('kd_t')}</h3>${kindSeg(S, k, 'setkind', at)}${k > 1 ? `<h3>${needText(S, k)}</h3>${kindNeeds(S, k)}` : `<p class="hintt">${t('kd_d')}</p>`}<h3>${t('co_t')}</h3>${checklist(S)}<p class="hintt">${g?.ok ? t('co_in', { n: num(nextIn(S)) }) : t('co_d')}</p>${hoodBox(S, at)}` };
 }
-const locks = (S, i) => { const n = S.buildings.filter((b) => b.type === 'residence' && b.lock && b.lvl === i + 1).length; return n ? `<p class="hintt">${ic('cadenas')} ${t(n > 1 ? 'locks' : 'lock1', { n: num(n) })}</p>` : ''; };
 export function peoplePage(S) {
   const F = S.flow; const top = Math.min(JOBS.length - 1, Math.max(0, ...F.hab.map((n, i) => (n > 0.5 ? i : 0))) + 1);
-  return `${growthBox(S)}${checklist(S)}${JOBS.slice(0, top + 1).map((k, i) => { const j = F.jobs[k]; const miss = Math.ceil(j.need - j.have - 0.05); return `<div class="box ppl"><div class="sline">${ic(k)}<b>${t(`jobs_${k}`)}</b><em>${num(F.hab[i])}</em></div>${miss > 0 ? `<p class="lack">${t(`a_jobs_${k}`, { n: num(miss) })}</p>` : ''}<div class="nts">${LISTS[i].map((n) => tile(n, F.hab[i] > 0.5 ? S.sat[n] >= NEEDS.ok : ready(S, n))).join('')}</div>${locks(S, i)}</div>`; }).join('')}<p class="hintt">${t('people_d')}</p>`;
+  return `${growthBox(S)}${checklist(S)}${JOBS.slice(0, top + 1).map((k, i) => { const j = F.jobs[k]; const miss = Math.ceil(j.need - j.have - 0.05); return `<div class="box ppl"><div class="sline">${ic(k)}<b>${t(`jobs_${k}`)}</b><em>${num(F.hab[i])}</em></div>${miss > 0 ? `<p class="lack">${t(`a_jobs_${k}`, { n: num(miss) })}</p>` : ''}<div class="nts">${LISTS[i].map((n) => tile(n, F.hab[i] > 0.5 ? S.sat[n] >= NEEDS.ok : ready(S, n))).join('')}</div>${kindOpen(S, i + 1) && (miss > 0 || (i && F.hab[i] < 0.5)) ? btn('quarter', t('kd_draw', { x: low(i + 1) }), { v: i + 1, cls: miss > 0 ? 'main wide' : 'soft wide', icon: 'home' }) : ''}</div>`; }).join('')}<p class="hintt">${t('people_d')}</p>`;
 }
 
 // --- Argent

@@ -3,10 +3,35 @@
 import { joyWait } from './mood.js';
 import { NEEDS, SIZE, N, TAX, LEAVE, JOBS, PEOPLE, CAMP, homeMats } from './data.js';
 import { terrain, wild, RAIL, key, landOf, inside, mine, network, linked, occupancy, placeError, roadError, footprint } from './world.js';
-import { compute, fork, homesOf, keepOf, reserveOf } from './economy.js';
+import { compute, fork, homesOf, keepOf, reserveOf, jobBlock } from './economy.js';
 
 export const GROW = { every: 18, pioneers: CAMP.people, soon: 6 }; // secondes entre deux maisons 
 const homes = (S) => S.buildings.filter((b) => b.type === 'residence');
+
+// --- Type d'un quartier : 1 ouvriers, 2 techniciens, 3 ingénieurs, 4 scientifiques
+/** Type voulu sur une case dessinée. */
+export const lotKind = (S, k) => S.kinds?.[k] || 1;
+/** Un type s'ouvre quand le précédent habite déjà la ville : chacun travaille dans les usines que l'autre a rendues possibles. */
+export const kindOpen = (S, n) => n === 1 || homes(S).some((b) => b.lvl >= n - 1);
+/** Type choisi pour une maison : celui de son quartier, même si elle attend encore de quoi changer. */
+export const wantOf = (b) => b.to || b.lvl;
+/** Donne un type à des cases : les parcelles libres le prennent, les maisons déjà là changeront quand tout suivra. */
+function retype(S, cells, kind) {
+  const lots = new Set(S.lots); const at = new Set(cells); const kinds = { ...S.kinds }; let free = 0; for (const k of at) if (lots.has(k)) { if ((kinds[k] || 1) !== kind) free += 1; if (kind > 1) kinds[k] = kind; else delete kinds[k]; }
+  S.kinds = kinds; let n = 0; for (const b of homes(S)) if (at.has(key(b.c, b.r)) && wantOf(b) !== kind) { if (b.lvl === kind) delete b.to; else b.to = kind; n += 1; } return { homes: n, free };
+}
+const tosOf = (S) => homes(S).map((b) => [b.id, wantOf(b)]);
+/** Le quartier autour d'une case : les parcelles du même type qui se touchent, même de part et d'autre d'une rue. */
+export function quarterAt(S, at) {
+  const kind = new Map(S.lots.map((k) => [k, lotKind(S, k)])); for (const b of homes(S)) for (const [c, r] of footprint(b.c, b.r)) kind.set(key(c, r), wantOf(b)); const mine = kind.get(at); if (!mine) return null;
+  const cells = new Set([at]); const q = [at]; while (q.length) { const k = q.pop(); const c = k % N; const r = (k - c) / N; for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1], [2, 0], [-2, 0], [0, 2], [0, -2]]) { if (!inside(c + x, r + y)) continue; const m = key(c + x, r + y); if (!cells.has(m) && kind.get(m) === mine) { cells.add(m); q.push(m); } } }
+  return { kind: mine, cells, homes: homes(S).filter((b) => cells.has(key(b.c, b.r))) };
+}
+/** Tout un quartier change de type d'un seul geste. Annulable. */
+export function setQuarter(S, at, kind) {
+  const Q = quarterAt(S, at); if (!Q || !(kind >= 1 && kind <= JOBS.length) || Q.kind === kind) return { error: 'type' }; if (!kindOpen(S, kind)) return { error: 'type_ferme', kind };
+  S.undo = { lots: S.lots, kinds: S.kinds, tos: tosOf(S) }; return { ok: true, ...retype(S, Q.cells, kind) };
+}
 
 /** Peint (on) ou efface des cases de quartier. Les maisons déjà bâties restent : on les démolit à part. */
 export function editLots(S, cells, on = true) {
@@ -20,11 +45,11 @@ export function editLots(S, cells, on = true) {
 }
 
 /** Ce que valent des cases à habiter : `near` touchent une route par leur maison, `far` attendent qu'on leur en trace une, `n` maisons tiennent. */
-export function access(S, lots = S.lots) {
+export function access(S, lots = S.lots, kindAt = (k) => lotKind(S, k)) {
   const near = new Set(); const far = new Set(); if (!lots.length) return { n: 0, near, far }; const set = new Set(lots); const occ = occupancy(S); const net = network(S.roads); const roads = new Set(S.roads); const t = terrain(S.seed); const used = new Set(); let n = 0;
   const free = (c, r) => { const k = key(c, r); return inside(c, r) && set.has(k) && !occ.has(k) && !roads.has(k) && mine(S, c, r) && !wild(t[k]); };
   for (const k of [...set].sort((a, b) => a - b)) {
-    const c = k % N; const r = (k - c) / N; const cells = footprint(c, r); if (!cells.every(([x, y]) => free(x, y))) continue; const ok = linked(net, c, r); const ks = cells.map(([x, y]) => key(x, y)); for (const x of ks) (ok ? near : far).add(x);
+    const c = k % N; const r = (k - c) / N; const cells = footprint(c, r); if (!cells.every(([x, y]) => free(x, y) && kindAt(key(x, y)) === kindAt(k))) continue; const ok = linked(net, c, r); const ks = cells.map(([x, y]) => key(x, y)); for (const x of ks) (ok ? near : far).add(x);
     if (ok && !ks.some((x) => used.has(x))) { for (const x of ks) used.add(x); n += 1; }
   }
   for (const k of near) far.delete(k); return { n, near, far };
@@ -36,22 +61,23 @@ export function farLot(S) {
 }
 /** Cases d'un rectangle [c0, r0, c1, r1]. */
 export const cellsOf = ([c0, r0, c1, r1]) => { const out = []; for (let r = r0; r <= r1; r += 1) for (let c = c0; c <= c1; c += 1) out.push([c, r]); return out; };
-/** Dessine un quartier sur tout le rectangle. Aucune route : c'est au joueur de les tracer. Gratuit, et annulable d'un coup. */
-export function drawDistrict(S, box) {
-  const was = S.lots; const old = new Set(was); const e = editLots(S, cellsOf(box)); if (e.error) return e; if (e.n) S.undo = { lots: was }; const a = access(S, S.lots.filter((k) => !old.has(k)));
-  return { ok: true, cells: e.n, n: a.n, far: a.far.size };
+/** Dessine un quartier d'un type sur tout le rectangle. Aucune route : c'est au joueur de les tracer. Gratuit, et annulable d'un coup. */
+export function drawDistrict(S, box, kind = 1) {
+  if (!kindOpen(S, kind)) return { error: 'type_ferme', kind }; const was = { lots: S.lots, kinds: S.kinds, tos: tosOf(S) }; const old = new Set(S.lots); const cells = cellsOf(box); const e = editLots(S, cells); const x = retype(S, cells.map(([c, r]) => key(c, r)), kind);
+  if (e.error && !x.homes && !x.free) return e; const n = e.n || 0; if (n || x.homes || x.free) S.undo = was; const a = access(S, S.lots.filter((k) => !old.has(k)));
+  return { ok: true, cells: n, n: a.n, far: a.far.size, homes: x.homes, free: kind > 1 ? x.free - n : x.free };
 }
 
 /** Meilleure parcelle libre d'un quartier : au bord d'une route, serrée contre ses voisines, près du chantier. */
-export function nextLot(S) {
+export function nextLot(S, kind = 0) {
   const lots = new Set(S.lots); if (!lots.size) return null; const occ = occupancy(S); const net = network(S.roads); const roads = new Set(S.roads); const t = terrain(S.seed); let best = null;
   const free = (c, r) => inside(c, r) && lots.has(key(c, r)) && !occ.has(key(c, r)) && !roads.has(key(c, r));
   for (const k of S.lots) {
-    const c = k % N; const r = (k - c) / N; const cells = footprint(c, r); if (!cells.every(([x, y]) => free(x, y) && mine(S, x, y) && !wild(t[key(x, y)])) || !linked(net, c, r)) continue;
+    const own = lotKind(S, k); if (kind && own !== kind) continue; const c = k % N; const r = (k - c) / N; const cells = footprint(c, r); if (!cells.every(([x, y]) => free(x, y) && lotKind(S, key(x, y)) === own && mine(S, x, y) && !wild(t[key(x, y)])) || !linked(net, c, r)) continue;
     let snug = 0; for (let i = 0; i < SIZE; i += 1) for (const [x, y] of [[c + i, r - 1], [c + i, r + SIZE], [c - 1, r + i], [c + SIZE, r + i]]) if (!free(x, y)) snug += 1;
-    const v = snug * 4 - Math.hypot(c - N / 2, r - N / 2) * 0.35; if (!best || v > best.v) best = { v, c, r };
+    const v = snug * 4 - Math.hypot(c - N / 2, r - N / 2) * 0.35; if (!best || v > best.v) best = { v, c, r, kind: own };
   }
-  return best && !placeError(S, 'residence', best.c, best.r) ? { c: best.c, r: best.r } : null;
+  return best && !placeError(S, 'residence', best.c, best.r) ? { c: best.c, r: best.r, kind: best.kind } : null;
 }
 
 // Les repas au-dessus de la réserve sont mis de côté : sinon les cuisines ralentissent et tout semble manquer.
@@ -73,20 +99,33 @@ function nextSize(S) {
 const bigger = (b) => ({ ...b, size: (b.size || 1) + 1, room: 0 });
 /** Les premiers habitants viennent sans rien attendre : sans eux, personne ne pourrait tenir la première cuisine. */
 export const isNew = (S) => { const n = S.flow.popMax; return n === 0 || (n < GROW.pioneers && S.occ >= 0.98 && (S.camp > 0 || S.stock.repas >= 1)); };
-const after = (S, p, b) => (p ? [...S.buildings, { id: -1, type: 'residence', c: p.c, r: p.r, lvl: 1, act: 1 }] : S.buildings.map((x) => (x === b ? bigger(x) : x)));
+const after = (S, p, b) => (p ? [...S.buildings, { id: -1, type: 'residence', c: p.c, r: p.r, lvl: p.kind || 1, act: p.kind || 1 }] : S.buildings.map((x) => (x === b ? bigger(x) : x)));
 /** Toutes les conditions pour qu'une maison de plus se construise, dans l'ordre où le jeu les regarde : [{ k, ok }]. */
 export function conditions(S) {
-  if (!S.flow) return []; const p = nextLot(S); const first = isNew(S); const g = p ? null : nextSize(S); const out = [{ k: 'place', ok: !!p || !!g?.mats }, { k: 'impots', ok: S.tax.o < TAX.stop }]; if (first) return out;
+  if (!S.flow) return []; const p = nextLot(S, 1) || nextLot(S); const first = isNew(S); const g = p ? null : nextSize(S); const out = [{ k: 'place', ok: !!p || !!g?.mats }, { k: 'impots', ok: S.tax.o < TAX.stop }]; if (first) return out;
   const short = lacks(S, after(S, p, g?.b), true); const miss = (n) => (short || []).includes(n) || (n === 'courant' ? S.flow.power.mean + S.flow.power.help < S.flow.power.meanNeed : S.sat[n] < NEEDS.ok);
   return [...out, ...['repas', 'eau', 'commerce', 'courant'].map((k) => ({ k, ok: !miss(k) && (k !== 'repas' || S.occ >= 0.98) })), { k: 'emploi', ok: !tooIdle(S) }];
 }
+/** Pourquoi personne ne s'installe sur cette parcelle libre (null : une famille peut venir). */
+export function lotBlock(S, p) {
+  const k = p.kind || 1; if (k === 1 && isNew(S)) return null; for (const n of ['repas', 'eau', 'commerce']) if (S.sat[n] < NEEDS.ok) return n; if (S.occ < 0.98) return 'repas'; if (keepOf(S, 0) < 0.98) return S.fled && k === 1 ? 'emploi' : S.fled ? null : 'impots';
+  const j = S.flow.jobs[JOBS[k - 1]]; if (tooIdle(S) && !(k > 1 && j.need > j.have + 0.05)) return 'emploi'; const e = k > 1 ? jobBlock(S, S.flow, 0, k, homesOf({ type: 'residence', size: 1 })) : null; return e || lacks(S, after(S, p));
+}
+/** Une parcelle libre par type dessiné, le type qui manque le plus aux usines d'abord. */
+function openLots(S) {
+  const kinds = new Set(S.lots.map((k) => lotKind(S, k))); const miss = (k) => { const j = S.flow.jobs[JOBS[k - 1]]; return j.need - j.have; };
+  return [...kinds].sort((a, b) => miss(b) - miss(a) || a - b).map((k) => nextLot(S, k)).filter(Boolean);
+}
+/** Première parcelle qui attend quelque chose, avec sa raison, pour l'étiquette sur la carte. */
+export function lotWaiting(S) { if (!S.flow || S.tax.o >= TAX.stop) return null; for (const p of openLots(S)) { const why = lotBlock(S, p); if (why) return { ...p, why }; } return null; }
 /** Pourquoi personne ne s'installe en ce moment. { ok } : une maison arrive bientôt. */
 export function growthBlock(S) {
   if (!S.flow) return null; if (S.tax.o >= TAX.stop) return { why: 'impots' };
-  const p = nextLot(S); const far = !p && !!farLot(S); if (isNew(S)) return p ? { ok: true, p } : { why: 'place', far };
-  for (const n of ['repas', 'eau', 'commerce']) if (S.sat[n] < NEEDS.ok) return { why: n }; if (S.occ < 0.98) return { why: 'repas' }; if (keepOf(S, 0) < 0.98) return { why: S.fled ? 'emploi' : 'impots' };
-  if (tooIdle(S)) return { why: 'emploi' };
-  const g = p ? null : nextSize(S); if (g?.why) return { why: 'place', res: g.res, far }; const why = lacks(S, after(S, p, g?.b)); return why ? { why } : { ok: true, p, g };
+  const l = openLots(S); if (isNew(S)) { const p = l.find((x) => x.kind === 1); return p ? { ok: true, p } : { why: 'place', far: !l.length && !!farLot(S) }; }
+  let stuck = null; for (const p of l) { const why = lotBlock(S, p); if (!why) return { ok: true, p }; stuck ||= { why, kind: p.kind }; } if (stuck && l.some((p) => p.kind === 1)) return stuck;
+  // Plus de parcelle, ou seulement des parcelles qui attendent des biens rares : les maisons déjà là s'agrandissent.
+  const far = !l.length && !!farLot(S); for (const n of ['repas', 'eau', 'commerce']) if (S.sat[n] < NEEDS.ok) return { why: n }; if (S.occ < 0.98) return { why: 'repas' }; if (keepOf(S, 0) < 0.98) return { why: S.fled ? 'emploi' : 'impots' }; if (tooIdle(S)) return { why: 'emploi' };
+  const g = nextSize(S); if (g.why) return stuck || { why: 'place', res: g.res, far }; const why = lacks(S, after(S, null, g.b)); return why ? { why } : { ok: true, p: null, g };
 }
 const waitOf = (S) => (S.flow && isNew(S) ? GROW.soon : GROW.every) * (1 + Math.max(0, S.tax.o - TAX.base) / 5) * joyWait(S);
 /** Secondes avant la prochaine maison. */
@@ -96,10 +135,10 @@ export function growTown(S, dt, push) {
   S.settle = (S.settle || 0) + dt; if (S.settle < waitOf(S)) return; S.settle = 0;
   const g = growthBlock(S); S.grow = g && !g.ok ? { why: g.why, res: g.res } : null; if (!g?.ok) return;
   if (g.g) { for (const [r, q] of Object.entries(g.g.mats)) S.stock[r] -= q; g.g.b.size = (g.g.b.size || 1) + 1; delete g.g.b.room; push('etage', { id: g.g.b.id }); return; }
-  const b = { id: S.nextId++, type: 'residence', c: g.p.c, r: g.p.r, lvl: 1, act: 1 }; S.buildings.push(b); push('maison', { id: b.id });
+  const b = { id: S.nextId++, type: 'residence', c: g.p.c, r: g.p.r, lvl: g.p.kind || 1, act: g.p.kind || 1 }; S.buildings.push(b); push('maison', { id: b.id, kind: b.lvl });
 }
 /** Ce qui manquerait à la ville si cette maison changeait de métier (null si tout suit). */
-export const canClimb = (S, b) => lacks(S, S.buildings.map((x) => (x === b ? { ...x, lvl: x.lvl + 1, act: x.lvl + 1 } : x)));
+export const canClimb = (S, b) => lacks(S, S.buildings.map((x) => (x === b ? { ...x, lvl: wantOf(x), act: wantOf(x) } : x)));
 /** `k` : un métier, 'e' pour les entreprises, ou 'h' pour tous les habitants d'un coup. */
 const taxed = (S, k, v) => ({ ...S.tax, ...Object.fromEntries((k === 'h' ? JOBS : [k]).map((x) => [x, v])) });
 export const setTax = (S, k, v) => { S.tax = taxed(S, k, Math.max(0, Math.min(TAX.max, Math.round(v)))); S.flow = compute(S); return { ok: true }; };

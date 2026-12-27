@@ -14,7 +14,7 @@ import { HIGH_MAX } from '../src/core/decom.js';
 import { prepOn, prepDone, prepState, PREP_KEYS, staffLeft, TRADE_KEYS } from '../src/core/crews.js';
 import * as Nat from '../src/core/nations.js';
 import { PROJECTS, PROJECT_KEYS, CREW, CREW_KEYS } from '../src/core/chapters.js';
-import { editLots, setTax, nextLot } from '../src/core/town.js';
+import { drawDistrict, kindOpen, lotBlock, setTax, nextLot } from '../src/core/town.js';
 import * as X from '../src/core/exports.js';
 import { byThePort } from '../src/core/maps.js';
 import { talk, wish, gift, sign as pact, TONES, MAYORS, MAYOR_KEYS, mayorsOn, waitOf, accept } from '../src/core/mayors.js';
@@ -40,19 +40,22 @@ function put(S, type) {
     const old = S.stage < STAGES.length ? S.buildings.find((b) => b.type === 'residence' && b.lvl === 1) : alive(S, type).length < 2 ? S.buildings.filter((b) => BUILDINGS[b.type].out && many(b) && load(b) < 0.5).sort((a, b) => load(a) - load(b))[0] : null; if (!old || type === 'residence') { const w = !alive(S, type).length && !BUILDINGS[type].homes && !groundOf(type) ? S.buildings.filter((b) => !BUILDINGS[b.type].fixed && b.type !== type && many(b)).sort((a, b) => load(a) - load(b)) : []; for (const b of w.slice(0, 4)) C.demolish(S, b.id); const q = w.length && suggest(S, type); if (!q) return z; const r = C.build(S, type, q.c, q.r, q.turn); if (r.ok) C.pave(S, r.b); return r; } p = { c: old.c, r: old.r }; C.demolish(S, old.id); } const r = C.build(S, type, p.c, p.r, p.turn); if (r.ok) C.pave(S, r.b); return r;
 }
 /** Dessine de quoi loger quelques maisons de plus, au bord des routes. */
-function quarter(S, n = 6) {
-  let ok = false; for (let i = 0; i < n; i += 1) { const p = suggest(S, 'residence'); if (!p) { if (!ok) return buyLand(S); break; } const f = { ...p, id: -1, type: 'residence' }; S.buildings.push(f); C.pave(S, f); S.buildings.pop(); editLots(S, [[p.c, p.r], [p.c + 1, p.r], [p.c, p.r + 1], [p.c + 1, p.r + 1]]); ok = true; if (nextLot(S)) break; } return { ok };
+function quarter(S, n = 6, kind = 1) {
+  let ok = false; for (let i = 0; i < n; i += 1) { const p = suggest(S, 'residence'); if (!p) { if (!ok) return buyLand(S); break; } const f = { ...p, id: -1, type: 'residence' }; S.buildings.push(f); C.pave(S, f); S.buildings.pop(); drawDistrict(S, [p.c, p.r, p.c + 1, p.r + 1], kind); ok = true; if (nextLot(S, kind)) break; } return { ok };
 }
 /** Renforce une production : améliorer d'abord, construire si tout est déjà haut. */
 function grow(S, type) {
-  if (type === 'residence') return nextLot(S) ? { error: 'x' } : quarter(S); if (!type) return { error: 'type' }; const list = alive(S, type).filter((b) => !C.canUpgrade(S, b).error || C.canUpgrade(S, b).error !== 'max').sort((a, b) => C.levelOf(a) - C.levelOf(b));
+  if (type === 'residence') return nextLot(S, 1) ? { error: 'x' } : quarter(S); if (!type) return { error: 'type' }; const list = alive(S, type).filter((b) => !C.canUpgrade(S, b).error || C.canUpgrade(S, b).error !== 'max').sort((a, b) => C.levelOf(a) - C.levelOf(b));
   const b = list[0]; if (!b || C.canUpgrade(S, b).error === 'recherche' ) { const r = place(S, type); if (r.ok || !b) return r; }
   if (type !== 'entrepot' && Object.values(C.upgradeMats(b)).some((q) => q > E.storeCap(S))) { const q = grow(S, 'entrepot'); if (q.ok) return q; }
   const u = afford(S, C.upgrade(S, b.id)); if (u.error === 'matiere' && !Object.keys(S.aside || {}).length) for (const [r, q] of Object.entries(C.upgradeMats(b))) C.setAside(S, r, q); return u.error === 'matiere' ? place(S, type) : u;
 }
-/** Apporte ce qui empêche les maisons d'évoluer. */
-function climb(S, top = 3) {
-  const why = S.buildings.filter((b) => b.type === 'residence' && b.lvl < top).map((b) => E.promotionBlock(S, b, S.flow)).find((w) => w && w !== 'act' && w !== 'verrou') || S.climb; const type = { commerce: 'marche', eau: 'pompe', courant: plantFor(S), sante: 'clinique', savoirs: 'ecole' }[why];
+/** Fait venir le type d'habitants qui manque : apporter ce qu'il demande, puis lui donner une maison ou un quartier. */
+function climb(S, top = 3, kind = 0) {
+  const F = S.flow; const homes = S.buildings.filter((b) => b.type === 'residence' && !b.far); kind ||= [2, 3, 4].find((k) => k <= top && F.jobs[JOBS[k - 1]].need > F.jobs[JOBS[k - 1]].have + 0.05) || 0; while (kind > 1 && !kindOpen(S, kind)) kind -= 1; if (kind < 2) return null;
+  const wait = homes.find((b) => b.to === kind); const p = nextLot(S, kind); const why = wait ? E.promotionBlock(S, wait, F) || S.climb : p ? lotBlock(S, p) : E.jobBlock(S, F, kind - 1, kind, 10);
+  if (!why && !wait && !p) { const low = homes.filter((b) => b.lvl === kind - 1 && !b.to).sort((a, b) => (a.size || 1) - (b.size || 1))[0]; const j = F.jobs[JOBS[kind - 2]]; if (low && j.have - E.homesOf(low) * 0.5 >= j.need) return drawDistrict(S, [low.c, low.r, low.c + 1, low.r + 1], kind); return quarter(S, 6, kind); }
+  const type = { commerce: 'marche', eau: 'pompe', courant: plantFor(S), sante: 'clinique', savoirs: 'ecole' }[why];
   const f = type ? { build: type } : RES_KEYS.includes(why) ? bottleneck(S, why) : {}; const r = f.build ? grow(S, f.build) : f.zone ? buyLand(S, f.zone) : null; return r?.ok ? r : null;
 }
 /** Après le tokamak : reconversion, choix du projet, puis ce que sa condition réclame encore. */
@@ -126,7 +129,13 @@ function decide(S) {
   if (g?.id === 'b_residence') r = nextLot(S) ? null : quarter(S); else if (g?.build) r = place(S, g.build); else if (g?.zone) r = buyLand(S, g.zone === true ? 'cuivre' : g.zone); else if (g?.land) r = C.sign(S, g.land); else if (g?.id === 'vente') { const k = ['mobilier', 'poutre', 'beton'].find((x) => F.r[x].made > 0); if (k) C.setAutosell(S, k, true); } else if (g?.id === 'navire') { r = C.buyShip(S); if (r.ok) C.loadShip(S, 0, 'mobilier'); } else if (g?.id === 'voir') S.flags.carriere = true; else if (g?.id === 'niveau') r = grow(S, 'acierie');
   if (r?.ok) return r; const saving = r && r.error === 'credits' && r.lack < F.net * 12;
   // 3. les équipes
-  for (let i = 0; i < 4; i += 1) { const j = F.jobs[JOBS[i]]; if (j.need > j.have + 0.5) { const q = S.credits > 200 && !saving ? climb(S, i === 3 ? 4 : 3) || grow(S, 'residence') : null; if (q?.ok) return q; break; } }
+  for (let i = 0; i < 4; i += 1) { const j = F.jobs[JOBS[i]]; if (j.need > j.have + 0.5) { const q = S.credits > 200 && !saving ? (i ? climb(S, 4, i + 1) : null) || grow(S, 'residence') : null; if (q?.ok) return q; break; } }
+  // Les types du dessus paient bien plus d'impôt et savent tenir les postes simples : dès que la ville a de quoi, des maisons changent de type.
+  if (!S.land && S.time % 30 === 0 && !S.buildings.some((b) => b.to) && !Object.values(S.sat).some((v) => v < 0.98)) for (const kind of [2, 3]) {
+    const low = S.buildings.filter((x) => x.type === 'residence' && !x.far && x.lvl === kind - 1); if (!low.length || !kindOpen(S, kind)) continue;
+    if (E.jobBlock(S, F, kind - 1, kind, 40)) { const q = S.time % 120 === 0 && S.credits > 800 ? climb(S, 3, kind) : null; if (q?.ok) return q; continue; }
+    for (const b of low.slice(0, 2)) drawDistrict(S, [b.c, b.r, b.c + 1, b.r + 1], kind); return { ok: true };
+  }
   if (saving) return r;
   const rich = 40 + S.stage * S.stage * 16; const spare = F.jobs.o.have - F.jobs.o.need; if (F.net < rich && S.stage > 0 && spare < 60) { const q = grow(S, 'residence'); if (q.ok) return q; }
   // 4. le maillon faible de l'étape, puis ce qui servira ensuite

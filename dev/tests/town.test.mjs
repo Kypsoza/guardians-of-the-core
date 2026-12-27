@@ -4,7 +4,7 @@ import * as C from '../src/core/commands.js';
 import * as E from '../src/core/economy.js';
 import { TAX, QUALITY, RES, SHIP, MONEY, OFF, N } from '../src/core/data.js';
 import { suggest, zoneOpen, footprint, key, network, field, richAt, placeError, roadError } from '../src/core/world.js';
-import { editLots, setTax, forecastTax, conditions, growthBlock, lotsFree, drawDistrict, nextLot, access, farLot, cellsOf } from '../src/core/town.js';
+import { editLots, setTax, forecastTax, conditions, growthBlock, lotsFree, drawDistrict, nextLot, access, farLot, cellsOf, kindOpen, lotKind, lotWaiting, quarterAt, setQuarter } from '../src/core/town.js';
 import { migrate } from '../src/core/save.js';
 
 const run = (S, n) => { const ev = []; for (let i = 0; i < n; i += 1) ev.push(...E.step(S, 1)); return ev; };
@@ -14,8 +14,8 @@ const town = (list = ['ferme', 'cuisine', 'cuisine', 'marche', 'pompe'], mode = 
   for (const t of list) { for (const r of ['pierre', 'bois', 'beton', 'mobilier', 'repas']) S.stock[r] = Math.max(20, S.stock[r]); const p = suggest(S, t); const x = C.build(S, t, p.c, p.r); assert.ok(x.ok, `${t} ${JSON.stringify(x)}`); C.pave(S, x.b); } return S;
 };
 const add = (S, type) => { for (const r of ['pierre', 'bois', 'beton']) S.stock[r] = Math.max(20, S.stock[r]); let p = suggest(S, type); for (let z = 0; !p && z < 36; z += 1) if (zoneOpen(S, z)) { S.zones.push(z); p = suggest(S, type); } const x = C.build(S, type, p.c, p.r); assert.ok(x.ok, `${type} ${JSON.stringify(x)}`); C.pave(S, x.b); return x.b; };
-/** Dessine `n` parcelles le long des routes. */
-const draw = (S, n) => { for (let i = 0; i < n; i += 1) { const p = suggest(S, 'residence'); const b = { ...p, id: -1 - i, type: 'residence' }; S.buildings.push(b); C.pave(S, b); } const l = S.buildings.filter((b) => b.id < 0); S.buildings = S.buildings.filter((b) => b.id > 0); for (const b of l) assert.ok(editLots(S, footprint(b.c, b.r)).ok); };
+/** Dessine `n` parcelles le long des routes, pour un type d'habitants. */
+const draw = (S, n, kind = 1) => { for (let i = 0; i < n; i += 1) { const p = suggest(S, 'residence'); const b = { ...p, id: -1 - i, type: 'residence' }; S.buildings.push(b); C.pave(S, b); } const l = S.buildings.filter((b) => b.id < 0); S.buildings = S.buildings.filter((b) => b.id > 0); for (const b of l) { const f = footprint(b.c, b.r); assert.ok(drawDistrict(S, [f[0][0], f[0][1], f.at(-1)[0], f.at(-1)[1]], kind).ok); } };
 
 test('Quartier : les maisons viennent seules, sur les parcelles dessinées, gratuitement', () => {
   const S = town(); const n = homes(S); run(S, 120); assert.equal(homes(S), n, 'rien sans quartier'); draw(S, 3); assert.ok(lotsFree(S)); const c = S.credits; const ev = run(S, 240);
@@ -27,8 +27,17 @@ test('Quartier : effacer retire les cases, une route est refusée', () => {
   const k = S.roads[0]; editLots(S, [[k % N, Math.floor(k / N)]]); assert.equal(S.lots.length, 0);
 });
 test('Croissance : sans repas en plus, la ville attend et dit pourquoi', () => { const S = town(['marche', 'pompe']); draw(S, 3); run(S, 60); assert.equal(growthBlock(S).why, 'repas'); });
-test('Évolution : bloquée par le joueur, elle ne se fait pas', () => {
-  const list = ['ferme', 'cuisine', 'cuisine', 'marche', 'pompe', 'scierie', 'menuiserie', 'labo']; const S = town(list); const all = S.buildings.filter((b) => b.type === 'residence'); for (const b of all) C.setLock(S, b.id, true); assert.ok(!run(S, 200).some((e) => e.type === 'promotion')); C.setLock(S, all[1].id, false); const ev = run(S, 300).filter((e) => e.type === 'promotion'); assert.ok(ev.length && ev.every((e) => e.id === all[1].id), 'seule la maison libre évolue');
+const RICH = ['ferme', 'cuisine', 'cuisine', 'marche', 'pompe', 'scierie', 'menuiserie', 'labo'];
+const lived = (S) => S.buildings.filter((b) => b.type === 'residence');
+test('Quartier : aucune maison ne change de type toute seule', () => { const S = town(RICH); const ev = run(S, 400); assert.ok(!ev.some((e) => e.type === 'promotion')); assert.ok(lived(S).every((b) => b.lvl === 1)); });
+test('Quartier : le type se choisit au dessin, et les familles arrivent directement avec ce type', () => {
+  const S = town(RICH); assert.equal(drawDistrict(S, [0, 0, 1, 1], 3).error, 'type_ferme'); assert.ok(kindOpen(S, 2) && !kindOpen(S, 3)); const old = new Set(lived(S).map((b) => b.id)); S.lots = []; draw(S, 3, 2); assert.ok(S.lots.every((k) => lotKind(S, k) === 2));
+  run(S, 400); const fresh = lived(S).filter((b) => !old.has(b.id)); assert.ok(fresh.length, 'des techniciens viennent'); assert.ok(fresh.every((b) => b.lvl === 2 && b.act === 2)); assert.ok(lived(S).filter((b) => old.has(b.id)).every((b) => b.lvl === 1));
+});
+test('Quartier : sans les besoins du type choisi, personne ne vient et le jeu dit pourquoi', () => { const S = town(['ferme', 'cuisine', 'cuisine', 'marche', 'pompe']); S.stock.mobilier = 0; S.lots = []; draw(S, 3, 2); const n = lived(S).length; run(S, 120); assert.equal(lived(S).length, n); assert.equal(lotWaiting(S).kind, 2); assert.ok(lotWaiting(S).why); });
+test('Quartier : changer le type vaut pour tout le quartier et s’annule', () => {
+  const S = town(RICH); const b = lived(S)[0]; const at = key(b.c, b.r); const q = quarterAt(S, at); assert.ok(q.homes.length); assert.ok(setQuarter(S, at, 2).ok); assert.ok(q.homes.every((x) => x.to === 2)); C.undo(S); assert.ok(lived(S).every((x) => !x.to));
+  setQuarter(S, at, 2); run(S, 300); assert.ok(lived(S).some((x) => x.lvl === 2)); setQuarter(S, at, 1); run(S, 5); assert.ok(quarterAt(S, at).homes.every((x) => x.lvl === 1 && !x.to), 'le retour est immédiat'); C.undo(S); assert.ok(lived(S).some((x) => x.to === 2), 'annuler rend le type d’avant');
 });
 test('Impôts : la prévision est exacte, un taux élevé freine puis arrête les arrivées', () => {
   const S = town(); const f = forecastTax(S, 'h', 14); setTax(S, 'h', 14); assert.ok(Math.abs(S.flow.net - f) < 1e-9); setTax(S, 'h', TAX.stop); assert.equal(growthBlock(S).why, 'impots'); setTax(S, 'h', 99); assert.equal(S.tax.o, TAX.max); assert.equal(S.tax.s, TAX.max);
@@ -75,7 +84,7 @@ test('Quartier en attente : la liste des conditions dit la même chose que la vi
   const S = town(['marche', 'pompe']); draw(S, 3); run(S, 60); const c = Object.fromEntries(conditions(S).map((x) => [x.k, x.ok])); assert.equal(c.repas, false); assert.equal(c.place, true); assert.equal(growthBlock(S).why, 'repas');
   const T = town(); draw(T, 3); run(T, 5); assert.ok(growthBlock(T).ok); assert.ok(conditions(T).every((x) => x.ok));
 });
-test('Maison : la taille change la capacité, le type ne la change pas, et chacun a son verrou', () => {
+test('Maison : la taille change la capacité, le type ne la change pas', () => {
   const S = town(['ferme', 'ferme', 'cuisine', 'cuisine', 'cuisine', 'marche', 'marche', 'pompe', 'entrepot']); const b = S.buildings.find((x) => x.type === 'residence'); assert.equal(E.homesOf(b), 10); assert.equal(E.homesOf({ ...b, lvl: 3, act: 3 }), 10);
   S.stock.mobilier = 4; S.stock.beton = 5; assert.ok(C.enlarge(S, b.id).ok); assert.equal(E.homesOf(b), 20); assert.equal(S.stock.mobilier, 0); assert.equal(C.enlarge(S, b.id).error, 'matiere');
   for (const x of S.buildings) if (x.type === 'residence') C.setHold(S, x.id, true); S.lots = []; S.feedSite = false; for (let i = 0; i < 90; i += 1) { S.stock.mobilier = 60; S.stock.beton = 60; run(S, 1); } assert.equal(E.homesOf(b), 20); C.setHold(S, b.id, false); for (let i = 0; i < 90; i += 1) { S.stock.mobilier = 60; S.stock.beton = 60; run(S, 1); } assert.ok(b.size > 2, `taille ${b.size} ${JSON.stringify(S.grow)}`);
@@ -83,5 +92,5 @@ test('Maison : la taille change la capacité, le type ne la change pas, et chacu
 test('Sol : une ferme refuse une terre stérile, une terre riche donne plus, et une vieille partie ne perd rien', () => {
   const S = C.newGame({ seed: 7 }); S.credits = 1e4; const f = field(7, 'champ'); let poor = null; let best = null; for (let r = OFF; r < OFF + 23; r += 1) for (let c = OFF; c < OFF + 19; c += 1) { const w = placeError(S, 'ferme', c, r); if (w === 'sol:champ') poor = [c, r]; else if (!w) { const v = richAt(7, 'ferme', c, r); if (!best || v > best.v) best = { v, c, r }; } }
   assert.ok(poor && best.v > 1.15); assert.ok(f.some((v) => v === 0) && Math.max(...f) <= 1.3); const b = C.build(S, 'ferme', best.c, best.r).b; assert.ok(E.capOf(S, b) < 4, 'sans champs, presque rien'); C.pave(S, b); assert.ok(b.plots.length >= 9 && b.plots.length <= 16 && E.capOf(S, b) > 11, `${b.plots.length} champs`);
-  const o = JSON.parse(JSON.stringify({ ...town(['pompe', 'ferme']), flow: undefined, undo: undefined })); delete o.each; o.time = 100; o.stay = { o: true }; const h = o.buildings.find((x) => x.type === 'residence'); h.lvl = 2; h.act = 2; h.ext = 4; const M = migrate(o); assert.ok(M.flags.comptoir); assert.equal(E.homesOf(M.buildings.find((x) => x.id === h.id)), 22); assert.ok(M.buildings.filter((x) => x.type === 'residence' && x.lvl === 1).every((x) => x.lock)); for (const x of M.buildings) if (/pompe|ferme/.test(x.type)) assert.ok(E.richOf(M, x) >= 1);
+  const o = JSON.parse(JSON.stringify({ ...town(['pompe', 'ferme']), flow: undefined, undo: undefined })); delete o.each; delete o.types; o.time = 100; o.stay = { o: true }; const h = o.buildings.find((x) => x.type === 'residence'); h.lvl = 2; h.act = 2; h.ext = 4; const M = migrate(o); assert.ok(M.flags.comptoir); assert.equal(E.homesOf(M.buildings.find((x) => x.id === h.id)), 22); assert.ok(M.flags.types && M.buildings.every((x) => !x.lock)); assert.equal(M.buildings.find((x) => x.id === h.id).lvl, 2); for (const x of M.buildings) if (/pompe|ferme/.test(x.type)) assert.ok(E.richOf(M, x) >= 1);
 });

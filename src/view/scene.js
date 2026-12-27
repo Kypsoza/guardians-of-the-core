@@ -6,8 +6,8 @@ import { kindAt as hoodStyle } from '../core/gaps.js';
 import { CELL_MAX } from '../core/shots.js';
 import * as THREE from 'three';
 import { N, SITE, FERTILE, BUILDINGS, STAGES, stageAt, PREP, OFF, ZONE, LANDS } from '../core/data.js';
-import { inSite, STRIP, terrain, field, soilOf, key, inside, placeError, occupancy, around, roadError, railError, railKinds, mine, owns, zoneAt, zoneBox, zoneOpen, riverEdge, ZONES, wideOf, tallOf, areaOf, sideOf, network, PLOTS } from '../core/world.js';
-import { access, cellsOf } from '../core/town.js';
+import { inSite, STRIP, footprint, terrain, field, soilOf, key, inside, placeError, occupancy, around, roadError, railError, railKinds, mine, owns, zoneAt, zoneBox, zoneOpen, riverEdge, ZONES, wideOf, tallOf, areaOf, sideOf, network, PLOTS } from '../core/world.js';
+import { access, cellsOf, lotKind, wantOf } from '../core/town.js';
 import { layerCells, trailCells } from '../core/layers.js';
 import { airOf, awaited } from '../core/economy.js';
 import { SEASONS, seasonOf } from '../core/chapters.js';
@@ -514,12 +514,13 @@ export function createScene(host, models, hooks = {}) {
     } else for (const b of S.buildings) if (b.far) for (const [c, r] of around(b.c, b.r, wideOf(b), tallOf(b))) if (!roadError(S, c, r, occ) && !roadSet.has(key(c, r))) { const x = wx(c) + 0.15; const z = wx(r) + 0.15; const w = T - 0.3; s.quad([x, 0.13, z + w], [x + w, 0.13, z + w], [x + w, 0.13, z], [x, 0.13, z], 0xffffff); n += 1; }
     if (n) { pathMesh = new THREE.Mesh(s.geometry(), zoneMat); scene.add(pathMesh); }
   }
-  // Quartiers dessinés : vert là où une maison peut venir, orange là où il manque une route. À peine visible hors du dessin.
+  // Quartiers dessinés : la couleur du type là où une maison peut venir, orange là où il manque une route. À peine visible hors du dessin.
   const lotMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.5, depthWrite: false }); let lotMesh = null;
-  function drawLots(box = null) { // `box` : zone en cours de tracé
-    if (lotMesh) { scene.remove(lotMesh); lotMesh.geometry.dispose(); lotMesh = null; } if (!(S.lots.length || box)) return; const full = lay === 'lots'; const occ = occupancy(S); const roads = new Set(S.roads); lotMat.opacity = full ? 0.62 : lay ? 0.5 : 0.24; const s = new Shape(); let n = 0;
-    const lots = box ? [...new Set([...S.lots, ...cellsOf(box).filter(([c, r]) => !roadError(S, c, r, occ)).map(([c, r]) => key(c, r))])] : S.lots; const { near, far } = access(S, lots);
-    for (const k of lots) { if (roads.has(k) || (occ.has(k) && !full) || !(full || near.has(k) || far.has(k))) continue; const x = wx(k % N) + 0.06; const z = wx(Math.floor(k / N)) + 0.06; const w = T - 0.12; s.quad([x, 0.15, z + w], [x + w, 0.15, z + w], [x + w, 0.15, z], [x, 0.15, z], near.has(k) || occ.has(k) ? 0x2fbf74 : 0xff8a1f); n += 1; }
+  const KIND = [0x2fbf74, 0x2f8fe0, 0x9257d6, 0xe0559a]; // ouvriers, techniciens, ingénieurs, scientifiques
+  function drawLots(box = null, kind = 1) { // `box` : zone en cours de tracé, `kind` : son type
+    if (lotMesh) { scene.remove(lotMesh); lotMesh.geometry.dispose(); lotMesh = null; } if (!(S.lots.length || box)) return; const full = lay === 'lots'; const occ = occupancy(S); const roads = new Set(S.roads); lotMat.opacity = full ? 0.78 : lay ? 0.5 : 0.24; const s = new Shape(); let n = 0;
+    const lots = box ? [...new Set([...S.lots, ...cellsOf(box).filter(([c, r]) => !roadError(S, c, r, occ)).map(([c, r]) => key(c, r))])] : S.lots; const inBox = box && new Set(cellsOf(box).map(([c, r]) => key(c, r))); const lived = new Map(); if (full) for (const b of S.buildings) if (b.type === 'residence') for (const [c, r] of footprint(b.c, b.r)) lived.set(key(c, r), inBox?.has(key(b.c, b.r)) ? kind : wantOf(b)); const kindAt = (k) => lived.get(k) || (inBox?.has(k) ? kind : lotKind(S, k)); const { near, far } = access(S, lots, kindAt);
+    for (const k of lots) { if (roads.has(k) || (occ.has(k) && !full) || !(full || near.has(k) || far.has(k))) continue; const x = wx(k % N) + 0.06; const z = wx(Math.floor(k / N)) + 0.06; const w = T - 0.12; s.quad([x, 0.15, z + w], [x + w, 0.15, z + w], [x + w, 0.15, z], [x, 0.15, z], near.has(k) || occ.has(k) ? KIND[kindAt(k) - 1] : 0xff8a1f); n += 1; }
     if (n) { lotMesh = new THREE.Mesh(s.geometry(), lotMat); scene.add(lotMesh); }
   }
   let farm = 0; function setPen(on, what = on, id = 0) { pen = on; lay = what; farm = id; drawLots(); drag.stroke = null; drawAccess(); drawTint(); drawNo(); }

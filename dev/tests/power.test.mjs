@@ -49,7 +49,7 @@ test('Ligne vers les voisins : elle s’agrandit, et couper l’achat se voit to
   C.setGrid(S, 'buy', false); assert.equal(S.flow.power.help, 0); assert.equal(S.flow.power.bought, 0);
 });
 test('Batteries : ce qui entre ressort, à 90 %, et la charge reste dans ses limites', () => {
-  const S = rich(); for (let i = 0; i < 3; i += 1) add(S, 'solaire'); for (const t of ['mine_fer', 'scierie', 'cimenterie', 'cuisine', 'ferme', 'menuiserie']) add(S, t).lvl = 5; const b = add(S, 'batterie'); const top = storageOf(b).size; S.grid.buy = false; let hi = 0; let down = false; for (let i = 0; i < DAY * 1.2; i += 1) { const was = S.charge; E.step(S, 1); assert.ok(S.charge >= 0 && S.charge <= top + 1e-6, `${S.charge}`); hi = Math.max(hi, S.charge); if (S.charge < was) down = true; }
+  const S = rich(); for (let i = 0; i < 3; i += 1) add(S, 'solaire'); for (const t of ['mine_fer', 'scierie', 'cimenterie', 'cuisine', 'ferme', 'menuiserie']) add(S, t).lvl = 5; for (const x of S.buildings) if (x.type === 'residence') { x.lvl = 2; x.act = 2; } const b = add(S, 'batterie'); const top = storageOf(b).size; S.grid.buy = false; let hi = 0; let down = false; for (let i = 0; i < DAY * 1.2; i += 1) { const was = S.charge; E.step(S, 1); assert.ok(S.charge >= 0 && S.charge <= top + 1e-6, `${S.charge}`); hi = Math.max(hi, S.charge); if (S.charge < was) down = true; }
   assert.ok(hi > 0, 'elle se remplit'); assert.ok(down, 'elle se vide');
 });
 test('Combustible : sans gaz, la centrale à gaz s’arrête et dit pourquoi', () => {

@@ -395,13 +395,15 @@ export const essentialWorkers = (S, k = 'o') => S.buildings.filter((b) => def(b)
 /** Quelqu'un fournit-il ce bien ? Une fabrique en marche, ou l'achat automatique : un vieux stock ne suffit pas. */
 const supplied = (S, F, r) => S.autobuy?.[r] > 0 || F.r[r].cap > 0;
 /** Pourquoi une résidence ne passe pas au métier suivant (null si tout est réuni). `forced` : demande du joueur. */
-export function promotionBlock(S, b, F, forced = false) {
-  if (b.type !== 'residence' || b.lvl >= JOBS.length) return 'max';
-  if (b.lock) return 'verrou'; const next = b.lvl; const more = homesOf(b); const less = more;
-  if (b.act < b.lvl) return 'act'; if (S.tax[JOBS[next]] > TAX.flee) return 'impots';
-  for (const n of ['repas', 'eau', 'commerce']) if (S.sat[n] < NEEDS.ok) return n;
-  const P = SERVICES.courant.person; if (!(S.relief > 0) && F.power.mean + F.power.help < F.power.meanNeed + (more * P[next] - less * P[next - 1])) return 'courant';
-  for (let i = 1; i <= next; i += 1) for (const n of WANTS[i]) { if (n === 'courant') continue; if (!F.care[n] && !supplied(S, F, n)) return n; if (F.care[n] ? F.care[n].cap < F.care[n].need + (i === next ? more : 0) - 1e-6 : S.sat[n] < NEEDS.ok || (S.stock[n] < 4 && F.r[n].made < F.r[n].demand + 0.05)) return n; }
+export function promotionBlock(S, b, F) {
+  const to = b.to || b.lvl + 1; if (b.type !== 'residence' || to > JOBS.length) return 'max';
+  return b.act < b.lvl ? 'act' : jobBlock(S, F, b.lvl, to, homesOf(b));
+}
+/** Ce qui manque pour que `more` personnes vivent comme le type `to` (1 à 4). `from` : leur type actuel, 0 si elles arrivent en ville. */
+export function jobBlock(S, F, from, to, more) {
+  if (S.tax[JOBS[to - 1]] > TAX.flee) return 'impots'; for (const n of ['repas', 'eau', 'commerce']) if (S.sat[n] < NEEDS.ok) return n;
+  const P = SERVICES.courant.person; if (!(S.relief > 0) && F.power.mean + F.power.help < F.power.meanNeed + more * (P[to - 1] - (from ? P[from - 1] : 0))) return 'courant';
+  for (let i = 1; i < to; i += 1) for (const n of WANTS[i]) { if (n === 'courant') continue; if (!F.care[n] && !supplied(S, F, n)) return n; if (F.care[n] ? F.care[n].cap < F.care[n].need + (i >= from ? more : 0) - 1e-6 : S.sat[n] < NEEDS.ok || (S.stock[n] < 4 && F.r[n].made < F.r[n].demand + 0.05)) return n; }
   return null;
 }
 /** Satisfaction la plus basse parmi les besoins d'un métier (1 à 4). */
@@ -529,8 +531,10 @@ function people(S, F, dt, ev) {
   if (weak) { S.hunger += dt; if (S.hunger >= NEEDS.regressAfter * slow) { S.hunger = (NEEDS.regressAfter - NEEDS.regressNext) * slow; weak.act -= 1; push(ev, 'recul', { id: weak.id }); } } else S.hunger = Math.max(0, S.hunger - dt * 2);
   const lit = F.power.mean + F.power.help >= F.power.meanNeed; const back = homes.find((b) => b.act < b.lvl && lit && vitalOf(S, b.act + 1) > NEEDS.back);
   if (back) { S.restore += dt; if (S.restore >= NEEDS.restoreEvery) { S.restore = 0; back.act += 1; push(ev, 'retour', { id: back.id }); } } else S.restore = 0;
-  const next = homes.find((b) => !promotionBlock(S, b, F));
-  if (next) { S.promo += dt; if (S.promo >= 20) { S.promo = 0; S.flow = F; S.climb = canClimb(S, next); if (S.climb) return; next.lvl += 1; next.act = next.lvl; push(ev, 'promotion', { id: next.id, to: JOBS[next.lvl - 1] }); } } else { S.promo = 0; S.climb = null; }
+  // Le type d'une maison ne change que si le joueur a repeint son quartier (`to`) : vers le bas tout de suite, vers le haut quand tout suit.
+  for (const b of homes) if (b.to && b.to <= b.lvl) { const was = b.lvl; b.lvl = b.to; b.act = Math.min(b.act, b.lvl); delete b.to; if (was !== b.lvl) push(ev, 'promotion', { id: b.id, to: JOBS[b.lvl - 1] }); }
+  const next = homes.find((b) => b.to && !promotionBlock(S, b, F));
+  if (next) { S.promo += dt; if (S.promo >= 8) { S.promo = 0; S.flow = F; S.climb = canClimb(S, next); if (S.climb) return; next.lvl = next.to; next.act = next.lvl; delete next.to; push(ev, 'promotion', { id: next.id, to: JOBS[next.lvl - 1] }); } } else { S.promo = 0; S.climb = null; }
 }
 
 /** Un marchand accoste de temps en temps avec trois offres, meilleures que le comptoir. */
