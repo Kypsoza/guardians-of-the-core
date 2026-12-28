@@ -52,7 +52,7 @@
 | G07 | Énergie | Vérifié | core/grand.js, ui/grand.js | Puissance jamais promise deux fois, liaison qui en libère une part, anneau, centrale orbitale commune ; essais en attente sans courant |
 | H01 | Accessibilité | Vérifié | css/game.css, ui/ | Écrans vus en portrait 390x844, paysage 844x390 et ordinateur 1366x800, en français et en anglais, sans erreur. Carte du monde fixe en paysage. Choix du terrain puis didacticiel vus sur une partie neuve. Navigateur émulé seulement : pas essayé sur un vrai téléphone |
 | H02 | Performances | Vérifié | core/economy.js, main.js | Mesures dans le bilan ci-dessous. À ville égale, aussi rapide que la 0.8.8. Retour d'absence avec une barre, plus aucun gel |
-| H03 | Distribution | Vérifié | sw.js, tests/lot-h.test.mjs | 163 fichiers gardés, chaque module contrôlé par le test ; jeu rouvert avec le serveur coupé ; trois emplacements séparés ; partie précédente relue ; rien n'est publié |
+| H03 | Distribution | Vérifié | sw.js, tests/lot-h.test.mjs | 163 fichiers gardés, chaque module contrôlé par le test ; jeu rouvert avec le serveur coupé ; trois emplacements séparés ; partie précédente relue ; aucune publication automatique |
 | H04 | Recette | En cours | tools/bot.mjs, tests/ | Série complète et parcours automatisés faits, bilan ci-dessous. Reste la revue humaine, sur un vrai téléphone |
 
 ## Bilan du lot H (version 0.9.0)
@@ -91,4 +91,4 @@ Série complète de la version livrée : 348 tests, 348 réussis, en 3 min 40.
 - Revue humaine à faire. Aucun essai sur un vrai téléphone : toutes les mesures viennent d'un navigateur sans carte graphique.
 - La durée des grands programmes reste un réglage de départ, à ajuster après des essais.
 - `tests/cloud.test.mjs` a besoin du fichier du serveur, absent de l'archive fournie. Il fonctionne dans le dépôt.
-- Rien n'a été publié : le jeu en ligne reste la 0.8.8.
+- Publiée le 28 décembre 2026 sur le lien dev et à l'adresse principale, à la demande de l'auteur.

@@ -1,4 +1,5 @@
 // Pages Marché et Contrats : prix, raisons des prix, villes voisines, grands clients.
+import { linesBox } from './fret.js';
 import { RES, RES_KEYS, SHIP, BUILDINGS } from '../core/data.js';
 import * as E from '../core/economy.js';
 import * as C from '../core/commands.js';
@@ -44,12 +45,12 @@ function wireBox(S) {
   return `${wave}${wire}${S.stage >= 2 && good.length ? `<div class="box hot"><b>${t('mk_season')}</b><div class="chips">${good.map((r) => `<button type="button" data-a="good" data-v="${r}" aria-label="${t(`r_${r}`)}">${ic(r)}</button>`).join('')}</div><small>${t('mk_season_d')}</small></div>` : ''}`;
 }
 export function tradePage(S, ui) {
-  if (!E.tradeOpen(S)) return `<div class="why warn"><p>${t('trade_no')}</p></div><h3>${t('trade_what')}</h3><p class="hintt">${t('trade_d')}</p>`;
+  if (!E.tradeOpen(S)) return `${linesBox(S)}<div class="why warn"><p>${t('trade_no')}</p></div><h3>${t('trade_what')}</h3><p class="hintt">${t('trade_d')}</p>`;
   const made = RES_KEYS.filter((r) => RES[r].sale && (S.flow.r[r].made > 0.05 || S.autosell[r] || S.autobuy?.[r])); const rest = knownRes(S).filter((r) => RES[r].sale && !made.includes(r)); const others = RES_KEYS.filter((r) => RES[r].sale && !made.includes(r) && !rest.includes(r) && seen(S, r)); const price = C.shipPrice(S); const hot = M.hot(S, made.length ? made : knownRes(S).filter((r) => RES[r].sale)).slice(0, 4);
   const list = made.length ? made : rest; const more = made.length ? [...rest, ...others] : others;
   return `${wireBox(S)}${shopBox(S)}${hot.length ? `<div class="box hot"><b>${t('mk_hot')}</b><div class="chips">${hot.map((r) => `<button type="button" data-a="good" data-v="${r}" aria-label="${t(`r_${r}`)}">${ic(r)}</button>`).join('')}</div></div>` : ''}
     <h3>${t('mk_mine')}</h3><p class="hintt">${t('counter_d')}</p><ul class="rows tap mk">${list.map((r) => row(S, ui, r)).join('')}${ui.allgoods || more.includes(ui.good) ? more.map((r) => row(S, ui, r)).join('') : ''}</ul>${more.length && !ui.allgoods && !more.includes(ui.good) ? btn('allgoods', t('mk_all'), { cls: 'soft wide' }) : ''}
-    <h3>${t('mk_towns')}</h3><p class="hintt">${t('mk_d')}</p>${M.TOWN_KEYS.map((k) => townRow(S, k)).join('')}
+    ${linesBox(S)}<h3>${t('mk_towns')}</h3><p class="hintt">${t('mk_d')}</p>${M.TOWN_KEYS.map((k) => townRow(S, k)).join('')}
     <h3>${t('ships')}</h3>${S.stage < SHIP.from ? `<p class="lockt">${ic('cadenas')}${t('soon_n', { n: SHIP.from })}</p>` : `<p class="hintt">${t('ships_d', { n: SHIP.upkeep })}</p>${S.ships.map((s, i) => `<div class="box"><div class="sline">${ic('monde')}<b>${t('ship_n', { n: i + 1 })}</b><em>${s.res ? t(`r_${s.res}`) : t('ship_idle')}</em></div><div class="chips">${made.map((r) => `<button type="button" data-a="load" data-v="${i}" data-w="${s.res === r ? '' : r}" aria-pressed="${s.res === r}" aria-label="${t(`r_${r}`)}">${ic(r)}</button>`).join('')}</div>${btn('sellship', t(ui.sure === `n${i}` ? 'ship_sure' : 'ship_sell'), { v: i, cls: 'soft small' })}</div>`).join('')}${S.ships.length < SHIP.max ? btn('buyship', `${t('ship_buy')} · ${num(price)}`, { cls: 'main wide', icon: 'credits', off: S.credits < price }) : ''}`}
     <h3>${t('commandes')}</h3><p class="hintt">${t('orders_d')}</p>${S.orders.length ? S.orders.map((o) => `<div class="order">${ic(o.res)}<div><b>${num(o.qty)} ${low(o.res)}</b><span>${ic('credits')}${num(o.credits)}</span>${o.on || o.got ? `${bar(o.got / o.qty)}<small>${t('delivered', { a: num(Math.floor(o.got)), b: num(o.qty) })}</small>` : ''}</div>${btn('order', t(o.on ? 'stop' : 'accept'), { v: o.id, cls: o.on ? 'soft' : 'main' })}</div>`).join('') : `<p>${t('orders_none')}</p>`}`;
 }

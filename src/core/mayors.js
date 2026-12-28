@@ -71,6 +71,13 @@ export function request(S, k, what, a, rand) {
   if (!yes) { shift(S, k, press ? -9 : -4); return { ok: true, yes, n: press ? -9 : -4 }; }
   const r = REQUESTS[what]; let aid = null; if (r.perk) boost(S, `d_${k}_${what}`, r.perk, r.min); if (what === 'clients') M.truce = S.time + 2400; if (what === 'pacte') M.pacts.push(k); if (r.aid) { aid = aidOf(S, k); S.stock[aid.r] += aid.q; } if (M.debt) delete M.debt[k]; const d = press ? -4 : what === 'pacte' ? 2 : -2; shift(S, k, d); return { ok: true, yes, n: d, aid };
 }
+/** Montrude dépanne une matière qui manque : prix un peu haut, une fois par quart d'heure. `cold` : relations trop froides. */
+export const LOAN = { min: 5, rest: 900, over: 1.25, least: 10 };
+export function depanneOf(S, r) {
+  if (!mayorsOn(S) || RES[r].part || RES[r].danger || !S.flow?.r[r]) return null; const f = S.flow.r[r]; const lack = f.demand - f.made; if (lack < 0.5 || S.stock[r] > f.demand * 2 || (box(S).loan || 0) > S.time) return null;
+  if (relOf(S, 'montrude') < COLD) return { cold: true }; const q = Math.max(LOAN.least, Math.round((f.demand * LOAN.min) / 5) * 5); return { q, cost: Math.round(q * RES[r].price * LOAN.over) };
+}
+export function depanne(S, r) { const o = depanneOf(S, r); if (!o || o.cold) return { error: 'type' }; if (S.credits < o.cost) return { error: 'credits', lack: Math.ceil(o.cost - S.credits) }; S.credits -= o.cost; S.stock[r] += o.q; box(S).loan = S.time + LOAN.rest; shift(S, 'montrude', 1); return { ok: true, q: o.q, cost: o.cost }; }
 // --- Crise chez un voisin : l'aider vaut mieux que tous les cadeaux
 export const CRISES = { crue: ['beton', 'pierre', 'bois'], recolte: ['repas', 'ble'], froid: ['vetements', 'bois', 'charbon'], incendie: ['outils', 'mobilier', 'medicaments'] };
 export const CRISIS = { every: [1800, 2700], time: 600, gain: 18 };

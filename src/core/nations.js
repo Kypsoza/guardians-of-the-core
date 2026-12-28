@@ -103,21 +103,26 @@ export function nationTick(L, dt, ev, away) {
   const st = natStage(L); if (!st) return; const full = Object.keys(st.need).every((r) => stageLeft(L, r) < 1e-6);
   if (st.hold && L.hold < st.hold && meets(L, st).every((c) => c.ok)) L.hold = Math.min(st.hold, L.hold + dt);
   if (!full || (st.hold && L.hold < st.hold)) return;
-  RULES[L.land].end?.(N, L, ev); let credits = PAY.step; const good = L.land === 'chine' && clock(L) <= N.due; if (good) { credits += PAY.medal; N.medals = (N.medals || 0) + 1; }
-  R.credits += credits; R.pr += PAY.pr; N.step += 1; if (N.step < NAT_STEPS.length) { open(L, N); ev.push({ type: 'nation', n: N.step, id: st.id, credits, good }); return; }
-  const first = !R.nat.beaten; const win = Math.round((PAY.end * (1 - (N.share || 0) / 100)) / 100) * 100 + (first ? PAY.first : 0); R.nat.beaten = false; R.credits += win; R.pr += PAY.endPr; R.nat.done.push(L.land); R.nat.now = null; R.nat.pick = L.land; N.end = R.time; N.spent = Math.round(clock(L) - N.t0); L.site = {}; L.hold = 0; delete L.event; for (const b of L.buildings) delete b.hurt; R.perk = perksOf(R); note(R, 'nation', L.land); ev.push({ type: 'centrale', credits: win, first, last: R.nat.done.length === NATIONS_FOR_END });
+  RULES[L.land].end?.(N, L, ev); const good = L.land === 'chine' && clock(L) <= N.due; const credits = stepPay(R, good, N); N.step += 1; if (N.step < NAT_STEPS.length) { open(L, N); ev.push({ type: 'nation', n: N.step, id: st.id, credits, good }); return; }
+  R.nat.now = null; N.end = R.time; N.spent = Math.round(clock(L) - N.t0); L.site = {}; L.hold = 0; delete L.event; for (const b of L.buildings) delete b.hurt; finishNation(R, L.land, N, ev);
+}
+/** Prime d'une phase, avec la médaille d'une livraison à temps. */
+export function stepPay(R, good, N) { const credits = PAY.step + (good ? PAY.medal : 0); if (good) N.medals = (N.medals || 0) + 1; R.credits += credits; R.pr += PAY.pr; return credits; }
+/** Centrale allumée, une seule fois par pays : prime, cadeau à choisir, et peut-être la fin du jeu. */
+export function finishNation(R, land, N, ev) {
+  if (natDone(R, land)) return; const first = !R.nat.beaten; const win = Math.round((PAY.end * (1 - (N.share || 0) / 100)) / 100) * 100 + (first ? PAY.first : 0); R.nat.beaten = false; R.credits += win; R.pr += PAY.endPr; R.nat.done.push(land); if (R.nat.pick) (R.nat.picks ||= []).push(land); else R.nat.pick = land; R.perk = perksOf(R); note(R, 'nation', land); ev.push({ type: 'centrale', at: land, credits: win, first, last: R.nat.done.length === NATIONS_FOR_END });
 }
 
 // --- Actions du joueur
 const no = (error, data) => ({ error, ...data }); const again = (L) => { L.flow = compute(L); L.root.flow = compute(L.root); return { ok: true }; };
-export function nationState(R, land) { if (natDone(R, land)) return 'fini'; if (R.nat?.now === land) return 'cours'; return !nationsOpen(R) || R.nat?.now ? 'ferme' : 'pret'; }
+export function nationState(R, land) { if (natDone(R, land)) return 'fini'; if (R.nat?.now === land || (R.nationalContracts?.[land] && !R.nationalContracts[land].done)) return 'cours'; return !nationsOpen(R) || (R.nat?.now && !R.partners[land]?.fret) ? 'ferme' : 'pret'; }
 /** Commence la centrale d'un pays : on y trouve une petite ville déjà en marche, ou la sienne si on l'a déjà dirigée. */
 export function startNation(R, land) {
-  if (!NATIONS[land] || nationState(R, land) !== 'pret') return no('type'); const M = (R.nat ||= newNat()); for (const k of M.done) if (R.partners[k]?.mode === 'self') R.partners[k].mode = 'dir'; // les villes finies continuent seules
+  if (!NATIONS[land] || nationState(R, land) !== 'pret' || R.partners[land]?.fret || R.nat?.now) return no('type'); const M = (R.nat ||= newNat()); for (const k of M.done) if (R.partners[k]?.mode === 'self') R.partners[k].mode = 'dir'; // les villes finies continuent seules
   R.partners[land] ||= { mode: 'dir', lvl: 1 }; const r = takeLand(R, land); if (r.error) return r; const L = r.L; const N = { step: 0, t0: L.time }; M.at[land] = N; M.now = land; M.convoy = null; M.rest = 0; M.beaten = false; M.rival = rivalNow(R); L.feedSite = true; L.priority = 'chantier'; RULES[land].start?.(N, L); open(L, N); note(R, 'depart', land); again(L); return { ok: true, L };
 }
 /** Le pays donne une seule chose : une technologie, un spécialiste ou son style de maisons. */
-export function pickGift(R, kind) { const M = R.nat; const land = M?.pick; if (!land || !['tech', 'who', 'style'].includes(kind)) return no('type'); M.gifts[land] = kind; M.pick = null; if (kind === 'who') R.crew[NATIONS[land].who] = { lvl: 3 }; if (kind === 'style') { (R.styles ||= []).push(land); R.style = land; } R.perk = perksOf(R); R.flow = compute(R); return { ok: true, land }; }
+export function pickGift(R, kind) { const M = R.nat; const land = M?.pick; if (!land || !['tech', 'who', 'style'].includes(kind)) return no('type'); M.gifts[land] = kind; M.pick = M.picks?.shift() || null; if (kind === 'who') R.crew[NATIONS[land].who] = { lvl: 3 }; if (kind === 'style') { (R.styles ||= []).push(land); R.style = land; } R.perk = perksOf(R); R.flow = compute(R); return { ok: true, land }; }
 export function setStyle(R, k) { if (k && !R.styles?.includes(k)) return no('type'); R.style = k || ''; return { ok: true }; }
 
 export const CONVOY = { q: 60, time: 90, rest: 210 };

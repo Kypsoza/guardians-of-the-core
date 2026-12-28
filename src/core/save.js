@@ -9,6 +9,7 @@ import { newGrid, GROUPS } from './power.js';
 import { clearRing, zoneOld } from './world.js';
 import { remap } from './remap.js';
 import { openIter } from './shots.js';
+import { ten, SCHEMA } from './ten.js';
 import { PROJECTS } from './chapters.js';
 
 export const FORMAT = 'gotc-v5'; export const VERSION = 5;
@@ -17,14 +18,16 @@ const DB = 'gotc-v5'; const LS = 'gotc5_';
 export function checksum(text) { let a = 0xdeadbeef; let b = 0x41c6ce57; for (let i = 0; i < text.length; i += 1) { const c = text.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); } a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909); b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909); return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36); }
 export function pack(S, device, seen = {}, now = Date.now()) {
   const { flow, undo, ...state } = S; const body = JSON.stringify(state, (k, v) => (k === 'flow' || k === 'undo' ? undefined : v));
-  return { format: FORMAT, version: VERSION, gameId: S.id, slot: S.slot, device, seen: { ...seen, [device]: (seen[device] || 0) + 1 }, savedAt: new Date(now).toISOString(), summary: { mode: S.mode, stage: S.stage, pop: S.flow?.pop ?? 0, credits: Math.round(S.credits), time: Math.round(S.time) }, sum: checksum(body), state: body };
+  return { format: FORMAT, version: VERSION, schema: S.schema || 0, terrain: S.terrainVersion || 1, trade: S.tradeVersion || 1, gameId: S.id, slot: S.slot, device, seen: { ...seen, [device]: (seen[device] || 0) + 1 }, savedAt: new Date(now).toISOString(), summary: { mode: S.mode, stage: S.stage, pop: S.flow?.pop ?? 0, credits: Math.round(S.credits), time: Math.round(S.time) }, sum: checksum(body), state: body };
 }
 /** Vérifie puis rouvre une enveloppe. Lève une erreur explicite plutôt que de charger une partie abîmée. */
 export function open(env) {
-  if (!env || env.format !== FORMAT) throw new Error('format'); if (env.version > VERSION) throw new Error('version'); if (typeof env.state !== 'string' || checksum(env.state) !== env.sum) throw new Error('integrite');
+  if (!env || env.format !== FORMAT) throw new Error('format'); if (env.version > VERSION || (env.schema || 0) > SCHEMA) throw new Error('version'); if (typeof env.state !== 'string' || checksum(env.state) !== env.sum) throw new Error('integrite');
   return migrate(JSON.parse(env.state));
 }
-export function migrate(S) { // ajoute ici chaque évolution de format, sans jamais effacer une partie
+/** Enveloppe écrite par un jeu plus récent : rien ne doit l'écraser. */
+export const newer = (env) => !!env && env.format === FORMAT && (env.version > VERSION || (env.schema || 0) > SCHEMA);
+export function migrate(S) { if ((S.schema || 0) > SCHEMA) throw new Error('version'); // ajoute ici chaque évolution de format, sans jamais effacer une partie
   for (const r of RES_KEYS) { S.stock[r] ??= 0; S.reserve[r] ??= RES[r].reserve; } S.stage = Math.min(S.stage, STAGES.length); S.flags ??= {}; S.hist ??= [];
   // V2 : arrivée des services. Une ville déjà bâtie reçoit un réseau provisoire, le temps de construire les siens.
   // 0.7.5 : le didacticiel a de nouvelles étapes. Une visite commencée reprend à la même leçon.
@@ -79,6 +82,8 @@ export function migrate(S) { // ajoute ici chaque évolution de format, sans jam
   // 0.8.1 : la carte a de vraies régions. Les récoltes mal placées sont remboursées, des convois tiennent la ville le temps de rebâtir.
   if (!S.smoke) { S.smoke = 1; if (S.time > 60) S.flags.fumee = 1; } // pollution propre à chaque bâtiment (0.8.4)
   if (!S.regions) { S.regions = 1; const sum = { n: 0, credits: 0, lost: [] }; for (const T of [S, ...Object.values(S.lands || {})]) { const x = remap(T); sum.n += x.n; sum.credits += x.credits; if (T === S) Object.assign(sum, { lost: x.lost, zones: x.zones }); } if (S.time > 60) { S.credits += sum.credits; S.flags.carte = sum; } attachAll(S); }
+  // 1.0 : voies, implantation, fret, programmes. Une ancienne partie garde sa carte, son chantier et ses échanges tels quels.
+  const past = !S.schema; ten(S); if (past && S.time > 60) S.flags.dix = 1;
   return S;
 }
 /** Compare deux révisions : 'same', 'left', 'right' (la plus récente contient l'autre) ou 'conflict' (les deux ont évolué). */
@@ -104,7 +109,7 @@ export async function write(slot, env, expect = null) {
     const d = await db();
     return await new Promise((ok, no) => {
       const tx = d.transaction('saves', 'readwrite'); const st = tx.objectStore('saves'); let res = { ok: true }; const q = st.get(slot);
-      q.onsuccess = () => { const old = q.result; if (old && expect && old.sum !== expect) { res = { conflict: true }; return; } if (old && old.gameId === env.gameId) { st.put(old, `${slot}:avant`); } else if (old) st.put(old, `${slot}:autre`); st.put(env, slot); };
+      q.onsuccess = () => { const old = q.result; if (newer(old)) { res = { newer: true }; return; } if (old && expect && old.sum !== expect) { res = { conflict: true }; return; } if (old && old.gameId === env.gameId) { st.put(old, `${slot}:avant`); } else if (old) st.put(old, `${slot}:autre`); if (old && old.gameId === env.gameId && (old.schema || 0) < (env.schema || 0)) st.put(old, `${slot}:origine`); st.put(env, slot); };
       tx.oncomplete = () => ok(res); tx.onerror = () => no(tx.error); tx.onabort = () => no(tx.error);
     });
   } catch { return ls.set(`save_${slot}`, env) ? { ok: true, fallback: true } : { error: true }; }
