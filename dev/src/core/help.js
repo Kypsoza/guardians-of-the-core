@@ -35,6 +35,7 @@ export const TOPICS = {
   mission: { who: 'camille', in: 'ville', icon: 'trophy', pages: ['defis'], go: ['open', 'defis'], words: 'recompense objectif' },
   event: { who: 'ines', in: 'ville', icon: 'fete', pages: ['defis'], go: ['open', 'defis'], words: 'canicule froid fete visite evenement' },
   ressources: { who: 'ines', in: 'production', icon: 'pierre', pages: ['build', 'stocks'], go: ['layers', ''], words: 'gisement mine carriere calque sol' },
+  massifs: { who: 'ines', in: 'production', icon: 'pierre', pages: ['build'], go: ['layers', ''], words: 'filon gisement disparu mine massif montagne carriere signe plus deuxieme' },
   usine: { who: 'marcel', in: 'production', icon: 'usine', pages: ['building', 'batiments', 'res'], go: ['open', 'batiments'], words: 'production demande cadence capacite maximum', fact: (S) => ['hf_usine', { a: n1(f(S, 'repas').made), b: n1(f(S, 'repas').demand) }] },
   solde: { who: 'camille', in: 'production', icon: 'echange', pages: ['res', 'stocks'], go: ['res', 'repas'], words: 'stock debit combien de temps reste minute', fact: (S) => { const r = f(S, 'repas'); const d = r.demand - r.made; const s = Math.floor(S.stock.repas); return d > 0.05 ? ['hf_solde', { a: n1(r.made), b: n1(r.demand), s, m: Math.max(1, Math.floor(s / d)) }] : ['hf_solde0', { a: n1(r.made), b: n1(r.demand), s }]; } },
   store: { who: 'camille', in: 'production', icon: 'coffre', pages: ['stocks'], go: ['open', 'stocks'], words: 'surplus plein entrepot place' },

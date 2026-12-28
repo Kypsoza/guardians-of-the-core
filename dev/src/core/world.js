@@ -247,7 +247,7 @@ export function plotError(S, b, c, r, occ = occupancy(S), set = new Set(b.plots 
   if (!field(S.seed, 'champ')[k]) return 'sol:champ'; if (gapOf(b, c, r, 1, 1) >= PLOTS.reach) return 'champ_loin'; if (gapOf(b, c, r, 1, 1) > 0 && !beside(k).some((n) => set.has(n))) return 'champ_seul'; if (gapOf(b, c, r, 1, 1) === 0 && !around(b.c, b.r, wideOf(b), tallOf(b)).some(([x, y]) => x === c && y === r) && !beside(k).some((n) => set.has(n))) return 'champ_seul'; return null;
 }
 /** La parcelle est-elle libre et sur le bon terrain ? Ne vérifie pas l'accès. */
-function groundError(S, type, c, r, occ, [w, h] = areaOf(S, type), ignoreId = 0) {
+export function landError(S, type, c, r, occ, [w, h] = areaOf(S, type), ignoreId = 0) {
   const d = BUILDINGS[type]; const t = terrain(S.seed); const roads = roadCells(S.roads); const wet = d.wet && w === d.size && h !== w; const kind = d.terrain; const full = w === sizeOf(type) || h === sizeOf(type); const hut = type === 'scierie' && full; let good = 0; let dry = 0;
   const soil = d.field ? field(S.seed, d.field) : null; const spare = w * h > 4 ? Math.floor(w * h * 0.6) : 0; // la maison et la cour d'une grande ferme se passent de bonne terre
   for (let y = r; y < r + h; y += 1) for (let x = c; x < c + w; x += 1) {
@@ -267,7 +267,7 @@ function groundError(S, type, c, r, occ, [w, h] = areaOf(S, type), ignoreId = 0)
   return null;
 }
 /** Renvoie null si l'emplacement convient, sinon la raison ('hors', 'eau', 'route', 'occupe', 'chantier', ou 'terrain:xxx'). */
-export const placeError = (S, type, c, r, ignoreId = 0, occ = occupancy(S, ignoreId), box = areaOf(S, type, ignoreId)) => groundError(S, type, c, r, occ, box, ignoreId) || (connection(S, c, r, occ, ...box) ? null : 'acces');
+export const placeError = (S, type, c, r, ignoreId = 0, occ = occupancy(S, ignoreId), box = areaOf(S, type, ignoreId)) => landError(S, type, c, r, occ, box, ignoreId) || (connection(S, c, r, occ, ...box) ? null : 'acces');
 /** Côté de la parcelle à poser : celui du bâtiment déplacé, sinon celui du modèle. */
 export const spanOf = (S, type, id = 0) => areaOf(S, type, id)[0];
 /** Sens dans lequel le modèle tient à cet endroit : celui demandé, sinon le premier qui convient. */
@@ -297,7 +297,7 @@ export function connection(S, c, r, occ = occupancy(S), w = SIZE, h = w) {
 }
 
 /** Distance de chaque case libre à la route la plus proche, calculée d'un seul coup pour toute la carte. */
-function reach(S, occ) {
+export function reach(S, occ) {
   const d = new Int16Array(N * N).fill(-1); const t = terrain(S.seed); let edge = [...network(S.roads)]; for (const k of edge) d[k] = 0;
   while (edge.length) { const next = []; for (const k of edge) { const x = k % N; const y = (k - x) / N; for (const [dx, dy] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) { const nx = x + dx; const ny = y + dy; const nk = key(nx, ny); if (!inside(nx, ny) || d[nk] >= 0 || occ.has(nk) || wild(t[nk]) || inSite(S, nx, ny) || !mine(S, nx, ny)) continue; d[nk] = d[k] + 1; next.push(nk); } } edge = next; }
   return d;
@@ -307,7 +307,7 @@ export function suggest(S, type, c0 = OFF + 11, r0 = OFF + 17, ignoreId = 0, siz
   const occ = occupancy(S, ignoreId); const far = reach(S, occ); const list = []; const t = terrain(S.seed); const d = BUILDINGS[type]; const kind = d.terrain; const rich = soilOf(type); const old = ignoreId && S.buildings.find((x) => x.id === ignoreId); const hut = type === 'scierie' && areaOf(S, type, ignoreId)[0] === d.size; const roads = roadCells(S.roads);
   for (const turn of old && wideOf(old) === tallOf(old) ? [0] : turnsOf(type)) { const box = areaOf(S, type, ignoreId, turn, size); const [w, h] = box;
     for (let r = 0; r < N; r += 1) for (let c = 0; c < N; c += 1) {
-      if (groundError(S, type, c, r, occ, box, ignoreId)) continue; let way = Infinity; for (const [x, y] of around(c, r, w, h)) { const q = far[key(x, y)]; if (q >= 0 && q < way) way = q; } if (way === Infinity) continue;
+      if (landError(S, type, c, r, occ, box, ignoreId)) continue; let way = Infinity; for (const [x, y] of around(c, r, w, h)) { const q = far[key(x, y)]; if (q >= 0 && q < way) way = q; } if (way === Infinity) continue;
       let waste = 0; for (const [x, y] of footprint(c, r, w, h)) { const k = t[key(x, y)]; if (k !== 'herbe' && k !== 'eau' && k !== kind && d.field !== 'champ') waste += 1; } // ne recouvre pas un gisement utile sans raison
       if (hut) waste += (FERTILE.high - woodRich(treesAt(S, c, r, ignoreId, occ, roads))) * 8; else if (d.plots && !old) waste += roomy(S, c, r, w, h, occ, roads); else if (rich) waste += (FERTILE.high - richAt(S.seed, type, c, r, w, h)) * 4;
       list.push([(c - c0) ** 2 + (r - r0) ** 2 + way * 6 + waste * 60 + turn, c, r, turn, box]);
@@ -332,7 +332,7 @@ export function bestPlots(S, b) {
 /** La place existe, mais des bâtiments ferment le passage. Renvoie ceux qu'il faut bouger pour poser ce modèle, ou null si aucune place n'existe. */
 export function walled(S, type) {
   const occ = occupancy(S); const t = terrain(S.seed); const box = areaOf(S, type); const spots = new Map(); const kept = new Set(S.buildings.filter((b) => BUILDINGS[b.type].fixed || BUILDINGS[b.type].monument).map((b) => b.id)); kept.add(RAIL);
-  for (let r = 0; r < N; r += 1) for (let c = 0; c < N; c += 1) if (!groundError(S, type, c, r, occ, box)) for (const [x, y] of around(c, r, ...box)) if (inside(x, y)) spots.set(key(x, y), [c, r]);
+  for (let r = 0; r < N; r += 1) for (let c = 0; c < N; c += 1) if (!landError(S, type, c, r, occ, box)) for (const [x, y] of around(c, r, ...box)) if (inside(x, y)) spots.set(key(x, y), [c, r]);
   if (!spots.size) return null; const roads = network(S.roads); const best = new Map([...roads].map((k) => [k, 0])); const from = new Map(); const queue = [[...roads], []]; // un bâtiment à traverser compte pour 1, le terrain libre pour 0
   for (let n = 0; n < queue.length && n < 12; n += 1) for (const k of queue[n]) { if (best.get(k) !== n) continue;
     if (spots.has(k)) { const ids = new Set(); for (let p = k; p !== undefined; p = from.get(p)) if (occ.has(p) && !roads.has(p)) ids.add(occ.get(p)); const [c, r] = spots.get(k); return { c, r, ids: [...ids] }; }

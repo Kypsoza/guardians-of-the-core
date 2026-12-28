@@ -12,6 +12,7 @@ import { N, AIR, SITE as HOME_SITE, SITE_ROAD, FERTILE, BUILDINGS, STAGES, stage
 import { inSite, stripOf, siteOf, footprint, terrain, field, soilOf, key, inside, placeError, occupancy, around, roadError, railError, railKinds, mine, owns, zoneAt, zoneBox, zoneOpen, riverEdge, riverWide, ZONES, wideOf, tallOf, areaOf, sideOf, network, PLOTS } from '../core/world.js';
 import { access, cellsOf, lotKind, wantOf } from '../core/town.js';
 import { layerCells, trailCells } from '../core/layers.js';
+import { freeLodes, plusSpots, digger, townKey } from '../core/lodes.js';
 import { airOf, awaited } from '../core/economy.js';
 import { SEASONS, seasonOf } from '../core/chapters.js';
 import { Shape, unpack, lights } from './geo.js';
@@ -524,7 +525,7 @@ export function createScene(host, models, hooks = {}) {
   function haulCells() { const d = depotMap(S, ghost.why ? null : { id: -1, type: ghost.type, c: ghost.c, r: ghost.r, w: ghost.w, h: ghost.h }); return S.roads.map((k) => { const v = d.has(k) ? lossAt(d.get(k)) : 0.1; return [k, v <= 0 ? 0x35c46a : v < 0.05 ? 0xffe14d : v < 0.1 ? 0xff9a2c : 0xe5372f]; }); }
   function drawTint() {
     const b = selected && S.buildings.find((x) => x.id === selected); const own = b && BUILDINGS[b.type].poll && layer !== 'air'; const list = ghost && BUILDINGS[ghost.type].store && haulOn(S) ? haulCells() : ghost || pen ? [] : own ? trailCells(S, b) : layer ? layerCells(S, layer) : []; const key2 = list.length ? `${layer}|${list.join('|')}` : ''; if (key2 === tintKey) return; tintKey = key2;
-    if (tintMesh) { scene.remove(tintMesh); tintMesh.geometry.dispose(); tintMesh = null; } if (!list.length) return; const s = new Shape(); const over = !own && ['air', 'maisons', 'routes'].includes(layer); // en ville dense, le sol disparaît sous les bâtiments
+    if (tintMesh) { scene.remove(tintMesh); tintMesh.geometry.dispose(); tintMesh = null; } if (!list.length) return; const s = new Shape(); const over = !own && ['air', 'maisons', 'routes', 'region'].includes(layer); // en ville dense, le sol disparaît sous les bâtiments
     for (const [k, hex] of list) { const x = wx(k % N) + 0.05; const z = wx(Math.floor(k / N)) + 0.05; const w = T - 0.1; s.quad([x, 0.145, z + w], [x + w, 0.145, z + w], [x + w, 0.145, z], [x, 0.145, z], hex); }
     tintMesh = new THREE.Mesh(drape(s.geometry()), over ? overMat : tintMat); tintMesh.renderOrder = over ? 5 : 0; scene.add(tintMesh);
   }
@@ -591,7 +592,7 @@ export function createScene(host, models, hooks = {}) {
         field(S.seed, kind).forEach((v, i) => { const c = i % N; const r = (i - c) / N; if (!v || !mine(S, c, r)) return; const x = (v - FERTILE.low) / (FERTILE.high - FERTILE.low); if (x < 0.5) q.lerpColors(from, mid, x * 2); else q.lerpColors(mid, to, x * 2 - 1); const cx = wx(c); const cz = wx(r); s.quad([cx + m, 0.13, cz + T - m], [cx + T - m, 0.13, cz + T - m], [cx + T - m, 0.13, cz + m], [cx + m, 0.13, cz + m], q.getHex()); });
         zoneMesh = new THREE.Mesh(drape(s.geometry()), airMat); scene.add(zoneMesh); }
     }
-    drawAir(g); drawTint(); sync(true); return ghost?.why ?? null;
+    findPlus(); drawAir(g); drawTint(); sync(true); return ghost?.why ?? null;
   }
   // --- Choix de l'emplacement d'ITER : le tokamak fini en transparence, sa surface et sa route d'accès ---------------
   const ghostMat = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.72 }); let siteGhost = null; let siteTile = null; let siting = null;
@@ -611,16 +612,20 @@ export function createScene(host, models, hooks = {}) {
     }
     planTile = new THREE.Mesh(drape(s.geometry()), tintMat); planTile.renderOrder = 3; scene.add(planTile);
   }
-  /** Un point par gisement : la case libre la plus proche de son milieu. Recalculé quand la carte ou la ville change. */
+  /** Un rocher et un nom par filon encore vierge. Recalculé quand la carte ou la ville change, jamais pendant un simple mouvement. */
   let lodes = []; let lodeKey = '';
-  function findLodes() {
-    const id = `${S.seed}|${S.zones.length}|${S.buildings.length}|${S.roads.length}|${S.land || ''}`; if (id === lodeKey) return; lodeKey = id; lodes = []; const t = terrain(S.seed); const occ = occupancy(S); const roads = new Set(S.roads); const seen = new Set();
-    for (let i = 0; i < t.length; i += 1) {
-      if (seen.has(i) || /herbe|eau|champ|roc/.test(t[i])) continue; const q = [i]; seen.add(i); const open = []; const near = (c, r) => mine(S, c, r) || zoneOpen(S, zoneAt(c, r));
-      for (let j = 0; j < q.length; j += 1) { const c = q[j] % N; const r = (q[j] - c) / N; if (near(c, r) && !occ.has(q[j]) && !roads.has(q[j])) open.push([c, r]); for (const [x, y] of [[c + 1, r], [c - 1, r], [c, r + 1], [c, r - 1]]) { const k = key(x, y); if (inside(x, y) && !seen.has(k) && t[k] === t[i]) { seen.add(k); q.push(k); } } }
-      if (open.length < 4) continue; const mc = open.reduce((n, [c]) => n + c, 0) / open.length; const mr = open.reduce((n, [, r]) => n + r, 0) / open.length; const [c, r] = open.sort((a, b) => (a[0] - mc) ** 2 + (a[1] - mr) ** 2 - (b[0] - mc) ** 2 - (b[1] - mr) ** 2)[0]; lodes.push({ kind: t[i], id: `g${key(c, r)}`, own: mine(S, c, r), x: wx(c) + T / 2, z: wx(r) + T / 2 });
-    }
+  function findLodes() { const id = `${townKey(S)}|${S.flags?.vide ? 1 : 0}`; if (id === lodeKey) return; lodeKey = id; lodes = freeLodes(S).map((l) => ({ ...l, id: `g${l.id}`, x: wx(l.c) + T / 2, z: wx(l.r) + T / 2 })); }
+  // Pendant la pose d'une mine : un « + » et sa parcelle sur chaque filon de sa matière qui a vraiment une place, la raison sur les autres.
+  let plus = []; let plusKey = ''; let plusMesh = null; const plusMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6, depthWrite: false });
+  function findPlus() {
+    const g = ghost && digger(ghost.type) ? ghost : null; const id = g ? [townKey(S), g.type, g.id || 0, g.size || 0, g.hand ? g.turn : ''].join('|') : ''; if (id === plusKey) return; plusKey = id; plus = g ? plusSpots(S, g.type, { id: g.id || 0, size: g.size || 0, turn: g.hand ? g.turn : null }) : [];
+    if (plusMesh) { scene.remove(plusMesh); plusMesh.geometry.dispose(); plusMesh = null; } if (!plus.length) return; const s = new Shape(); const e = 0.14;
+    for (const { spot } of plus) if (spot) { const [x0, z0, x1, z1] = [wx(spot.c) + 0.1, wx(spot.r) + 0.1, wx(spot.c + spot.w) - 0.1, wx(spot.r + spot.h) - 0.1]; for (const [a, b, c, d] of [[x0, z0, x1, z0 + e], [x0, z1 - e, x1, z1], [x0, z0, x0 + e, z1], [x1 - e, z0, x1, z1]]) s.quad([a, 0.17, d], [c, 0.17, d], [c, 0.17, b], [a, 0.17, b], 0xffffff); }
+    plusMesh = new THREE.Mesh(drape(s.geometry()), plusMat); plusMesh.renderOrder = 4; scene.add(plusMesh);
   }
+  const taken = (s) => ghost && ghost.c < s.c + s.w && s.c < ghost.c + ghost.w && ghost.r < s.r + s.h && s.r < ghost.r + ghost.h; const heartOf = ({ spot: s, c, r }) => (s ? [wx(s.c) + s.w, wx(s.r) + s.h] : [wx(c) + T / 2, wx(r) + T / 2]);
+  /** Le « + » sous le doigt, sur une surface d'au moins 44 pixels. */
+  function plusAt(px, py) { let best = null; let near = 26; for (const p of plus) { if (!p.spot || taken(p.spot)) continue; const [x, z] = heartOf(p); screen.set(x, 1.6 + lift(x, z), z).project(camera); const d = Math.hypot((screen.x * 0.5 + 0.5) * size.w - px, (0.5 - screen.y * 0.5) * size.h - 22 - py); if (d < near) { near = d; best = p; } } return best; }
   const pool = []; const tags = new Map();
   function tag(id, cls, html) { let t = tags.get(id); if (!t) { const el = document.createElement('div'); labels.appendChild(el); t = { el, cls: '', html: '' }; tags.set(id, t); } if (t.cls !== cls) { t.el.className = `tag ${cls}`; t.cls = cls; } if (t.html !== html) { t.el.innerHTML = html; t.html = html; } t.on = true; return t; }
   const screen = new THREE.Vector3();
@@ -632,6 +637,7 @@ export function createScene(host, models, hooks = {}) {
     if (!ghost && hooks.tagOf) for (const b of S.buildings) { const h = hooks.tagOf(b); if (h) { const [x, z] = center(b); const t = tag(b.id, h.cls, h.html); place(t.el, x, BUILDINGS[b.type].monument ? 5.2 : wideOf(b) > 2 ? 4.2 : wideOf(b) < 2 ? 2.1 : 2.9, z); } }
     const bx = (bounds[0] + bounds[2]) / 2; const bz = (bounds[1] + bounds[3]) / 2; if (!ghost && !lay && hooks.zoneTag) for (let z = 0; z < ZONES; z += 1) if (zoneOpen(S, z)) { const h = hooks.zoneTag(z); if (!h) break; const [c, r] = zoneBox(z); const t = tag(`z${z}`, h.cls, h.html); const k = 0.76; /* étiquette rapprochée de la ville, pour rester à l'écran */ place(t.el, bx + (wx(c + ZONE / 2) - bx) * k, 1, bz + (wx(r + ZONE / 2) - bz) * k); }
     if (!ghost && !lay && (!layer || layer === 'mines') && hooks.lodeTag) for (const l of lodes) { const h = hooks.lodeTag(l.kind, l.own); if (h) place(tag(l.id, h.cls, h.html).el, l.x, 2.9, l.z); }
+    if (hooks.plusTag) for (const p of plus) { if (p.spot && taken(p.spot)) continue; const h = hooks.plusTag(p, cam.d > 74); if (!h) continue; const [x, z] = heartOf(p); place(tag(`+${p.id}`, h.cls, h.html).el, x, 1.6, z); }
     const land = !siting && !S.land && hooks.iterTag?.(!!(ghost || lay)); if (land) place(tag('iter', land.cls, land.html).el, siteAt[0], ghost || lay ? 1.5 : 2.6, siteAt[1]);
     const wait = !ghost && !lay && hooks.lotTag?.(); if (wait) { const t = tag('lots', 'lots', wait.html); place(t.el, wx(wait.c) + T, 1.2, wx(wait.r) + T); }
     for (const [id, t] of tags) if (!t.on) { t.el.remove(); tags.delete(id); }
@@ -670,9 +676,9 @@ export function createScene(host, models, hooks = {}) {
     if (sig) for (const b of S.buildings) { const o = entities.get(b.id); if (!o) pop(b.id, 'new'); else if (o.look !== lookKey(b)) pop(b.id); }
     sig = s; for (const [id, e] of [...entities]) if (e.id && !S.buildings.some((b) => b.id === id)) entities.delete(id);
     for (const b of S.buildings) { const [x, z] = center(b); entities.set(b.id, { id: b.id, x, z, look: lookKey(b), off: entities.get(b.id)?.off, lift: liftOf(b), list: ghost?.id === b.id ? [] : full(b), scale: entities.get(b.id)?.scale }); }
-    drawDecor(); layout(); drawAccess(); drawLots(); drawTint(); drawPlans();
+    findPlus(); drawDecor(); layout(); drawAccess(); drawLots(); drawTint(); drawPlans();
   }
-  function setState(next) { S = next; setSite(null); planKey = ''; sig = ''; roadKey = ''; trackKey = ''; siteKey = ''; entities.clear(); trips.length = 0; people.length = 0; boat.dir = 0; boat.rest = 6; boat.x = null; farKey = '-'; ghost = null; pen = false; lay = false; tile.visible = false; selected = 0; roadSet = new Set(S.roads); landKey = ''; sync(true); sig ||= '-'; drawNo(); }
+  function setState(next) { S = next; lodeKey = ''; setSite(null); planKey = ''; sig = ''; roadKey = ''; trackKey = ''; siteKey = ''; entities.clear(); trips.length = 0; people.length = 0; boat.dir = 0; boat.rest = 6; boat.x = null; farKey = '-'; ghost = null; pen = false; lay = false; tile.visible = false; selected = 0; roadSet = new Set(S.roads); landKey = ''; sync(true); sig ||= '-'; drawNo(); }
 
   // --- Caméra -----------------------------------------------------------------------------------------
   const cam = { x: 0, z: 9, d: 50, yaw: Math.PI / 4, tx: 0, tz: 9, td: 50, tyaw: Math.PI / 4, vx: 0, vz: 0, ox: 0, oy: 0, tox: 0, toy: 0, tilt: 0 }; const size = { w: 1, h: 1 }; const LIM = { min: 20, max: 175 };
@@ -716,7 +722,7 @@ export function createScene(host, models, hooks = {}) {
     while (x !== c || y !== r) { if (Math.abs(c - x) >= Math.abs(r - y)) x += Math.sign(c - x); else y += Math.sign(r - y); cells.push([x, y]); }
     drag.stroke = [c, r]; if (cells.length) hooks.onRoad?.(cells, first);
   }
-  const up = (e) => { if (!drag.pts.delete(e.pointerId)) return; if (drag.pts.size) { const [p] = drag.pts.values(); drag.last = ground(p.x, p.y); return; } drag.on = false; if (performance.now() - drag.t > 90) { cam.vx = 0; cam.vz = 0; } const drew = drag.stroke; drag.stroke = null; if (pen && !drag.multi) { if (drag.moved < 8 && e.type === 'pointerup') hooks.onRoad?.([cellAt(e.clientX, e.clientY, 0)], true, true); else if (drew) hooks.onRoad?.([], false, true); return; } if (drag.moved < 8 && !drag.multi && e.type === 'pointerup') { cam.vx = 0; cam.vz = 0; if (siting) { const [c, r] = cellAt(e.clientX, e.clientY, 0); hooks.onSite?.(c - 3, r - 3); } else if (ghost) { const [c, r] = cellAt(e.clientX, e.clientY, 0); aside(c, r); } else hooks.onTap?.(pick(e.clientX, e.clientY)); } };
+  const up = (e) => { if (!drag.pts.delete(e.pointerId)) return; if (drag.pts.size) { const [p] = drag.pts.values(); drag.last = ground(p.x, p.y); return; } drag.on = false; if (performance.now() - drag.t > 90) { cam.vx = 0; cam.vz = 0; } const drew = drag.stroke; drag.stroke = null; if (pen && !drag.multi) { if (drag.moved < 8 && e.type === 'pointerup') hooks.onRoad?.([cellAt(e.clientX, e.clientY, 0)], true, true); else if (drew) hooks.onRoad?.([], false, true); return; } if (drag.moved < 8 && !drag.multi && e.type === 'pointerup') { cam.vx = 0; cam.vz = 0; if (siting) { const [c, r] = cellAt(e.clientX, e.clientY, 0); hooks.onSite?.(c - 3, r - 3); } else if (ghost) { const p = plusAt(e.clientX, e.clientY); if (p) { hooks.onPlus?.(p.spot); return; } const [c, r] = cellAt(e.clientX, e.clientY, 0); aside(c, r); } else hooks.onTap?.(pick(e.clientX, e.clientY)); } };
   el.addEventListener('pointerup', up); el.addEventListener('touchend', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false }); /* sinon le téléphone rejoue un clic sur le bouton arrivé sous le doigt */ el.addEventListener('pointercancel', up);
   el.addEventListener('wheel', (e) => { e.preventDefault(); cam.td = Math.max(LIM.min, Math.min(LIM.max, cam.td * Math.exp(e.deltaY * 0.0011))); }, { passive: false });
   let lost = false; el.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; }); el.addEventListener('webglcontextrestored', () => { lost = false; gl.shadowMap.needsUpdate = true; });
@@ -745,7 +751,7 @@ export function createScene(host, models, hooks = {}) {
   return { gl, trips: () => trips,
     /** auto : s'adapte à la vitesse mesurée ; belle : netteté maximale ; fluide : plus légère, sans fumée. */
     setQuality(mode) { quality.auto = mode === 'auto'; quality.i = mode === 'fluide' ? quality.steps.length - 1 : 0; quality.low = mode === 'fluide'; quality.bad = quality.good = quality.ups = 0; resize(); }, measure,
-    setState, setSite, drawPlans, stray, sync, frame, setGhost, setPen, setRoadPick, drawLots, float, pop, quality, resize, cam, ground,
+    get plus() { return plus; }, setState, setSite, drawPlans, stray, sync, frame, setGhost, setPen, setRoadPick, drawLots, float, pop, quality, resize, cam, ground,
     get ghost() { return ghost; },
     select(id) { selected = id || 0; if (id) pop(id); drawTint(); },
     /** Calque affiché ('' : aucun). À rappeler quand la ville change : rien n'est refait si rien n'a bougé. */
@@ -755,6 +761,7 @@ export function createScene(host, models, hooks = {}) {
     shows(why) { upgrades.update(S); const l = upgrades.holders(S, why); if (!l.length) return null; return l.map((b) => { const [x, z] = center(b); return [Math.hypot(x - cam.tx, z - cam.tz), b]; }).sort((a, b) => a[0] - b[0])[0][1]; }, upgrades,
     lookAt(b, d) { const [x, z] = center(b); this.look(x, z, d ?? Math.min(cam.td, 40)); },
     lookZone(z, d = 60) { const [c, r] = zoneBox(z); this.look(wx(c + ZONE / 2), wx(r + ZONE / 2), d); }, overview() { this.look((bounds[0] + bounds[2]) / 2, (bounds[1] + bounds[3]) / 2, size.w < size.h ? 168 : 112); },
+    lookCell(c, r, d) { this.look(wx(c), wx(r), d); },
     lookSite(d = 40) { this.look(siteAt[0], siteAt[1], d); },
     /** Glisse d'un pas à l'écran : `dx` vers la droite, `dy` vers le bas. */
     slide(dx, dy) { const b = el.getBoundingClientRect(); const x = b.left + b.width / 2; const y = b.top + b.height / 2; const p = ground(x, y); const q = ground(x + dx * 90, y + dy * 90); cam.tx += q[0] - p[0]; cam.tz += q[1] - p[1]; cam.vx = 0; cam.vz = 0; },

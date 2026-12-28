@@ -27,7 +27,9 @@ export const touched = (S, b) => { const m = trailOf(S, b).map(Math.abs); return
 /** Cases colorées d'un calque : [[case, couleur]]. */
 export function layerCells(S, id) {
   const out = [];
-  if (id === 'air') airOf(S).forEach((a, k) => { if (a >= AIR.seen) out.push([k, smog(a)]); });
+  if (id === 'region') { // ce que le passage à la nouvelle région a changé : l'ancienne place des mines, la nouvelle, et les routes offertes
+    const g = S.region || {}; for (const m of g.moved || []) { const b = S.buildings.find((x) => x.id === m.id); if (!b) continue; const [w, h] = [wideOf(b), tallOf(b)]; for (const [c, r] of footprint(m.from[0], m.from[1], w, h)) out.push([key(c, r), TONE.warn]); for (const k of cellsOfB(b)) out.push([k, TONE.good]); } const on = new Set(S.roads); for (const k of g.roads || []) if (on.has(k)) out.push([k, TONE.road]);
+  } else if (id === 'air') airOf(S).forEach((a, k) => { if (a >= AIR.seen) out.push([k, smog(a)]); });
   else if (id === 'champ' || id === 'nappe') { const occ = occupancy(S); const roads = new Set(S.roads); field(S.seed, id).forEach((v, k) => { const c = k % N; if (v && mine(S, c, (k - c) / N) && !occ.has(k) && !roads.has(k)) out.push([k, soil(v)]); }); } else if (id === 'mines') for (const [k, o] of oresOf(S)) out.push([k, ORES[o]]);
   else if (id === 'maisons') { const m = airOf(S); for (const b of S.buildings) if (b.type === 'residence') { const st = homeState(S, b, m); for (const k of cellsOfB(b)) out.push([k, TONE[st]]); } } else if (id === 'routes') {
     const net = network(S.roads); const kinds = kindsOf(S); for (const k of S.roads) out.push([k, net.has(k) ? { avenue: TONE.avenue, pedestrian: TONE.walk }[kinds[k]] || TONE.road : TONE.bad]); for (const b of S.buildings) if (b.far) for (const k of cellsOfB(b)) out.push([k, TONE.bad]); for (const k of access(S).far) out.push([k, TONE.warn]);
