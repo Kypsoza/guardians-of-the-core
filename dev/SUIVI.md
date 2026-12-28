@@ -5,10 +5,10 @@
 | ID | Sujet | État | Fichiers | Test, résultat et preuve |
 |---|---|---|---|---|
 | A01 | Fondations | Vérifié | ten.js, save.js, main.js | tests/lot-a : 13 parties 0.8.8 (9 de référence, 4 cas rares) ouvertes, exportées et rouvertes deux fois à l'identique. Copie « origine » gardée, version future refusée sans rien écraser. |
-| A02 | Historique | En cours | save.js | Territoire manuel et directeur au niveau supérieur à 5 poursuivis à l'identique (tests/lot-a). La conversion volontaire vient avec le lot E. |
+| A02 | Historique | Vérifié | core/save.js, core/fret.js, ui/fret.js | Territoire manuel et directeur au niveau supérieur à 5 poursuivis à l'identique (tests/lot-a) ; conversion volontaire aux lignes de fret, sans perte, avec retour possible (tests/lot-e) |
 | A03 | Catalogue | Vérifié | data.js | tests/lot-a compare les identifiants de reference/inventaire-088.json : aucun ne manque. Le défi « zones » sera adapté au lot C. |
 | A04 | Simulation | Vérifié | economy.js | tests/lot-a : mêmes gestes, pas affichés par 1, 3 ou 12, état final identique au bit près. |
-| A05 | Expérience | En cours | economy.js, main.js | Absence de 8 h testée. Modes, langues, cloche et hors ligne seront repris en recette finale (H). |
+| A05 | Expérience | Vérifié | core/economy.js, main.js | Absence de 8 h testée et calculée par tranches ; partie ouverte sans réseau dans un navigateur, serveur coupé ; textes FR et EN contrôlés par tests/lot-h ; pause, modes, cloche et aide repris par la série complète |
 | B01 | Réseau | Vérifié | roads.js, commands.js | tests/lot-b |
 | B02 | Avenue | Vérifié | roads.js, commands.js | tests/lot-b : routes, emprises, entrées, occupation, habitants et emplois identiques à temps gelé. |
 | B03 | Sélection | Vérifié | roads.js, main.js | tests/lot-b et essai dans le jeu (toucher, aperçu, confirmer, annuler). |
@@ -50,7 +50,46 @@
 | G05 | Océans | Vérifié | core/grand.js, view/grands.js | Chantier naval, 6 plateformes au choix, ville flottante, abysses ; commandes payées à la ville |
 | G06 | Déserts | Vérifié | core/grand.js, view/grands.js | Dessalement, aqueduc (4 ou 6 vallées, utiles dès le premier tronçon), mer intérieure et partage de l'eau, métropoles |
 | G07 | Énergie | Vérifié | core/grand.js, ui/grand.js | Puissance jamais promise deux fois, liaison qui en libère une part, anneau, centrale orbitale commune ; essais en attente sans courant |
-| H01 | Accessibilité | À faire | — | — |
-| H02 | Performances | À faire | — | — |
-| H03 | Distribution | À faire | — | — |
-| H04 | Recette | À faire | — | — |
+| H01 | Accessibilité | Vérifié | css/game.css, ui/ | Écrans vus en portrait 390x844, paysage 844x390 et ordinateur 1366x800, en français et en anglais, sans erreur. Carte du monde fixe en paysage. Choix du terrain puis didacticiel vus sur une partie neuve. Navigateur émulé seulement : pas essayé sur un vrai téléphone |
+| H02 | Performances | Vérifié | core/economy.js, main.js | Mesures dans le bilan ci-dessous. À ville égale, aussi rapide que la 0.8.8. Retour d'absence avec une barre, plus aucun gel |
+| H03 | Distribution | Vérifié | sw.js, tests/lot-h.test.mjs | 163 fichiers gardés, chaque module contrôlé par le test ; jeu rouvert avec le serveur coupé ; trois emplacements séparés ; partie précédente relue ; rien n'est publié |
+| H04 | Recette | En cours | tools/bot.mjs, tests/ | Série complète et parcours automatisés faits, bilan ci-dessous. Reste la revue humaine, sur un vrai téléphone |
+
+## Bilan du lot H (version 0.9.0)
+
+### Numéro de version
+La version livrée s'appelle 0.9.0, à la demande de l'auteur. Le 1.0 est gardé pour la vraie sortie.
+
+### Mesures, même machine, mêmes parties (0.8.8 puis 0.9.0)
+
+| Partie | Un pas de simulation | Absence de 8 h | Taille de la sauvegarde | Mémoire dans le navigateur | Lots dessinés |
+|---|---|---|---|---|---|
+| Territoire manuel, 153 bâtiments | 6,30 ms, 6,32 ms | 4,6 s, 4,6 s | 42 Ko, 44 Ko | 11,2 Mo, 12,3 Mo | 141, 141 |
+| Directeurs, 153 bâtiments | 4,04 ms, 3,92 ms | 2,8 s, 2,9 s | 35 Ko, 37 Ko | non mesurée | non mesurés |
+| Démontage, 242 bâtiments | 6,74 ms, 6,88 ms | 4,7 s, 4,9 s | 51 Ko, 53 Ko | 12,5 Mo, 13,7 Mo | 202, 202 |
+
+Une très grande ville de carte ouverte (448 bâtiments, programmes en cours) demande 13 ms par pas, 99 Ko de sauvegarde et 217 lots dessinés. Ouvrir une partie prend 300 à 370 ms au lieu de 275 à 295 ms.
+
+### Parcours du joueur automatique, carte ouverte, mode normal
+
+| Graine | Module | Tokamak | Terrain rendu | Fin du parcours |
+|---|---|---|---|---|
+| 7 | 3,2 h | 9,3 h | 12,0 h | sept centrales, base lunaire autonome, second lanceur |
+| 11 | 3,4 h | 9,5 h | 12,2 h | cinq centrales, base lunaire autonome, second lanceur |
+| 23 | 4,4 h | 9,3 h | 11,9 h | six centrales, base lunaire autonome, second lanceur |
+
+La 0.8.8 demandait 10 à 13 h pour le tokamak : la carte ouverte est donc un peu plus rapide. Aucun prix n'a été changé pour cela.
+
+Deux vrais blocages trouvés par ces parcours, corrigés et couverts par un test :
+- la dernière fraction d'une pièce restait chez le partenaire et l'étape s'arrêtait à 15,19 sur 16 ;
+- après ITER, la Russie ne fabriquait plus de supraconducteurs, donc les liaisons, le relais et les abysses ne pouvaient pas finir.
+
+### Tests
+Série complète de la version livrée : 348 tests, 348 réussis, en 3 min 40.
+
+### Écarts et réserves
+- Revue humaine à faire. Aucun essai sur un vrai téléphone : toutes les mesures viennent d'un navigateur sans carte graphique.
+- Le joueur automatique s'est arrêté pendant le chantier orbital. Mars, l'ascenseur et la centrale orbitale sont couverts par tests/lot-g, pas par une partie jouée d'un bout à l'autre.
+- La durée des grands programmes reste un réglage de départ, à ajuster après des essais.
+- `tests/cloud.test.mjs` a besoin du fichier du serveur, absent de l'archive fournie. Il fonctionne dans le dépôt.
+- Rien n'a été publié : le jeu en ligne reste la 0.8.8.

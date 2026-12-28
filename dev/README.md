@@ -158,3 +158,10 @@ Quartiers (0.7.3) : le joueur trace un rectangle avec `drawDistrict()` (`town.js
 **0.8.7, chaque zone garde son type.** Une maison naît du type de sa zone et ne change plus jamais seule : le recul d'un type quand un bien manquait est supprimé (`people` dans `economy.js`), `act` vaut toujours `lvl`. Une rue sépare deux quartiers (`quarterAt`) : changer l'un ne touche plus l'autre. La fiche d'une zone porte le nom de ses habitants.
 
 **0.8.8, un dessin par métier.** `view/own.js` (mines, usines) et `view/own2.js` (usines des pays, trophées, souvenirs) donnent à chaque type son propre bâtiment, avec les petites pièces communes de `view/kit.js`. `OWN` dit la largeur du dessin (`at`) : un bâtiment posé plus petit autrefois garde ses cases, son dessin est réduit. Un seul modèle par type, étiré en hauteur avec le niveau (`v`), pour ne pas ajouter de lots à dessiner. `tests/looks.test.mjs` refuse un type sans pièce à lui, un dessin qui déborde ou une pièce absente : tout nouveau bâtiment doit donc avoir son dessin.
+
+**0.9.0, le GDD R3.** Le cahier des charges est `GDD-Guardians-1.0-R3.md`, la recette et les mesures sont dans `SUIVI.md`. Une partie neuve s'ouvre sur la carte entière (`core/ten.js`, `openMap`) ; les parties d'avant gardent leur carte et leurs règles.
+- Terrain et ville : `relief.js`, `site.js`, `forest.js`, `depots.js`, `roads.js`, `goods.js`, `civil.js`, `dense.js` dans `core/`, `streets.js`, `relief.js`, `own3.js` dans `view/`.
+- Monde : `fret.js` (lignes, manifestes, sites partenaires), `pacts.js` (centrales sous contrat), `horizon.js` (jalons et préparation).
+- Après ITER : `grand.js` et `moon.js`, avec `view/grands.js`, `view/sites.js` et `view/launch.js`. `owed` dit ce que les programmes attendent d'un site partenaire.
+- `compute` garde en mémoire, le temps d'un calcul, les valeurs d'un bâtiment qui ne changent pas (`memo`). `catching` calcule une absence par tranches.
+- `sw.js` : `tests/lot-h.test.mjs` refuse un module chargé par le jeu et absent de la copie locale. Changer le numéro de `CACHE` à chaque version.
