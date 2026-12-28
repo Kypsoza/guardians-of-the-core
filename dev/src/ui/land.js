@@ -8,6 +8,7 @@ import { HAUL, haulOf, haulView, haulGain, haulOn, hauls, lossAt, depotMap } fro
 import { ROADS } from '../core/roads.js';
 import { LINES } from '../core/transit.js';
 import { t, num } from '../core/i18n.js';
+import { fold } from './flows.js';
 import { ic } from './icons.js';
 import { btn, fmtTime, whyText, iconOf } from './panels.js';
 import { techNeed, laterText } from './after.js';
@@ -44,13 +45,14 @@ export function groveBox(S, b) {
 }
 /** Distance d'un atelier à son dépôt. */
 export function haulBox(S, b) {
-  if (!haulOn(S) || !hauls(b) || b.far) return ''; const d = haulOf(S, b); const v = lossAt(d); if (!v) return `<p class="lockt good">${ic('entrepot')}${t('hl_ok', { n: num(d) })}</p>`;
-  return `<div class="why warn"><p>${d == null ? t('hl_none', { n: num(HAUL.max) }) : t('hl_far', { n: num(d), p: pct(v) })}</p>${btn('build', t('entrepot'), { v: 'entrepot', cls: 'soft small', icon: 'entrepot' })}</div>`;
+  if (!haulOn(S) || !hauls(b) || b.far) return ''; const d = haulOf(S, b); const v = lossAt(d); if (!v) return `<p class="lockt good">${ic('stock')}${t('hl_ok', { n: num(d) })}</p>`;
+  return `<div class="why warn"><p>${d == null ? t('hl_none', { n: num(HAUL.max) }) : t('hl_far', { n: num(d), p: pct(v) })}</p>${btn('build', t('entrepot'), { v: 'entrepot', cls: 'soft small', icon: 'stock' })}</div>`;
 }
 /** Diagnostic d'une ancienne ville, avant d'activer les distances. */
 export function haulPage(S) {
-  if (S.land || !S.trade && !haulOn(S)) { /* anciennes parties comprises */ } const v = haulView(S); const on = haulOn(S); if (!v.all) return ''; const old = !on;
-  return `<div class="box"><b class="ih">${ic('entrepot')}<span>${t('hl_t')}</span></b><p>${t(old ? 'hl_old' : 'hl_d', { a: num(HAUL.free), b: num(HAUL.max) })}</p><p>${v.slow.length ? t(v.slow.length > 1 ? 'hl_slow' : 'hl_slow1', { n: num(v.slow.length), m: num(v.all), p: pct(v.mean) }) : t('hl_all')}</p>${v.slow.length ? `<ul class="rows">${v.slow.slice(0, 5).map((x) => `<li data-a="see" data-v="${x.b.id}" tabindex="0" role="button">${ic(iconOf(x.b))}<span>${t(x.b.type)}</span><small>${x.d == null ? t('hl_noroad') : t('hl_cells', { n: num(x.d) })}</small><b class="neg">−${pct(x.v)} %</b></li>`).join('')}</ul>` : ''}${old ? btn('distances', t('hl_on'), { v: '1', cls: 'main wide', icon: 'check' }) : S.flags.distances ? btn('distances', t('hl_off'), { v: '', cls: 'soft wide' }) : ''}</div>`;
+  if (S.land) return ''; const v = haulView(S); const on = haulOn(S); if (!v.all) return ''; const old = !on;
+  const body = `<p>${t(old ? 'hl_old' : 'hl_d', { a: num(HAUL.free), b: num(HAUL.max) })}</p><p>${v.slow.length ? t(`${old ? 'hl_slow' : 'hl_now'}${v.slow.length > 1 ? '' : 1}`, { n: num(v.slow.length), m: num(v.all), p: pct(v.mean) }) : t('hl_all')}</p>${v.slow.length ? `<ul class="rows hauls">${v.slow.slice(0, 5).map((x) => `<li data-a="see" data-v="${x.b.id}" tabindex="0" role="button">${ic(iconOf(x.b))}<span>${t(x.b.type)}<small>${x.d == null ? t('hl_noroad') : t('hl_cells', { n: num(x.d) })}</small></span><b class="neg">−${pct(x.v)} %</b></li>`).join('')}</ul>` : ''}${old ? btn('distances', t('hl_on'), { v: '1', cls: 'main wide', icon: 'check' }) : S.flags.distances ? btn('distances', t('hl_off'), { v: '', cls: 'soft wide' }) : ''}`;
+  return old || !v.slow.length ? `<div class="box"><b class="ih">${ic('stock')}<span>${t('hl_t')}</span></b>${body}</div>` : fold('haul', `${ic('stock')}<span>${t('hl_t')}</span><em>${t('hl_nb', { n: num(v.slow.length) })}</em>`, body);
 }
 /** Pendant la pose : ce que ce lieu change pour les distances. */
 export function haulHint(S, p) {

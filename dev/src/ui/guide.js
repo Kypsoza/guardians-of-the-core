@@ -11,7 +11,13 @@ import { ic } from './icons.js';
 import { FACES } from './faces.js';
 import { TOPICS, TOPIC_IDS, bodyOf } from '../core/help.js';
 import { openMap } from '../core/ten.js';
-import { kindOpen } from '../core/town.js';
+import { kindOpen, jobless } from '../core/town.js';
+import { civilOn } from '../core/civil.js';
+import { living } from '../core/forest.js';
+import { haulOn } from '../core/depots.js';
+import { machineOn } from '../core/shots.js';
+import { staffLeft } from '../core/crews.js';
+import { nationsOpen } from '../core/nations.js';
 import { hands } from './hands.js';
 
 const q = (s) => document.querySelector(s);
@@ -19,7 +25,7 @@ const q = (s) => document.querySelector(s);
 export const introPage = () => `<div class="ihead"><div class="face">${FACES.camille}</div><h2>${t('im_t')}</h2></div><p>${t('im_1')}</p><ul class="imore"><li>${ic('home')}<span><b>${t('im_2')}</b>${t('im_2d')}</span></li><li>${ic('horloge')}<span><b>${t('im_3')}</b>${t('im_3d')}</span></li></ul><button type="button" class="btn main wide" data-a="intro" data-v="guide">${t('im_go')}</button><button type="button" class="btn soft wide" data-a="intro" data-v="libre">${t('im_free')}</button>`;
 
 /** Leçons qui se présentent seules, à la première occasion. Le texte et le personnage viennent de core/help.js ; le moment est décidé plus bas. */
-export const LESSON_IDS = TOPIC_IDS.filter((k) => !['solde', 'reserve', 'fretligne'].includes(k));
+export const LESSON_IDS = TOPIC_IDS.filter((k) => !['solde', 'reserve', 'fretligne', 'besoins', 'accords'].includes(k));
 
 export function createGuide({ get, box, tour }) {
   const S = () => get().S; const ui = () => get().ui; const has = (type) => S().buildings.some((b) => b.type === type && !b.far);
@@ -36,6 +42,9 @@ export function createGuide({ get, box, tour }) {
     ...Object.fromEntries(SERVICE_KEYS.map((k) => [k, { when: () => { const v = S().flow.serv[k]; return free() && !(S().relief > 0) && v.need > v.cap * 0.85 && !S().buildings.some((b) => BUILDINGS[b.type].serv?.[k]); }, spot: () => q('#serv') }])),
     fumee: { when: () => free() && S().buildings.some((b) => !b.far && BUILDINGS[b.type].poll > 0) }, air: { when: () => free() && alerts(S()).some((a) => a.id === 'air') }, net: { when: () => free() && S().flow.net < -1, spot: () => q('#stats') }, vente: { when: () => free() && S().stage >= 3 }, store: { when: () => free() && fullOf(S()).length > 0 },
     carte: { when: () => (openMap(S()) ? !!ui().road && !ui().road.lots && !ui().road.field && ui().road.mode === 'move' && S().stage >= 1 : free() && S().stage >= 4) }, mission: { when: () => free() && Object.values(S().mis || {}).includes(1) }, pays: { when: () => free() && S().stage >= 5 }, event: { when: () => free() && !!S().event && S().time < S().event.at },
+emplois: { when: () => free() && !S().land && jobless(S()) > 0 && S().stage >= 1 }, immeubles: { when: () => free() && !!S().rise }, confort: { when: () => panel('lots') && civilOn(S()) }, voies: { when: () => !!ui().road && !ui().road.lots && !ui().road.field && !ui().road.line && S().stage >= 2 },
+    foret: { when: () => panel('building') && living(S()) && S().buildings.find((b) => b.id === ui().panel.id)?.trees != null }, distance: { when: () => panel('manage') && ui().page === 'stocks' && haulOn(S()) },
+    essais: { when: () => panel('site') && ui().site === 'iter' && machineOn(S()) }, demonter: { when: () => panel('site') && ui().site === 'iter' && !!S().iter && !machineOn(S()) }, reconvertir: { when: () => panel('site') && ui().site === 'iter' && staffLeft(S()) > 0 }, centrales: { when: () => panel('site') && ui().site === 'projets' && nationsOpen(S()) }, entreprises: { when: () => panel('site') && ui().site === 'starts' }, programmes: { when: () => panel('site') && ui().site === 'grands' }, lunaire: { when: () => panel('grand') && ui().panel.id === 'lune' },
     bonheur: { when: () => free() && !S().land && moodOn(S()), spot: () => q('#folk') }, conseil: { when: () => free() && !S().land && lawsOpen(S()) }, arbre: { when: () => panel('research'), spot: () => q('.tree') },
     transport: { when: () => free() && !S().land && S().stage >= 3 && S().time > 600 }, ligne: { when: () => panel('manage') && ui().page === 'transports' && S().stage >= 5 }, voisins: { when: () => panel('manage') && ui().page === 'voisins' }, directeur: { when: () => panel('manage') && ui().page === 'equipe' && S().stage >= 4 },
     prix: { when: () => panel('manage') && ui().page === 'commerce' && tradeOpen(S()) }, contrat: { when: () => free() && !S().land && S().stage >= 2 && tradeOpen(S()) && !S().deals?.run },
@@ -52,7 +61,7 @@ export function createGuide({ get, box, tour }) {
     get on() { return html !== '' && !(tour.on && tour.idle); },
     /** Bulle de la leçon : à rafraîchir après chaque action et deux fois par seconde. */
     draw() {
-      const k = current(); const h = tour.html() || (k ? `<div class="face">${FACES[TOPICS[k].who]}</div><div class="say"><b>${t(`lt_${k}`)}</b><p>${hands(t(bodyOf(S(), k)))}</p><button type="button" class="btn main small" data-a="guide-ok">${t('ok')}</button></div>` : '');
+      const k = current(); const h = tour.html() || (k ? `<div class="face">${FACES[TOPICS[k].who]}</div><div class="say"><b>${t(`lt_${k}`)}</b><p>${hands(t(bodyOf(S(), k), TOPICS[k].args || {}))}</p><button type="button" class="btn main small" data-a="guide-ok">${t('ok')}</button></div>` : '');
       if (h !== html) { html = h; box.innerHTML = h; box.hidden = !h; document.body.classList.toggle('guided', !!h); }
       if (h) { const at = `${Math.ceil(box.getBoundingClientRect().bottom)}px`; if (at !== foot) { foot = at; document.body.style.setProperty('--foot', at); } } // un menu ne monte jamais sur la bulle
     },

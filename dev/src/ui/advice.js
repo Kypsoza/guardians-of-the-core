@@ -23,7 +23,7 @@ export function hint(S, f) {
 }
 
 /** Pourquoi une ressource n'arrive pas en quantité suffisante. */
-function whyRes(S, r) {
+export function whyRes(S, r) {
   const F = S.flow; const own = S.buildings.filter((b) => E.def(b).out?.[r]); if (RES[r].part) return '';
   const f = F.r[r]; const head = f.demand > f.made + 0.5 && f.demand < 5000 ? `${t('y_flow', { a: f.made < 0.5 ? num(0) : pace(f.made), b: pace(f.demand) })} ` : ''; if (!own.length) return head + t('y_none');
   const run = own.filter((b) => E.running(b)); if (!run.length) return head + t('y_stop', { x: t(own[0].type) });

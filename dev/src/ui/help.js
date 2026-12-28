@@ -10,11 +10,12 @@ import { hands } from './hands.js';
 import { ic } from './icons.js';
 
 const btn = (a, v, text, cls = 'soft', icon = '') => `<button type="button" class="btn ${cls}" data-a="${a}" data-v="${v}">${icon ? ic(icon) : ''}<span>${text}</span></button>`;
+const vals = (o) => Object.fromEntries(Object.entries(o).map(([a, b]) => [a, num(b, Number.isInteger(b) ? 0 : 1)]));
 /** Un sujet : la règle, ce qu'elle donne dans cette ville, et le bon écran. */
 export function topicBody(S, k) {
-  const T = TOPICS[k]; const x = T.fact?.(S); return `<p>${hands(t(bodyOf(S, k)))}</p>${x ? `<p class="gfact">${ic('home')}${t(x[0], Object.fromEntries(Object.entries(x[1]).map(([a, b]) => [a, num(b, Number.isInteger(b) ? 0 : 1)])))}</p>` : ''}${T.go ? btn(T.go[0], T.go[1], t('hp_go'), 'soft small') : ''}`;
+  const T = TOPICS[k]; const x = T.fact && (!T.when || T.when(S)) && T.fact(S); return `<p>${hands(t(bodyOf(S, k), vals(T.args || {})))}</p>${x ? `<p class="gfact">${ic('home')}${t(x[0], vals(x[1]))}</p>` : ''}${T.go ? btn(T.go[0], T.go[1], t('hp_go'), 'soft small') : ''}`;
 }
-const row = (S, k, open) => `<details class="topic" ${open ? 'open' : ''}><summary>${ic(TOPICS[k].icon)}<span>${t(titleOf(k))}</span></summary><div class="tbody"><div class="face">${FACES[TOPICS[k].who]}</div><div>${topicBody(S, k)}</div></div></details>`;
+const row = (S, k, open) => `<details class="topic" data-f="t_${k}" ${open ? 'open' : ''}><summary>${ic(TOPICS[k].icon)}<span>${t(titleOf(k))}</span></summary><div class="tbody"><div class="face">${FACES[TOPICS[k].who]}</div><div>${topicBody(S, k)}</div></div></details>`;
 function guideBox(S) {
   if (S.land) return ''; const G = S.guide; const n = M.doneCount(S); const all = M.allMet(S) || (!G && (S.flags.tour === 99 || S.prep == null)); /* une ville d'avant n'a rien à refaire */ const c = !all && M.current({ ...S, guide: structuredClone(S.guide || { read: {}, skip: {}, seen: {} }) });
   if (all) return btn('guidego', 'review', t('hp_review'), 'soft wide', 'livre');
