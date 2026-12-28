@@ -21,7 +21,7 @@ Demande de Bastien du 28/12/2026. Références : `PROMPT-CLAUDE-CLARTE-CHANTIER.
 | 3 | Didacticiel en six missions, aide permanente | Vérifié | 0.10.2 | PR 60 |
 | 4 | Fiches des bâtiments, des ressources et de l'argent, mécaniques avancées | Vérifié | 0.10.3 | voir journal |
 | 5 | Registre des nouveautés, reprise, règles durables | Vérifié | 0.10.4 | voir journal |
-| 6 | Validation finale | Vérifié | 0.10.5 | voir journal |
+| 6 | Validation finale | Vérifié | 0.10.6 | voir journal |
 
 **Prochaine action :** observer de vrais joueurs (OBSERVATION-JOUEURS.md), mesurer la fluidité sur un vrai téléphone.
 
@@ -298,4 +298,5 @@ Problèmes constatés en lisant le code et en exécutant les fonctions, au-delà
 - Guide joué en entier avec de vrais clics, avec rechargement au milieu (390 px, français).
 - Recette C5 : 1 et 2 (tests/start, guide joué), 3 (« Place conseillée »), 4 (tests/start et parcours libre du lot 3), 5 (sujets confort, distance, emplois), 6 et 7 (tests/news, tests/watch), 8 et 9 (tests/news), 10 (`checkMoment`, tests/calme), 11 (hors ligne, clavier, anglais).
 - Corrigé : une scène ou le final pouvait fermer la fiche lue ou un tracé ; trois boutons sous 44 px ; « tout le monde travaille » dans une ville vide.
+- 0.10.6 : une partie qui saute plusieurs versions voit un seul résumé, au lieu d'une ancienne annonce à chaque ouverture. Trouvé en rejouant le passage d'une partie de la 0.9.2 à la nouvelle version.
 - Non vérifié : vrai téléphone, vrai lecteur d'écran, vrais joueurs.

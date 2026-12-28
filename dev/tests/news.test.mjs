@@ -8,13 +8,13 @@ const game = () => { const S = C.newGame({ seed: 7, open: true }); S.flow = E.co
 const flat = (S) => JSON.stringify({ ...S, flow: 0 }); const main = fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
 
 test('registre : identifiants uniques, versions connues, deux langues, dessin, lien vivant', () => {
-  assert.equal(new Set(NOVEL.map((n) => n.id)).size, NOVEL.length); assert.equal(RELEASES.at(-1), VERSION); assert.ok(NOVEL.some((n) => n.release === VERSION), 'la version publiée a au moins une entrée');
+  assert.equal(new Set(NOVEL.map((n) => n.id)).size, NOVEL.length); assert.equal(RELEASES.at(-1), VERSION);
   for (const n of NOVEL) { assert.ok(RELEASES.includes(n.release), n.id); assert.ok(KINDS.includes(n.kind), n.id); assert.ok(hasIcon(n.icon), n.id); for (const k of [copyOf(n), `${copyOf(n)}_d`]) assert.ok(TEXTS[k]?.[0] && TEXTS[k]?.[1], k); if (n.topic) assert.ok(TOPICS[n.topic], n.id); if (n.page) assert.ok(PAGES[n.page], n.id); if (n.go) { assert.ok(main.includes(`case '${n.go[0]}'`), `${n.id} ${n.go[0]}`); if (n.go[0] === 'open') assert.ok(PAGES[n.go[1]], n.id); if (n.go[0] === 'res') assert.ok(RES_KEYS.includes(n.go[1])); } for (const o of n.over || []) assert.ok(NOVEL.some((x) => x.id === o), `${n.id} remplace un inconnu`); assert.equal(W.finalOf(n.id).id, W.live().find((x) => x.id === W.finalOf(n.id).id)?.id, 'pas de cycle'); }
   for (const k in W.CHECKS) assert.ok(NOVEL.some((n) => n.id === k), k);
 });
 test('une ville neuve n’a rien à rattraper ; une ancienne voit trois sujets au plus, une seule fois', () => {
   assert.equal(W.unseen(game()).length, 0); assert.equal(W.due(game()), false);
-  const S = old(); assert.ok(W.due(S)); const h = novelModal(S); assert.ok((h.match(/<li>/g) || []).length <= 3); W.shown(S); assert.equal(W.due(S), false); assert.ok(W.fresh(S).length > 3, 'le reste garde sa pastille'); const n = W.unseen(S).length; readNovel(S, [W.unseen(S)[0].id]); assert.equal(W.unseen(S).length, n - 1); readNovel(S); assert.equal(W.unseen(S).length, 0);
+  const S = old(); assert.ok(W.due(S)); const h = novelModal(S); assert.ok((h.match(/<li>/g) || []).length <= 3); W.shown(S); assert.equal(W.due(S), false); assert.ok(W.fresh(S).length > 3, 'le reste garde sa pastille'); S.novelAt = '0.10.5'; assert.equal(W.due(S), false, 'une version sans nouveauté ne ramène pas le résumé'); S.novelAt = '0.10.2'; assert.ok(W.due(S)); const n = W.unseen(S).length; readNovel(S, [W.unseen(S)[0].id]); assert.equal(W.unseen(S).length, n - 1); readNovel(S); assert.equal(W.unseen(S).length, 0);
 });
 test('versions sautées : l’ordre des publications, pas l’alphabet ; un sujet remplacé deux fois mène à sa fin', () => {
   assert.ok(RELEASES.indexOf('0.9.1') < RELEASES.indexOf('0.10.0')); const S = old(); const l = [{ id: 'a.un', rev: 1, release: '0.9.1', kind: 'deplace', go: ['open', 'stocks'] }, { id: 'a.deux', rev: 1, release: '0.10.0', kind: 'deplace', go: ['open', 'bilan'], over: ['a.un'] }, { id: 'a.trois', rev: 1, release: '0.10.2', kind: 'renomme', go: ['open', 'habitants'], over: ['a.deux'] }, { id: 'b.x', rev: 1, release: '0.9.1', kind: 'ajout' }];

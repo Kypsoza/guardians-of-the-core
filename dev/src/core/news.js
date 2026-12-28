@@ -19,8 +19,8 @@ const RANK = { verifier: 0, adapte: 1, decouvrir: 2, attente: 3 };
 export const unseen = (S, list = NOVEL) => { const seen = new Set(S.novel || []); return live(list).filter((n) => !seen.has(mark(n)) && (!n.only || n.only(S))).sort((a, b) => RANK[stateOf(S, a)] - RANK[stateOf(S, b)] || age(a) - age(b)); };
 /** Sujets à signaler par la pastille : accessibles, et plus qu'une simple correction. */
 export const fresh = (S, list = NOVEL) => unseen(S, list).filter((n) => n.kind !== 'corrige' && stateOf(S, n) !== 'attente');
-/** Le résumé se montre une seule fois par version et par partie. Ensuite, la pastille suffit. */
-export const due = (S, list = NOVEL) => S.novelAt !== VERSION && fresh(S, list).length > 0;
+/** Le résumé se montre une seule fois par partie, et seulement s'il y a du neuf depuis le précédent. Ensuite, la pastille suffit. */
+export const due = (S, list = NOVEL) => fresh(S, list).some((n) => age(n) > RELEASES.indexOf(S.novelAt));
 export const shown = (S) => { S.novelAt = VERSION; };
 /** Garde le bilan d'une conversion pour pouvoir le relire. Le relire ne relance rien. */
 export const keepRecap = (S, x) => { S.recap = structuredClone(x); };
