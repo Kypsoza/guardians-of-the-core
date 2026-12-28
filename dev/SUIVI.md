@@ -74,9 +74,9 @@ Une très grande ville de carte ouverte (448 bâtiments, programmes en cours) de
 
 | Graine | Module | Tokamak | Terrain rendu | Fin du parcours |
 |---|---|---|---|---|
-| 7 | 3,2 h | 9,3 h | 12,0 h | sept centrales, base lunaire autonome, second lanceur |
-| 11 | 3,4 h | 9,5 h | 12,2 h | cinq centrales, base lunaire autonome, second lanceur |
-| 23 | 4,4 h | 9,3 h | 11,9 h | six centrales, base lunaire autonome, second lanceur |
+| 7 | 3,2 h | 9,3 h | 12,0 h | sept centrales et les quatre programmes entiers, ascenseur spatial compris, à 33,4 h |
+| 11 | 3,4 h | 9,5 h | 12,2 h | cinq centrales, Mars et ville orbitale à 29,7 h |
+| 23 | 4,4 h | 9,3 h | 11,9 h | six centrales, Mars et ville orbitale à 31,3 h |
 
 La 0.8.8 demandait 10 à 13 h pour le tokamak : la carte ouverte est donc un peu plus rapide. Aucun prix n'a été changé pour cela.
 
@@ -89,7 +89,6 @@ Série complète de la version livrée : 348 tests, 348 réussis, en 3 min 40.
 
 ### Écarts et réserves
 - Revue humaine à faire. Aucun essai sur un vrai téléphone : toutes les mesures viennent d'un navigateur sans carte graphique.
-- Le joueur automatique s'est arrêté pendant le chantier orbital. Mars, l'ascenseur et la centrale orbitale sont couverts par tests/lot-g, pas par une partie jouée d'un bout à l'autre.
 - La durée des grands programmes reste un réglage de départ, à ajuster après des essais.
 - `tests/cloud.test.mjs` a besoin du fichier du serveur, absent de l'archive fournie. Il fonctionne dans le dépôt.
 - Rien n'a été publié : le jeu en ligne reste la 0.8.8.
