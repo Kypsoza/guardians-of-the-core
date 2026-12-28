@@ -26,8 +26,8 @@ export const paceNow = (S) => S.decom?.pace?.[S.project] ?? 1;
 
 // Équipes du chantier : quatre groupes de dix personnes. Sans métier au bout du délai, elles quittent la ville.
 export const GROUPS = 4; export const GROUP = 10; export const STAY = 1200; export const REMIND = 300; export const TRAIN = 1500;
-export const TRADES = { pilote: { usines: 0.02 }, trieur: { entretien: 0.04 }, guide: { foyers: 0.03 }, export: { ventes: 0.03 } };
-export const TRADE_KEYS = Object.keys(TRADES); export const PILOT = 0.05; // chaque groupe de pilotes accélère aussi le démontage
+export const TRADES = { pilote: { usines: 0.02 }, trieur: { entretien: 0.04 }, guide: { foyers: 0.03 }, export: { ventes: 0.03 }, grands: { grands: 0.1 } };
+export const JOBS_FOR = Object.keys(TRADES); export const TRADE_KEYS = JOBS_FOR.filter((k) => k !== 'grands'); /* les quatre métiers de la ville ; les bâtisseurs partent sur les grands programmes */ export const PILOT = 0.05; // chaque groupe de pilotes accélère aussi le démontage
 const taught = (T) => Object.values(T.got).reduce((n, v) => n + v, 0);
 export const staffLeft = (S) => { const T = S.decom?.staff; return !T || T.gone != null ? 0 : GROUPS - taught(T); };
 export function train(S, k) {

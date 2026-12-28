@@ -43,13 +43,13 @@
 | F02 | Anneau | Vérifié | horizon.js, view/scene.js | tests/lot-f : 48 écrans puis huit lots de 49, arrivées désordonnées, reprise et absence, aucun double débit. Pièces posées une à une dans la scène. |
 | F03 | Plasma | Vérifié | horizon.js, economy.js | Essais existants (iter, after, power) réussis, 30 scientifiques et finale inchangés. Répétition facultative de huit minutes ajoutée. |
 | F04 | Centrales | Vérifié | pacts.js, nations.js, ui/pacts.js, view/sites.js | tests/lot-f : sept contrats, cinq phases, décision propre à chaque pays, primes uniques, fin à trois, ville de l'énergie et relève. Écrans vus sur téléphone avec l'image 3D de chaque phase. Série complète : 325 sur 325. |
-| G01 | Programmes | À faire | — | — |
-| G02 | Espace | À faire | — | — |
-| G03 | Lune | À faire | — | — |
-| G04 | Orbite | À faire | — | — |
-| G05 | Océans | À faire | — | — |
-| G06 | Déserts | À faire | — | — |
-| G07 | Énergie | À faire | — | — |
+| G01 | Programmes | Vérifié | core/grand.js, core/economy.js, ui/grand.js | tests/lot-g.test.mjs : 60 pour 45 et 40 donnent 30 et 30, puis 45 et 15 ; réserve protégée ; suspension et reprise sans perte ; bilan de matière ; dates avant et après |
+| G02 | Espace | Vérifié | core/grand.js, view/grands.js, view/launch.js, ui/grand.js | Chaîne centre, fusée en 8 lots visibles, départ choisi qui attend après 2 h d'absence, 4 sites ; scène du décollage vue en portrait et en paysage, revue au musée |
+| G03 | Lune | Vérifié | core/moon.js, ui/grand.js, view/grands.js | 4 sites différents, dilemme du 4e vol (3 vols, 4 vols et eau de 25 à 5, second lanceur), secours, autonomie sur 3 vols, aucune perte en 4 h d'absence |
+| G04 | Orbite | Vérifié | core/grand.js, view/grands.js | Chantier orbital, Mars en 4 temps, ville orbitale, observatoire, centrale orbitale ; ascenseur bloqué sans centrale orbitale ni 7 pays |
+| G05 | Océans | Vérifié | core/grand.js, view/grands.js | Chantier naval, 6 plateformes au choix, ville flottante, abysses ; commandes payées à la ville |
+| G06 | Déserts | Vérifié | core/grand.js, view/grands.js | Dessalement, aqueduc (4 ou 6 vallées, utiles dès le premier tronçon), mer intérieure et partage de l'eau, métropoles |
+| G07 | Énergie | Vérifié | core/grand.js, ui/grand.js | Puissance jamais promise deux fois, liaison qui en libère une part, anneau, centrale orbitale commune ; essais en attente sans courant |
 | H01 | Accessibilité | À faire | — | — |
 | H02 | Performances | À faire | — | — |
 | H03 | Distribution | À faire | — | — |

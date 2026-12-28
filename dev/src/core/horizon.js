@@ -1,5 +1,6 @@
 // Trois horizons du chantier (GDD R3, §12.1) : ce qui arrive en dernier et pourquoi, ce que l'étape suivante demandera, et le projet de ville épinglé.
 // Lecture seule, sauf `pin` et la répétition facultative de la dernière étape. Aucun texte ici : ui/horizon.js les raconte.
+import { workOf, workPart, activeWorks } from './grand.js';
 import { STAGES, PARTS, BUILDINGS, LEVEL, SCIENTISTS, stageAt } from './data.js';
 import { siteRate, stageOf, stageLeft, reserveOf, running, def, capOf } from './economy.js';
 import { prereqs, bottleneck, makerOf } from './goals.js';
@@ -90,11 +91,11 @@ const civicPart = (x) => (x.v.length ? x.v.reduce((n, c) => n + Math.min(1, c.v 
 export function pinState(S, p = S.pinnedGoal) {
   if (!p) return null; if (p.k === 'civic') { const x = civicState(S, p.id); return { ...p, x, part: x.st === 'fait' ? 1 : civicPart(x), done: x.st === 'fait', gone: x.st === 'plus_tard' }; }
   if (p.k === 'wish') { const h = hoodsOf(S).find((y) => quarterOf(S, y) && y.cells.has(+p.at)); if (!h) return { ...p, part: 0, gone: true }; const w = wishState(S, h, p.id); return { ...p, h, part: w.part, done: w.done, name: nameOf(S, h) }; }
-  if (p.k === 'plan') { const x = S.plans?.find((y) => y.id === p.id); return x ? { ...p, plan: x, part: 0, clash: !!planClash(S, x) } : { ...p, part: 1, done: true }; } if (p.k === 'grand') { const g = S.megaprojects?.[p.id]; return { ...p, part: g?.part || 0, done: false, gone: !g }; } return null;
+  if (p.k === 'plan') { const x = S.plans?.find((y) => y.id === p.id); return x ? { ...p, plan: x, part: 0, clash: !!planClash(S, x) } : { ...p, part: 1, done: true }; } if (p.k === 'grand') { const g = workOf(S, p.id); return { ...p, part: workPart(S, p.id), done: g?.st === 'fini', gone: !g }; } return null;
 }
 export function pin(S, p) { if (!p) { S.pinnedGoal = null; return { ok: true }; } S.pinnedGoal = { k: p.k, id: p.id, ...(p.at != null ? { at: +p.at } : {}) }; const x = pinState(S); return x && !x.gone && !x.done ? { ok: true } : (S.pinnedGoal = null, { error: 'type' }); }
 /** Projets urbains que l'on peut épingler : réalisations, souhaits suivis par un quartier, plans posés. Six au plus. */
 export function pinChoices(S) {
-  const l = CIVIC_KEYS.map((id) => ({ k: 'civic', id })).filter((p) => ['cours', 'pret'].includes(civicState(S, p.id).st)); for (const h of hoodsOf(S)) { const q = quarterOf(S, h); for (const id of q?.on || []) l.unshift({ k: 'wish', id, at: h.at }); } for (const p of (S.plans || []).slice(-2)) if (p.k === 'b') l.push({ k: 'plan', id: p.id }); return l.slice(0, 7).map((p) => pinState(S, p)).filter((p) => p && !p.gone && !p.done);
+  const l = CIVIC_KEYS.map((id) => ({ k: 'civic', id })).filter((p) => ['cours', 'pret'].includes(civicState(S, p.id).st)); for (const h of hoodsOf(S)) { const q = quarterOf(S, h); for (const id of q?.on || []) l.unshift({ k: 'wish', id, at: h.at }); } for (const id of activeWorks(S)) l.unshift({ k: 'grand', id }); for (const p of (S.plans || []).slice(-2)) if (p.k === 'b') l.push({ k: 'plan', id: p.id }); return l.slice(0, 7).map((p) => pinState(S, p)).filter((p) => p && !p.gone && !p.done);
 }
 export { prereqs };

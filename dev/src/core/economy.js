@@ -36,6 +36,7 @@ import { gapPerks } from './gaps.js';
 import { groveTick } from './forest.js';
 import { civilAsks, civilNeed, civilTick, civilPower, shopJobs, worth } from './civil.js';
 import { paceNow, pilotGain, tradePerks } from './crews.js';
+import { grandAsks, grandTick, grandCost, grandEarn, grandPerks, grandPower, shareOut } from './grand.js';
 import { rehearsalTick } from './horizon.js';
 import { pactsTick, pactCost, pactPower } from './pacts.js';
 import { fretAsks, fretTick, fretCost, fretEarn, installed } from './fret.js';
@@ -58,7 +59,7 @@ export const PERK_MAX = { air: 0.8, conso: 0.7, charges: 0.6 };
 export function perksOf(S) {
   const p = {}; const add = (o, k = 1) => { for (const [n, v] of Object.entries(o || {})) p[n] = (p[n] || 0) + v * k; };
   for (const id of S.done || []) add(perkOf(S, id)); for (const [k, u] of Object.entries(S.sites || {})) add(SITES[k][u]); for (const b of S.buildings) if (BUILDINGS[b.type].perk && !b.far && !b.paused && !b.susp && !b.raw) add(BUILDINGS[b.type].perk); for (const k of S.deals?.gifts || []) add(CLIENTS[k].gift); if (S.decom?.park) add(PARK_PERK);
-  for (const o of [...techPerks(S), ...lawPerks(S), ...boostPerks(S), joyPerk(S), ...mapPerks(S), movePerk(S), ...mayorPerks(S), ...natPerks(S), ...startPerks(S), ...gapPerks(S), ...tradePerks(S), ...cyclePerks(S), ...coursePerks(S)]) add(o);
+  for (const o of [...techPerks(S), ...lawPerks(S), ...boostPerks(S), joyPerk(S), ...mapPerks(S), movePerk(S), ...mayorPerks(S), ...natPerks(S), ...startPerks(S), ...gapPerks(S), ...tradePerks(S), ...cyclePerks(S), ...coursePerks(S), ...grandPerks(S)]) add(o);
   for (const [k, m] of Object.entries(PERK_MAX)) if (p[k] > m) p[k] = m; return p;
 }
 export const perk = (S, k) => (S.root || S).perk?.[k] || 0;
@@ -209,6 +210,7 @@ export function compute(S, dt = 1, opts = {}) {
   for (const o of S.orders) if (o.on) ask(o.res, 'commande', Math.min(ORDER_RATE, (o.qty - o.got) / m));
   if (!S.land) for (const [r, q] of dealAsks(S, m, ORDER_RATE)) ask(r, 'contrat', q);
   F.civil = civilAsks(S, m); for (const [r, q] of civilNeed(F.civil)) ask(r, 'quartiers', q);
+  F.grand = {}; for (const x of grandAsks(S, m)) ask(x.r, 'grands', x.rate, x);
   if (skilled > 0) ask('mobilier', 'habitants', skilled * PEOPLE.furniture);
   if (open) for (const r of RES_KEYS) if (S.autosell[r]) ask(r, 'vente', RES[r].sale); if (open && !S.land) for (const s of S.ships || []) if (s.res) ask(s.res, 'navire', SHIP.load * Math.max(1, RES[s.res].sale / 4));
 
@@ -266,17 +268,19 @@ export function compute(S, dt = 1, opts = {}) {
       if (want < 0.999) causes.push(RES[r].part ? { k: 'demande', v: want } : { k: topOf(r) ? 'place' : 'coffre', v: want });
       F.b.set(b.id, { cap: capOf(S, b), rate: q / m, x, want: want * capOf(S, b), causes, res: r });
     }
-    for (const who of ['habitants', 'centrales', 'recettes', 'fret', 'chantier', 'quartiers', 'commande', 'contrat', 'pays', 'navire', 'vente']) {
+    for (const who of ['habitants', 'centrales', 'recettes', 'fret', 'chantier', 'quartiers', 'commande', 'contrat', 'pays', 'grands', 'navire', 'vente']) {
       if (!direct[r] && !eaters[r]) break; if (who === 'recettes') {
         const users = eaters[r]; if (!users) continue; let sum = 0; let sure = 0;
         for (const b of users) { const q = def(b).in[r] * paceOf(b) * m; const x = regime.get(b.id) || 0; sum += q * x; sure += q * Math.min(x, must(b)); }
-        const have = Math.max(0, stock[r] - (set[r] || 0)); const others = (direct[r] || []).reduce((n, [w, q]) => n + (w === 'chantier' || w === 'fret' || w === 'commande' || w === 'contrat' || w === 'pays' ? q * m : 0), 0);
+        const have = Math.max(0, stock[r] - (set[r] || 0)); const others = (direct[r] || []).reduce((n, [w, q]) => n + (w === 'chantier' || w === 'fret' || w === 'commande' || w === 'contrat' || w === 'pays' || w === 'grands' ? q * m : 0), 0);
         const r1 = sure > EPS ? Math.min(1, have / sure) : 1; const extra = sum - sure; const r2 = extra > EPS ? Math.min(1, Math.max(0, have - sure - others) / extra) : 1; // le surplus ne prend que ce qui reste après le chantier
         for (const b of users) { const x = regime.get(b.id) || 0; const y = Math.min(x, must(b)); const ratio = x > EPS ? (y * r1 + (x - y) * r2) / x : Math.min(r1, r2); const g = grant.get(b.id); if (!g || ratio < g.ratio) grant.set(b.id, { ratio, res: r }); }
         const q = sure * r1 + extra * r2; if (sum > EPS) { stock[r] -= q; F.r[r].hold = q; } // réservé aux usines, rendu juste après
         continue;
       }
-      if (!direct[r]) continue; for (const [w, rate, land] of direct[r]) if (w === who) {
+      if (!direct[r]) continue;
+      if (who === 'grands') { const l = direct[r].filter(([w]) => w === who); if (!l.length) continue; const g = shareOut(Math.max(0, stock[r] - kept(r)), l.map(([, rate, x]) => ({ id: x.id, q: rate * m, first: x.first }))); for (const id in g) if (g[id] > 0) (F.grand[id] ||= {})[r] = take(r, g[id]) / m; F.r[r].use.grands = Object.values(g).reduce((n, q) => n + q, 0) / m; continue; } // le surplus se partage entre les grands chantiers, réserves protégées
+      for (const [w, rate, land] of direct[r]) if (w === who) {
         const keep = who === 'vente' || who === 'navire' ? kept(r) : r === 'repas' || who === 'centrales' ? 0 : who === 'fret' ? Math.max(set[r] || 0, land.keep) : set[r] || 0; // vendre ne touche pas à la réserve
         const q = Math.min(rate * m, Math.max(0, stock[r] - keep)); F.r[r].use[who] = (F.r[r].use[who] || 0) + take(r, q) / m;
         if (who === 'fret') (F.load[land.line] ||= {})[r] = q; else if (land) (F.ship[land] ||= {})[r] = q; if (who === 'habitants') F.cov[r] = q / (rate * m);
@@ -325,8 +329,8 @@ export function compute(S, dt = 1, opts = {}) {
   // Achats automatiques : on remonte au seuil choisi, tant qu'il reste de l'argent et de la place.
   F.money.buys = 0; if (open && S.credits > 0 && !natOf(S)) for (const [r, min] of Object.entries(S.autobuy || {})) { if (r === 'gaz' && !gasOk(S)) continue; const q = Math.min(BUY_RATE * m, min - stock[r], topOf(r) - stock[r]); if (q > 0) { stock[r] += q; F.r[r].bought = q / m; F.money.buys += (q / m) * buyPrice(S, r); } }
   const P = F.power; F.money.power = P.sold * P.price * SELL_PART - P.bought * P.price; // courant vendu et acheté aux voisins
-  F.money.fret = S.land ? 0 : fretCost(S) + pactCost(S); F.money.abroad = S.land ? 0 : fretEarn(S);
-  F.money.charges = charges; F.net = F.money.homes + F.money.firms + F.money.sales + F.money.shops + F.money.ships + F.money.power + F.money.abroad - F.money.fret - F.money.buys - charges;
+  F.money.fret = S.land ? 0 : fretCost(S) + pactCost(S); F.money.abroad = S.land ? 0 : fretEarn(S); F.money.grands = S.land ? 0 : grandEarn(S, F.grand) - grandCost(S);
+  F.money.charges = charges; F.net = F.money.homes + F.money.firms + F.money.sales + F.money.shops + F.money.ships + F.money.power + F.money.abroad + F.money.grands - F.money.fret - F.money.buys - charges;
   F.money.repay = S.advance > 0 && F.net > 0 ? F.net * MONEY.repay : 0; F.net -= F.money.repay;
   return F;
 }
@@ -389,7 +393,7 @@ function current(S, F, list, folk, load, staff, serv, pass, must, m, free) {
   }
   const dry = {}; for (const [r, f] of Object.entries(fuels)) { const v = f.q > EPS ? Math.min(1, (S.stock[r] / m + F.r[r].cap * 0.95) / f.q) : 1; if (v < 0.999) { dry[r] = { v }; for (const p of f.list) { p.q *= v; p.mean *= v; } } }
   for (const p of plants) mean += p.mean;
-  const person = folk.reduce((n, h, i) => n + h * d.person[i], 0) + civilPower(S) + pactPower(S); const flat = Math.max(person * 0.4, person * (1 - perk(S, 'conso')) * trait(S, 'froid') * natHome(S) * (ev?.power || 1) - warm); const home = flat * homeCurve(hour); const users = list.filter((b) => def(b).use?.courant && !def(b).soft); const extra = list.filter((b) => def(b).soft);
+  const person = folk.reduce((n, h, i) => n + h * d.person[i], 0) + civilPower(S) + pactPower(S) + grandPower(S); const flat = Math.max(person * 0.4, person * (1 - perk(S, 'conso')) * trait(S, 'froid') * natHome(S) * (ev?.power || 1) - warm); const home = flat * homeCurve(hour); const users = list.filter((b) => def(b).use?.courant && !def(b).soft); const extra = list.filter((b) => def(b).soft);
   const asks = Object.fromEntries(GROUPS.map((g) => [g, [0, 0]])); asks.maisons[0] = home; asks.usines[0] = centreNeed(S); const sure = (b) => Math.min(load(b), must(b));
   // Une mine qui nourrit une centrale est servie avant tout le monde : sinon la panne s'entretient toute seule.
   const chain = feeding(Object.keys(fuels)); let first = 0; const feeds = new Set(users.filter((b) => Object.keys(def(b).out || {}).some((r) => chain.has(r)))); for (const b of feeds) first += useOf(S, b, 'courant') * load(b);
@@ -454,7 +458,7 @@ export function step(S, dt = 1, opts = {}) {
     for (const o of S.orders) if (q > 0 && o.on && o.res === r) { const x = Math.min(q, o.qty - o.got); o.got += x; q -= x; }
     if (!F.r[r].abroad) S.made[r] = (S.made[r] || 0) + F.r[r].made * m;
   }
-  if (!S.land) { fretTick(S, dt, F.load, ev); pactsTick(S, dt, ev, away); if (!away) rehearsalTick(S, ev); market(S, F, dt); deliver(S, F, dt, m, away, ev); }
+  if (!S.land) { fretTick(S, dt, F.load, ev); pactsTick(S, dt, ev, away); grandTick(S, dt, F.grand, ev, away); if (!away) rehearsalTick(S, ev); market(S, F, dt); deliver(S, F, dt, m, away, ev); }
   if (!S.land) civilTick(S, F, dt, ev);
   const st = stageOf(S);
   if (S.land) nationTick(S, dt, ev, away);

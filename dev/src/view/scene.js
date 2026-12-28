@@ -415,11 +415,12 @@ export function createScene(host, models, hooks = {}) {
   /** Convois du fret : un camion part du dépôt vers le terminal au départ, un autre ramène les pièces au chantier avant l'arrivée. On peut les toucher. */
   let shown = null; let shownOf = null; const TERMINAL = { train: 'gare', navire: 'port', avion: 'aeroport', public: 'port', camion: '' };
   function freightTrips() {
-    if (S.land || !S.manifests) return; if (shownOf !== S) { shownOf = S; shown = new Set(S.manifests.flatMap((x) => (S.time - x.at > 5 ? [`${x.id}${x.leg}`] : []))); } if (shown.size > 400) shown = new Set([...shown].slice(-100));
-    for (const x of S.manifests) {
-      const out = x.leg === 'aller' && x.from === 'cadarache'; const back = x.leg === 'retour' && x.from === 'cadarache' && x.end - S.time < 12 && Object.keys(x.goods).length; const k = `${x.id}${x.leg}`; if (!(out || back) || shown.has(k)) continue; shown.add(k); if (trips.filter((o) => o.man).length > (quality.low ? 2 : 6)) continue;
+    const far = (S.programs?.trips || []).map((y) => ({ id: `g${y.id}`, grand: true, leg: 'aller', from: 'cadarache', mode: 'train', at: y.at, end: y.end, goods: y.goods })); const all = far.length ? [...(S.manifests || []), ...far] : S.manifests;
+    if (S.land || !all) return; if (shownOf !== S) { shownOf = S; shown = new Set(all.flatMap((x) => (S.time - x.at > 5 ? [`${x.id}${x.leg}`] : []))); } if (shown.size > 400) shown = new Set([...shown].slice(-100));
+    for (const x of all) {
+      const out = x.leg === 'aller' && x.from === 'cadarache'; const back = x.leg === 'retour' && x.from === 'cadarache' && x.end - S.time < 12 && Object.keys(x.goods).length; const k = `${x.id}${x.leg}`; if (!(out || back) || shown.has(k)) continue; shown.add(k); if (trips.filter((o) => o.far).length > (quality.low ? 2 : 6)) continue;
       const at = (types) => { const b = S.buildings.find((y) => types.includes(y.type) && !y.far); return b ? doorOf(b) : -1; }; const edge = key(N - 1, BRIDGE); const term = TERMINAL[x.mode] ? at([TERMINAL[x.mode]]) : -1; const away = term >= 0 ? term : roadSet.has(edge) ? edge : roadSet.has(key(S.regionEntry?.c ?? 0, S.regionEntry?.r ?? 0)) ? key(S.regionEntry.c, S.regionEntry.r) : -1; const home = at(['entrepot', 'comptoir', 'mecanique', 'acierie']); const p = out ? path(home, away) : path(away, gate()); const main = Object.entries(x.goods).sort((a, b) => b[1] - a[1])[0]?.[0];
-      if (p && p.length > 1) trips.push({ p, t: 0, m: 'car/truck-flat', v: 1.6, rot: null, big: 1.35, man: x.id, cargo: back && BUILDINGS[`p_${main}`] ? `p/s_${main}` : 'p/crates' });
+      if (p && p.length > 1) trips.push({ p, t: 0, m: 'car/truck-flat', v: 1.6, rot: null, big: 1.35, man: x.grand ? null : x.id, far: true, cargo: back && BUILDINGS[`p_${main}`] ? `p/s_${main}` : 'p/crates' });
     }
   }
   function newTrip() {
