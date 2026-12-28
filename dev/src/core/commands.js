@@ -300,7 +300,7 @@ export function takeAdvance(S) { const q = Math.min(MONEY.advanceStep * (1 + S.s
 export function forecast(S, change) {
   const T = clone(S); if (!S.land) T.lands = S.lands; const a = compute(S); T.flow = a; // la qualité des produits, lue dans le bilan précédent, compte aussi
   const id = change(T); const f = compute(T); const b = id && find(T, id);
-  return { net: f.net - a.net, after: f.net, jobs: f.jobs, before: a.jobs, pop: f.popMax - a.popMax, b: b && f.b.get(b.id), flow: f };
+  return { net: f.net - a.net, after: f.net, base: a, jobs: f.jobs, before: a.jobs, pop: f.popMax - a.popMax, b: b && f.b.get(b.id), flow: f };
 }
 export const forecastBuild = (S, type, size = 0) => forecast(S, (T) => { const b = make(T, type, 0, 0, null, size); b.id = 'x'; T.buildings.push(b); for (const i of Object.keys(BUILDINGS[type].in || {})) T.stock[i] = Math.max(T.stock[i], 5); return b.id; });
 export const forecastUpgrade = (S, id) => forecast(S, (T) => { raise(find(T, id)); return id; });

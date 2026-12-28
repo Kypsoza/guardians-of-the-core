@@ -3,11 +3,18 @@
 import { TEXTS } from './i18n.js';
 import { access } from './town.js';
 import { openMap } from './ten.js';
+import { jobsView, civilOn, COZY } from './civil.js';
+import { HAUL, haulOn, haulView } from './depots.js';
+import { GROVE, living, groveView } from './forest.js';
+import { pactsOn } from './pacts.js';
+import { staffLeft } from './crews.js';
+import { MOON, imports } from './moon.js';
+import { WORK_KEYS, workState } from './grand.js';
 
 /** Rubriques de l'aide, dans l'ordre où le joueur les rencontre. */
 export const THEMES = { debut: 'livre', ville: 'home', production: 'usine', reseaux: 'courant', argent: 'credits', iter: 'site', monde: 'monde', loin: 'grands' };
 const f = (S, r) => S.flow.r[r]; const n1 = (v) => Math.round(v * 10) / 10;
-/** who : qui parle · in : rubrique · icon · pages : écrans où le « ? » propose ce sujet · go : bouton « Voir » · fact : exemple pris dans la ville, clé puis valeurs · words : autres mots cherchés. */
+/** who : qui parle · in : rubrique · icon · pages : écrans où le « ? » propose ce sujet · go : bouton « Voir » · args : nombres de la règle · when : la ville a-t-elle de quoi donner un exemple ? · fact : exemple pris dans la ville, clé puis valeurs · words : autres mots cherchés. */
 export const TOPICS = {
   habitants: { who: 'camille', in: 'debut', icon: 'pop', pages: ['habitants'], go: ['quarter', ''], words: 'famille maison parcelle population', fact: (S) => ['hf_habitants', { n: access(S).n, p: S.flow.pop }] },
   terrain: { who: 'marcel', in: 'debut', icon: 'map', pages: ['etape'], go: ['open', 'etape'], words: 'acheter terrain iter debut' },
@@ -52,6 +59,21 @@ export const TOPICS = {
   fretligne: { who: 'marcel', in: 'monde', icon: 'convoi', pages: ['fret', 'line', 'cargo', 'pays', 'carte'], go: ['open', 'fret'], words: 'bateau ship empty convoy convoi vide retour aller chargement ligne' },
   carte: { who: 'camille', in: 'monde', icon: 'map', pages: ['build'], go: ['shelf', 'rues'], words: 'region pont tunnel crete relief zone' },
   voisins: { who: 'camille', in: 'monde', icon: 'hall', pages: ['voisins'], go: ['open', 'voisins'], words: 'maire hector paulette' },
+  besoins: { who: 'camille', in: 'ville', icon: 'home', pages: ['habitants', 'lots'], go: ['open', 'habitants'], words: 'confort obligatoire facultatif prerequis condition' },
+  emplois: { who: 'camille', in: 'ville', icon: 'outils', pages: ['habitants', 'building'], go: ['open', 'habitants'], words: 'chomage travail poste vacant metier formation', when: civilOn, fact: (S) => { const v = jobsView(S); return ['hf_emplois', { i: v.idle, n: v.rows.reduce((a, r) => a + r.miss, 0) }]; } },
+  immeubles: { who: 'camille', in: 'ville', icon: 'tour', pages: ['lots', 'habitants'], go: ['open', 'habitants'], words: 'residence tour hauteur etage fusion', when: civilOn, fact: (S) => { const l = S.buildings.filter((b) => b.type === 'residence'); return ['hf_immeubles', { n: l.filter((b) => b.size > 4).length, m: l.filter((b) => b.size === 4).length }]; } },
+  confort: { who: 'camille', in: 'ville', icon: 'pain', pages: ['lots', 'shops', 'habitants'], go: ['shelf', 'rues'], words: 'pain boutique souhait commerce artisanat fleurs', args: { n: COZY.reach }, when: civilOn, fact: (S) => ['hf_confort', { n: Object.values(S.civicProjects || {}).reduce((a, q) => a + (q.on?.length || 0), 0), m: S.buildings.filter((b) => b.type === 'boutique').length }] },
+  voies: { who: 'marcel', in: 'ville', icon: 'route', pages: ['build', 'transports'], go: ['shelf', 'rues'], words: 'avenue pieton camion acces', fact: (S) => { const l = Object.values(S.roadKinds || {}); return ['hf_voies', { a: l.filter((k) => k === 'avenue').length, b: l.filter((k) => k === 'pedestrian').length }]; } },
+  foret: { who: 'marcel', in: 'production', icon: 'bois', pages: ['build', 'building'], go: ['layers', ''], words: 'arbre cabane bois coupe repousse', args: { n: Math.round((GROVE.cut + GROVE.young) / 60) }, when: living, fact: (S) => { const l = S.buildings.filter((b) => b.trees != null).map((b) => groveView(S, b)); return ['hf_foret', { a: l.reduce((n, v) => n + v.n.mature, 0), b: l.reduce((n, v) => n + v.total, 0) }]; } },
+  distance: { who: 'marcel', in: 'production', icon: 'stock', pages: ['stocks', 'building'], go: ['open', 'stocks'], words: 'entrepot loin camion cadence trajet', args: { n: HAUL.free, m: HAUL.max }, when: haulOn, fact: (S) => { const v = haulView(S); return ['hf_distance', { a: v.slow.length, b: v.all }]; } },
+  accords: { who: 'camille', in: 'argent', icon: 'contrat', pages: ['contrats', 'pays'], go: ['open', 'contrats'], words: 'commande accord contrat difference client pays engagement' },
+  essais: { who: 'ines', in: 'iter', icon: 'atome', pages: ['iter'], go: ['open', 'iter'], words: 'tir plasma usure batterie experience risque', when: (S) => !!S.iter && !S.decom, fact: (S) => ['hf_essais', { n: Math.round(S.iter?.wear || 0), m: Object.keys(S.iter?.done || {}).length }] },
+  demonter: { who: 'marcel', in: 'iter', icon: 'decoupe', pages: ['iter'], go: ['open', 'iter'], words: 'demontage dechets fonds terrain rendu fin exploitation' },
+  reconvertir: { who: 'camille', in: 'iter', icon: 'pop', pages: ['iter'], go: ['open', 'iter'], words: 'equipe metier reconversion formation', when: (S) => !!S.decom?.staff, fact: (S) => ['hf_reconvertir', { n: staffLeft(S) }] },
+  centrales: { who: 'ines', in: 'loin', icon: 'courant', pages: ['projets'], go: ['open', 'projets'], words: 'pays phase contrat centrale fusion', when: (S) => S.stage >= 12, fact: (S) => ['hf_centrales', { n: pactsOn(S).length }] },
+  entreprises: { who: 'ines', in: 'loin', icon: 'startup', pages: ['starts'], go: ['open', 'starts'], words: 'start up startup investir racheter prototype' },
+  programmes: { who: 'ines', in: 'loin', icon: 'grands', pages: ['grands', 'grand'], go: ['open', 'grands'], words: 'espace oceans deserts energie priorite partage', when: (S) => !!S.programs?.works, fact: (S) => ['hf_programmes', { n: WORK_KEYS.filter((k) => ['cours', 'pret'].includes(workState(S, k))).length, m: WORK_KEYS.filter((k) => workState(S, k) === 'fini').length }] },
+  lunaire: { who: 'ines', in: 'loin', icon: 'lune', pages: ['grands', 'grand'], go: ['open', 'grands'], words: 'lune base module vol autonomie', args: { n: MOON.cap }, when: (S) => !!S.programs?.moon?.on, fact: (S) => ['hf_lunaire', { a: S.programs?.moon ? Math.round(imports(S.programs.moon)) : 0, b: MOON.free }] },
 };
 export const TOPIC_IDS = Object.keys(TOPICS); export const titleOf = (k) => `lt_${k}`; export const bodyOf = (S, k) => (k === 'carte' && !openMap(S) ? 'le_carte0' : `le_${k}`);
 /** Sujets proposés par le « ? » d'un écran. */

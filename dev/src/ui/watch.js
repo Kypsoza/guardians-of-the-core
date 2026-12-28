@@ -98,4 +98,4 @@ export function cargoRole(S, x) {
 /** Ce qui retient ce pays, dit comme sur le chantier. */
 export function landWhyBox(S, land) { const l = LANDS[land].lines.map((r) => W.pieceWatch(S, r, Math.max(1, stageAt(S)?.need[r] || 0, F.left(S, r)))).filter((x) => F.left(S, x.r) > 0.01); const x = l.find((y) => !W.CALM.includes(y.why.k)) || l[0]; if (!x || x.why.k === 'fait') return ''; const act = x.why.act; const same = act && ((act.a === 'pays' && act.v === land) || act.a === 'rest'); return `<div class="why todo ${W.CALM.includes(x.why.k) ? 'good' : 'warn'}"><p>${causeText(S, x)}</p>${same ? '' : actBtn(act, W.CALM.includes(x.why.k) ? 'soft small' : 'main small')}</div>`; }
 /** Commande, vente, centrale : dit en une phrase qui paie, qui fournit et ce que cela change pour ITER. */
-export const terms = (k) => `<details class="terms"><summary>${t('tm_t')}</summary><p>${t(`tm_${k}`)}</p></details>`;
+export const terms = (k) => `<details class="terms" data-f="tm_${k}"><summary>${t('tm_t')}</summary><p>${t(`tm_${k}`)}</p></details>`;

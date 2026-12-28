@@ -18,12 +18,12 @@ Demande de Bastien du 28/12/2026. Références : `PROMPT-CLAUDE-CLARTE-CHANTIER.
 | 0 | Données séparées, audit, ce fichier | Vérifié | 0.9.2 | 7b9ce59 |
 | 1 | Navigation, vocabulaire, catalogue, recherche | Vérifié | 0.10.0 | voir journal |
 | 2 | Diagnostic du chantier, accords, fret, carte du monde | Vérifié | 0.10.1 | voir journal |
-| 3 | Didacticiel en six missions, aide permanente | À faire | | |
-| 4 | Fiches des bâtiments, des ressources et de l'argent, mécaniques avancées | À faire | | |
+| 3 | Didacticiel en six missions, aide permanente | Vérifié | 0.10.2 | PR 60 |
+| 4 | Fiches des bâtiments, des ressources et de l'argent, mécaniques avancées | Vérifié | 0.10.3 | voir journal |
 | 5 | Registre des nouveautés, reprise, règles durables | À faire | | |
 | 6 | Validation finale | À faire | | |
 
-**Prochaine action :** lot 3, didacticiel en six missions et aide permanente.
+**Prochaine action :** lot 5, registre des nouveautés, reprise, règles durables.
 
 ## Décisions
 
@@ -77,7 +77,7 @@ Problèmes constatés en lisant le code et en exécutant les fonctions, au-delà
 | S08 | PC, tablette et téléphone | 6 | À faire |  |
 | S09 | Performances mobiles préservées | 6 | À faire |  |
 | S10 | Aucun bouton sans effet, aucune rubrique inaccessible, aucune aide périmée | 6 | À faire |  |
-| S11 | Suggestions d'amélioration avec conséquence estimée | 4 | À faire |  |
+| S11 | Suggestions d'amélioration avec conséquence estimée | 4 | Vérifié | `core/boost.js`, `ui/flows.js` ; tests/boost.test.mjs : l’estimation égale l’effet de l’action réelle |
 | S12 | Aucun doublon de menu ou de calcul | 6 | À faire |  |
 | S13 | Règles durables écrites dans dev/CLAUDE.md | 5 | À faire |  |
 | S14 | Racine strictement inchangée pendant la refonte | 6 | À faire |  |
@@ -111,8 +111,8 @@ Problèmes constatés en lisant le code et en exécutant les fonctions, au-delà
 | D22 | Grille de rubriques nommées à la place des longs onglets | 1 | Vérifié | captures 320, 390, 768, 844×390, 1366, FR et EN |
 | D23 | Ordinateur : panneau à droite de 340 à 440 px, bâtiment centré dans la zone libre | 1 | Codé | panneau de 430 px à 1366 |
 | D24 | Téléphone : fiche basse, bouton agrandir et réduire, une seule zone de défilement, action principale visible | 1 | Vérifié | captures 320, 390, 768, 844×390, 1366, FR et EN |
-| D25 | Fiche métier uniforme : nom et lieu, état en mots, résultat, cause, action, détails dépliables | 4 | À faire |  |
-| D26 | Coût immédiat et coût par minute séparés | 4 | À faire |  |
+| D25 | Fiche métier uniforme : nom et lieu, état en mots, résultat, cause, action, détails dépliables | 4 | Vérifié | état en mots, cause, action, puis détails ; vu à 360, 390, 844, 1366 |
+| D26 | Coût immédiat et coût par minute séparés | 4 | Vérifié | « Tout de suite » et « Chaque minute » |
 | D27 | Mots d'action distincts : désactiver, démolir, annuler le tracé, annuler la dernière case, préparer, confirmer | 1 | Codé | relu, contrôle complet au lot 6 |
 | D28 | Listes : vide, filtre vide, cible verrouillée, accès perdu, élément supprimé | 1 | Codé | relu, contrôle complet au lot 6 |
 | D29 | Alertes groupées par cause ; priorité, nouveauté et récompense distinguées par texte et symbole | 1 | Codé | relu, contrôle complet au lot 6 |
@@ -130,16 +130,16 @@ Problèmes constatés en lisant le code et en exécutant les fonctions, au-delà
 | Id | Exigence | Lot | État | Preuve |
 |---|---|---|---|---|
 | V01 | Table de correspondance FR et EN dans le dépôt | 1 | Vérifié | VOCABULAIRE.md |
-| V02 | Habitants, actifs, postes vacants avec le métier | 4 | À faire |  |
-| V03 | Besoin, souhait, prérequis distingués | 4 | À faire |  |
-| V04 | Stock, réserve, disponible et lieu | 4 | À faire |  |
-| V05 | Capacité, production, solde par minute | 4 | À faire |  |
+| V02 | Habitants, actifs, postes vacants avec le métier | 4 | Vérifié | `jobsBox` : actifs, postes, pourvus, où sont les postes vacants |
+| V03 | Besoin, souhait, prérequis distingués | 4 | Vérifié | sujet « Besoins » |
+| V04 | Stock, réserve, disponible et lieu | 4 | Vérifié | fiche d’une ressource : disponible, réserve, produit, utilisé, demandé |
+| V05 | Capacité, production, solde par minute | 4 | Vérifié | fiche d’une ressource : disponible, réserve, produit, utilisé, demandé |
 | V06 | Marché de quartier et Acheter et vendre | 1 | Vérifié | texts30, tests/nav |
 | V07 | Accord de fabrication, commande client, contrat de centrale | 2 | Vérifié | `terms()` dans marché, contrats et centrales ; fiche d’accord |
 | V08 | Ligne, rotation, convoi, « Chargement » au lieu de « manifeste » | 2 | Vérifié | `core/texts31.js` |
 | V09 | À quai, en route, arrivé en ville, reçu au chantier | 2 | Vérifié | tests/watch.test.mjs recette 3 ; `matFacts` sépare voyage et prêt |
 | V10 | Directeur de filière et directeur partenaire | 1 | Vérifié | texts30, tests/nav |
-| V11 | Maintenant, estimation, après modification | 4 | À faire |  |
+| V11 | Maintenant, estimation, après modification | 4 | Vérifié | « Maintenant » et « Après, estimé » |
 | V12 | Même mot partout : bandeau, boutons, guide, alertes, conseils | 1 | En cours | anciens chemins remplacés et testés, relu à chaque lot |
 
 ### T. Didacticiel (A2)
@@ -150,7 +150,7 @@ Problèmes constatés en lisant le code et en exécutant les fonctions, au-delà
 | T02 | Six objectifs vérifiables : repérer, loger, cultiver, nourrir, équilibrer, construire ITER | 3 | Vérifié | `core/start.js` ; tests/start.test.mjs ; guide joué en entier avec de vrais clics (390 FR, 360 EN) |
 | T03 | Prochaine mission calculée d'après la ville, solutions existantes reconnues | 3 | Vérifié | test « construire dans un autre ordre compte aussi » |
 | T04 | « Montre-moi » sur demande, aucune étape où un seul élément répond | 3 | Vérifié | `ui/tour.js` ; rien ne bloque les clics, doigt après « Montre-moi » |
-| T05 | Échec d'une action expliqué avec une correction légale | 3 | Partiel | la cause est écrite à la pose ; la correction proposée est faite au lot 4 |
+| T05 | Échec d'une action expliqué avec une correction légale | 3 | Vérifié | « Place conseillée » à la pose, essayée avec de vrais touchers |
 | T06 | Geste et effet distingués ; pause, attente, stock initial non comptés | 3 | Vérifié | tests « stock de départ », « effet attendu », « cause » |
 | T07 | Réduire, Passer cette étape, Quitter, Reprendre, Revoir | 3 | Vérifié | joué avec de vrais clics (fr.mjs) et test « passer, quitter, reprendre, relire » |
 | T08 | Reprise après rechargement ou plus de 60 secondes, anciennes parties à tuto 99 | 3 | Vérifié | page rechargée au milieu du guide, reprise à la même tâche ; tests anciennes parties |
@@ -165,8 +165,8 @@ Problèmes constatés en lisant le code et en exécutant les fonctions, au-delà
 | Id | Exigence | Lot | État | Preuve |
 |---|---|---|---|---|
 | H01 | « ? » près des notions ambiguës : règle, exemple de la ville, lien vers la fiche | 3 | Vérifié | « ? » dans l’en-tête de chaque écran, exemples de la ville ; tests/help.test.mjs |
-| H02 | « Pourquoi ? » sur blocage, taux réduit, action indisponible ; accessible même si le bouton est éteint | 3 | À faire | déplacé au lot 4, avec les fiches |
-| H03 | Voir sélectionne, Comparer prévisualise, Confirmer engage | 4 | À faire |  |
+| H02 | « Pourquoi ? » sur blocage, taux réduit, action indisponible ; accessible même si le bouton est éteint | 3 | Vérifié | bouton éteint : raison dite ; conseil : bouton qui mène au lieu |
+| H03 | Voir sélectionne, Comparer prévisualise, Confirmer engage | 4 | Vérifié | « Voir » ouvre la fiche, essai sur une copie, « Construire » engage |
 | H04 | Une sollicitation à la fois, par priorité ; rien pendant un tracé ou une confirmation | 3 | Vérifié | `core/calm.js` et `tour.idle` |
 | H05 | Aide : Reprendre le guide, Comprendre un problème, Parcourir les mécanismes, Nouveautés | 3 | Vérifié | `ui/help.js` |
 | H06 | Recherche d'aide avec symptômes, aucun résultat expliqué | 3 | Vérifié | « Trouver une aide » ; test des questions de joueur |
@@ -178,25 +178,25 @@ Problèmes constatés en lisant le code et en exécutant les fonctions, au-delà
 
 | Id | Exigence | Lot | État | Preuve |
 |---|---|---|---|---|
-| P01 | Emplois et métiers | 4 | À faire |  |
-| P02 | Immeubles et hauteur | 4 | À faire |  |
-| P03 | Confort, commerces, rue commerçante | 4 | À faire |  |
-| P04 | Rues, avenue, piéton, transports urbains | 4 | À faire |  |
-| P05 | Forêt et relief | 4 | À faire |  |
-| P06 | Entrepôts et distance | 4 | À faire |  |
-| P07 | Eau, énergie, déchets | 4 | À faire |  |
-| P08 | Air et entretien | 4 | À faire |  |
-| P09 | Budget et réserves, autonomie d'un stock en minutes de jeu | 4 | À faire |  |
-| P10 | Commerce, commandes et voisins | 4 | À faire |  |
-| P11 | Lois et responsables | 4 | À faire |  |
-| P12 | Recherche et choix exclusifs | 4 | À faire |  |
-| P13 | Essais d'ITER | 4 | À faire |  |
-| P14 | Centrales partenaires et reconversion | 4 | À faire |  |
-| P15 | Entreprises et équipes | 4 | À faire |  |
-| P16 | Démontage et fin d'exploitation | 4 | À faire |  |
-| P17 | Grands programmes | 4 | À faire |  |
-| P18 | Base lunaire | 4 | À faire |  |
-| P19 | Chaînes de production lisibles d'un bout à l'autre | 4 | À faire |  |
+| P01 | Emplois et métiers | 4 | Vérifié | sujet d’aide, exemple tiré de la ville ; tests/help et tests/boost (emplois) |
+| P02 | Immeubles et hauteur | 4 | Vérifié | sujet d’aide, exemple tiré de la ville ; tests/help et tests/boost (immeubles) |
+| P03 | Confort, commerces, rue commerçante | 4 | Vérifié | sujet d’aide, exemple tiré de la ville ; tests/help et tests/boost (confort) |
+| P04 | Rues, avenue, piéton, transports urbains | 4 | Vérifié | sujet d’aide, exemple tiré de la ville ; tests/help et tests/boost (voies, transport) |
+| P05 | Forêt et relief | 4 | Vérifié | sujet d’aide, exemple tiré de la ville ; tests/help et tests/boost (forêt) |
+| P06 | Entrepôts et distance | 4 | Vérifié | sujet d’aide, exemple tiré de la ville ; tests/help et tests/boost (distance) ; page Stocks |
+| P07 | Eau, énergie, déchets | 4 | Vérifié | sujet d’aide, exemple tiré de la ville ; tests/help et tests/boost (eau, courant, déchets) |
+| P08 | Air et entretien | 4 | Vérifié | sujet d’aide, exemple tiré de la ville ; tests/help et tests/boost (air, entretien) |
+| P09 | Budget et réserves, autonomie d'un stock en minutes de jeu | 4 | Vérifié | sujet d’aide, exemple tiré de la ville ; tests/help et tests/boost (solde, réserve) ; durée du stock vérifiée en faisant tourner la ville |
+| P10 | Commerce, commandes et voisins | 4 | Vérifié | sujet d’aide, exemple tiré de la ville ; tests/help et tests/boost (prix, accords, voisins) |
+| P11 | Lois et responsables | 4 | Vérifié | sujet d’aide, exemple tiré de la ville ; tests/help et tests/boost (conseil, directeur) |
+| P12 | Recherche et choix exclusifs | 4 | Vérifié | sujet d’aide, exemple tiré de la ville ; tests/help et tests/boost (tech, spec) |
+| P13 | Essais d'ITER | 4 | Vérifié | sujet d’aide, exemple tiré de la ville ; tests/help et tests/boost (essais) |
+| P14 | Centrales partenaires et reconversion | 4 | Vérifié | sujet d’aide, exemple tiré de la ville ; tests/help et tests/boost (centrales, reconvertir) |
+| P15 | Entreprises et équipes | 4 | Vérifié | sujet d’aide, exemple tiré de la ville ; tests/help et tests/boost (entreprises) |
+| P16 | Démontage et fin d'exploitation | 4 | Vérifié | sujet d’aide, exemple tiré de la ville ; tests/help et tests/boost (démonter) |
+| P17 | Grands programmes | 4 | Vérifié | sujet d’aide, exemple tiré de la ville ; tests/help et tests/boost (programmes) |
+| P18 | Base lunaire | 4 | Vérifié | sujet d’aide, exemple tiré de la ville ; tests/help et tests/boost (lunaire) |
+| P19 | Chaînes de production lisibles d'un bout à l'autre | 4 | Vérifié | chaîne en liste, de la source au produit, avec ce qui coince |
 
 ### B. Chantier, accords et fret
 
@@ -275,4 +275,12 @@ Problèmes constatés en lisant le code et en exécutant les fonctions, au-delà
 - Décision : pendant les provisions de départ, l'objectif « Équilibrer » dit quand les familles commenceront à demander des repas, au lieu d'un « 0 demandé » trompeur.
 - Corrigé en chemin : des textes récents en remplaçaient d'autres (titre des nouvelles du marché, spécialité à choisir, bouton Aider). Un test l'interdit désormais.
 - Tests : suite entière 402 sur 402, puis 32 sur 32 sur les fichiers touchés par les dernières retouches de textes et de style.
+- Reste : contrôle sur un vrai téléphone.
+
+### Lot 4, version 0.10.3 (28/12)
+
+- Nouveaux modules : `core/boost.js` (durée d'un stock, état d'un bâtiment, améliorations essayées sur une copie), `ui/flows.js` (fiches), `core/texts33.js`, `tests/boost.test.mjs`. 15 sujets d'aide de plus, rubrique « Voir plus loin » comprise.
+- Les parties dépliées restent ouvertes quand la fiche se met à jour, et le bouton choisi au clavier garde sa place.
+- Page Stocks : le tableau vient d'abord, la distance aux entrepôts se déplie ensuite.
+- Corrigé en chemin : la prévision comparait à un débit déjà lissé, pas à sa propre base ; la durée d'un stock oublie les convois provisoires d'une ancienne partie ; la fiche d'une matière sans atelier pouvait échouer.
 - Reste : contrôle sur un vrai téléphone.

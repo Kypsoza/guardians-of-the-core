@@ -24,6 +24,7 @@ import { desk, keyList } from './keys.js';
 import * as A from './after.js';
 import { powerPage, PLANT_ICON, fuelText } from './power.js';
 import { specBox, listPage } from './levels.js';
+import { runBox, shortBox, boostBox, chainList, healthLine, costPair, fold } from './flows.js';
 import { storageOf } from '../core/power.js';
 import { choices } from '../core/levels.js';
 import { OLD_FUELS, REPAIR } from '../core/commands.js';
@@ -62,7 +63,7 @@ function googleBox(ui) {
   const text = g.busy ? t('google_run') : !g.on ? t('google_d') : g.paused ? t('google_pause') : g.at ? t('google_ok', { t: new Date(g.at).toLocaleString(getLang() === 'fr' ? 'fr-FR' : 'en-GB', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) }) : t('google_on');
   return `<div class="box"><b>${t('google')}</b><p>${text}</p>${g.err ? `<p class="gerr">${t(`gx_${g.err}`)}</p>` : ''}${!g.on ? gbtn('google_in') : `<div class="acts">${g.paused ? btn('g-in', t('google_back'), { cls: 'main', off: g.busy }) : btn('g-sync', t('google_now'), { cls: 'main', icon: 'refresh', off: g.busy })}${btn('g-out', t(ui.sure === 'gout' ? 'google_out2' : 'google_out'), { cls: 'soft' })}</div>`}<small><a href="infos/confidentialite.html" target="_blank" rel="noopener">${t('google_priv')}</a></small></div>`;
 }
-export const btn = (a, label, o = {}) => `<button type="button" class="btn ${o.cls || ''}" data-a="${a}" ${o.v != null ? `data-v="${o.v}"` : ''} ${o.w != null ? `data-w="${o.w}"` : ''} ${o.off ? 'aria-disabled="true"' : ''}>${o.icon ? ic(o.icon) : ''}<span>${label}</span></button>`;
+export const btn = (a, label, o = {}) => `<button type="button" class="btn ${o.cls || ''}" data-a="${a}" ${o.v != null ? `data-v="${o.v}"` : ''} ${o.w != null ? `data-w="${o.w}"` : ''} ${o.off ? `aria-disabled="true"${typeof o.off === 'string' ? ` data-why="${o.off}"` : ''}` : ''}>${o.icon ? ic(o.icon) : ''}<span>${label}</span></button>`;
 export const sw = (a, on, label, sub = '', v = '') => `<button type="button" class="switch" role="switch" aria-checked="${on}" data-a="${a}" data-v="${v}"><span><b>${label}</b>${sub ? `<small>${sub}</small>` : ''}</span><i></i></button>`;
 export const bar = (x, cls = '') => `<span class="bar ${cls}"><i style="width:${Math.max(0, Math.min(100, x * 100)).toFixed(0)}%"></i></span>`;
 /** Débit toujours entier : « 12 /min », ou « 1 toutes les 3 min » quand c'est plus lent. */
@@ -86,7 +87,7 @@ export { soilText };
 export const whyText = (w) => (w.startsWith('contre:') ? t('p_contre', { x: w.slice(7).split(',').map((k) => t(k)).join(', ') }) : w.startsWith('sol:') ? t(`p_sol_${w.slice(4)}`) : w.startsWith('espace:') ? t('p_espace') : w.startsWith('terrain:') ? t('p_terrain', { x: t(`z_${w.slice(8)}`) }) : t(`p_${w}`));
 /** Un manque expliqué. Le « ? » donne un conseil écrit, seulement si le joueur le demande : aucun menu ne s'ouvre à sa place. */
 export const tip = { on: '' };
-export const why = (S, key, text, fix, cls = 'warn') => { const h = fix ? hint(S, fix) : ''; const on = h && tip.on === key; return `<div class="why ${cls}">${/warn|big/.test(cls) ? ic('souci') : ''}<p>${text}${on ? `<small class="tipt">${h}</small>` : ''}</p>${h && !on ? `<button type="button" class="ask" data-a="tip" data-v="${key}" aria-label="${t('tip')}">?</button>` : ''}</div>`; };
+export const why = (S, key, text, fix, cls = 'warn') => { const h = fix ? hint(S, fix) : ''; const on = h && tip.on === key; return `<div class="why ${cls}">${/warn|big/.test(cls) ? ic('souci') : ''}<p>${text}${on ? `<small class="tipt">${h}</small>` : ''}${on && gesture(S, fix) ? actBtn(gesture(S, fix), 'soft small') : ''}</p>${h && !on ? `<button type="button" class="ask" data-a="tip" data-v="${key}" aria-label="${t('tip')}">?</button>` : ''}</div>`; };
 export const iconOf = (b) => { const d = E.def(b); if (b.type === 'residence' && b.size > 4) return 'tour'; if (d.shop) return 'boutique'; if (d.team) return 'regie'; if (b.type === 'residence') return ['home', 'home2', 'home3', 'home4'][(b.act || 1) - 1]; if (d.expo) return 'monument'; if (d.cup) return 'trophy'; if (d.item) return 'souvenir'; if (d.monument) return d.monument; if (PLANT_ICON[b.type]) return PLANT_ICON[b.type]; if (d.out) return Object.keys(d.out)[0]; if (d.serv) return Object.keys(d.serv)[0]; if (d.start) return 'atome'; return { quai: 'port', hangar: 'stock', piste: 'aeroport', cuve: 'gaz', logistique: 'convoi', maison_pays: 'monde', musee: 'musee', cinema: 'cinema', plage: 'plage', stade: 'stade', decoupe: 'decoupe', promenade: 'tree', civil: 'outils', campus: 'pr', universite: 'savoirs', caserne: 'caserne', quantique: 'quantique', mairie: 'hall', marche: 'shop', parc: 'tree', labo: 'pr', institut: 'pr', entrepot: 'stock', depot: 'coffre', comptoir: 'credits', clinique: 'sante', ecole: 'savoirs', bus: 'bus', tramway: 'tramway', gare: 'gare', port: 'port', aeroport: 'aeroport' }[b.type]; };
 /** Tableaux des bulles du haut : ressources, services, vitesse du temps. */
 /** Gain par minute, entier. Un écart trop faible pour être compté s'affiche « stable ». */
@@ -108,7 +109,8 @@ function causeRows(S, b, f) {
   if (b.susp) return `<div class="why warn"><p>${t('c_susp')}</p></div>`; if (b.paused) return `<div class="why"><p>${t('c_pause')}</p></div>`; if (!f) return '';
   const rows = f.causes.filter((c) => c.k !== 'demande'); const only = f.causes.find((c) => c.k === 'demande');
   if (!rows.filter((c) => c.k !== 'place').length && rows.length) return `<div class="why ${fullOf(S).includes(f.res) ? 'warn' : 'good'}"><p>${t(fullOf(S).includes(f.res) ? 'c_full' : 'c_even', { x: t(`r_${f.res}`).toLowerCase() })}</p></div>`;
-  if (!rows.length) return `<div class="why good"><p>${only ? (f.x < 0.01 ? t('c_nodemand') : t('c_demande', { n: num(f.x * 100) })) : t('c_ok')}</p></div>`;
+  if (!rows.length && !only) return ''; // la première ligne de la fiche dit déjà « En marche »
+  if (!rows.length) return `<div class="why good"><p>${f.x < 0.01 ? t('c_nodemand') : t('c_demande', { n: num(f.x * 100) })}</p></div>`;
   if (b.trip) return '';
   return (rows.some((c) => c.k === 'coffre') ? rows.filter((c) => c.k === 'coffre') : rows).map((c) => { let text = t(c.k === 'coffre' ? 'c_coffre' : 'c_place'); let fix = { build: c.k === 'coffre' || RES[f.res]?.danger ? 'depot' : 'entrepot' };
     if (c.k === 'travail') { const k = Object.keys(f.jobs)[0]; const load = Math.max(c.v, f.want && f.cap ? f.want / f.cap : 1); text = t('c_travail', { n: num(Math.max(1, Math.ceil(f.jobs[k] * (load - c.v)))), x: t(`jobs_${k}`).toLowerCase() }); fix = k === 'o' ? { build: 'residence' } : { open: 'habitants' }; }
@@ -129,7 +131,7 @@ function maxGain(S, b, r) {
 function grow(S, b, ui, id, gain, word = 'upgrade') {
   const can = C.canUpgrade(S, b); if (can.error === 'max' || can.error === 'type') return { html: C.levelOf(b) >= MAX_LEVEL ? `<div class="lvl">${pips(b)}<small>${t('e_max')}</small></div>` : '', acts: [] };
   const mats = Object.entries(C.upgradeMats(b)); const next = C.levelOf(b) + 1; const look = [3, 6, 10].find((n) => n >= next); const pick = choices(b.type, 3); const p = ui.upg;
-  let html = `<div class="lvl">${pips(b)}<small>${gain || (p ? t('f_net', { a: signed(S.flow.net), b: signed(p.after) }) : '')}</small></div>`;
+  let html = `<div class="lvl">${pips(b)}<small>${gain || ''}</small></div>${costPair(S, C.upgradePrice(b), p)}`;
   if (pick && look) html += `<p class="hintt">${t(look === 10 ? 'lv_ten' : 'lv_next', { n: look })}</p>`;
   if (mats.length) html += `<p class="meta mats"><span>${t('needs_mats')}</span>${mats.map(([r, q]) => `<button type="button" class="${S.stock[r] < q ? 'neg' : ''}" data-a="res" data-v="${r}">${ic(r)}${num(Math.min(q, Math.floor(S.stock[r])))} / ${q}</button>`).join('')}</p>`;
   const miss = mats.filter(([r, q]) => S.stock[r] < q); const held = miss.length && miss.every(([r, q]) => (S.aside?.[r] || 0) >= q); const acts = [];
@@ -147,13 +149,14 @@ function airRow(S, b) {
   if (p > 0 && n) return why(S, 'smoke', how + t(n > 1 ? 'pl_bad' : 'pl_bad1', { n: num(n) }), { text: 'h_smoke' }); return `<p class="hintt">${how}${t(p > 0 ? 'pl_ok' : n > 1 ? 'pl_park' : n ? 'pl_park1' : 'pl_park0', { n: num(n) })}</p>`;
 }
 export function buildingPanel(S, id, ui) {
-  const b = C.find(S, id); if (!b) return null; const d = E.def(b); const f = S.flow.b.get(id); const F = S.flow; let h = ''; const acts = [];
+  const b = C.find(S, id); if (!b) return null; const d = E.def(b); const f = S.flow.b.get(id); const F = S.flow; let h = E.def(b).homes || d.shop || d.monument || d.expo || d.item || d.fixed || (d.poll < 0 && !d.out) ? '' : healthLine(S, b); const acts = [];
   if (b.trip) h += `<div class="why warn big"><p>${t('c_trip')}</p></div><div class="acts">${btn('repair', `${t('repair')} · ${num(REPAIR.cost)}`, { v: id, cls: 'main', icon: 'entretien', off: !!C.canPay(S, REPAIR.cost, REPAIR.mats).error })}</div><p class="meta">${Object.entries(REPAIR.mats).map(([r, q]) => `<span class="${S.stock[r] < q ? 'neg' : ''}">${ic(r)}${q}</span>`).join('')}</p>`;
   if (b.hurt) h += `<div class="why warn"><p>${t('c_hurt', { x: fmtTime(Math.max(60, b.hurt - S.time)) })}</p></div><div class="acts">${btn('natheal', t('jp_heal'), { cls: 'main', icon: 'entretien' })}</div>`; if (b.firm) h += `<p class="lockt good">${ic('check')}${t('firm_ok')}</p>`;
   if (b.old) h += `<div class="box spec new"><b>${t('old_t')}</b><p>${t('c_old', { n: num(Math.ceil((b.free || 0) / 60)) })}</p>${Object.entries(OLD_FUELS).map(([k, r]) => `<div class="way"><b>${ic(r)}${t(k)}</b><p>${t('old_have', { a: num(Math.floor(S.stock[r])), b: flowOf(F.r[r].made) })}</p>${btn('fuel', t('sp_go'), { v: id, w: k, cls: 'main small', icon: 'check' })}</div>`).join('')}</div>`;
   if (b.far) { h += causeRows(S, b, f); if (b.plots) h += sheet(S, b); acts.push(btn('roads', t('road_go'), { v: id, cls: 'main', icon: 'route' })); }
   else if (d.homes) h += housePanel(S, b); else if (d.shop) h += shopPanel(S, b); else if (d.expo || d.item) h += sheet(S, b);
   else {
+    if (!d.team) h += causeRows(S, b, f);
     h += sheet(S, b) + Land.groveBox(S, b) + Land.haulBox(S, b);
     const jobs = f?.jobs || E.jobsOf(S, b); const k = Object.keys(jobs)[0]; const r = Object.keys(d.out || {})[0]; const cost = f ? f.cost : 0;
     if (d.monument) h += A.extras(S, b, ui);
@@ -161,12 +164,12 @@ export function buildingPanel(S, id, ui) {
     else if (d.cell) { const c = storageOf(b); const all = F.power; h += `<div class="facts">${fact(t('b_held'), num(all.size ? (all.held * c.size) / all.size : 0))}${fact(t('b_full'), num(c.size))}${fact(t('b_rate'), num(c.rate))}</div>`; }
     else if (d.serv?.courant) { const s = E.servOf(S, b); h += `<div class="facts two">${fact(t('b_now'), num(f?.rate || 0))}${fact(t('b_max'), num(s.q))}</div>${fuelText(S, b) ? `<p class="hintt">${fuelText(S, b)}</p>` : ''}`; }
     else if (d.service || d.serv || d.pr || d.store || d.safe) { h += '<div class="facts">'; if (d.service) h += fact(t('serves'), num(f?.rate || 0), t('pop').toLowerCase()); else if (d.serv) { const o = E.servOf(S, b); const v = F.serv[o.k]; h += `${fact(t('v_gives'), num(f?.rate || 0))}<div class="fact ${v.need > v.cap + 0.05 ? 'warn' : ''}"><small>${t('v_town')}</small><b>${v.need > v.cap + 0.05 ? t('sv_lack', { n: num(Math.ceil(v.need - v.cap)) }) : t('sv_left', { n: num(v.cap - v.need) })}</b></div>`; } else if (d.pr) h += fact(t('research'), signed(f?.rate || 0), t('permin')); else h += fact(t('store_add'), `+${num(E.storeOf(b))}`) + fact(t('store_all'), num(d.safe ? E.safeCap(S) : E.storeCap(S))); h += '</div>'; }
-    if (d.team) h += crewBox(S, b); if (d.civil && needHint(S, b.type)) h += `<p class="hintt">${needHint(S, b.type)}</p>`; h += causeRows(S, b, f) + airRow(S, b);
+    if (d.team) h += crewBox(S, b); if (d.civil && needHint(S, b.type)) h += `<p class="hintt">${needHint(S, b.type)}</p>`; h += (d.team ? causeRows(S, b, f) : '') + airRow(S, b);
     if (r && !d.partner && S.tax.e > TAX.base) h += why(S, 'taxe', t('c_taxe', { n: num((1 - E.taxDrag(S)) * 100) }), { text: 'h_taxe' });
     h += specBox(S, b, ui); const g = grow(S, b, ui, id, maxGain(S, b, r)); if (g.html) h += `<div class="box up">${g.html}${g.acts.length ? `<div class="acts">${g.acts.join('')}</div>` : ''}</div>`;
     if (!d.monument) {
       const lines = []; if (k) lines.push([t(`jobs_${k}`), `${num(f?.staff[k] || 0)} / ${num(Math.max(1, jobs[k]))}`]); for (const [x] of Object.entries(d.in || {})) lines.push([t('h_eats', { x: t(`r_${x}`).toLowerCase() }), flowOf((d.in[x] / Object.values(d.out)[0]) * (f?.rate || 0))]); if (cost >= 0.5) lines.push([t('upkeep'), `−${num(cost)} ${t('permin')}`]); for (const x of Object.keys(d.use || {})) if (x !== 'entretien') lines.push([t(`v_${x}`), num(Math.ceil(E.useOf(S, b, x) * (f?.x || 0)))]); if (d.use?.entretien) lines.push([t('state'), `${num((b.hp ?? 1) * 100)} %`]);
-      h += btn('more', t(ui.more ? 'less' : 'more'), { cls: 'soft', icon: ui.more ? 'up' : 'gear' }); if (ui.more) h += `<ul class="rows">${lines.map(([n, v]) => `<li><span>${n}</span><b>${v}</b></li>`).join('')}</ul>${d.poll ? `<p class="hintt">${d.poll > 0 ? t('poll_d', { n: E.smokeOf(b.type) }) : t('park_d', { n: num(Math.round(E.reachOf(b))) })}</p>` : ''}${A.extras(S, b, ui)}${r ? `<h3>${t('chain')}</h3><div class="chain">${chain(S, r)}</div>` : ''}`;
+      h += btn('more', t(ui.more ? 'less' : 'more'), { cls: 'soft', icon: ui.more ? 'up' : 'gear' }); if (ui.more) h += `<ul class="rows">${lines.map(([n, v]) => `<li><span>${n}</span><b>${v}</b></li>`).join('')}</ul>${d.poll ? `<p class="hintt">${d.poll > 0 ? t('poll_d', { n: E.smokeOf(b.type) }) : t('park_d', { n: num(Math.round(E.reachOf(b))) })}</p>` : ''}${A.extras(S, b, ui)}${r ? `<h3>${t('chain')}</h3><ul class="chainl">${chainList(S, r)}</ul>` : ''}`;
     }
     if (!d.monument) acts.push(E.running(b) ? btn('pause', t('pauseb'), { v: id, cls: 'soft', icon: 'pause' }) : btn('pause', t('resume'), { v: id, cls: 'main', icon: 'play' }));
   }
@@ -176,21 +179,12 @@ export function buildingPanel(S, id, ui) {
   return { title: b.type === 'residence' && b.size > 4 ? t(`home${b.size}`) : t(b.type), icon: iconOf(b), sub: d.fixed || b.type === 'residence' ? (b.type === 'residence' ? '' : S.land ? landName(S) : 'Cadarache') : d.poll < 0 || d.monument || d.expo || d.item ? '' : t('level10', { n: C.levelOf(b) }), body: `${h}<div class="acts">${acts.join('')}</div>` };
 }
 
-/** Chaîne illustrée d'une ressource, du gisement à l'usage, avec l'écart de chaque maillon. */
-function chain(S, r, depth = 0) {
-  const maker = makerOf(S, r); const n = RES[r].part && !S.land ? Number(!!S.partners[BUILDINGS[maker].partner]) : S.buildings.filter((b) => b.type === maker).length; const g = gainOf(S, r);
-  const up = Object.keys(BUILDINGS[maker].in || {}).map((i) => chain(S, i, depth + 1)).join('');
-  return `${up}<button type="button" class="link ${n ? '' : 'miss'}" data-a="res" data-v="${r}">${ic(r)}<b>${t(`r_${r}`)}</b><small class="${n ? g.cls : ''}">${n ? g.text : `0 ${t(maker).toLowerCase()}`}</small></button>${depth ? `<em>${ic('chevron')}</em>` : ''}`;
-}
-
-export function resourcePanel(S, r) {
-  const f = S.flow.r[r]; const maker = makerOf(S, r); const part = RES[r].part && !S.land; const land = BUILDINGS[maker].partner;
-  const users = [...S.buildings.concat(E.partnersOf(S)).reduce((m, b) => { const q = E.def(b).in?.[r]; const x = S.flow.b.get(b.id); if (q && x) { const u = (q / Object.values(E.def(b).out)[0]) * x.rate; m.set(b.type, (m.get(b.type) || 0) + u); } return m; }, new Map())].map(([k, q]) => [BUILDINGS[k].partner ? t(BUILDINGS[k].partner) : t(k), q]).concat(Object.entries(f.use).map(([k, q]) => [t(`u_${k}`), q])).filter(([, q]) => q > 0.05);
-  return { title: t(`r_${r}`), icon: r, body: `<div class="facts">${fact(t('h_stock'), RES[r].part ? num(S.stock[r]) : `${num(Math.floor(S.stock[r]))} / ${num(E.capFor(S, r))}`)}${fact(t('h_made'), flowOf(f.made))}${fact(t('demand'), `<span class="${f.made < f.ask * 0.98 ? 'neg' : 'pos'}">${flowOf(Math.min(RES[r].part ? f.want : f.ask, 9999))}</span>`)}</div>
-    ${part ? '' : `<p class="hintt">${t(RES[r].danger ? 'q_danger' : 'q_d', { x: t(`q_${Math.min(3, RES[r].rank)}`), n: num(QUALITY[RES[r].rank] * 100) })}</p>`}
-    ${S.land ? '' : baptiste(S, r)}${sharesBox(S, r)}<h3>${t('chain')}</h3><div class="chain">${chain(S, r)}</div><h3>${t('usedby')}</h3>${users.length ? `<ul class="rows">${users.map(([k, q]) => `<li><span>${k}</span><b>${flowOf(q)}</b></li>`).join('')}</ul>` : `<p class="hintt">${t('nothing')}</p>`}
-    ${part ? `<div class="acts">${btn('pays', t('page_pays'), { v: land, cls: 'main', icon: land })}</div>` : RES[r].danger ? '' : `${S.aside?.[r] ? `<div class="why"><p>${t('aside_on', { x: num(S.aside[r]) })}</p>${btn('unaside', t('cancel'), { v: r, cls: 'soft small' })}</div>` : ''}${S.land ? '' : `<div class="box"><b>${t('counter')}</b>${counter(S, r)}</div>`}
-    ${E.tradeOpen(S) ? `<div class="acts">${btn('sell', `${t('sell', { n: 10 })} · +${num(E.priceOf(S, r) * Math.min(10, Math.max(1, Math.floor(S.stock[r]))))}`, { v: r, cls: 'soft', off: S.stock[r] < 1 })}${btn('buy', `${t('buy', { n: 10 })} · −${num(E.buyPrice(S, r) * 10)}`, { v: r, cls: 'soft', off: S.credits < E.buyPrice(S, r) })}</div>` : ''}`}` };
+export function resourcePanel(S, r, ui) {
+  const f = S.flow.r[r]; const maker = makerOf(S, r); const part = RES[r].part && !S.land; const land = BUILDINGS[maker]?.partner;
+  const users = [...S.buildings.concat(E.partnersOf(S)).reduce((m, b) => { const q = E.def(b).in?.[r]; const x = S.flow.b.get(b.id); if (q && x) { const u = (q / Object.values(E.def(b).out)[0]) * x.rate; m.set(b.type, (m.get(b.type) || 0) + u); } return m; }, new Map())].map(([k, q]) => [BUILDINGS[k].partner ? t(BUILDINGS[k].partner) : t(k), q]).concat(Object.entries(f.use).map(([k, q]) => [t(`u_${k}`), q])).filter(([, q]) => q > 0.05).sort((a, b) => b[1] - a[1]);
+  const quality = part ? '' : `<p class="hintt">${t(RES[r].danger ? 'q_danger' : 'q_d', { x: t(`q_${Math.min(3, RES[r].rank)}`), n: num(QUALITY[RES[r].rank] * 100) })}</p>`; const deal = S.land || part || RES[r].danger ? '' : fold(`trade_${r}`, t('counter'), `${counter(S, r)}${E.tradeOpen(S) ? `<div class="acts">${btn('sell', `${t('sell', { n: 10 })} · +${num(E.priceOf(S, r) * Math.min(10, Math.max(1, Math.floor(S.stock[r]))))}`, { v: r, cls: 'soft', off: S.stock[r] < 1 })}${btn('buy', `${t('buy', { n: 10 })} · −${num(E.buyPrice(S, r) * 10)}`, { v: r, cls: 'soft', off: S.credits < E.buyPrice(S, r) })}</div>` : ''}`);
+  return { title: t(`r_${r}`), icon: r, sub: part ? '' : t('fl_where'), body: `${runBox(S, r)}${shortBox(S, r)}${S.land ? '' : baptiste(S, r)}${part ? `<div class="acts">${btn('pays', t('page_pays'), { v: land, cls: 'main', icon: land })}</div>` : ''}${S.aside?.[r] ? `<div class="why"><p>${t('aside_on', { x: num(S.aside[r]) })}</p>${btn('unaside', t('cancel'), { v: r, cls: 'soft small' })}</div>` : ''}${boostBox(S, r, ui)}
+    <h3>${t('chain')}</h3><ul class="chainl">${chainList(S, r)}</ul>${fold(`uses_${r}`, t('usedby'), users.length ? `<ul class="rows">${users.map(([k, q]) => `<li><span>${k}</span><b>${flowOf(q)}</b></li>`).join('')}</ul>` : `<p class="hintt">${t('nothing')}</p>`)}${deal}${fold(`send_${r}`, t('fold_more'), sharesBox(S, r) + quality)}` };
 }
 
 /** Le courant dans la vue d'ensemble des réseaux : sa jauge, et le lien vers sa page heure par heure. */
@@ -199,7 +193,7 @@ export const PAGES = {
   bilan: (S) => moneyPage(S), habitants: (S) => moodBox(S) + Gap.folkBox(S) + peoplePage(S), conseil: (S, ui) => councilPage(S, ui), jeux: (S) => gamesPage(S), commerce: (S, ui) => tradePage(S, ui), contrats: (S, ui) => dealsPage(S, ui),
   stocks(S) {
     const cap = E.storeCap(S);
-    return `${S.land ? '' : Land.haulPage(S)}<div class="storage"><span>${t('storage', { b: num(cap) })}</span></div>${E.storeCap(S) > BASE_STORE * (S.land ? 3 : 1) ? '' : `<p class="hintt">${t('store_no')}</p>`}<table class="grid"><thead><tr><th>${t('h_res')}</th><th>${t('h_stock')}</th><th>${t('h_gain')}</th></tr></thead><tbody>${knownRes(S).map((r) => { const g = gainOf(S, r); return `<tr data-a="res" data-v="${r}" tabindex="0"><td>${ic(r)}<b>${t(`r_${r}`)}</b></td><td>${num(Math.floor(S.stock[r]))}${RES[r].part ? '' : ` / ${num(E.capFor(S, r))}${bar(S.stock[r] / Math.max(1, E.capFor(S, r)), S.stock[r] >= E.capFor(S, r) - 0.5 ? 'warn' : '')}`}</td><td class="${g.cls}">${g.text}</td></tr>`; }).join('')}</tbody></table>`;
+    return `<div class="storage"><span>${t('storage', { b: num(cap) })}</span></div>${E.storeCap(S) > BASE_STORE * (S.land ? 3 : 1) ? '' : `<p class="hintt">${t('store_no')}</p>`}<table class="grid"><thead><tr><th>${t('h_res')}</th><th>${t('h_stock')}</th><th>${t('h_gain')}</th></tr></thead><tbody>${knownRes(S).map((r) => { const g = gainOf(S, r); return `<tr data-a="res" data-v="${r}" tabindex="0"><td>${ic(r)}<b>${t(`r_${r}`)}</b></td><td>${num(Math.floor(S.stock[r]))}${RES[r].part ? '' : `${E.capFor(S, r) === cap ? '' : ` / ${num(E.capFor(S, r))}`}${bar(S.stock[r] / Math.max(1, E.capFor(S, r)), S.stock[r] >= E.capFor(S, r) - 0.5 ? 'warn' : '')}`}</td><td class="${g.cls}">${g.text}</td></tr>`; }).join('')}</tbody></table>${Land.haulPage(S)}`;
   },
   equipe: (S) => chiefsBox(S), responsables: (S) => A.crewPage(S), alertes: (S) => alertPage(S), transports: (S) => linesPage(S), courant: (S) => powerPage(S), batiments: (S, ui) => listPage(S, ui),
   defis(S) {
