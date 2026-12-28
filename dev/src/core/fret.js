@@ -95,14 +95,15 @@ function unload(S, x, at) { const K = storeOf(S, at); for (const [r, q] of Objec
 function backLoad(S, l) { const K = storeOf(S, l.to); const o = {}; let free = MODES[l.mode].cap; if (l.from !== HOME || !onFret(S, l.to) || S.partners[l.to].after) return o; for (const r of LANDS[l.to].lines) { const spoken = (S.freightLines || []).filter((x) => x.on && x.from === l.to && x !== l).reduce((n, x) => n + (wanted(S, x)[r] || 0), 0); const has = (K[r] || 0) - spoken; const q = Math.min(free, left(S, r) > 1e-6 ? Math.floor(has + 1e-6) : has); /* la dernière livraison emporte aussi la fraction */ if (q > EPS) { o[r] = q; K[r] = Math.max(0, K[r] - q); free -= q; } } return o; }
 function arrive(S, x, ev) {
   const l = lineOf(S, x.line); if (x.leg === 'aller' || x.leg === 'quai') { const full = !unload(S, x, x.to); if (full) { if (x.leg !== 'quai') ev.push({ type: 'fret_quai', land: null, at: x.to, line: x.line }); x.leg = 'quai'; x.end = S.time + 30; return; }
-    if (!S.flags.fret1) { S.flags.fret1 = 1; ev.push({ type: 'fret_premier', at: x.to }); } const back = l ? backLoad(S, l) : {}; const half = MODES[x.mode].every / 2; x.leg = 'retour'; x.goods = back; x.at = x.end; x.end += half; return; }
+    if (!S.flags.fret1) { S.flags.fret1 = 1; ev.push({ type: 'fret_premier', at: x.to }); } const back = l ? backLoad(S, l) : {}; const half = MODES[x.mode].every / 2; x.leg = 'retour'; x.goods = back; x.at = x.end; x.end += half; const r0 = Object.keys(back).find((r) => PARTS[r]); if (r0 && !S.flags.fret3) { S.flags.fret3 = 1; if ((S.site?.[r0] || 0) + (S.stock[r0] || 0) < 1) ev.push({ type: 'fret_retour', at: x.to, goods: { ...back } }); } return; }
   unload(S, x, x.from); S.manifests = S.manifests.filter((y) => y !== x);
 }
-function depart(S, l) {
+function depart(S, l, ev) {
   const m = MODES[l.mode]; const used = trips(S, l.id).length; const n = vehicles(S, l); const step = m.every / n; if (!l.on || modeState(S, l.mode, l.from, l.to) !== 'ok') { l.next = Math.max(l.next, S.time) + (l.on ? 30 : 0); if (!l.on) l.next = Infinity; return; }
   if (used >= n) { l.next = Math.min(...trips(S, l.id).map((x) => x.end)) + 1e-3; if (l.next <= S.time) l.next = S.time + 30; return; }
   if (l.from !== HOME) { const K = stockOf(S, l.from); const w = wanted(S, l); l.load = {}; for (const [r, q] of Object.entries(w)) { const x = Math.min(q, Math.max(0, (K[r] || 0) - (l.min?.[r] || 0))); if (x > EPS) { l.load[r] = x; K[r] -= x; } } }
   const K = onFret(S, l.to) && l.from === HOME && !S.partners[l.to].after ? LANDS[l.to].lines.reduce((a, r) => { const q = stockOf(S, l.to)[r] || 0; return a + (left(S, r) > 1e-6 ? Math.floor(q + 1e-6) : q > 1e-6 ? 1 : 0); }, 0) : 0; /* plus rien à fabriquer : la dernière fraction de pièce rentre aussi, sinon l'étape resterait à 15,19 sur 16 */ if (sum(l.load) < 0.5 && !K) { if (sum(l.load) > 0 && l.from !== HOME) { const back = stockOf(S, l.from); for (const [r, q] of Object.entries(l.load)) back[r] = (back[r] || 0) + q; l.load = {}; } l.next += 30; return; }
+  if (!S.flags.fret0) { S.flags.fret0 = 1; if (!S.flags.fret1 && l.from === HOME && sum(l.load) >= 0.5) ev.push({ type: 'fret_depart', at: l.to }); }
   S.fretSeq = (S.fretSeq || 0) + 1; S.manifests.push({ id: S.fretSeq, line: l.id, mode: l.mode, from: l.from, to: l.to, goods: l.load, leg: 'aller', at: l.next, end: l.next + m.every / 2 }); l.load = {}; l.next += step; l.runs = (l.runs || 0) + 1;
 }
 /** Un pas de temps, coupé aux départs et aux arrivées. `ship` : ce que la ville a amené à quai pendant ce pas, par ligne. */
@@ -110,7 +111,7 @@ export function fretTick(S, dt, ship, ev) {
   if (S.land || !(S.freightLines?.length || lands(S).length)) return; const end = S.time; let now = end - dt; const got = {}; for (const [id, o] of Object.entries(ship || {})) { const l = lineOf(S, +id); if (l) for (const [r, q] of Object.entries(o)) plus(l.load, r, q); }
   for (let guard = 0; guard < 400; guard += 1) {
     let at = end; let what = null; for (const x of S.manifests) if (x.end <= at) { at = x.end; what = x; } for (const l of S.freightLines) if (Number.isFinite(l.next) && l.next < at) { at = Math.max(now, l.next); what = l; }
-    const m = Math.max(0, at - now) / 60; if (m > 0) for (const k of lands(S)) produce(S, k, m, got[k] ||= {}); now = Math.max(now, at); if (!what) break; S.time = now; if (what.leg) arrive(S, what, ev); else { what.next = Math.max(what.next, now); depart(S, what); }
+    const m = Math.max(0, at - now) / 60; if (m > 0) for (const k of lands(S)) produce(S, k, m, got[k] ||= {}); now = Math.max(now, at); if (!what) break; S.time = now; if (what.leg) arrive(S, what, ev); else { what.next = Math.max(what.next, now); depart(S, what, ev); }
   }
   S.time = end; const a = 1 - Math.exp(-dt / SITE.smooth); for (const k of lands(S)) { const P = S.partners[k]; const R = {}; for (const r of [...LANDS[k].lines, AFTER[k], ...(pactOn(S, k) ? Object.keys(got[k] || {}) : [])]) { const v = (P.rate?.[r] || 0) + (((got[k]?.[r] || 0) * 60) / dt - (P.rate?.[r] || 0)) * a; if (v > 1e-6) R[r] = v; } P.rate = R; if (!P.done && !P.after && landLeft(S, k) <= EPS && !LANDS[k].lines.some((r) => (stockOf(S, k)[r] || 0) > EPS) && !S.manifests.some((x) => x.to === k)) { P.done = true; for (const l of linesTo(S, k)) if (l.from === HOME) giveBack(S, l); ev.push({ type: 'fret_fini', at: k }); } }
 }
