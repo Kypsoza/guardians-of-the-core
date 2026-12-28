@@ -12,8 +12,10 @@ import { openIter } from './shots.js';
 import { ten, SCHEMA } from './ten.js';
 import { PROJECTS } from './chapters.js';
 
+import { HOME, MAIN, ON_DEV, adoptPrefs, readAll } from './base.js';
+
 export const FORMAT = 'gotc-v5'; export const VERSION = 5;
-const DB = 'gotc-v5'; const LS = 'gotc5_';
+const DB = HOME.db; const LS = HOME.ls; if (ON_DEV) try { adoptPrefs(localStorage); } catch { /* stockage indisponible */ }
 
 export function checksum(text) { let a = 0xdeadbeef; let b = 0x41c6ce57; for (let i = 0; i < text.length; i += 1) { const c = text.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); } a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909); b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909); return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36); }
 export function pack(S, device, seen = {}, now = Date.now()) {
@@ -97,7 +99,14 @@ const ls = { get(k) { try { return JSON.parse(localStorage.getItem(LS + k)); } c
 export const prefs = ls;
 export function deviceId() { let d = ls.get('device'); if (!d) { d = Math.random().toString(36).slice(2, 10); ls.set('device', d); } return d; }
 
-function database() { return new Promise((ok, no) => { const q = indexedDB.open(DB, 1); q.onupgradeneeded = () => q.result.createObjectStore('saves'); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); q.onblocked = () => no(new Error('blocked')); }); }
+/** Première ouverture de DEV : une copie des parties officielles, qui restent intactes. */
+async function adopt(d) {
+  if (!ON_DEV) return d; const empty = await new Promise((ok, no) => { const q = d.transaction('saves').objectStore('saves').count(); q.onsuccess = () => ok(!q.result); q.onerror = () => no(q.error); }); if (!empty) return d;
+  const all = await readAll(MAIN.db); if (!all.length) return d; return new Promise((ok, no) => { const tx = d.transaction('saves', 'readwrite'); for (const [k, v] of all) tx.objectStore('saves').put(v, k); tx.oncomplete = () => ok(d); tx.onerror = () => no(tx.error); tx.onabort = () => no(tx.error); });
+}
+/** La partie officielle de cette place, lue seulement. */
+export async function official(slot) { if (!ON_DEV) return null; const x = (await readAll(MAIN.db)).find(([k]) => k === slot); return x ? x[1] : null; }
+function database() { return new Promise((ok, no) => { const q = indexedDB.open(DB, 1); q.onupgradeneeded = () => q.result.createObjectStore('saves'); q.onsuccess = () => adopt(q.result).then(ok, () => ok(q.result)); q.onerror = () => no(q.error); q.onblocked = () => no(new Error('blocked')); }); }
 let dbp = null; const db = () => (dbp ||= database().catch((e) => { dbp = null; throw e; }));
 
 export async function read(slot) {
