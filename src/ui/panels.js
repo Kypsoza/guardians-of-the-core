@@ -1,4 +1,5 @@
 // Contenu des fiches, en HTML. Aucune décision de jeu ici : on lit l'état et on propose des actions (data-a).
+import { ON_DEV } from '../core/base.js';
 import * as Land from './land.js';
 import { siteFreeToMove } from '../core/site.js';
 import { openMap } from '../core/ten.js';
@@ -12,7 +13,7 @@ import { bottleneck, serviceFix, makerOf, hasLand, groundOf, fullOf, prereqs, ch
 import { missions } from '../core/missions.js';
 import { signals, hint, shelf } from './advice.js';
 import { guidePage } from './guide.js';
-import { fretCard, convertBox, worldLines, worldConvoys, sharesBox, terminalBox } from './fret.js';
+import { fretCard, convertBox, worldLines, worldConvoys, worldFret, sharesBox, terminalBox } from './fret.js';
 import { ic } from './icons.js';
 import { TRIALS } from '../core/trials.js';
 import { PROJECTS } from '../core/chapters.js';
@@ -34,6 +35,7 @@ import { mayorsOn } from '../core/mayors.js';
 import { byThePort } from '../core/maps.js';
 import { grandsPage } from './grand.js';
 import { grandsOpen, workOf, WORKS, WORK_KEYS } from '../core/grand.js';
+import { placeOpen } from '../core/places.js';
 import { horizonSeg, nowBox, tips, nextBox, cityBox, matFacts, etaText } from './horizon.js';
 import { matInfo } from '../core/horizon.js';
 import { nationCard, nationPage, startsPage, gridLines, nameOf, flagOf } from './nations.js';
@@ -264,7 +266,7 @@ const SETS = {
       ${desk() ? keyList() : ''}${btn('resetprefs', t('resetprefs'), { cls: 'soft wide' })}<p class="hintt">${t('diag')} : ${t('diag_d', { f: num(q.fps), c: num(q.calls || 0), q: num(q.steps[q.i], 2) })}</p>`;
   },
   sauvegarde(S, ui) {
-    return `${googleBox(ui)}<div class="box"><b>${t('save')}</b><p>${ui.saveText || t('saved_never')}</p><small>${t('save_auto')}</small><div class="acts">${btn('savenow', t('savenow'), { cls: 'main', icon: 'check' })}${btn('export', t('export'), { cls: 'soft' })}${btn('import', t('import'), { cls: 'soft' })}</div>${ui.importing ? `<textarea id="paste" rows="3" placeholder="${t('import_d')}" aria-label="${t('import_d')}"></textarea><div class="acts">${btn('import-go', t('import'), { cls: 'main' })}</div>` : ''}</div>
+    return `${googleBox(ui)}<div class="box"><b>${t('save')}</b><p>${ui.saveText || t('saved_never')}</p><small>${t('save_auto')}</small><div class="acts">${btn('savenow', t('savenow'), { cls: 'main', icon: 'check' })}${btn('export', t('export'), { cls: 'soft' })}${btn('import', t('import'), { cls: 'soft' })}</div>${ui.importing ? `<textarea id="paste" rows="3" placeholder="${t('import_d')}" aria-label="${t('import_d')}"></textarea><div class="acts">${btn('import-go', t('import'), { cls: 'main' })}</div>` : ''}</div>${ON_DEV && S.slot === 'campagne' ? `<div class="box"><b>${t('of_t')}</b><p>${t('of_d')}</p>${btn('official', t(ui.sure === 'official' ? 'of_go2' : 'of_go'), { cls: 'soft' })}</div>` : ''}
       ${ui.hasPrev ? `<div class="box"><b>${t('restore')}</b><p>${t('restore_d')}</p>${btn('restore', t(ui.sure === 'restore' ? 'restore2' : 'restore'), { cls: 'soft' })}</div>` : ''}${ui.hasOrigin ? `<div class="box"><b>${t('origin_t')}</b><p>${t('origin_d')}</p>${btn('origin', t(ui.sure === 'origin' ? 'origin_go2' : 'origin_go'), { cls: 'soft' })}</div>` : ''}${ui.hasFret ? `<div class="box"><b>${t('cf_prev')}</b><p>${t('cf_prev_d')}</p>${btn('origin', t(ui.sure === 'originfret' ? 'origin_go2' : 'origin_go'), { v: 'fret', cls: 'soft' })}</div>` : ''}`;
   },
   guide: () => guidePage(),
@@ -308,7 +310,7 @@ function stagePage(S, ui) {
   if (S.stage >= STAGES.length) return A.projectsPage(S); const st = E.stageOf(S); const p = prereqs(S, st);
   const cond = p.cond.map((c) => `<li class="${c.ok ? 'ok' : 'no'}">${ic(c.k)}<span>${c.k === 's' ? t('jobs_s') : t(c.ok ? `st_${c.k}_ok` : `st_${c.k}`)}</span>${c.need ? `<b>${t('pr_have', { a: num(c.have), b: num(c.need) })}</b>` : ''}${ic(c.ok ? 'check' : 'close')}</li>`).join('');
   const seg = horizonSeg(ui); if (ui.horizon === 'next') return `${seg}<div class="stage">${nextBox(S)}</div>`; if (ui.horizon === 'city') return `${seg}<div class="stage">${cityBox(S)}</div>`;
-  return `${seg}<div class="stage"><small>${t('stage_n', { n: S.stage + 1 })}</small><h2>${t(`s_${st.id}`)}</h2><div class="hold">${bar(p.part)}<b>${num(Math.floor(p.part * 100))} %</b></div>${far(S)}${nowBox(S)}${Gap.wayBox(S)}<h3>${t('pr_mats')}</h3><ul class="need">${p.mats.map((m) => matRow(S, m.r, m.q, m.got, matInfo(S, m.r, m.q))).join('')}</ul>${p.mats.every((m) => m.ok) ? '' : `<p class="hintt">${t('pr_key')}</p>`}${cond ? `<h3>${t('pr_cond')}</h3><ul class="conds card2">${cond}</ul>` : ''}${reqLists(S, p)}${tips(S)}<p class="fore">${t('reward', { a: num(st.credits), b: st.pr })}</p>${sw('feed', S.feedSite, t('feed'), t('feed_d'))}<p class="fun"><b>${t('fact')}</b>${t(`sf_${st.id}`)}</p></div>`;
+  return `${seg}<div class="stage"><small>${t('stage_n', { n: S.stage + 1 })}</small><h2>${t(`s_${st.id}`)}</h2><div class="hold">${bar(p.part)}<b>${num(Math.floor(p.part * 100))} %</b></div>${placeOpen(S, 'iter') ? btn('goplace', t('it_go'), { v: 'iter', cls: 'soft small', icon: 'eye' }) : ''}${far(S)}${nowBox(S)}${Gap.wayBox(S)}<h3>${t('pr_mats')}</h3><ul class="need">${p.mats.map((m) => matRow(S, m.r, m.q, m.got, matInfo(S, m.r, m.q))).join('')}</ul>${p.mats.every((m) => m.ok) ? '' : `<p class="hintt">${t('pr_key')}</p>`}${cond ? `<h3>${t('pr_cond')}</h3><ul class="conds card2">${cond}</ul>` : ''}${reqLists(S, p)}${tips(S)}<p class="fore">${t('reward', { a: num(st.credits), b: st.pr })}</p>${sw('feed', S.feedSite, t('feed'), t('feed_d'))}<p class="fun"><b>${t('fact')}</b>${t(`sf_${st.id}`)}</p></div>`;
 }
 const landDone = (S, id) => LANDS[id].lines.every((r) => E.awaited(S, r) - S.stock[r] <= 0.01);
 /** Carte d'un pays partenaire : ce qu'il fabrique, ce qu'il reçoit, qui le dirige. */
@@ -350,7 +352,8 @@ export function worldPanel(R, ui, here) {
   const sites = Object.entries(PROG_PINS).filter(([k]) => WORK_KEYS.some((w) => WORKS[w].p === k && workOf(R, w))).map(([k, [x, y]]) => `<button type="button" class="pin self gpin" style="left:${(x / VIEW[0]) * 100}%;top:${(y / VIEW[1]) * 100}%" data-a="grand" data-v="p_${k}" aria-label="${t(`gp_${k}`)}"><i>${ic(k)}</i></button>`).join('');
   const home = () => { const st = R.prep != null ? PREP[R.prep] : stageAt(R); const pj = !st && PROJECTS[R.project]; const need = st ? Object.values(st.need).reduce((a, b) => a + b, 0) || 1 : 1; const got = st ? Object.entries(st.need).reduce((a, [r, q]) => a + Math.min(q, R.site[r] || 0), 0) : 1; return `<div class="box land self"><div class="lhead">${ic('france')}<div><b>${t('cadarache')}</b><small>${R.prep != null ? t(`pp_${st.id}`) : st ? `${R.stage + 1} / ${STAGES.length} · ${t(`s_${st.id}`)}` : pj ? t(`x_${pj.id}`) : t('won_t')}</small></div></div>${bar(got / need)}<p class="meta"><span>${ic('pop')}${num(R.flow.pop)}</span><span>${ic('credits')}${signed(R.flow.net)} ${t('permin')}</span></p><div class="acts">${btn('visit', t('play_home'), { v: '', cls: 'main', icon: 'play' })}</div></div>`; };
   const card = id === (here || 'cadarache') ? `<p class="here">${ic('check')}${t('world_here')}</p>` : '';
-  return { title: t('world_t'), icon: 'monde', body: `<div class="wmap"><svg viewBox="0 0 ${VIEW.join(' ')}" aria-hidden="true"><path class="rest" d="${REST}"/>${shapes}${links}${worldLines(R, PINS)}${open ? gridLines(R) : ''}</svg>${worldConvoys(R, PINS, VIEW)}${pins}${sites}</div><div class="wside">${card}${id === 'cadarache' ? home() : open ? nationCard(R, id) : landCard(R, id, ui)}<p class="hintt">${t(ui.prefs?.still ? 'world_still' : 'world_d')}</p></div>` };
+  const wf = { goods: ui.mapf || '', land: id === 'cadarache' ? '' : id };
+  return { title: t('world_t'), icon: 'monde', body: `<div class="wmap"><svg viewBox="0 0 ${VIEW.join(' ')}" aria-hidden="true"><path class="rest" d="${REST}"/>${shapes}${links}${worldLines(R, PINS, wf)}${open ? gridLines(R) : ''}</svg>${worldConvoys(R, PINS, VIEW, wf)}${pins}${sites}</div><div class="wside">${card}${id === 'cadarache' ? home() : open ? nationCard(R, id) : landCard(R, id, ui)}${worldFret(R, ui, wf.land)}<p class="hintt">${t(ui.prefs?.still ? 'world_still' : 'world_d')}</p></div>` };
 }
 /** Une icône par vocation de zone. */
 export const ROLE = { mines: 'pierre', champs: 'ble', plaine: 'home' };
