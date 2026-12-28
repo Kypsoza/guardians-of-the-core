@@ -34,3 +34,7 @@ test('chaque sujet demandé a son texte, sa place et ses nombres', () => {
   for (const th of Object.keys(H.THEMES)) assert.ok(H.TOPIC_IDS.some((k) => H.TOPICS[k].in === th || H.TOPICS[k].in === H.THEMES[th]), th);
 });
 test('la version publiée a ses nouveautés', () => { assert.equal(RELEASES.at(-1), VERSION); assert.ok(NOVEL.some((n) => n.release === VERSION)); });
+test('un conseil ouvert montre son bouton, dans chaque écran', async () => {
+  const { tip, managePanel } = await import('../src/ui/panels.js'); for (const S of towns) for (const page of ['habitants', 'services', 'courant', 'bilan', 'stocks', 'alertes']) { const h = managePanel(S, { page }).body; for (const m of h.matchAll(/data-a="tip" data-v="([^"]+)"/g)) { tip.on = m[1]; assert.match(managePanel(S, { page }).body, /class="tipt"/); tip.on = ''; } }
+  for (const S of towns.slice(0, 3)) for (const b of S.buildings.slice(0, 40)) for (const m of buildingPanel(S, b.id, { specs: {} }).body.matchAll(/data-a="tip" data-v="([^"]+)"/g)) { tip.on = m[1]; assert.match(buildingPanel(S, b.id, { specs: {} }).body, /class="tipt"/, m[1]); tip.on = ''; }
+});

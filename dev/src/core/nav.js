@@ -26,6 +26,7 @@ export const PAGES = {
   defis: { in: ['manage', 'journal'], icon: 'trophy', open: { ok: (S) => !S.land, n: 0 }, was: ['Gestion, Vie, Missions', 'Manage, Life, Missions'] },
   jeux: { in: ['manage', 'journal'], icon: 'jeu', open: from(2), was: ['Gestion, Vie, Jeux', 'Manage, Life, Games'] },
   alertes: { in: ['manage', 'journal'], icon: 'alert' },
+  nouveautes: { in: ['manage', 'journal'], icon: 'livre', open: { ok: (S) => !S.land, n: 0 } },
   etape: { in: ['site'], icon: 'site', open: { ok: (S) => !done(S), n: 0 }, was: ['Chantier, Étape', 'Site, Step'] },
   iter: { in: ['site'], icon: 'atome', open: { ok: done, n: STAGES.length }, was: ['Chantier, ITER', 'Site, ITER'] },
   projets: { in: ['site'], icon: 'target', open: { ok: done, n: STAGES.length }, was: ['Chantier, Projets', 'Site, Projects'] },
