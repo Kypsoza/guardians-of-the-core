@@ -1,4 +1,5 @@
 // Ordres du joueur. Chacun vérifie, applique puis renvoie { ok } ou { error }. Aucun ne dépend du rendu.
+import { readNovel } from './novel.js';
 import * as X from './exports.js';
 import * as Ch from './choices.js';
 import * as L from './laws.js';
@@ -49,6 +50,8 @@ export function newGame({ village = false, mode = 'normal', map = 'provence', bo
     buildings: [], nextId: 1, roads: startRoads(village), sat: { repas: 1, commerce: 1, eau: 1, courant: 1, mobilier: 1, dechets: 1, entretien: 1, vetements: 1, electronique: 1, sante: 1, savoirs: 1 }, relief: 0, gv: 2, occ: 1, hunger: 0, restore: 0, promo: 0,
     techs: [], seenTech: [], orders: [], ordersDone: 0, orderSeq: 0, priority: 'equilibre', speed: 1, goal: 0, flags: {}, made: {}, hist: [], wide: N, zones: [], partners: {}, lands: {}, prog: {}, chal: {}, held: 0, event: null, done: [], sites: {}, ways: {}, project: null, hold: 0, crew: {}, tax: newTax(), lots: [], each: true, grid: newGrid(), order: [...GROUPS], charge: 0, autobuy: {}, ships: [], merchant: null, mis: {}, rails: [], trams: [],
   };
+  readNovel(S); // une ville neuve apprend les règles d'aujourd'hui : rien à rattraper
+
   ten(S, { terrain: open ? 2 : 1, trade: open ? 2 : 1 });
   if (BOONS[boon]) { S.boon = boon; S.credits += BOONS[boon].cash || 0; }
   if (!village) { S.flags.vide = true; S.prep = 0; refreshOrders(S); S.flow = compute(S); return S; }

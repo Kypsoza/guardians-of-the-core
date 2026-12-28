@@ -40,7 +40,7 @@ function build(type, shelf) {
     if (ui.panel?.k !== 'build') return { say: 'open', at: tab('build') };
     if (card(type)) return { say: 'pick', at: card(type) };
     if (shelf.cat && ui.cat !== shelf.cat) return { say: 'pick', at: q(`#ptabs [data-v=${shelf.cat}]`) };
-    if (shelf.prod && ui.cat !== 'produits') return { say: 'pick', at: q('#ptabs [data-v=produits]') };
+    if (shelf.prod && ui.cat !== 'production') return { say: 'pick', at: q('#ptabs [data-v=production]') };
     if (shelf.prod && ui.prod && ui.prod !== shelf.prod) return { say: 'pick', at: q('#pbody .prodh [data-a=prod]') };
     return { say: 'pick', at: q(`#pbody [data-a=prod][data-v=${shelf.prod}]`) };
   } };
@@ -83,7 +83,7 @@ export const STEPS = [
       return S.lots.length && farLot(S) ? { say: 'lost', at: q('#placebar [data-a=endroad]'), free: true, clear: true } : { say: S.lots.length ? 'again' : 'pen', at: q('#placebar [data-a=pen][data-v=draw]'), free: S.lots.length > 0, clear: S.lots.length > 0 };
     }
     if (!S.flags.idee && !S.lots.length) return { say: 'idee', ok: true, art: flow('quartier', 'pop', 'home') };
-    return ui.panel?.k === 'build' ? { say: 'pick', at: q('#pbody [data-a=quarter]') } : { say: S.lots.length ? 'wopen' : 'open', at: tab('build') };
+    return ui.panel?.k === 'build' ? { say: 'pick', at: q('#pbody [data-a=quarter]') || q('#ptabs [data-v=rues]') } : { say: S.lots.length ? 'wopen' : 'open', at: tab('build') };
   } },
   { id: 'arrivee', who: 'camille', menu: true, now: (S) => (house(S) ? { say: 'in', ok: true, look: house(S), art: flow('route', 'repas', 'eau', 'commerce', 'emploi').replace('tflow', 'tflow all') } : { say: 'wait' }) },
   { id: 'types', who: 'camille', menu: true, now: () => ({ say: 'in', ok: true, art: TYPES() }) },
@@ -92,7 +92,7 @@ export const STEPS = [
     const b = house(S); const p = b && [b.c + 1, b.r + 1]; return b ? { say: 'open', path: [p, p], look: b } : { say: 'in', ok: true };
   } },
   layer('ressources', 'mines', 'ines'), layer('terre', 'champ', 'ines'),
-  build('ferme', { prod: 'repas' }), FIELDS, build('cuisine', { prod: 'repas' }), build('marche', { cat: 'ville' }),
+  build('ferme', { prod: 'repas' }), FIELDS, build('cuisine', { prod: 'repas' }), build('marche', { cat: 'services' }),
   { id: 'boucle', who: 'camille', menu: true, now: (S, ui) => (ui.panel ? shut() : { say: 'in', ok: true, art: flow('pop', 'usine', 'repas', 'credits', 'home') }) },
   alone(build('carriere', { prod: 'pierre' })),
   layer('air', 'air', 'ines'), { id: 'propre', who: 'ines', menu: true, now: () => ({ say: 'in', ok: true }) },
@@ -107,7 +107,7 @@ const ROAD = { id: 'route', who: 'marcel', now(S, ui) {
   const b = cut(S); const l = S.flags.tour === 0 ? 'l' : ''; if (ui.road && !ui.road.lots && !b) return { say: `${l}end`, at: q('#placebar [data-a=endroad]') };
   if (ui.road && !ui.road.lots && ui.road.mode !== 'draw') return { say: 'pen', at: q('#placebar [data-a=pen][data-v=draw]') };
   if (ui.road && !ui.road.lots) { const way = connection(S, b.c, b.r); return { say: `${l}draw`, path: way?.length ? way.reverse().map((k) => [(k % N) + 0.5, Math.floor(k / N) + 0.5]) : null }; }
-  return ui.panel?.k === 'build' ? { say: 'pick', at: q('#pbody [data-a=roads]') } : { say: `${l}open`, at: tab('build') };
+  return ui.panel?.k === 'build' ? { say: 'pick', at: q('#pbody [data-a=roads]') || q('#ptabs [data-v=rues]') } : { say: `${l}open`, at: tab('build') };
 } };
 const DONE = 99; const PARTS = ['quartier', 'ressources', 'boucle', 'm_manage']; // les habitants, les matières, la ville qui tourne, les menus
 const at = (id) => STEPS.findIndex((s) => s.id === id);

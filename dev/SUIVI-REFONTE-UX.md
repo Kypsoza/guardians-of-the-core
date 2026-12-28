@@ -1,0 +1,260 @@
+# Suivi de la refonte de l'expérience joueur
+
+Demande de Bastien du 28/12/2026. Références : `PROMPT-CLAUDE-CLARTE-CHANTIER.md` (parties A à D) et `Guardians-parcours-joueur-V2.pdf` (18 pages). Ce fichier dit où en est chaque exigence. Une ligne n'est « Vérifié » que si le code est fait ET le contrôle exécuté.
+
+États : `À faire`, `En cours`, `Codé` (fait, contrôle incomplet), `Vérifié`, `Écart` (choix différent, expliqué), `Humain` (demande un vrai joueur ou un vrai téléphone).
+
+## Règles de publication
+
+- La refonte se publie sur `dev/` seulement, lot par lot, sans redemander.
+- La racine (jeu officiel) est figée en 0.9.2 depuis le 28/12, 15h31 UTC, mise en ligne à la demande de Bastien (PR 57). Elle ne change plus sans une demande explicite.
+- Avant chaque fusion : `git diff --name-only origin/main...HEAD` ne contient que `dev/`. Après : l'arbre de la racine, sans `dev/`, a la même empreinte `daf499ea1008`.
+- DEV a ses propres données (`core/base.js`). Il copie une partie officielle à la demande, il ne l'écrit jamais.
+
+## Avancement
+
+| Lot | Contenu | État | Version DEV | Commit |
+|---|---|---|---|---|
+| 0 | Données séparées, audit, ce fichier | Vérifié | 0.9.2 | 7b9ce59 |
+| 1 | Navigation, vocabulaire, catalogue, recherche | Vérifié (D33 reste) | 0.10.0 | voir journal |
+| 2 | Diagnostic du chantier, accords, fret, carte du monde | À faire | | |
+| 3 | Didacticiel en six missions, aide permanente | À faire | | |
+| 4 | Fiches des bâtiments, des ressources et de l'argent, mécaniques avancées | À faire | | |
+| 5 | Registre des nouveautés, reprise, règles durables | À faire | | |
+| 6 | Validation finale | À faire | | |
+
+**Prochaine action :** lot 2, diagnostic partagé en lecture seule (`core/watch.js`), puis premier écran du chantier.
+
+## Décisions
+
+1. Le jeu tutoie le joueur. Les maquettes disent « vous » : le tutoiement existant est gardé partout.
+2. Les clés internes des pages (`bilan`, `defis`, `commerce`…) restent : les anciens liens, les notifications et les sauvegardes continuent de marcher. Seuls leur place et leur nom affiché changent.
+3. Une seule table décrit les destinations : `core/nav.js`. Menus, fil d'Ariane, recherche, aide, nouveautés et tests la lisent.
+4. Le jeu explique et mène au bon écran quand le joueur le demande. Il ne pose, ne signe et n'achète jamais à sa place.
+5. Les nouveaux textes sont dans `core/texts30.js` et suivants, chargés en dernier.
+
+## Audit du code (0.9.2)
+
+Problèmes constatés en lisant le code et en exécutant les fonctions, au-delà de ceux des documents :
+
+| Id | Constat | Lot |
+|---|---|---|
+| X01 | Une page de Gestion pas encore ouverte affichait Argent sans rien dire (`managePanel` retombe sur `bilan`). | 1 |
+| X02 | Retour depuis une fiche : la page, le rayon et le défilement n'étaient pas rétablis, et les liens `open`, `pays`, `world`, `tech` ne gardaient aucun retour. | 1 |
+| X03 | Le bouton « +3 » des alertes ouvrait Argent, sans rapport avec les alertes. | 1 |
+| X04 | La clé `transport` nomme deux choses : rayon de Construire et page des voyageurs. | 1 |
+| X05 | Les conseils écrits citent des chemins de menus en toutes lettres : ils deviennent faux à chaque déplacement. | 1 |
+| X06 | « En route » additionne les pièces à quai chez le partenaire et celles en voyage (`matInfo`). | 2 |
+| X07 | Une fois l'accord signé, seule une notification passagère propose d'ouvrir la ligne. | 2 |
+| X08 | Un groupe de convois sur la carte n'ouvre que le premier. | 2 |
+| X09 | Le didacticiel rend le reste de l'écran inerte pendant toute une leçon (`veil`). | 3 |
+| X10 | Les leçons ne s'affichent que dans l'emplacement `campagne` : parties 2 et 3 sans aide. | 3 |
+| X11 | Les annonces de version sont une cascade de drapeaux dans `news()` ; une seule s'affiche, les autres se perdent. | 5 |
+| X12 | `act()` avait deux `case 'line'` : « Tracer » une ligne de tram ou de train (Mobilité) ouvrait une ligne de fret inexistante. Corrigé dans DEV (action `track`). Présent dans la version officielle 0.9.2. | 1 |
+
+## Journal des lots
+
+### Lot 1, version DEV 0.10.0 (28/12/2026)
+
+- Nouveaux fichiers : `core/nav.js` (destinations, rayons, chemins), `core/find.js` (recherche), `core/novel.js` et `ui/novel.js` (premières entrées du registre), `core/texts30.js`, `ui/catalogue.js`, `ui/manage.js`, `VOCABULAIRE.md`, `tests/nav.test.mjs`.
+- Modifiés : `main.js`, `panels.js`, `levels.js`, `fret.js`, `market.js`, `around.js`, `places.js`, `advice.js`, `after.js`, `icons.js`, `keys.js`, `tour.js`, `index.html`, `game.css`, `sw.js`, textes 8 à 29 (chemins de menu remplacés par `[[page]]`).
+- Tests : suite entière 373 sur 373. Didacticiel joué en entier avec de vrais clics à 390×844 FR, jusqu'à la route de la ferme à 1366×768 EN (arrêt du script au bout du temps prévu, sans erreur). Captures relues à 320, 390, 768, 844×390 et 1366 px. Retour, filtre et Échap joués.
+- Non vérifié : un vrai téléphone.
+
+## Liste de contrôle
+
+### S. Demande du 28/12
+
+| Id | Exigence | Lot | État | Preuve |
+|---|---|---|---|---|
+| S01 | Lire les deux documents en entier et tout le code | 0 | Vérifié | mission et PDF lus, code d'interface et de fret relu |
+| S02 | Audit complémentaire consigné | 0 | Vérifié | tableau X01 à X11 |
+| S03 | Conserver toutes les nouveautés et fonctions existantes | 6 | À faire |  |
+| S04 | Ne pas modifier l'équilibrage ni le rythme | 6 | À faire |  |
+| S05 | Ne pas modifier en profondeur la 3D | 6 | À faire |  |
+| S06 | Compatibilité des anciennes parties | 6 | À faire |  |
+| S07 | FR et EN complets | 6 | À faire |  |
+| S08 | PC, tablette et téléphone | 6 | À faire |  |
+| S09 | Performances mobiles préservées | 6 | À faire |  |
+| S10 | Aucun bouton sans effet, aucune rubrique inaccessible, aucune aide périmée | 6 | À faire |  |
+| S11 | Suggestions d'amélioration avec conséquence estimée | 4 | À faire |  |
+| S12 | Aucun doublon de menu ou de calcul | 6 | À faire |  |
+| S13 | Règles durables écrites dans dev/CLAUDE.md | 5 | À faire |  |
+| S14 | Racine strictement inchangée pendant la refonte | 6 | À faire |  |
+| S15 | Rapport final en dix points avec captures | 6 | À faire |  |
+
+### D. Navigation et interface (à faire en premier)
+
+| Id | Exigence | Lot | État | Preuve |
+|---|---|---|---|---|
+| D01 | Table des destinations : ancien identifiant, chemin actuel, chemin cible, alias, condition, test Retour | 1 | Vérifié | tests/nav.test.mjs et captures 320 à 1366 px |
+| D02 | Gérer : sommaire à quatre entrées, un fait utile sous chacune | 1 | Vérifié | tests/nav.test.mjs et captures 320 à 1366 px |
+| D03 | Gérer › Ville : Population et emplois, Réseaux et services, Mobilité, Conseil et lois | 1 | Vérifié | tests/nav.test.mjs et captures 320 à 1366 px |
+| D04 | Gérer › Économie : Budget, Stocks et flux, Acheter et vendre, Commandes clients | 1 | Vérifié | tests/nav.test.mjs et captures 320 à 1366 px |
+| D05 | Gérer › Bâtiments : Tous les bâtiments (filtres, arrêtés d'abord), Directeurs de filière | 1 | Vérifié | tests/nav.test.mjs et captures 320 à 1366 px |
+| D06 | Gérer › Journal : Missions, Mini-jeux, Alertes, lien depuis la cloche | 1 | Vérifié | tests/nav.test.mjs et captures 320 à 1366 px |
+| D07 | Dernier sous-écran gardé par rubrique, accès constant au sommaire | 1 | Vérifié | parcours joué : liste filtrée, fiche, retour, 25 pages ouvertes |
+| D08 | Chantier : Étape en cours, Partenaires, Étapes d'ITER, Équipes du chantier | 1 | Vérifié | tests/nav.test.mjs et captures 320 à 1366 px |
+| D09 | Chantier après le plasma : Exploitation, Projets, Grands programmes, Entreprises, Étapes | 1 | Vérifié | tests/nav.test.mjs et captures 320 à 1366 px |
+| D10 | Équipe séparée : directeurs de filière et équipes du chantier, ancien lien vers un choix | 1 | Écart | « Équipe » du code = responsables des bâtiments de la ville : page dans Gérer, Bâtiments |
+| D11 | Monde (M) : Partenaires, Fret, Villes voisines, Lieux ; condition expliquée si fermé | 1 | Vérifié | tests/nav.test.mjs et captures 320 à 1366 px |
+| D12 | Partenaires utiles à l'étape par défaut, tous les pays sur demande | 2 | À faire |  |
+| D13 | Barre à cinq accès mesurée dans les deux langues, variante compacte sinon | 1 | Vérifié | captures 320, 390, 768, 844×390, 1366, FR et EN |
+| D14 | Construire : sept rayons, un rangement par bâtiment | 1 | Vérifié | tests/nav.test.mjs et captures 320 à 1366 px |
+| D15 | Production : Par produit et Par bâtiment, Biens du quotidien | 1 | Vérifié | tests/nav.test.mjs et captures 320 à 1366 px |
+| D16 | Une seule rangée d'outils, accès direct aux routes | 1 | Vérifié | rayon Quartiers et rues, premier de la grille |
+| D17 | Rayon vide masqué ou expliqué, états « à construire », « installé », « conditions », « objet obtenu » | 1 | Vérifié | tests/nav.test.mjs et captures 320 à 1366 px |
+| D18 | Recherche locale : accents, casse, apostrophes, synonymes, anciens noms | 1 | Vérifié | tests/nav.test.mjs et captures 320 à 1366 px |
+| D19 | « marché », « dépôt », « artisanat », « pas de repas », « bateau vide », « chômage » donnent la bonne réponse | 1 | Vérifié | tests/nav.test.mjs, parcours joué au clavier |
+| D20 | Un résultat ouvre une fiche sans dépense, Échap ferme puis rend l'écran d'avant | 1 | Vérifié | tests/nav.test.mjs, parcours joué au clavier |
+| D21 | Fil d'Ariane, retour avec sélection, filtre et défilement | 1 | Vérifié | parcours joué : liste filtrée, fiche, retour, 25 pages ouvertes |
+| D22 | Grille de rubriques nommées à la place des longs onglets | 1 | Vérifié | captures 320, 390, 768, 844×390, 1366, FR et EN |
+| D23 | Ordinateur : panneau à droite de 340 à 440 px, bâtiment centré dans la zone libre | 1 | Codé | panneau de 430 px à 1366 |
+| D24 | Téléphone : fiche basse, bouton agrandir et réduire, une seule zone de défilement, action principale visible | 1 | Vérifié | captures 320, 390, 768, 844×390, 1366, FR et EN |
+| D25 | Fiche métier uniforme : nom et lieu, état en mots, résultat, cause, action, détails dépliables | 4 | À faire |  |
+| D26 | Coût immédiat et coût par minute séparés | 4 | À faire |  |
+| D27 | Mots d'action distincts : désactiver, démolir, annuler le tracé, annuler la dernière case, préparer, confirmer | 1 | Codé | relu, contrôle complet au lot 6 |
+| D28 | Listes : vide, filtre vide, cible verrouillée, accès perdu, élément supprimé | 1 | Codé | relu, contrôle complet au lot 6 |
+| D29 | Alertes groupées par cause ; priorité, nouveauté et récompense distinguées par texte et symbole | 1 | Codé | relu, contrôle complet au lot 6 |
+| D30 | Raccourcis 1 à 4, R, C, M, caméra, retour ; coupés dans les champs | 1 | Codé | relu, contrôle complet au lot 6 |
+| D31 | Aide toujours accessible ; Paramètres › Guide ouvre la même aide | 3 | À faire |  |
+| D32 | « Auteurs » distingué du solde en crédits | 1 | Vérifié | set_credits = Auteurs |
+| D33 | Consigne de la carte adaptée au mode réel du partenaire | 1 | À faire |  |
+| D34 | Aucun raccourci n'ouvre une autre rubrique en silence | 1 | Vérifié | tests/nav.test.mjs et captures 320 à 1366 px |
+| D35 | Largeurs 320, 390, 768, 1366 et paysage court ; texte agrandi ; clavier | 6 | À faire |  |
+| D36 | Captures avant et après sur partie neuve, cryostat et après plasma | 6 | À faire |  |
+| D37 | Nombre d'ouvertures : une action depuis l'alerte, deux depuis l'étape | 2 | À faire |  |
+
+### V. Vocabulaire (A4)
+
+| Id | Exigence | Lot | État | Preuve |
+|---|---|---|---|---|
+| V01 | Table de correspondance FR et EN dans le dépôt | 1 | Vérifié | VOCABULAIRE.md |
+| V02 | Habitants, actifs, postes vacants avec le métier | 4 | À faire |  |
+| V03 | Besoin, souhait, prérequis distingués | 4 | À faire |  |
+| V04 | Stock, réserve, disponible et lieu | 4 | À faire |  |
+| V05 | Capacité, production, solde par minute | 4 | À faire |  |
+| V06 | Marché de quartier et Acheter et vendre | 1 | Vérifié | texts30, tests/nav |
+| V07 | Accord de fabrication, commande client, contrat de centrale | 2 | À faire |  |
+| V08 | Ligne, rotation, convoi, « Chargement » au lieu de « manifeste » | 2 | À faire |  |
+| V09 | À quai, en route, arrivé en ville, reçu au chantier | 2 | À faire |  |
+| V10 | Directeur de filière et directeur partenaire | 1 | Vérifié | texts30, tests/nav |
+| V11 | Maintenant, estimation, après modification | 4 | À faire |  |
+| V12 | Même mot partout : bandeau, boutons, guide, alertes, conseils | 1 | En cours | anciens chemins remplacés et testés, relu à chaque lot |
+
+### T. Didacticiel (A2)
+
+| Id | Exigence | Lot | État | Preuve |
+|---|---|---|---|---|
+| T01 | Mission en deux phrases, « Commencer avec le guide » ou « Jouer librement » | 3 | À faire |  |
+| T02 | Six objectifs vérifiables : repérer, loger, cultiver, nourrir, équilibrer, construire ITER | 3 | À faire |  |
+| T03 | Prochaine mission calculée d'après la ville, solutions existantes reconnues | 3 | À faire |  |
+| T04 | « Montre-moi » sur demande, aucune étape où un seul élément répond | 3 | À faire |  |
+| T05 | Échec d'une action expliqué avec une correction légale | 3 | À faire |  |
+| T06 | Geste et effet distingués ; pause, attente, stock initial non comptés | 3 | À faire |  |
+| T07 | Réduire, Passer cette étape, Quitter, Reprendre, Revoir | 3 | À faire |  |
+| T08 | Reprise après rechargement ou plus de 60 secondes, anciennes parties à tuto 99 | 3 | À faire |  |
+| T09 | Modes libres et essais : aide à la demande, campagne jamais imposée | 3 | À faire |  |
+| T10 | Après les six : choix entre quartier, production et ITER | 3 | À faire |  |
+| T11 | Marché distingué de la production de repas | 3 | À faire |  |
+| T12 | Gestes selon le support : doigt, souris, clavier | 3 | À faire |  |
+| T13 | Aucune flèche sur un bouton absent ; chemin écrit à la place | 3 | À faire |  |
+
+### H. Aide permanente (A3)
+
+| Id | Exigence | Lot | État | Preuve |
+|---|---|---|---|---|
+| H01 | « ? » près des notions ambiguës : règle, exemple de la ville, lien vers la fiche | 3 | À faire |  |
+| H02 | « Pourquoi ? » sur blocage, taux réduit, action indisponible ; accessible même si le bouton est éteint | 3 | À faire |  |
+| H03 | Voir sélectionne, Comparer prévisualise, Confirmer engage | 4 | À faire |  |
+| H04 | Une sollicitation à la fois, par priorité ; rien pendant un tracé ou une confirmation | 3 | À faire |  |
+| H05 | Aide : Reprendre le guide, Comprendre un problème, Parcourir les mécanismes, Nouveautés | 3 | À faire |  |
+| H06 | Recherche d'aide avec symptômes, aucun résultat expliqué | 3 | À faire |  |
+| H07 | Les 39 leçons classées et toujours consultables, anciens liens valides | 3 | À faire |  |
+| H08 | Lisible hors ligne | 6 | À faire |  |
+| H09 | Table des familles : identifiant, décision, signal, public, explication, preuve, aide, test | 3 | À faire |  |
+
+### P. Parcours des mécaniques (A5)
+
+| Id | Exigence | Lot | État | Preuve |
+|---|---|---|---|---|
+| P01 | Emplois et métiers | 4 | À faire |  |
+| P02 | Immeubles et hauteur | 4 | À faire |  |
+| P03 | Confort, commerces, rue commerçante | 4 | À faire |  |
+| P04 | Rues, avenue, piéton, transports urbains | 4 | À faire |  |
+| P05 | Forêt et relief | 4 | À faire |  |
+| P06 | Entrepôts et distance | 4 | À faire |  |
+| P07 | Eau, énergie, déchets | 4 | À faire |  |
+| P08 | Air et entretien | 4 | À faire |  |
+| P09 | Budget et réserves, autonomie d'un stock en minutes de jeu | 4 | À faire |  |
+| P10 | Commerce, commandes et voisins | 4 | À faire |  |
+| P11 | Lois et responsables | 4 | À faire |  |
+| P12 | Recherche et choix exclusifs | 4 | À faire |  |
+| P13 | Essais d'ITER | 4 | À faire |  |
+| P14 | Centrales partenaires et reconversion | 4 | À faire |  |
+| P15 | Entreprises et équipes | 4 | À faire |  |
+| P16 | Démontage et fin d'exploitation | 4 | À faire |  |
+| P17 | Grands programmes | 4 | À faire |  |
+| P18 | Base lunaire | 4 | À faire |  |
+| P19 | Chaînes de production lisibles d'un bout à l'autre | 4 | À faire |  |
+
+### B. Chantier, accords et fret
+
+| Id | Exigence | Lot | État | Preuve |
+|---|---|---|---|---|
+| B01 | Premier écran : pièce déterminante, fabricant, action, une ligne par besoin | 2 | À faire |  |
+| B02 | Prochain événement réel par besoin, arrivée en ville distincte de la réception | 2 | À faire |  |
+| B03 | « Suivre cette pièce » : cinq emplacements dont la somme est exacte | 2 | À faire |  |
+| B04 | Autres conditions de l'étape, message principal si elles bloquent | 2 | À faire |  |
+| B05 | Offre : qui paie, fournit, transforme, reçoit | 2 | À faire |  |
+| B06 | Avant signature : fournitures, fabrication, transport, après signature | 2 | À faire |  |
+| B07 | Carte « Accord signé, transport à configurer » persistante | 2 | À faire |  |
+| B08 | Aucun double paiement ni double ligne | 2 | À faire |  |
+| B09 | Carte du monde centrée sur la pièce, itinéraires atténués, « Tout afficher », liste | 2 | À faire |  |
+| B10 | Deux sens lisibles avec contenu, quantité, prochain événement | 2 | À faire |  |
+| B11 | Un groupe liste tous ses chargements | 2 | À faire |  |
+| B12 | Rôle concret de chaque cargaison, « Voir l'usine », retour à l'étape | 2 | À faire |  |
+| B13 | Chaînes indirectes (Russie et Japon) avec protection contre les cycles | 2 | À faire |  |
+| B14 | Pays : niveau, production constatée, capacité, stocks, pièces en attente | 2 | À faire |  |
+| B15 | Douze situations de ralentissement, une cause prouvée et une action | 2 | À faire |  |
+| B16 | Comparaison sur une copie, « Aucun temps gagné » si rien ne bouge | 2 | À faire |  |
+| B17 | Diagnostic partagé en lecture seule dans core, sans calcul à chaque image | 2 | À faire |  |
+| B18 | Trois moments du premier accord | 2 | À faire |  |
+| B19 | Retour après absence : ce qui a changé, ce qui attend | 5 | À faire |  |
+| B20 | Recette 1 : accord signé, fermeture, reprise | 2 | À faire |  |
+| B21 | Recette 2 : partie convertie | 2 | À faire |  |
+| B22 | Recette 3 : trois prêtes, deux en voyage | 2 | À faire |  |
+| B23 | Recette 4 : aller seul, retour vide ou partiel, superposés, à quai, fraction | 2 | À faire |  |
+| B24 | Recette 5 : causes de couverture | 2 | À faire |  |
+| B25 | Recette 6 : renforcer aide ou non | 2 | À faire |  |
+| B26 | Recette 7 : Corée, Russie et Japon, fournisseur local, vente, centrale, étape complète | 2 | À faire |  |
+| B27 | Recette 8 : aucune mutation, économie identique | 2 | À faire |  |
+
+### C. Nouveautés et reprise
+
+| Id | Exigence | Lot | État | Preuve |
+|---|---|---|---|---|
+| C01 | Registre structuré des nouveautés | 5 | À faire |  |
+| C02 | Bilan de conversion gardé avant d'effacer le drapeau | 5 | À faire |  |
+| C03 | Résumé de trois sujets au plus : À vérifier, Déjà adapté, À découvrir, le reste au journal | 5 | À faire |  |
+| C04 | Versions sautées, sujets fusionnés, remplacements résolus | 5 | À faire |  |
+| C05 | Me montrer, Plus tard, Marquer comme lu, Revoir ; aucune action déclenchée | 5 | À faire |  |
+| C06 | Nouveauté verrouillée différée avec son prérequis | 5 | À faire |  |
+| C07 | Menu déplacé : ancien nom, nouveau chemin | 5 | À faire |  |
+| C08 | « Où en étais-je ? » après une absence | 5 | À faire |  |
+| C09 | Progression propre à chaque partie, anciens indices convertis | 5 | À faire |  |
+| C10 | Import, restauration, copie en ligne, hors ligne, changement de langue, plusieurs emplacements | 5 | À faire |  |
+| C11 | Modèle de fiche « changement visible » et liste de vérification | 5 | À faire |  |
+| C12 | Tests : doublons, traductions, liens, cycles, couverture des catalogues | 5 | À faire |  |
+| C13 | Exemple d'ajout sans fausse annonce | 5 | À faire |  |
+| C14 | Onze scénarios de la recette C5 | 6 | À faire |  |
+| C15 | Protocole d'observation avec de vrais joueurs, écrit et non réalisé | 6 | À faire |  |
+
+### Q. Accessibilité
+
+| Id | Exigence | Lot | État | Preuve |
+|---|---|---|---|---|
+| Q01 | Zones tactiles de 44 px, focus visible, ordre logique | 6 | À faire |  |
+| Q02 | Rien d'essentiel au survol, en couleur seule ou en animation | 6 | À faire |  |
+| Q03 | Lecteur d'écran : noms, états, pas d'annonce à chaque variation | 6 | À faire |  |
+| Q04 | Réduction des animations | 6 | À faire |  |
