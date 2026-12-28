@@ -25,10 +25,11 @@ export const NOVEL = [
   { id: 'fiches.etat', rev: 1, release: '0.10.3', kind: 'ajout', icon: 'usine', go: ['open', 'batiments'] },
   { id: 'journal.nouveautes', rev: 1, release: '0.10.4', kind: 'ajout', icon: 'journal', go: ['open', 'nouveautes'], page: 'nouveautes' },
   { id: 'carte.region', rev: 1, release: '0.11.0', kind: 'migration', icon: 'map', go: ['regionlist', ''], topic: 'massifs', only: (S) => !!S.region && !S.region.fresh },
-  { id: 'carte.fer', rev: 1, release: '0.11.0', kind: 'ajout', icon: 'map', go: ['sets', 'partie'], topic: 'massifs', only: (S) => !S.region },
+  { id: 'carte.fer', rev: 1, release: '0.11.0', kind: 'ajout', icon: 'map', go: ['sets', 'partie'], topic: 'massifs', only: (S) => !S.region || !!S.region.fresh },
   { id: 'mines.places', rev: 1, release: '0.11.0', kind: 'ajout', icon: 'pierre', go: ['tab', 'build'], topic: 'massifs' },
   { id: 'chantier.libre', rev: 1, release: '0.11.0', kind: 'regle', icon: 'site', go: ['open', 'etape'], topic: 'placement' },
   { id: 'jeu.annonce', rev: 1, release: '0.11.0', kind: 'ajout', icon: 'refresh', go: ['sets', 'reglages'] },
+  { id: 'fret.dernier', rev: 1, release: '0.11.0', kind: 'corrige', icon: 'convoi', go: ['open', 'fret'] },
   { id: 'scenes.attente', rev: 1, release: '0.10.5', kind: 'corrige', icon: 'eye' },
 ];
 export const copyOf = (n) => `nw_${n.id.replace('.', '_')}`;

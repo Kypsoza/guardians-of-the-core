@@ -25,3 +25,8 @@ Un mot pour une chose, dans les menus, les messages, l'aide et la recherche. Le 
 | Personne qui conduit une usine étrangère | Directeur du pays | Country director | Chef |
 | Avancement du réacteur | Étape d'ITER | ITER step | Niveau, chapitre |
 | Travaux après le premier plasma | Grand programme | Major programme | Mégaprojet |
+| Matière dans le sol, en un seul endroit | Gisement | Deposit | Filon, mine (réservé au bâtiment) |
+| Endroit où une mine peut se poser | Place, signe + | Spot, + sign | Emplacement libre |
+| Chantier sans route vers la région | ITER inactif, route requise | ITER idle, road needed | Bloqué, en panne |
+| Conversion d'une partie à la carte en fer à cheval | Nouvelle région | New region | Migration (jamais dans le jeu) |
+| Nouvelle version du jeu à installer | Mise à jour | Update | Migration |

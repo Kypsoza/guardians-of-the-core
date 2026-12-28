@@ -10,7 +10,7 @@ const made = new Map(); const PX = 5;
 export function mapArt(seed) {
   if (made.has(seed)) return made.get(seed); const t = terrain(seed); const l = levels(seed); const dry = mapOf(seed) === 'desert'; const box = document.createElement('canvas'); box.width = box.height = N * PX; const x = box.getContext('2d'); const at = (c, r) => l[r * N + c] || 0;
   const base = (k) => (dry && DRY[k]) || GROUND[k] || (dry ? DRY.herbe : GROUND.herbe);
-  for (let r = 0; r < N; r += 1) for (let c = 0; c < N; c += 1) { const k = t[r * N + c]; x.fillStyle = base(k); x.fillRect(c * PX, r * PX, PX, PX); const v = at(c, r); if (v && k !== 'eau') { x.fillStyle = `rgba(92,84,74,${0.16 * v})`; x.fillRect(c * PX, r * PX, PX, PX); } }
+  for (let r = 0; r < N; r += 1) for (let c = 0; c < N; c += 1) { const k = t[r * N + c]; x.fillStyle = base(k); x.fillRect(c * PX, r * PX, PX, PX); const v = at(c, r); if (v && k !== 'eau') { x.fillStyle = `rgba(110,96,78,${0.2 + 0.16 * v})`; x.fillRect(c * PX, r * PX, PX, PX); } }
   // Une ombre au pied de chaque marche, une lumière sur son bord : les massifs se lisent sans légende.
   for (let r = 1; r < N; r += 1) for (let c = 1; c < N; c += 1) { const v = at(c, r); const up = at(c, r - 1) - v; const left = at(c - 1, r) - v; if (up > 0 || left > 0) { x.fillStyle = 'rgba(18,40,74,.32)'; if (up > 0) x.fillRect(c * PX, r * PX, PX, 2); if (left > 0) x.fillRect(c * PX, r * PX, 2, PX); } else if (up < 0 || left < 0) { x.fillStyle = 'rgba(255,255,255,.4)'; if (up < 0) x.fillRect(c * PX, r * PX, PX, 1.5); if (left < 0) x.fillRect(c * PX, r * PX, 1.5, PX); } }
   // Un point par gisement, au milieu de ses cases.

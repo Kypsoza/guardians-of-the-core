@@ -9,15 +9,24 @@ Cahier des charges : `dev/Guardians-Fer-a-cheval.md` (les deux demandes). Règle
 | --- | --- | --- |
 | 1. Générateur en fer à cheval, 120 graines | ✓ | `src/core/shoe.js`, `world.js`, `relief.js` |
 | 2. Massifs, rivière et gisements en 3D | ✓ | `src/view/massif.js`, `scene.js` |
-| 3. Migration d'une ville | ○ | `src/core/region.js` |
-| 4. Transaction, copie de secours, restauration | ○ | `src/core/evolve.js`, `save.js` |
-| 5. Écran, bilan, visite, calque | ○ | `src/ui/evolve.js` |
-| 6. Repères de gisements et signes + | ○ | `src/core/lodes.js` |
-| 7. ITER libre et chantier inactif | ○ | `src/core/site.js`, `src/ui/land.js` |
-| 8. Annonce des mises à jour | ○ | `src/update.js`, `version.json` |
-| 9. Aperçu de carte, guide, aide, journal, FR/EN | ○ | `src/ui/around.js`, textes |
-| 10. Essais, joueur automatique, captures | ○ | `tests/` |
+| 3. Migration d'une ville | ✓ | `src/core/region.js` |
+| 4. Transaction, copie de secours, restauration | ✓ | `src/core/passage.js`, `save.js` |
+| 5. Écran, bilan, visite, calque | ✓ | `src/ui/evolve.js` |
+| 6. Repères de gisements et signes + | ✓ | `src/core/lodes.js` |
+| 7. ITER libre et chantier inactif | ✓ | `src/core/site.js`, `src/ui/land.js` |
+| 8. Annonce des mises à jour | ✓ | `src/core/maj.js`, `src/ui/maj.js`, `src/update.js`, `tools/version.mjs`, `version.json`, `fichiers.json` |
+| 9. Aperçu de carte, guide, aide, journal, FR/EN | ✓ | `src/ui/around.js`, `src/ui/mapart.js`, `src/core/texts35.js` |
+| 10. Essais, joueur automatique, captures | ✓ | `tests/` |
 | 11. Publication DEV | ○ | |
+
+## Ce qu'il faut savoir pour la suite
+
+- Après tout changement de code, lancer `node tools/version.mjs` : il réécrit `version.json` et `fichiers.json`. Le jeu ouvert compare les empreintes avant de se relancer ; un test échoue si elles sont en retard. `tools/publier.sh` le fait pour l'adresse principale.
+- Copies d'une partie : `place:region` (avant la nouvelle carte), `place:region-new` (après un retour en arrière), `place:maj` (avant une mise à jour). Aucune ne remplace la partie sans le geste du joueur.
+- Deux échecs de conversion au plus, puis la partie garde sa carte ; le joueur peut relancer dans les paramètres, partie Sauvegarde.
+- Joueur automatique : il a révélé un blocage ancien. Un chargement final sous une demi-tonne ne partait jamais, ITER attendait sa dernière pièce (`lastLoad`, `core/fret.js`).
+- Limite : une page ouverte avant la 0.11.0 ne contient pas l'annonce des mises à jour. Elle l'a au prochain chargement.
+- Jamais vérifié : fluidité sur un vrai téléphone, deux appareils réels qui convertissent la même partie en ligne.
 
 ---
 

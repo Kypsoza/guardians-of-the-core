@@ -38,7 +38,7 @@ Demande de Bastien du 28/12/2026. Toute nouveauté, règle modifiée, menu dépl
 | Le changement | Où il s'écrit |
 |---|---|
 | Visible par le joueur, quel qu'il soit | Une entrée dans `src/core/novel.js`, ses deux textes `nw_…` et `nw_…_d` en français et en anglais |
-| Nouvelle version | `VERSION` (`src/core/data.js`), dernière ligne de `RELEASES` (`novel.js`), numéro de `CACHE` et `FILES` (`sw.js`) |
+| Nouvelle version | `VERSION` (`src/core/data.js`), dernière ligne de `RELEASES` (`novel.js`), numéro de `CACHE` et `FILES` (`sw.js`), puis `node tools/version.mjs` après la toute dernière modification |
 | Nouvelle mécanique ou règle changée | Un sujet dans `src/core/help.js` : écran du « ? », geste, exemple lu dans la ville, mots pour la recherche. Son moment dans `WHEN` (`src/ui/guide.js`), ou une exception écrite dans `LESSON_IDS` |
 | Utile aux dix premières minutes | Un objectif ou une étape de `src/core/start.js`. Sinon, ne pas allonger le guide |
 | Nouveau bâtiment | Son rayon (`HAND` ou catégorie, `src/core/nav.js`). Il hérite des sujets de sa famille (`FAMILY`, `help.js`). Un dessin à lui |

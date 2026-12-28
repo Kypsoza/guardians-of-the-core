@@ -20,14 +20,16 @@ Aucune installation ni compilation : des modules JavaScript servis tels quels.
 | `src/core` | Règles du jeu, sans affichage : données, économie, commandes, objectifs, sauvegarde, textes |
 | `src/view` | Scène 3D. Elle lit l'état du jeu et ne le modifie jamais |
 | `src/ui` | Fiches et icônes |
-| `src/update.js` | Bouton « Mettre à jour » : version en ligne, puis rechargement sans copie locale |
+| `src/update.js` | Mise à jour : lit `version.json`, vérifie chaque fichier d'après `fichiers.json`, puis relance la page une seule fois |
 | `src/main.js` | Relie le tout : boucle, gestes, enregistrement |
 | `tests` | Tests automatiques |
 | `tools` | Préparation des modèles 3D et joueur automatique |
 
 Règles à garder : le calcul avance par pas fixes d'une seconde et ne dépend pas de l'affichage ; les camions sont décoratifs, la production est livrée par le calcul ; tout changement de format de sauvegarde passe par `migrate` dans `save.js`.
 
-À chaque version : changer `VERSION` dans `src/core/data.js` (c'est elle que le bouton « Mettre à jour » compare), le numéro de cache et la liste `FILES` dans `sw.js`.
+À chaque version : changer `VERSION` dans `src/core/data.js` (c'est elle que l'annonce de mise à jour compare), le numéro de cache et la liste `FILES` dans `sw.js`, puis lancer `node tools/version.mjs` en tout dernier.
+
+Carte (0.11.0) : la Provence est un fer à cheval (`core/shoe.js`), dessiné d'après la graine. Les parties d'avant y passent toutes seules au chargement (`core/region.js`), dans une transaction qui garde la partie d'origine (`core/passage.js`). Suivi et limites : `SUIVI-FER-A-CHEVAL.md`.
 
 Services (eau, courant, déchets) : capacités globales du territoire, partagées dans `services()` de `economy.js`. Foyers et vivres passent avant les usines ; les déchets ne freinent jamais la production.
 

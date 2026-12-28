@@ -16,7 +16,7 @@ const ridge = (x) => { const up = (h) => 96 - h * (0.25 + 0.75 * x); const m = (
 export function createCrossing(box) {
   let at = -1;
   const row = (k, i) => `<li class="${i < at ? 'did' : i === at ? 'now' : ''}">${i < at ? ic('check') : `<i>${i + 1}</i>`}<span>${t(`rg_w_${k}`)}</span></li>`;
-  const paint = () => { const text = t('rg_step', { n: Math.min(at + 1, WORKS.length), m: WORKS.length }); box.innerHTML = `<div>${ridge(Math.max(0, at) / WORKS.length)}<h2>${t('rg_t')}</h2><p>${t('rg_d')}</p><i class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="${WORKS.length}" aria-valuenow="${Math.max(0, at)}" aria-label="${text}"><i style="width:${(Math.max(0, at) / WORKS.length) * 100}%"></i></i><small aria-live="polite">${text}</small><ol>${WORKS.map(row).join('')}</ol><p class="keep"${at > 0 ? '' : ' hidden'}>${ic('check')}${t('rg_safe')}</p></div>`; };
+  const paint = () => { const text = t('rg_step', { n: Math.min(at + 1, WORKS.length), m: WORKS.length }); box.innerHTML = `<div>${ridge(Math.max(0, at) / WORKS.length)}<h2>${t('rg_title')}</h2><p>${t('rg_intro')}</p><i class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="${WORKS.length}" aria-valuenow="${Math.max(0, at)}" aria-label="${text}"><i style="width:${(Math.max(0, at) / WORKS.length) * 100}%"></i></i><small aria-live="polite">${text}</small><ol>${WORKS.map(row).join('')}</ol><p class="keep"${at > 0 ? '' : ' hidden'}>${ic('check')}${t('rg_safe')}</p></div>`; };
   return {
     open() { at = -1; box.hidden = false; paint(); },
     /** Une étape peut revenir en arrière dans la liste quand une première disposition ne convient pas : la barre, elle, ne recule pas. */
