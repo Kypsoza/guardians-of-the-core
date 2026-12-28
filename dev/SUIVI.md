@@ -24,14 +24,14 @@
 | C05 | Ressources | Vérifié | world.js, maps.js | tests/lot-c : graines 1 à 100 en Provence et 18 graines ailleurs, aucune récolte mal placée. |
 | C06 | Forêt | Vérifié | forest.js, ui/land.js, view/scene.js | tests/lot-c : coupe durable, coupe intensive, repousse, protection, débit calculé à l'avance. |
 | C07 | Entrepôt | Vérifié | depots.js, ui/land.js, view/scene.js | tests/lot-c : seuils 12 et 32 cases, un seul coefficient, piéton exclu, activation volontaire. Rues colorées pendant la pose d'un entrepôt. |
-| D01 | Professions | À faire | — | — |
-| D02 | Hauteur | À faire | — | — |
-| D03 | Commerce | À faire | — | — |
-| D04 | Emploi | À faire | — | — |
-| D05 | Identité | À faire | — | — |
-| D06 | Filières | À faire | — | — |
-| D07 | Confort | À faire | — | — |
-| D08 | Vie locale | À faire | — | — |
+| D01 | Professions | Vérifié | civil.js, commands.js, ui/quarter.js | tests/lot-d (besoins des quartiers, dépannage, don sans mini-jeu) ; essai mobile de la fiche de quartier. |
+| D02 | Hauteur | Vérifié | dense.js, view/own3.js, ui/quarter.js | tests/lot-d ; dans une partie réelle, quatre maisons de 40 deviennent une résidence de 200 puis une tour de 240 sans intervention. |
+| D03 | Commerce | Vérifié | civil.js, economy.js, view/own3.js, ui/quarter.js | tests/lot-d ; 60 minutes de ville : 5 boutiques s'ouvrent seules et grandissent, économie stable. |
+| D04 | Emploi | Vérifié | civil.js, economy.js, ui/quarter.js | tests/lot-d (postes fixes des équipes de ville, tableau de l'emploi). |
+| D05 | Identité | Vérifié | civil.js, commands.js, ui/quarter.js, politics.js | tests/lot-d (nom de quartier, équipements, inauguration, gazette). |
+| D06 | Filières | Vérifié | goods.js, chapters.js, view/own3.js | tests/lot-d et tests/looks (21 biens, 21 ateliers, un dessin chacun, chaînes complètes). |
+| D07 | Confort | Vérifié | civil.js, economy.js, view/scene.js | tests/lot-d (confort facultatif, aucun malus, décor qui apparaît). |
+| D08 | Vie locale | Vérifié | mayors.js, gaps.js, ui/quarter.js, index.html | tests/lot-d (envies, Rosalie, Baptiste, promenade contemplative). Suite complète : 306 essais sur 306. |
 | E01 | Fret | À faire | — | — |
 | E02 | Modes | À faire | — | — |
 | E03 | Réserves | À faire | — | — |

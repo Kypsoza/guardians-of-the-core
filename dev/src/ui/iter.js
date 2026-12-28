@@ -4,6 +4,7 @@ import { SHOTS, SHOT_KEYS, WALLS, needOf, STYLES, CELL_MAX, FUND_GOAL, odds, odd
 import { LOW_MAX, HIGH_MAX, parkLeft, siteFree, PARK_COST, PARK_PERK } from '../core/decom.js';
 import * as C from '../core/commands.js';
 import { t, num } from '../core/i18n.js';
+import { whoFace } from './life.js';
 import { ic } from './icons.js';
 import { btn, bar, sw, fmtTime } from './panels.js';
 import { currentProject, perkText } from './after.js';
@@ -51,7 +52,7 @@ export function iterPage(S, ui) {
   const decom = () => `${S.project && PROJECTS[S.project].ch === 'demontage' ? currentProject(S) : over && next ? (prepOn(S) && !prepDone(S) ? prepCard(S) : stepCard(S, next, ui)) : ''}`;
   if (machineOn(S)) return `${batteries(S, ui.shot || 'allumage')}${machine(S)}${wallBox(S)}<h3>${t('sh_t')}</h3>${SHOT_KEYS.filter(program).map((k) => shotCard(S, k, ui)).join('')}<h3>${t('sh_opts')}</h3>${SHOT_KEYS.filter((k) => !program(k)).map((k) => shotCard(S, k, ui)).join('')}${fund(S)}${over ? `<h3>${t('dm_t')}</h3><p class="hintt">${t('dm_d')}</p>${decom()}` : ''}${visit}`;
   if (siteFree(S)) return `${landBox(S)}${S.decom.high >= 1 || S.decom.road || S.decom.low >= 1 ? wasteBox(S) : ''}${visit}`;
-  return `${staffBox(S)}${decom()}${wasteBox(S)}${fund(S)}${visit}`;
+  return `${hugo(S)}${staffBox(S)}${decom()}${wasteBox(S)}${fund(S)}${visit}`;
 }
 /** Bilan d'un tir. */
 export function shotEnd(S, id, r, stars) {
@@ -61,8 +62,9 @@ export function shotEnd(S, id, r, stars) {
 }
 export const FACTS = 8;
 /** Musée : pièces gardées, anecdote vraie, et l'histoire de cette partie. */
+const told = (S, k) => S.folk?.[k]?.n || (S.folk?.[k]?.done ? 1 : 0); const lea = (S) => told(S, 'lea') >= 3; const hugo = (S) => (told(S, 'hugo') ? `<div class="box folk"><div class="lhead who1"><span class="cf">${whoFace('hugo')}</span><div><small>${t('hu_sign')}</small></div></div></div>` : '');
 export function museum(S, n = 0) {
   const parts = SHOT_KEYS.filter((k) => S.iter?.done[k]); if (S.done.includes('d_aimants') && S.ways.d_aimants === 'b') parts.push('bobine'); const clock = (s) => `${Math.floor(s / 3600)} ${t('h')} ${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}`;
   const name = (k, id) => (k === 'jalon' ? t(`s_${id}`) : k === 'projet' ? t(`x_${id}`) : k === 'parc' ? '' : k === 'expo' ? t(id) : t(`q_${id}`)); const story = [...(S.diary || [])].reverse();
-  return `<h2 class="ih">${ic('musee')}<span>${t('mu_t')}</span></h2><div class="why good"><p><b>${t('mu_true')}</b><br>${t(`fa_${n % FACTS}`)}</p></div><button type="button" class="btn soft small" data-a="museum" data-v="${n + 1}">${t('mu_more')}</button><h3>${t('mu_parts')}</h3>${parts.length ? `<div class="gains">${parts.map((k) => `<span>${ic(k === 'bobine' ? 'bobine' : ICON[k])}${t(`mp_${k}`)}</span>`).join('')}</div>` : `<p>${t('mu_none')}</p>`}<h3>${t('mu_story')}</h3>${S.iter?.shots ? `<p>${t('mu_shots', { a: num(S.iter.shots), b: num(S.iter.wins) })}</p>` : ''}${story.length ? `<ul class="rows diary">${story.map(([at, k, id]) => `<li><span>${t(`dy_${k}`, { x: name(k, id) })}</span><b>${clock(at)}</b></li>`).join('')}</ul>` : `<p>${t('mu_first')}</p>`}<button type="button" class="btn main wide" data-a="closemodal">${t('close')}</button>`;
+  return `<h2 class="ih">${ic('musee')}<span>${t('mu_t')}</span></h2><div class="why good"><p><b>${t('mu_true')}</b><br>${t(`fa_${n % FACTS}`)}</p></div><button type="button" class="btn soft small" data-a="museum" data-v="${n + 1}">${t('mu_more')}</button><h3>${t('mu_parts')}</h3>${parts.length ? `<div class="gains">${parts.map((k) => `<span>${ic(k === 'bobine' ? 'bobine' : ICON[k])}${t(`mp_${k}`)}</span>`).join('')}</div>` : `<p>${t('mu_none')}</p>`}${lea(S) ? `<h3>${t('mu_echo')}</h3><div class="box folk"><div class="lhead who1"><span class="cf">${whoFace('lea')}</span><div><b>${t('mu_lea')}</b><small>${t('mu_lea_d')}</small></div></div></div>` : ''}<h3>${t('mu_story')}</h3>${S.iter?.shots ? `<p>${t('mu_shots', { a: num(S.iter.shots), b: num(S.iter.wins) })}</p>` : ''}${story.length ? `<ul class="rows diary">${story.map(([at, k, id]) => `<li><span>${t(`dy_${k}`, { x: name(k, id) })}</span><b>${clock(at)}</b></li>`).join('')}</ul>` : `<p>${t('mu_first')}</p>`}<button type="button" class="btn main wide" data-a="closemodal">${t('close')}</button>`;
 }

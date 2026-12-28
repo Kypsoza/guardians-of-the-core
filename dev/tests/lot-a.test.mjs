@@ -15,8 +15,9 @@ const saves = [...NINE.map((f) => [f, json(DIR + f)]), ...PAST.map((f) => [f, js
 /** Ce qu'une reprise ne doit jamais changer. */
 const same = (S, was) => {
   for (const k of ['id', 'slot', 'seed', 'mode', 'time', 'stage', 'credits', 'pr', 'advance', 'nextId']) assert.equal(S[k], was[k], k);
-  for (const k of ['stock', 'site', 'buildings', 'roads', 'rails', 'trams', 'lots', 'kinds', 'zones', 'partners', 'done', 'sites', 'ways', 'crew', 'techs', 'deals', 'items', 'orders', 'ships', 'prog', 'chal', 'mis', 'iter', 'decom', 'nat', 'boon', 'laws', 'chiefs', 'folk', 'starts']) assert.deepEqual(S[k], was[k], k);
-  assert.deepEqual(Object.keys(S.lands), Object.keys(was.lands)); for (const [k, L] of Object.entries(was.lands)) for (const f of ['stock', 'buildings', 'roads', 'lots', 'zones']) assert.deepEqual(S.lands[k][f], L[f], `${k} ${f}`);
+  const kept = (now, old, k) => { for (const [r, q] of Object.entries(now)) assert.equal(q, old[r] ?? 0, `${k} ${r}`); for (const r of Object.keys(old)) assert.ok(r in now, `${k} ${r}`); }; kept(S.stock, was.stock, 'stock'); // les matières nouvelles arrivent à zéro
+  for (const k of ['site', 'buildings', 'roads', 'rails', 'trams', 'lots', 'kinds', 'zones', 'partners', 'done', 'sites', 'ways', 'crew', 'techs', 'deals', 'items', 'orders', 'ships', 'prog', 'chal', 'mis', 'iter', 'decom', 'nat', 'boon', 'laws', 'chiefs', 'folk', 'starts']) assert.deepEqual(S[k], was[k], k);
+  assert.deepEqual(Object.keys(S.lands), Object.keys(was.lands)); for (const [k, L] of Object.entries(was.lands)) { kept(S.lands[k].stock, L.stock, k); for (const f of ['buildings', 'roads', 'lots', 'zones']) assert.deepEqual(S.lands[k][f], L[f], `${k} ${f}`); }
 };
 for (const [name, env] of saves) test(`A01 : ${name} s'ouvre, s'exporte et se rouvre deux fois sans rien perdre`, () => {
   const was = JSON.parse(env.state); const raw = JSON.stringify(env); const S = open(env); same(S, was); assert.equal(S.schema, SCHEMA); assert.equal(S.terrainVersion, 1); assert.equal(S.tradeVersion, 1); for (const k of TEN_FIELDS) assert.notEqual(S[k], undefined, k);

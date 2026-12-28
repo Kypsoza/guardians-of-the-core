@@ -12,7 +12,7 @@ export const roadKind = (S, k) => kindsOf(S)[k] || 'rue';
 const beside = (k) => { const c = k % N; const r = (k - c) / N; return [[c + 1, r], [c - 1, r], [c, r + 1], [c, r - 1]].filter(([x, y]) => inside(x, y)).map(([x, y]) => key(x, y)); };
 
 /** Bâtiments dont les marchandises arrivent par camion : ils ont besoin d'une vraie rue, pas d'une rue piétonne. */
-const HEAVY = new Set(['extraction', 'vivres', 'industrie', 'energie', 'pays', 'transport']);
+const HEAVY = new Set(['extraction', 'vivres', 'industrie', 'artisanat', 'energie', 'pays', 'transport']);
 export const heavy = (b) => { const d = BUILDINGS[b.type]; return HEAVY.has(d.cat) || !!(d.store || d.safe || d.out || d.serv); };
 
 const nets = new WeakMap();

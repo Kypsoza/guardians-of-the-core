@@ -347,3 +347,10 @@ i.way { display: block; width: 26px; height: 20px; border-radius: 5px; backgroun
 .grove { display: flex; height: 12px; border-radius: 6px; overflow: hidden; gap: 2px; } .gr.mature { background: #2f8f4a; } .gr.jeune { background: #a5d66b; } .gr.coupe { background: #b98a5a; }
 .box .seg button small, #placebar .seg button small { display: block; font-weight: 600; }
 .tag.plan { background: #d6ecff; color: #1d4f91; } .rows.soon li { padding: 6px 0; } .rows.soon li > span { flex: 1 1 40%; min-width: 0; } .rows.soon li > small { flex: 0 1 38%; min-width: 0; white-space: normal; text-align: right; } .rows.soon .btn { margin-left: 0; min-height: 40px; }
+
+/* Quartiers, commerces et contemplation */
+.qname{display:flex;flex-direction:column;flex:1;min-width:0;gap:2px}.qname small{font-weight:700}.qname input{width:100%;min-height:44px;font:inherit;font-weight:800;padding:6px 10px;border:2.500px solid var(--ink,#12284a);border-radius:12px;background:#fff;color:inherit;box-sizing:border-box}
+#quiet{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom));z-index:20;opacity:.86}
+body.quiet #hud,body.quiet #bell,body.quiet #camera,body.quiet #tabs,body.quiet #layerbar,body.quiet #toasts,body.quiet #tags,body.quiet .tags,body.quiet .tag{display:none!important}
+#layerbar .quietgo{margin-top:8px}
+.lhead.who1{justify-content:flex-start;gap:10px}.jobl li>span b,.jobl li>span small{display:block}

@@ -27,7 +27,7 @@ export function linesOf(S) {
 }
 /** Distance d'un bâtiment à la case la plus proche d'une liste. */
 const gapTo = (b, cells) => { let d = 99; for (const k of cells) { const c = k % N; const r = (k - c) / N; d = Math.min(d, gapOf(b, c, r, 1, 1) + 1); if (d <= 1) break; } return d; };
-const FREIGHT = new Set(['vivres', 'extraction', 'industrie']);
+const FREIGHT = new Set(['vivres', 'extraction', 'industrie', 'artisanat']);
 /** Relit le réseau après une pose, un tracé ou une pause : quelles usines et quelles maisons sont servies. */
 export function settleLines(S) {
   if (S.land) return; const lines = linesOf(S); const live = lines.filter((l) => l.on); S.lines = live.map((l) => ({ k: l.k, n: l.cells.length, stops: l.stops }));

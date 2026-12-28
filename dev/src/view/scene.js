@@ -2,7 +2,9 @@
 // Performances : un seul matériau à couleurs de sommets, pièces dessinées par lots (InstancedMesh),
 // ombres recalculées seulement quand la ville change, netteté ajustée à la vitesse mesurée.
 import { decomAt } from '../core/decom.js';
-import { kindAt as hoodStyle } from '../core/gaps.js';
+import { kindAt as hoodStyle, hoodAt } from '../core/gaps.js';
+import { quarterOf } from '../core/civil.js';
+import { COZY_KEYS, cozyParts } from './own3.js';
 import { CELL_MAX } from '../core/shots.js';
 import * as THREE from 'three';
 import { N, AIR, SITE as HOME_SITE, SITE_ROAD, FERTILE, BUILDINGS, STAGES, stageAt, PREP, OFF, ZONE, LANDS } from '../core/data.js';
@@ -518,10 +520,12 @@ export function createScene(host, models, hooks = {}) {
   }
   // Quartiers dessinés : la couleur du type là où une maison peut venir, orange là où il manque une route. À peine visible hors du dessin.
   const lotMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.5, depthWrite: false }); let lotMesh = null;
-  const KIND = [0x2fbf74, 0x2f8fe0, 0x9257d6, 0xe0559a]; // ouvriers, techniciens, ingénieurs, scientifiques
+  const KIND = [0x2fbf74, 0x2f8fe0, 0x9257d6, 0xe0559a, 0xffb01f]; // ouvriers, techniciens, ingénieurs, scientifiques
   function drawLots(box = null, kind = 1) { // `box` : zone en cours de tracé, `kind` : son type
-    if (lotMesh) { scene.remove(lotMesh); lotMesh.geometry.dispose(); lotMesh = null; } if (!(S.lots.length || box)) return; const full = lay === 'lots'; const occ = occupancy(S); const roads = new Set(S.roads); lotMat.opacity = full ? 0.78 : lay ? 0.5 : 0.24; const s = new Shape(); let n = 0;
-    const lots = box ? [...new Set([...S.lots, ...cellsOf(box).filter(([c, r]) => !roadError(S, c, r, occ)).map(([c, r]) => key(c, r))])] : S.lots; const inBox = box && new Set(cellsOf(box).map(([c, r]) => key(c, r))); const lived = new Map(); if (full) for (const b of S.buildings) if (b.type === 'residence') for (const [c, r] of footprint(b.c, b.r)) lived.set(key(c, r), inBox?.has(key(b.c, b.r)) ? kind : wantOf(b)); const kindAt = (k) => lived.get(k) || (inBox?.has(k) ? kind : lotKind(S, k)); const { near, far } = access(S, lots, kindAt);
+    if (lotMesh) { scene.remove(lotMesh); lotMesh.geometry.dispose(); lotMesh = null; } const Z = S.land ? null : S.commercialLots; const shops = Z ? Object.keys(Z).map(Number) : []; if (!(S.lots.length || box || shops.length)) return; const full = lay === 'lots'; const occ = occupancy(S); const roads = new Set(S.roads); lotMat.opacity = full ? 0.78 : lay ? 0.5 : 0.24; const s = new Shape(); let n = 0;
+    const zone = box && kind === 5 ? new Set([...shops, ...cellsOf(box).filter(([c, r]) => !roadError(S, c, r, occ)).map(([c, r]) => key(c, r))]) : shops;
+    for (const k of zone) { if (roads.has(k) || (occ.has(k) && !full)) continue; const x = wx(k % N) + 0.06; const z = wx(Math.floor(k / N)) + 0.06; const w = T - 0.12; s.quad([x, 0.155, z + w], [x + w, 0.155, z + w], [x + w, 0.155, z], [x, 0.155, z], KIND[4]); n += 1; }
+    if (kind === 5) box = null; const lots = box ? [...new Set([...S.lots, ...cellsOf(box).filter(([c, r]) => !roadError(S, c, r, occ)).map(([c, r]) => key(c, r))])] : S.lots; const inBox = box && new Set(cellsOf(box).map(([c, r]) => key(c, r))); const lived = new Map(); if (full) for (const b of S.buildings) if (b.type === 'residence') for (const [c, r] of footprint(b.c, b.r)) lived.set(key(c, r), inBox?.has(key(b.c, b.r)) ? kind : wantOf(b)); const kindAt = (k) => lived.get(k) || (inBox?.has(k) ? kind : lotKind(S, k)); const { near, far } = access(S, lots, kindAt);
     for (const k of lots) { if (roads.has(k) || (occ.has(k) && !full) || !(full || near.has(k) || far.has(k))) continue; const x = wx(k % N) + 0.06; const z = wx(Math.floor(k / N)) + 0.06; const w = T - 0.12; s.quad([x, 0.15, z + w], [x + w, 0.15, z + w], [x + w, 0.15, z], [x, 0.15, z], near.has(k) || occ.has(k) ? KIND[kindAt(k) - 1] : 0xff8a1f); n += 1; }
     if (n) { lotMesh = new THREE.Mesh(drape(s.geometry()), lotMat); scene.add(lotMesh); }
   }
@@ -608,7 +612,8 @@ export function createScene(host, models, hooks = {}) {
   const anims = new Map(); let sig = '';
   function pop(id, kind = 'pop') { anims.set(id, { t: 0, kind }); }
   const styleNow = () => S.land || S.root?.style || S.style || ''; /** Une maison prend le style du pays choisi, sinon celui de la spécialité de son quartier. */
-  const homeStyle = (b) => (b.act ? styleNow() || hoodStyle(S, b) : ''); const lookKey = (b) => `${b.lvl}${b.act || ''}${b.size || ''}${b.raw ? `r${b.raw}` : ''}${b.plots?.length ?? ''}${b.plots?.at(-1) ?? ''}${homeStyle(b)}${upgrades.sig(b)}`;
+  const homeStyle = (b) => (b.act ? styleNow() || hoodStyle(S, b) : ''); const cozyOf = (b) => (b.type === 'residence' && !S.land && S.civicProjects ? quarterOf(S, hoodAt(S, b.c, b.r))?.done : null); const cozyKey = (b) => { const d = cozyOf(b); return d ? COZY_KEYS.filter((k) => d[k]).join('') : ''; };
+  const lookKey = (b) => `${b.lvl}${b.sells || ''}${cozyKey(b)}${b.act || ''}${b.size || ''}${b.raw ? `r${b.raw}` : ''}${b.plots?.length ?? ''}${b.plots?.at(-1) ?? ''}${homeStyle(b)}${upgrades.sig(b)}`;
   /** Pièces d'un bâtiment, avec les maisons au style du pays, ou à celui choisi pour Cadarache. */
   function dressed(b, bare = false) {
     const l = parts(facing(b)); for (const p of l) need(models, p[0]); if (!b.act) return l; const k = homeStyle(b);
@@ -617,7 +622,7 @@ export function createScene(host, models, hooks = {}) {
   const upgrades = createUpgrades(models, (b) => dressed(b, true)); // ce que les découvertes, spécialités et lois ajoutent
   /** Le bâtiment, plus ce qui l'entoure : ses champs, ou les souches laissées par les bûcherons. */
   function full(b) {
-    const l = [...dressed(b), ...upgrades.list(b)]; const [x, z] = center(b);
+    const l = [...dressed(b), ...upgrades.list(b)]; const won = cozyOf(b); if (won) for (const p of cozyParts(b, won)) { need(models, p[0]); l.push(p); } const [x, z] = center(b);
     if (b.plots?.length) for (const k of b.plots) { const c = k % N; const r = (k - c) / N; const m = `p/f_${b.type === 'ferme' ? 'ble' : 'fib'}${(c + r) % 2}`; need(models, m); l.push([m, mid(c) - x, mid(r) - z, { s: 1, y: -0.08 + relief.level(c, r) * STEP - liftOf(b) }]); }
     if (b.trees != null && !S.land && !living(S)) { need(models, 'p/stump'); const occ = occupancy(S); const roads = new Set(S.roads); const land = terrain(S.seed); let n = 0; for (let r = b.r - 2; r < b.r + tallOf(b) + 2; r += 1) for (let c = b.c - 2; c < b.c + wideOf(b) + 2; c += 1) { if (!inside(c, r) || land[key(c, r)] !== 'foret' || occ.has(key(c, r)) || roads.has(key(c, r)) || hash(c, r, 55) > 0.62) continue; if ((n += 1) > 7) break; l.push(['p/stump', mid(c) - x + (hash(c, r, 3) - 0.5), mid(r) - z + (hash(c, r, 8) - 0.5), { s: 1, y: -0.1 + relief.level(c, r) * STEP - liftOf(b), rot: hash(c, r, 4) * 6 }]); } }
     return l;
@@ -658,7 +663,7 @@ export function createScene(host, models, hooks = {}) {
     return (catAt = [wx(OFF + 11) + 1, wx(OFF + 11) + 1]);
   }
   function drawCat(now) { const at = stray(); if (!at) return; need(models, 'p/cat'); const k = mover('p/cat', 1); Q.setFromEuler(E3.set(0, 0.8 + Math.sin(now * 0.0006) * 0.7, 0)); const hop = Math.max(0, Math.sin(now * 0.0021)) ** 8 * 0.25; k.m.setMatrixAt(0, M.compose(V.set(at[0], 0.05 + hop + lift(at[0], at[1]), at[1]), Q, W.set(1.25, 1.25, 1.25))); k.n = 1; }
-  function pick(px, py) { const cat = stray(); if (cat) { const [x, z] = ground(px, py, 0.4); if (Math.hypot(x - cat[0], z - cat[1]) < Math.max(1.1, cam.d * 0.028)) return { cat: true }; } const occ = occupancy(S); for (const y of [1.7, 0.9, 0]) { const [c, r] = cellAt(px, py, y); if (!inside(c, r)) continue; const id = occ.get(key(c, r)); if (id > 0) return { id }; if (inSite(S, c, r) && !roadSet.has(key(c, r))) return { site: true }; if (!S.land && S.plans?.length && !roadSet.has(key(c, r))) { const p = planAt(S, c, r); if (p) return { plan: p.id }; } } const lode = lodes.find((l) => { if (!l.own) return false; screen.set(l.x, 2.9 + lift(l.x, l.z), l.z).project(camera); return Math.abs((screen.x * 0.5 + 0.5) * size.w - px) < 44 && Math.abs((0.5 - screen.y * 0.5) * size.h - 18 - py) < 24; }); if (lode) return { land: lode.kind }; const [c, r] = cellAt(px, py, 0); const z = zoneAt(c, r); if (zoneOpen(S, z)) return { zone: z }; const k = inside(c, r) && mine(S, c, r) ? terrain(S.seed)[key(c, r)] : 'herbe'; return inside(c, r) && S.lots.includes(key(c, r)) ? { lot: true, at: key(c, r) } : /herbe|eau|champ|roc/.test(k) ? {} : { land: k }; }
+  function pick(px, py) { const cat = stray(); if (cat) { const [x, z] = ground(px, py, 0.4); if (Math.hypot(x - cat[0], z - cat[1]) < Math.max(1.1, cam.d * 0.028)) return { cat: true }; } const occ = occupancy(S); for (const y of [1.7, 0.9, 0]) { const [c, r] = cellAt(px, py, y); if (!inside(c, r)) continue; const id = occ.get(key(c, r)); if (id > 0) return { id }; if (inSite(S, c, r) && !roadSet.has(key(c, r))) return { site: true }; if (!S.land && S.plans?.length && !roadSet.has(key(c, r))) { const p = planAt(S, c, r); if (p) return { plan: p.id }; } } const lode = lodes.find((l) => { if (!l.own) return false; screen.set(l.x, 2.9 + lift(l.x, l.z), l.z).project(camera); return Math.abs((screen.x * 0.5 + 0.5) * size.w - px) < 44 && Math.abs((0.5 - screen.y * 0.5) * size.h - 18 - py) < 24; }); if (lode) return { land: lode.kind }; const [c, r] = cellAt(px, py, 0); const z = zoneAt(c, r); if (zoneOpen(S, z)) return { zone: z }; const k = inside(c, r) && mine(S, c, r) ? terrain(S.seed)[key(c, r)] : 'herbe'; if (inside(c, r) && !S.land && S.commercialLots?.[key(c, r)]) return { shop: true, at: key(c, r) }; return inside(c, r) && S.lots.includes(key(c, r)) ? { lot: true, at: key(c, r) } : /herbe|eau|champ|roc/.test(k) ? {} : { land: k }; }
 
   // Gestes : un doigt déplace, deux doigts zooment ; un appui court sélectionne.
   const drag = { on: false, pts: new Map(), moved: 0, ghost: false, last: null, t: 0 }; const el = gl.domElement; el.style.touchAction = 'none';

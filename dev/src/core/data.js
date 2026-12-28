@@ -5,6 +5,7 @@ import { MONUMENTS } from './chapters.js';
 import { mapOf } from './maps.js';
 import { NATIONS, NATION_KEYS } from './atlas.js';
 import { OBJECTS, EXPOS } from './objects.js';
+import { CIVIL_RES, CIVIL } from './goods.js';
 
 export const VERSION = '0.8.8';
 // La carte fait 6 × 6 zones de 12 cases. Les quatre du centre sont offertes, les autres s'achètent de proche en proche.
@@ -55,6 +56,7 @@ export const RES = {
   hydrogene: { rank: 1, price: 9, sale: 6, reserve: 0 }, // du courant en trop, gardé sous forme de gaz
   // Matières dangereuses : elles ne vont que dans un dépôt sécurisé. Sans lui, leurs usines ne démarrent pas.
   deuterium: { rank: 2, price: 60, reserve: 0, danger: true }, tritium: { rank: 3, price: 160, reserve: 0, danger: true }, usee: { rank: 0, price: 0, reserve: 0, danger: true }, // usee : combustible sorti du réacteur
+  ...CIVIL_RES, // filières de la ville (1.0)
   module: { rank: 4, price: 700, reserve: 4 }, // module de fusion, pour les villes de l'énergie
   ...Object.fromEntries(NATION_KEYS.map((k) => [NATIONS[k].res, { rank: 4, price: 160, reserve: 0, nation: k }])), // produits que l'on ne fait que dans un pays
 };
@@ -87,7 +89,7 @@ export const RELIEF = 1200; // secondes de réseau provisoire pour une partie co
 export const JOBS = ['o', 't', 'i', 's'];
 export const BUILDINGS = {
   mairie: { size: 3, cat: 'ville', fixed: true, homes: [10, 10, 10, 10], cost: 0, jobs: {}, upkeep: [0, 0] },
-  residence: { cat: 'ville', homes: [10, 20, 30, 40], cost: 120, jobs: {}, upkeep: [0, 0] },
+  residence: { cat: 'ville', homes: [10, 20, 30, 40, 200, 240], cost: 120, jobs: {}, upkeep: [0, 0] },
   parc: { size: 2, sizes: { 1: 0.45, 2: 1, 3: 2.1 }, cat: 'ville', poll: -0.8, cost: 90, jobs: {}, upkeep: [2, 0] },
   musee: { size: 3, cat: 'ville', from: 3, fun: 250, cost: 900, mats: { beton: 25, mobilier: 15 }, jobs: { o: 4 }, use: { courant: 5 }, upkeep: [10, 8] },
   caserne: { size: 3, cat: 'ville', from: 4, essential: true, guard: 450, cost: 800, mats: { beton: 25, acier: 8 }, jobs: { o: 4 }, use: { eau: 4, courant: 3 }, upkeep: [9, 8] },
@@ -186,9 +188,13 @@ export const BUILDINGS = {
   geothermie: { size: 3, cat: 'energie', from: 6, tech: 'chaleur_terre', drill: 0.6, essential: true, source: 'terre', serv: { courant: 80 }, cost: 3000, mats: { acier: 40, outils: 20 }, jobs: { t: 2 }, use: { eau: 4, entretien: 2 }, upkeep: [10, 4] },
   logistique: { size: 4, deep: 3, cat: 'savoir', from: 12, after: 'd_aimants', unique: true, store: 1000, perk: { ventes: 0.1 }, cost: 10000, mats: { acier: 120, beton: 120 }, jobs: { t: 6 }, use: { courant: 12 }, upkeep: [34, 26] },
   maison_pays: { size: 3, cat: 'ville', from: 12, after: 'd_batiments', unique: true, fun: 160, perk: { savoir: 0.06, equipe: 0.03, ventes: 0.04 }, cost: 11000, mats: { pierre: 120, mobilier: 60, verre: 40 }, jobs: { i: 4 }, use: { courant: 8 }, upkeep: [26, 20] },
+  // Ville 1.0. `auto` : bâti par les habitants, jamais par le joueur. `team` : équipe que le joueur règle de zéro à dix.
+  boutique: { cat: 'ville', auto: true, shop: true, cost: 0, jobs: { o: 2 }, use: { courant: 1 }, upkeep: [0, 0] },
+  regie: { size: 2, cat: 'ville', from: 2, unique: true, team: 10, cost: 700, mats: { bois: 20, beton: 10 }, jobs: { o: 10 }, use: { eau: 3 }, upkeep: [2, 12] },
+  ...CIVIL,
   ...MONUMENTS, ...EXPOS, ...OBJECTS,
 };
-export const CATS = ['ville', 'vivres', 'services', 'energie', 'extraction', 'industrie', 'savoir', 'transport', 'monuments', 'expos', 'objets'];
+export const CATS = ['ville', 'vivres', 'services', 'energie', 'extraction', 'industrie', 'artisanat', 'savoir', 'transport', 'monuments', 'expos', 'objets'];
 export const SIZE = 2; // parcelle ordinaire de 2 × 2 cases ; `size` dans une fiche en demande une plus grande
 export const BASE_STORE = 50; // place pour chaque matière avant le premier entrepôt
 /** Ce qu'il faut pour agrandir une maison à la taille 2, 3 ou 4. La taille règle le nombre d'habitants, le métier règle qui y vit. */

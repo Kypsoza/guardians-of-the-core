@@ -69,7 +69,7 @@ export const ALTS = {
   cuisine: { tech: 'env1', in: { ble: 4 }, use: { eau: 5, dechets: 1 } },
   cimenterie: { tech: 'env2', in: { pierre: 5 }, poll: 0.4, use: { entretien: 4, eau: 4, courant: 11, dechets: 1 } },
   menuiserie: { tech: 'aut1', in: { bois: 7 }, out: { mobilier: 6 }, use: { entretien: 6, courant: 7, dechets: 4 } },
-  acierie: { tech: 'env1', in: { fer: 9 }, poll: 0.4, use: { entretien: 4, eau: 4, courant: 24, dechets: 3 } },
+  acierie: { tech: 'env1', in: { fer: 9 }, poll: 0.4, use: { entretien: 4, eau: 4, courant: 24, dechets: 3 } }, // le coton : du tissu fin pour les belles tenues
   textile: { tech: 'aut1', in: { fibres: 4 }, jobs: { o: 9 } },
   mecanique: { tech: 'aut2', in: { acier: 5, outils: 3 }, jobs: { i: 5 }, use: { entretien: 7, courant: 16, dechets: 3 } },
   verrerie: { tech: 'env2', in: { sable: 9 }, poll: 0.2, use: { entretien: 4, courant: 26, eau: 4, dechets: 2 } },

@@ -2,7 +2,8 @@
 // et changent de métier quand les biens et les services suivent. Aucun rendu ici.
 import { joyWait } from './mood.js';
 import { NEEDS, SIZE, N, TAX, LEAVE, JOBS, PEOPLE, CAMP, homeMats } from './data.js';
-import { flatAt, terrain, wild, RAIL, key, landOf, inside, mine, network, linked, occupancy, placeError, roadError, footprint } from './world.js';
+import { flatAt, terrain, wild, RAIL, key, landOf, inside, mine, network, linked, occupancy, placeError, roadError, footprint, wideOf, tallOf } from './world.js';
+import { nextRise, startRise, afterRise, rise, fillTowers, capOf } from './dense.js';
 import { compute, fork, homesOf, keepOf, reserveOf, jobBlock } from './economy.js';
 
 export const GROW = { every: 18, pioneers: CAMP.people, soon: 6 }; // secondes entre deux maisons 
@@ -23,7 +24,7 @@ function retype(S, cells, kind) {
 const tosOf = (S) => homes(S).map((b) => [b.id, wantOf(b)]);
 /** Le quartier autour d'une case : les parcelles du même type qui se touchent. Une rue sépare deux quartiers : changer l'un ne touche jamais l'autre. */
 export function quarterAt(S, at) {
-  const kind = new Map(S.lots.map((k) => [k, lotKind(S, k)])); for (const b of homes(S)) for (const [c, r] of footprint(b.c, b.r)) kind.set(key(c, r), wantOf(b)); const mine = kind.get(at); if (!mine) return null;
+  const kind = new Map(S.lots.map((k) => [k, lotKind(S, k)])); for (const b of homes(S)) for (const [c, r] of footprint(b.c, b.r, wideOf(b), tallOf(b))) kind.set(key(c, r), wantOf(b)); const mine = kind.get(at); if (!mine) return null;
   const cells = new Set([at]); const q = [at]; while (q.length) { const k = q.pop(); const c = k % N; const r = (k - c) / N; for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { if (!inside(c + x, r + y)) continue; const m = key(c + x, r + y); if (!cells.has(m) && kind.get(m) === mine) { cells.add(m); q.push(m); } } }
   return { kind: mine, cells, homes: homes(S).filter((b) => cells.has(key(b.c, b.r))) };
 }
@@ -95,7 +96,7 @@ export const jobless = (S) => (S.flow && !S.land && tooIdle(S) ? Math.floor(S.fl
  * 0 pour tous, payée alors avec le surplus seulement. Ce que le joueur met de côté pour un projet n'est jamais touché.
  * `why` : 'matiere' (`res` manque), 'max' (toutes au plus grand) ou 'tenu' (le joueur garde la taille des dernières). */
 function nextSize(S, kind = 0) {
-  const small = homes(S).filter((x) => !x.far && (x.size || 1) < 4 && (!kind || (wantOf(x) === kind && x.act === kind))).sort((x, y) => (x.size || 1) - (y.size || 1)); const b = small.find((x) => !x.hold); if (!b) return { why: small.length ? 'tenu' : 'max' };
+  const small = homes(S).filter((x) => !x.far && (x.size || 1) < Math.min(4, capOf(S, x)) && (!kind || (wantOf(x) === kind && x.act === kind))).sort((x, y) => (x.size || 1) - (y.size || 1)); const b = small.find((x) => !x.hold); if (!b) return { why: small.length ? 'tenu' : 'max' };
   const mats = homeMats(S, (b.size || 1) + 1); for (const [r, q] of Object.entries(mats)) if (S.stock[r] - (S.aside?.[r] || 0) < q + (kind ? 0 : reserveOf(S, r) * 0.5)) return { why: 'matiere', res: r, b, mats }; return { b, mats };
 }
 const bigger = (b) => ({ ...b, size: (b.size || 1) + 1, room: 0 });
@@ -151,10 +152,17 @@ export const PATIENCE = 90;
 export const justShort = (S, x) => x.full === 'matiere' && S.flow.r[x.res].made > 0.05 && !(S.grow?.res && S.time - S.grow.since >= PATIENCE);
 /** Une maison de plus, ou une maison plus grande quand le quartier est plein. */
 export function growTown(S, dt, push) {
+  rise(S, dt, push);
   S.settle = (S.settle || 0) + dt; if (S.settle < waitOf(S)) return; S.settle = 0;
+  if (S.rise === undefined || S.rise === null) planRise(S); if (S.occ >= 0.98 && !tooIdle(S) && fillTowers(S)) return;
   const g = growthBlock(S); const was = S.grow; S.grow = g && !g.ok ? { why: g.why, res: g.res, mats: g.mats, since: was?.why === g.why && was.res === g.res ? was.since ?? S.time : S.time } : null; if (!g?.ok) return;
   if (g.g) { for (const [r, q] of Object.entries(g.g.mats)) S.stock[r] -= q; g.g.b.size = (g.g.b.size || 1) + 1; delete g.g.b.room; push('etage', { id: g.g.b.id }); return; }
   const b = { id: S.nextId++, type: 'residence', c: g.p.c, r: g.p.r, lvl: g.p.kind || 1, act: g.p.kind || 1 }; S.buildings.push(b); push('maison', { id: b.id, kind: b.lvl });
+}
+/** Quatre maisons mûres se réunissent quand la ville peut loger quarante personnes de plus : du travail, à manger, de l'eau, des commerces et du courant. */
+function planRise(S) {
+  if (S.land || isNew(S) || S.occ < 0.98) return; const need = JOBS.map((_, i) => i + 1).filter((k) => missing(S, k) > 0.05); const p = (need.length && nextRise(S, need)) || (tooIdle(S) ? null : nextRise(S)); if (!p) return;
+  if (['repas', 'eau', 'commerce'].some((n) => S.sat[n] < NEEDS.ok) || keepOf(S, 0) < 0.98 || lacks(S, afterRise(S, p))) return; startRise(S, p);
 }
 /** Ce qui manquerait à la ville si cette maison changeait de métier (null si tout suit). */
 export const canClimb = (S, b) => lacks(S, S.buildings.map((x) => (x === b ? { ...x, lvl: wantOf(x), act: wantOf(x) } : x)));
