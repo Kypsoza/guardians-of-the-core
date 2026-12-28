@@ -12,7 +12,7 @@ import { bottleneck, serviceFix, makerOf, hasLand, groundOf, fullOf, prereqs, ch
 import { missions } from '../core/missions.js';
 import { signals, hint, shelf } from './advice.js';
 import { guidePage } from './guide.js';
-import { fretCard, convertBox, worldLines, worldConvoys, sharesBox, terminalBox } from './fret.js';
+import { fretCard, convertBox, worldLines, worldConvoys, worldFret, sharesBox, terminalBox } from './fret.js';
 import { ic } from './icons.js';
 import { TRIALS } from '../core/trials.js';
 import { PROJECTS } from '../core/chapters.js';
@@ -351,7 +351,8 @@ export function worldPanel(R, ui, here) {
   const sites = Object.entries(PROG_PINS).filter(([k]) => WORK_KEYS.some((w) => WORKS[w].p === k && workOf(R, w))).map(([k, [x, y]]) => `<button type="button" class="pin self gpin" style="left:${(x / VIEW[0]) * 100}%;top:${(y / VIEW[1]) * 100}%" data-a="grand" data-v="p_${k}" aria-label="${t(`gp_${k}`)}"><i>${ic(k)}</i></button>`).join('');
   const home = () => { const st = R.prep != null ? PREP[R.prep] : stageAt(R); const pj = !st && PROJECTS[R.project]; const need = st ? Object.values(st.need).reduce((a, b) => a + b, 0) || 1 : 1; const got = st ? Object.entries(st.need).reduce((a, [r, q]) => a + Math.min(q, R.site[r] || 0), 0) : 1; return `<div class="box land self"><div class="lhead">${ic('france')}<div><b>${t('cadarache')}</b><small>${R.prep != null ? t(`pp_${st.id}`) : st ? `${R.stage + 1} / ${STAGES.length} · ${t(`s_${st.id}`)}` : pj ? t(`x_${pj.id}`) : t('won_t')}</small></div></div>${bar(got / need)}<p class="meta"><span>${ic('pop')}${num(R.flow.pop)}</span><span>${ic('credits')}${signed(R.flow.net)} ${t('permin')}</span></p><div class="acts">${btn('visit', t('play_home'), { v: '', cls: 'main', icon: 'play' })}</div></div>`; };
   const card = id === (here || 'cadarache') ? `<p class="here">${ic('check')}${t('world_here')}</p>` : '';
-  return { title: t('world_t'), icon: 'monde', body: `<div class="wmap"><svg viewBox="0 0 ${VIEW.join(' ')}" aria-hidden="true"><path class="rest" d="${REST}"/>${shapes}${links}${worldLines(R, PINS)}${open ? gridLines(R) : ''}</svg>${worldConvoys(R, PINS, VIEW)}${pins}${sites}</div><div class="wside">${card}${id === 'cadarache' ? home() : open ? nationCard(R, id) : landCard(R, id, ui)}<p class="hintt">${t(ui.prefs?.still ? 'world_still' : 'world_d')}</p></div>` };
+  const wf = { goods: ui.mapf || '', land: id === 'cadarache' ? '' : id };
+  return { title: t('world_t'), icon: 'monde', body: `<div class="wmap"><svg viewBox="0 0 ${VIEW.join(' ')}" aria-hidden="true"><path class="rest" d="${REST}"/>${shapes}${links}${worldLines(R, PINS, wf)}${open ? gridLines(R) : ''}</svg>${worldConvoys(R, PINS, VIEW, wf)}${pins}${sites}</div><div class="wside">${card}${id === 'cadarache' ? home() : open ? nationCard(R, id) : landCard(R, id, ui)}${worldFret(R, ui, wf.land)}<p class="hintt">${t(ui.prefs?.still ? 'world_still' : 'world_d')}</p></div>` };
 }
 /** Une icône par vocation de zone. */
 export const ROLE = { mines: 'pierre', champs: 'ble', plaine: 'home' };

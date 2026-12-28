@@ -1,6 +1,6 @@
 // Fret international (GDD R3, lot E) : tout ce qui part vers un pays partenaire voyage vraiment, et n'est débité qu'une fois.
 // Une ligne charge à quai, un manifeste transporte, le site étranger transforme, le retour ramène les pièces. Aucun rendu.
-import { BUILDINGS, LANDS, PARTS, RES, RES_KEYS, DIRECTOR_KEEPS } from './data.js';
+import { BUILDINGS, LANDS, PARTS, RES, RES_KEYS, DIRECTOR_KEEPS, stageAt } from './data.js';
 import { pactOn, pactEats, pactWants, pactWork } from './pacts.js';
 import { owed } from './grand.js';
 import { capOf, awaited, reserveOf, running, upkeepOf } from './economy.js';
@@ -116,6 +116,16 @@ export function fretTick(S, dt, ship, ev) {
 }
 /** La marchandise encore à quai au départ revient dans son stock : rien ne se perd. */
 function giveBack(S, l) { const K = storeOf(S, l.from); for (const [r, q] of Object.entries(l.load)) K[r] = (K[r] || 0) + q; l.load = {}; }
+
+/** État d'une ligne, pour la carte : 'arret', 'bloque', 'quai', 'route', 'retour', 'pret', 'charge' ou 'attente'. Lecture seule. */
+export function lineState(S, l) {
+  if (!l.on) return 'arret'; const go = trips(S, l.id); if (go.some((x) => x.leg === 'quai')) return 'quai'; if (go.length >= vehicles(S, l) || (go.length && sum(l.load) < 0.5)) return go.some((x) => x.leg === 'aller') ? 'route' : 'retour'; if (modeState(S, l.mode, l.from, l.to) !== 'ok') return 'bloque';
+  const q = sum(l.load); if (q >= 0.5) return q >= Math.min(MODES[l.mode].cap, sum(wanted(S, l))) - 0.5 ? 'pret' : 'charge'; return go.length ? 'route' : 'attente';
+}
+/** Produits qui comptent pour l'étape en cours ou la suivante : les pièces demandées et ce qui sert à les fabriquer. */
+export function stageGoods(S) { const o = new Set(); for (const i of [S.stage, S.stage + 1]) for (const r of Object.keys(stageAt(S, i)?.need || {})) if (PARTS[r]) { o.add(r); for (const k of Object.keys(PARTS[r].in)) o.add(k); } return o; }
+/** Une ligne sert-elle ce filtre ? `f` : '', 'etape' ou un produit. */
+export function lineServes(S, l, f) { if (!f) return true; const parts = LANDS[l.to]?.lines || []; if (f === 'etape') { const need = new Set(Object.keys({ ...stageAt(S)?.need, ...stageAt(S, S.stage + 1)?.need })); return parts.some((r) => need.has(r)); } return !!l.load?.[f] || parts.includes(f) || !!eats(S, l.to)[f] || trips(S, l.id).some((x) => x.goods[f]); }
 
 // --- Gestes du joueur
 /** Meilleur transport ouvert pour tenir la cadence, sinon le plus grand débit. */
