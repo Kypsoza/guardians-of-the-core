@@ -318,14 +318,14 @@ export function advanceProgram(S, k) { if (S.stage < PROGRAMS_FROM || !PROGRAMS[
 
 // --- Pays partenaires
 export const landState = (S, id) => (S.partners[id] ? 'signe' : S.stage >= LANDS[id].from ? 'pret' : 'plus_tard');
-export function sign(S, id) { if (landState(S, id) !== 'pret') return err('type'); const can = canPay(S, LANDS[id].fee); if (can.error) return can; S.credits -= LANDS[id].fee; S.partners[id] = { mode: 'dir', lvl: 1 }; S.flow = compute(S); return { ok: true }; }
+export function sign(S, id) { if (landState(S, id) !== 'pret') return err('type'); const can = canPay(S, LANDS[id].fee); if (can.error) return can; S.credits -= LANDS[id].fee; S.partners[id] = { mode: 'dir', lvl: 1, ...(S.tradeVersion >= 2 ? { fret: true } : {}) }; S.flow = compute(S); return { ok: true }; }
 export const directorPrice = (S, id) => levelPrice(LANDS[id].fee * 0.7, S.partners[id].lvl + 1);
 export const directorMats = (S, id) => levelMats(S.partners[id].lvl + 1);
 export function canRaiseDirector(S, id) { return S.partners[id].lvl >= MAX_LEVEL ? err('max') : canPay(S, directorPrice(S, id), directorMats(S, id)); }
 export function raiseDirector(S, id) { const can = canRaiseDirector(S, id); if (can.error) return can; pay(S, directorPrice(S, id), directorMats(S, id)); S.partners[id].lvl += 1; S.flow = compute(S); return { ok: true }; }
 export function restPartner(S, id, off) { S.partners[id].off = !!off; S.flow = compute(S); return { ok: true }; }
 /** Diriger soi-même : le territoire est créé à la première visite avec un village déjà en marche, puis conservé tel quel. */
-export function takeLand(S, id) { const P = S.partners[id]; if (!P) return err('type'); S.lands[id] ||= makeLand(S, id); P.mode = 'self'; delete P.off; S.lands[id].flow = compute(S.lands[id]); S.flow = compute(S); return { ok: true, L: S.lands[id] }; }
+export function takeLand(S, id) { const P = S.partners[id]; if (!P || P.fret) return err('type'); S.lands[id] ||= makeLand(S, id); P.mode = 'self'; delete P.off; S.lands[id].flow = compute(S.lands[id]); S.flow = compute(S); return { ok: true, L: S.lands[id] }; }
 /** Rendre le territoire : le directeur garde une bonne part de la cadence que tu avais obtenue. */
 export function leaveLand(S, id) { const P = S.partners[id]; if (!P || P.mode !== 'self') return err('type'); P.keep = { ...(P.keep || {}) }; for (const [r, q] of Object.entries(P.avg || {})) P.keep[r] = Math.max(P.keep[r] || 0, q); P.mode = 'dir'; S.flow = compute(S); return { ok: true }; }
 function makeLand(S, id) {

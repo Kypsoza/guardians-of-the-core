@@ -29,7 +29,7 @@ export function startupsTick(S, F, dt, ev, away) {
   for (const k of STARTUP_KEYS) {
     const s = S.starts[k]; if (s.on) continue; s.prog += (STARTUPS[k].speed * dt * (s.own ? 1.4 : 1)) / 60; if (s.prog < 100) continue;
     const R = rng((S.seed || 1) + 911 * (STARTUP_KEYS.indexOf(k) + 1) + 37 * s.tries); R(); const won = R() * 100 < chanceOf(S, k); const mine = ally(s);
-    if (won) { s.on = true; s.prog = 100; const credits = Math.round(s.stake * BACK); S.credits += credits; if (!mine && S.nat?.now) S.nat.beaten = true; S.perk = perksOf(S); ev.push({ type: 'proto_ok', k, credits, mine }); } else { s.tries += 1; s.prog = 55; const lost = Math.round(s.stake / 2); s.stake -= lost; const pr = mine ? 120 : 40; S.pr += pr; ev.push({ type: 'proto_non', k, lost, pr, mine }); }
+    if (won) { s.on = true; s.prog = 100; const credits = Math.round(s.stake * BACK); S.credits += credits; if (!mine && (S.nat?.now || Object.values(S.nationalContracts || {}).some((c) => !c.done))) S.nat.beaten = true; S.perk = perksOf(S); ev.push({ type: 'proto_ok', k, credits, mine }); } else { s.tries += 1; s.prog = 55; const lost = Math.round(s.stake / 2); s.stake -= lost; const pr = mine ? 120 : 40; S.pr += pr; ev.push({ type: 'proto_non', k, lost, pr, mine }); }
   }
 }
 const no = (error, data) => ({ error, ...data }); const done = (S) => { S.perk = perksOf(S); S.flow = compute(S); return { ok: true }; }; const short = (S, n) => no('credits', { lack: Math.ceil(n - S.credits) });

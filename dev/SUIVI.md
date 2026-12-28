@@ -32,13 +32,13 @@
 | D06 | Filières | Vérifié | goods.js, chapters.js, view/own3.js | tests/lot-d et tests/looks (21 biens, 21 ateliers, un dessin chacun, chaînes complètes). |
 | D07 | Confort | Vérifié | civil.js, economy.js, view/scene.js | tests/lot-d (confort facultatif, aucun malus, décor qui apparaît). |
 | D08 | Vie locale | Vérifié | mayors.js, gaps.js, ui/quarter.js, index.html | tests/lot-d (envies, Rosalie, Baptiste, promenade contemplative). Suite complète : 306 essais sur 306. |
-| E01 | Fret | À faire | — | — |
-| E02 | Modes | À faire | — | — |
-| E03 | Réserves | À faire | — | — |
-| E04 | Partenaires | À faire | — | — |
-| E05 | Inde | À faire | — | — |
-| E06 | Russie | À faire | — | — |
-| E07 | Absence | À faire | — | — |
+| E01 | Fret | Vérifié | fret.js, commands.js, ui/fret.js | tests/lot-e : un accord ouvre un site partenaire sans ville à diriger, ligne conseillée, fiche avec cadence, frein, stocks et directeur. Écrans vus sur téléphone. |
+| E02 | Modes | Vérifié | fret.js, economy.js | tests/lot-e : bilan matière exact (ville, quai, route, site), retours crédités à l'arrivée seulement, aucune matière créée ni perdue. |
+| E03 | Réserves | Vérifié | fret.js, view/scene.js, ui/fret.js | tests/lot-e : cinq moyens de transport, capacités et durées, quai saturé, camions et barges chargés visibles, convois sur la carte du monde. |
+| E04 | Partenaires | Vérifié | fret.js, ui/fret.js | tests/lot-e : chargement automatique ou fixe, réserve en ville, priorité, arrêt et fermeture. |
+| E05 | Inde | Vérifié | fret.js | tests/lot-e : paroi à 0.336 par minute au niveau 5 avec 30 places toutes les 5 minutes, 0.42 avec un quart d'acier local. Choix des niveaux 3 et 6 chiffrés avant paiement. |
+| E06 | Russie | Vérifié | fret.js, ui/fret.js, save.js | tests/lot-e : conversion volontaire en deux gestes, copie « avant le fret » gardée, stocks et bâtiments repris, autres pays inchangés. |
+| E07 | Absence | Vérifié | fret.js, main.js | tests/lot-e : absence, reconversion après ITER, compte des convois au retour, rechargement à l'identique. |
 | F01 | Chantier | À faire | — | — |
 | F02 | Anneau | À faire | — | — |
 | F03 | Plasma | À faire | — | — |
