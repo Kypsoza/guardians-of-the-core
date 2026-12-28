@@ -92,3 +92,7 @@ Série complète de la version livrée : 348 tests, 348 réussis, en 3 min 40.
 - La durée des grands programmes reste un réglage de départ, à ajuster après des essais.
 - `tests/cloud.test.mjs` a besoin du fichier du serveur, absent de l'archive fournie. Il fonctionne dans le dépôt.
 - Publiée le 28 décembre 2026 sur le lien dev et à l'adresse principale, à la demande de l'auteur.
+
+## 0.9.1 : parties en cours (demande de Bastien, 28/12)
+
+Le GDD laissait aux parties d'avant leur carte et leurs échanges. Bastien demande l'inverse : toute la 0.9 s'applique dans une partie en cours, ce qui ne sert plus est remboursé, et le joueur a du temps pour rééquilibrer. Codé dans `core/renew.js`, vérifié par `tests/renew.test.mjs` sur les quatre parties 0.8.8 : mêmes bâtiments, mêmes routes, mêmes habitants, revenus stables pendant et après le délai. Les anciens tests ne sont pas modifiés : ils contrôlent le format de sauvegarde, que la conversion suit.

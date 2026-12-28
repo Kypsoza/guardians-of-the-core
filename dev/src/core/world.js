@@ -48,14 +48,16 @@ function planOf(seed) {
 }
 /** Ce qu'une zone apporte à la ville, connu avant de l'acheter. */
 export const roleOf = (seed, z) => planOf(baseOf(seed))[z].role;
-const cache = new Map(); const heights = new Map(); const FLAT = new Uint8Array(N * N);
+const cache = new Map(); const heights = new Map(); const FLAT = new Uint8Array(N * N); const flats = new Map();
+/** Zones d'une partie d'avant la 0.9, dont le sol ne bouge pas quand la région s'ouvre. À appeler avant de lire son terrain. */
+export function keepFlat(seed, zones) { const was = flats.get(seed); if (was && was.join() === zones.join()) return; flats.set(seed, [...zones]); cache.delete(seed); heights.delete(seed); }
 /** Palier de chaque case, 0 au bord de l'eau. Une carte d'avant la 1.0 est plate. */
 export const levels = (seed) => { if (genOf(seed) === 1) return FLAT; terrain(seed); return heights.get(seed); };
 /** Ce rectangle tient-il sur un seul palier ? */
 export function flatAt(seed, c, r, w = SIZE, h = w) { const l = levels(seed); if (l === FLAT) return true; const v = l[key(c, r)]; for (let y = r; y < r + h; y += 1) for (let x = c; x < c + w; x += 1) if (l[key(x, y)] !== v) return false; return true; }
 /** Terrain calculé depuis la graine (jamais sauvegardé) : eau, roc, forêt, champ, un gisement ou de l'herbe. */
 export function terrain(seed) {
-  if (cache.has(seed)) return cache.get(seed); if (genOf(seed) === 2) { const t = [...terrain(baseOf(seed))]; heights.set(seed, sculpt(seed, t, (z) => roleOf(seed, z), rng)); cache.set(seed, t); return t; }
+  if (cache.has(seed)) return cache.get(seed); if (genOf(seed) === 2) { const t = [...terrain(baseOf(seed))]; heights.set(seed, sculpt(seed, t, (z) => roleOf(seed, z), rng, flats.get(seed))); cache.set(seed, t); return t; }
   const R = rng(seed); const t = new Array(N * N).fill('herbe');
   for (let r = 0; r < N; r += 1) { // la Durance ondule sur le bord est
     const edge = riverEdge(seed, r); for (let c = edge; c < edge + RIVER; c += 1) t[key(c, r)] = 'eau';

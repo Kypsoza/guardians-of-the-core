@@ -3,7 +3,7 @@
 import { SITE, SITE_ROAD } from './data.js';
 
 /** Forme de la sauvegarde. Une partie écrite avec un numéro plus grand vient d'un jeu plus récent : on ne l'ouvre pas, on ne l'écrase pas. */
-export const SCHEMA = 10;
+export const SCHEMA = 11;
 /** 1 : carte d'avant la 1.0, zones à acheter. 2 : carte ouverte, relief, implantation choisie. */
 export const TERRAIN = 2;
 /** 1 : les pays prélèvent directement dans le stock de la ville. 2 : tout voyage par des lignes de fret. */
@@ -19,7 +19,7 @@ const FIELDS = {
 };
 export const TEN_FIELDS = Object.keys(FIELDS);
 /** Champs propres à Cadarache : un territoire dirigé à la main n'en garde pas de copie. */
-export const ROOT_ONLY = [...TEN_FIELDS.filter((k) => !['roadKinds', 'zonePolicies'].includes(k)), 'schema', 'tradeVersion', 'depotAt'];
+export const ROOT_ONLY = [...TEN_FIELDS.filter((k) => !['roadKinds', 'zonePolicies'].includes(k)), 'schema', 'tradeVersion', 'depotAt', 'grace', 'lend', 'flat'];
 
 /** Complète une partie neuve ou ancienne. Ouvrir deux fois de suite donne le même résultat. */
 export function ten(S, { terrain = 1, trade = 1 } = {}) {

@@ -22,6 +22,7 @@ import { boostPerks, moments, solarCut } from './choices.js';
 import { CLIENTS, dealAsks, deliver } from './exports.js';
 import { works } from './works.js';
 import { lend } from './remap.js';
+import { settleHaul } from './depots.js';
 import { mapPerks } from './maps.js';
 import { movePerk, riders } from './transit.js';
 import { mayors, mayorPerks } from './mayors.js';
@@ -462,7 +463,7 @@ export function step(S, dt = 1, opts = {}) {
   const cash = away ? Math.max(0, F.net) : F.net;
   if (F.money.repay) S.advance = Math.max(0, S.advance - F.money.repay * m);
   power(S, F, dt, m, away, ev);
-  lend(S, m, dt, away, (type) => push(ev, type));
+  lend(S, m, dt, away, (type) => push(ev, type)); if (S.grace && !away && (S.grace -= dt) <= 0) { delete S.grace; settleHaul(S); push(ev, 'delai_fin'); }
   S.credits = Math.max(0, S.credits + cash * m); // sous zéro, le fonds de continuité couvre les services vitaux
 
   // Chantier et commandes : ce qui a quitté le stock est reçu dans le même pas
