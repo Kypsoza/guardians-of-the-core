@@ -58,7 +58,8 @@ export function keepFlat(seed, zones) { const was = flats.get(seed); if (was && 
 /** Palier de chaque case, 0 au bord de l'eau. Une carte d'avant la 1.0 est plate. */
 export const levels = (seed) => { if (genOf(seed) === 1) return FLAT; terrain(seed); return heights.get(seed) || FLAT; };
 /** Région sur mesure : son sol vient de la partie, jamais de la graine. À appeler avant de lire son terrain. */
-export function plant(seed, t, l, edges) { if (cache.get(seed) === t) return; cache.set(seed, t); heights.set(seed, l); rivers.set(seed, edges); plans.delete(seed); for (const id of [...fields.keys()]) if (id.startsWith(`${seed}|`)) fields.delete(id); }
+export function plant(seed, t, l, edges, soil = null) { if (cache.get(seed) === t) return; soils.set(seed, soil); cache.set(seed, t); heights.set(seed, l); rivers.set(seed, edges); plans.delete(seed); for (const id of [...fields.keys()]) if (id.startsWith(`${seed}|`)) fields.delete(id); }
+const soils = new Map(); // richesse gardée au point près là où une ville exploitait déjà la terre
 export const planted = (seed) => cache.has(seed);
 /** Une carte en fer à cheval : { t, l, edges, D (son plan : gisements, massifs, rivière), tries }. Sert au décor et aux emplacements conseillés. */
 export const shoeOf = (seed) => { const id = baseOf(seed); if (!shoes.has(id)) { if (shoes.size > 12) shoes.clear(); shoes.set(id, draw(id, rng)); } return shoes.get(id); }; const shoes = new Map();
@@ -136,6 +137,7 @@ export function field(seed, kind) {
     else { if (k !== kind) return; v = 0.45 + Math.min(3, d[i]) * 0.17 + w * 0.12; }
     const x = (Math.min(1, v) - FERTILE.min) / (1 - FERTILE.min); if (x > 0) out[i] = FERTILE.low + span * x;
   });
+  const own = soils.get(seed)?.[kind]; if (own) for (const k in own) out[k] = own[k];
   fields.set(id, out); return out;
 }
 /** Sol dont dépend un bâtiment, ou '' s'il se pose partout de la même façon. */

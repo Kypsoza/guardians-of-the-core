@@ -58,11 +58,11 @@ export function massif(D) {
 const oval = (o, c, r) => ((c - o.c) / (o.w || 1)) ** 2 + ((r - o.r) / (o.h || o.w || 1)) ** 2;
 /**
  * Peint la carte : { t, l, edges }. L'ordre compte : relief, eau, gisements, champs, bois, puis les paliers.
- * `town` : { hold: Set des cases à ne pas toucher, was: ancien terrain, lv: anciens paliers, keep: Map case → matière imposée, bare: Set où rien ne pousse, edges } ou null.
+ * `town` : une ville à ménager { hold : cases à ne pas toucher, frozen : celles dont le palier ne change pas, was et lv : ancien sol et anciens paliers, keep : matière imposée, dry : nouvelles routes, near : distance à la ville, set : paliers imposés, edges : rivière }, ou null.
  */
 export function paint(D, town = null) {
   const m = massif(D); const n = field2(D.base % 1e6 + 991); const t = new Array(N * N).fill('herbe'); const v = new Float32Array(N * N); const edges = town?.edges || D.edges; const hold = town?.hold;
-  for (let r = 0; r < N; r += 1) for (let c = 0; c < N; c += 1) { v[at(c, r)] = m(c + 0.5, r + 0.5); if (v[at(c, r)] > 0) t[at(c, r)] = 'roc'; }
+  for (let r = 0; r < N; r += 1) for (let c = 0; c < N; c += 1) { v[at(c, r)] = m(c + 0.5, r + 0.5); if (town && v[at(c, r)] > town.near[at(c, r)] - 1.6) v[at(c, r)] = town.near[at(c, r)] - 1.6 + n(c / 2, r / 2) * 0.5; if (v[at(c, r)] > 0) t[at(c, r)] = 'roc'; }
   tidyRock(t);
   for (let r = 0; r < N; r += 1) if (edges[r]) for (let c = edges[r][0]; c < edges[r][0] + edges[r][1]; c += 1) if (within(c, r)) t[at(c, r)] = 'eau';
   if (!town?.edges) for (let r = 0; r < N; r += 1) for (let c = 0; c < N; c += 1) if (oval(D.lake, c + 0.5, r + 0.5) < 1 + n(c / 2, r / 2) * 0.25) t[at(c, r)] = 'eau';
@@ -93,7 +93,7 @@ function terraces(D, t, v, n, town) {
   const d = new Float32Array(N * N); for (let r = 0; r < N; r += 1) for (let c = 0; c < N; c += 1) { const k = at(c, r); d[k] = t[k] === 'eau' || (r === SITE_ROAD.r && c >= SITE_ROAD.c) ? -1 : h[k] * STAIR; } // -1 : une marge plate au bord de l'eau
   spread(d, 1); const out = new Uint8Array(N * N); for (let k = 0; k < N * N; k += 1) out[k] = clamp(Math.ceil(d[k] / STAIR - 1e-6), 0, 3); if (!town) return out;
   // Sous la ville, le sol garde sa hauteur exacte. Autour, le relief s'en approche d'un palier par case au plus.
-  const hi = new Float32Array(N * N).fill(99); const lo = new Float32Array(N * N).fill(99); for (const k of town.hold) { hi[k] = town.lv[k]; lo[k] = -town.lv[k]; } for (const [k, lvl] of town.set || []) { hi[k] = lvl; lo[k] = -lvl; } spread(hi, 1); spread(lo, 1); for (let k = 0; k < N * N; k += 1) out[k] = clamp(out[k], Math.max(0, -lo[k]), Math.max(0, hi[k])); return out;
+  const hi = new Float32Array(N * N).fill(99); const lo = new Float32Array(N * N).fill(99); for (const k of town.frozen) { hi[k] = town.lv[k]; lo[k] = -town.lv[k]; } for (const [k, lvl] of town.set || []) { hi[k] = lvl; lo[k] = -lvl; } spread(hi, 1); spread(lo, 1); for (let k = 0; k < N * N; k += 1) out[k] = clamp(out[k], Math.max(0, -lo[k]), Math.max(0, hi[k])); return out;
 }
 /** Chaque case ne dépasse la plus basse de ses voisines que de `by`. */
 function spread(d, by) { for (let turn = 0; turn < 2; turn += 1) { for (let r = 0; r < N; r += 1) for (let c = 0; c < N; c += 1) { const i = at(c, r); if (c) d[i] = Math.min(d[i], d[i - 1] + by); if (r) d[i] = Math.min(d[i], d[i - N] + by); } for (let r = N - 1; r >= 0; r -= 1) for (let c = N - 1; c >= 0; c -= 1) { const i = at(c, r); if (c < N - 1) d[i] = Math.min(d[i], d[i + 1] + by); if (r < N - 1) d[i] = Math.min(d[i], d[i + N] + by); } } }

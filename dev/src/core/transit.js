@@ -34,7 +34,7 @@ export function settleLines(S) {
   const spots = live.map((l) => [l.k, l.k === 'train' ? l.stops.flatMap((id) => { const b = S.buildings.find((x) => x.id === id); return around(b.c, b.r, wideOf(b), tallOf(b)).map(([c, r]) => key(c, r)); }) : l.cells]);
   for (const b of S.buildings) {
     const cat = BUILDINGS[b.type].cat; const homes = BUILDINGS[b.type].homes; if (!homes && !FREIGHT.has(cat)) continue; let best = 0; let ride = ''; for (const [k, cells] of spots) if (gapTo(b, cells) <= LINES[k].near) { if (homes) ride = k === 'train' || !ride ? k : ride; else best = Math.max(best, LINES[k].fret); }
-    if (best) b.fret = best; else delete b.fret; if (ride) b.ride = ride; else delete b.ride;
+    if (b.was?.fret && live.length) best = Math.max(best, b.was.fret); if (best) b.fret = best; else delete b.fret; if (ride) b.ride = ride; else delete b.ride;
   }
 }
 /** Habitants transportés, par moyen. */

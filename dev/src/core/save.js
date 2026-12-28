@@ -10,6 +10,7 @@ import { clearRing, zoneOld } from './world.js';
 import { remap } from './remap.js';
 import { openIter } from './shots.js';
 import { ten, SCHEMA } from './ten.js';
+import { settle } from './region.js';
 import { PROJECTS } from './chapters.js';
 
 import { HOME, MAIN, ON_DEV, adoptPrefs, readAll } from './base.js';
@@ -30,6 +31,7 @@ export function open(env) {
 /** Enveloppe écrite par un jeu plus récent : rien ne doit l'écraser. */
 export const newer = (env) => !!env && env.format === FORMAT && (env.version > VERSION || (env.schema || 0) > SCHEMA);
 export function migrate(S) { if ((S.schema || 0) > SCHEMA) throw new Error('version'); // ajoute ici chaque évolution de format, sans jamais effacer une partie
+  settle(S); // région sur mesure : son sol d'abord, tout le reste le lit
   for (const r of RES_KEYS) { S.stock[r] ??= 0; S.reserve[r] ??= RES[r].reserve; } S.stage = Math.min(S.stage, STAGES.length); S.flags ??= {}; S.hist ??= [];
   // V2 : arrivée des services. Une ville déjà bâtie reçoit un réseau provisoire, le temps de construire les siens.
   // 0.7.5 : le didacticiel a de nouvelles étapes. Une visite commencée reprend à la même leçon.
@@ -123,3 +125,8 @@ export async function write(slot, env, expect = null) {
     });
   } catch { return ls.set(`save_${slot}`, env) ? { ok: true, fallback: true } : { error: true }; }
 }
+/** Range une copie sous un autre nom, telle quelle, et dit si l'écriture est allée au bout. Sert aux copies de secours, jamais à la partie elle-même. */
+export async function put(key, env) {
+  try { const d = await db(); return await new Promise((ok, no) => { const tx = d.transaction('saves', 'readwrite'); tx.objectStore('saves').put(env, key); tx.oncomplete = () => ok({ ok: true }); tx.onerror = () => no(tx.error); tx.onabort = () => no(tx.error); }); } catch { return ls.set(`save_${key}`, env) ? { ok: true, fallback: true } : { error: true }; }
+}
+export async function drop(key) { try { const d = await db(); await new Promise((ok, no) => { const tx = d.transaction('saves', 'readwrite'); tx.objectStore('saves').delete(key); tx.oncomplete = () => ok(); tx.onerror = () => no(tx.error); tx.onabort = () => no(tx.error); }); } catch { /* rien à effacer */ } try { localStorage.removeItem(`${LS}save_${key}`); } catch { /* stockage indisponible */ } }

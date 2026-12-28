@@ -52,7 +52,7 @@ export function newGame({ village = false, mode = 'normal', map = 'provence', bo
   };
   readNovel(S); // une ville neuve apprend les règles d'aujourd'hui : rien à rattraper
 
-  ten(S, { terrain: open ? 2 : 1, trade: open ? 2 : 1 });
+  ten(S, { terrain: open ? (S.seed >= SHOE ? 3 : 2) : 1, trade: open ? 2 : 1 });
   if (BOONS[boon]) { S.boon = boon; S.credits += BOONS[boon].cash || 0; }
   if (!village) { S.flags.vide = true; S.prep = 0; refreshOrders(S); S.flow = compute(S); return S; }
   const put = (type, c, r) => { const b = make(S, type, c, r); S.buildings.push(b); return b; };
@@ -73,7 +73,7 @@ export function relink(S) { const net = network(S.roads); R.cleanKinds(S); R.cle
 /** Voisins utiles d'une usine : même chaîne (l'un fournit l'autre), assez près, deux au plus. */
 export function nearBy(S, b) {
   const d = def(b); if (!d.out || d.partner) return []; const mine = Object.keys(d.out); const wants = Object.keys(d.in || {});
-  return S.buildings.filter((x) => { if (x === b || x.id === b.id || x.far) return false; const e = def(x); if (!e.out) return false; const gap = gapOf(x, b.c, b.r, wideOf(b), tallOf(b)); return gap <= NEAR.reach && (Object.keys(e.in || {}).some((r) => mine.includes(r)) || Object.keys(e.out).some((r) => wants.includes(r))); });
+  return S.buildings.filter((x) => { if (x === b || x.id === b.id || x.far) return false; const e = def(x); if (!e.out) return false; if (b.was?.near?.includes(x.id) || x.was?.near?.includes(b.id)) return true; const gap = gapOf(x, b.c, b.r, wideOf(b), tallOf(b)); return gap <= NEAR.reach && (Object.keys(e.in || {}).some((r) => mine.includes(r)) || Object.keys(e.out).some((r) => wants.includes(r))); });
 }
 export function settleNear(S) { for (const b of S.buildings) { const n = def(b).out ? Math.min(NEAR.max, nearBy(S, b).length) : 0; if (n) b.near = n; else delete b.near; } }
 /** Bois à portée de chaque cabane, recompté quand la carte change. */
@@ -178,7 +178,7 @@ export function editPlots(S, id, cells, on = true, keepUndo = false) {
 export function move(S, id, c, r, turn = null) {
   const b = find(S, id); if (!b || def(b).fixed) return err('type'); const plots = b.plots; delete b.plots; const side = turn ?? (tallOf(b) > wideOf(b) ? 1 : 0); const box = areaOf(S, b.type, id, side);
   const p = placeError(S, b.type, c, r, id, undefined, box); if (p) { if (plots) b.plots = plots; return err('place', { why: p }); }
-  unlot(S, b, [c, r]); const dc = c - b.c; const dr = r - b.r; b.c = c; b.r = r; if (box[0] !== box[1]) { [b.w, b.h] = box; } delete b.ground;
+  unlot(S, b, [c, r]); const dc = c - b.c; const dr = r - b.r; b.c = c; b.r = r; if (box[0] !== box[1]) { [b.w, b.h] = box; } delete b.ground; delete b.was;
   if (plots) { b.plots = []; const occ = occupancy(S); const set = new Set(); let left = plots.map((k) => [(k % N) + dc, Math.floor(k / N) + dr]); for (let more = true; more;) { more = false; left = left.filter(([x, y]) => { if (plotError(S, b, x, y, occ, set)) return true; set.add(key(x, y)); more = true; return false; }); } b.plots = [...set]; } // les champs suivent la ferme, là où le sol le permet
   relink(S); S.undo = null; S.flow = compute(S);
   return { ok: true, b };
