@@ -1,4 +1,5 @@
 // Contenu des fiches, en HTML. Aucune décision de jeu ici : on lit l'état et on propose des actions (data-a).
+import { ON_DEV } from '../core/base.js';
 import * as Land from './land.js';
 import { siteFreeToMove } from '../core/site.js';
 import { openMap } from '../core/ten.js';
@@ -265,7 +266,7 @@ const SETS = {
       ${desk() ? keyList() : ''}${btn('resetprefs', t('resetprefs'), { cls: 'soft wide' })}<p class="hintt">${t('diag')} : ${t('diag_d', { f: num(q.fps), c: num(q.calls || 0), q: num(q.steps[q.i], 2) })}</p>`;
   },
   sauvegarde(S, ui) {
-    return `${googleBox(ui)}<div class="box"><b>${t('save')}</b><p>${ui.saveText || t('saved_never')}</p><small>${t('save_auto')}</small><div class="acts">${btn('savenow', t('savenow'), { cls: 'main', icon: 'check' })}${btn('export', t('export'), { cls: 'soft' })}${btn('import', t('import'), { cls: 'soft' })}</div>${ui.importing ? `<textarea id="paste" rows="3" placeholder="${t('import_d')}" aria-label="${t('import_d')}"></textarea><div class="acts">${btn('import-go', t('import'), { cls: 'main' })}</div>` : ''}</div>
+    return `${googleBox(ui)}<div class="box"><b>${t('save')}</b><p>${ui.saveText || t('saved_never')}</p><small>${t('save_auto')}</small><div class="acts">${btn('savenow', t('savenow'), { cls: 'main', icon: 'check' })}${btn('export', t('export'), { cls: 'soft' })}${btn('import', t('import'), { cls: 'soft' })}</div>${ui.importing ? `<textarea id="paste" rows="3" placeholder="${t('import_d')}" aria-label="${t('import_d')}"></textarea><div class="acts">${btn('import-go', t('import'), { cls: 'main' })}</div>` : ''}</div>${ON_DEV && S.slot === 'campagne' ? `<div class="box"><b>${t('of_t')}</b><p>${t('of_d')}</p>${btn('official', t(ui.sure === 'official' ? 'of_go2' : 'of_go'), { cls: 'soft' })}</div>` : ''}
       ${ui.hasPrev ? `<div class="box"><b>${t('restore')}</b><p>${t('restore_d')}</p>${btn('restore', t(ui.sure === 'restore' ? 'restore2' : 'restore'), { cls: 'soft' })}</div>` : ''}${ui.hasOrigin ? `<div class="box"><b>${t('origin_t')}</b><p>${t('origin_d')}</p>${btn('origin', t(ui.sure === 'origin' ? 'origin_go2' : 'origin_go'), { cls: 'soft' })}</div>` : ''}${ui.hasFret ? `<div class="box"><b>${t('cf_prev')}</b><p>${t('cf_prev_d')}</p>${btn('origin', t(ui.sure === 'originfret' ? 'origin_go2' : 'origin_go'), { v: 'fret', cls: 'soft' })}</div>` : ''}`;
   },
   guide: () => guidePage(),

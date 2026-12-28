@@ -1,6 +1,7 @@
 // Sauvegarde en ligne, facultative : une copie de chaque partie dans le dossier privé du jeu, sur le Google Drive du joueur.
 // La partie locale reste la référence : une panne en ligne ne bloque jamais le jeu et n'efface rien.
 import * as Store from './core/save.js';
+import { HOME } from './core/base.js';
 
 const CLIENT = '817431960820-bdsm2o0heo7si95ihipogql15eoafgef.apps.googleusercontent.com';
 const SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
@@ -19,7 +20,7 @@ export function decide(local, remote, md5, last) {
 }
 const merged = (a, b) => { const o = { ...a.seen }; for (const [k, n] of Object.entries(b.seen || {})) o[k] = Math.max(o[k] || 0, n); return o; };
 
-export function createCloud({ store = Store, get = Store.prefs.get, set = Store.prefs.set, net = (...a) => fetch(...a), now = Date.now, onChange = () => {}, beforePull = () => {}, limit = LIMIT } = {}) {
+export function createCloud({ store = Store, get = Store.prefs.get, set = Store.prefs.set, net = (...a) => fetch(...a), now = Date.now, onChange = () => {}, beforePull = () => {}, limit = LIMIT, tag = HOME.cloud } = {}) {
   const mem = { on: false, token: '', until: 0, box: '', last: {}, ...(get('cloud') || {}) }; const state = { on: mem.on, busy: false, paused: false, err: '', at: mem.at || 0 };
   const keep = () => set('cloud', mem); const tell = (o) => { Object.assign(state, o); onChange(state); }; const oops = (code) => Object.assign(new Error(code), { code });
   let server = null; // le petit serveur répond-il ?
@@ -49,11 +50,11 @@ export function createCloud({ store = Store, get = Store.prefs.get, set = Store.
     const r = await net(url, { ...opt, signal, headers: { ...opt.headers, Authorization: `Bearer ${await token(signal)}` } });
     if (r.status === 401 && again) { mem.until = 0; return call(url, opt, signal, false); } if (r.status === 401) throw oops('expire'); if (r.status === 403) throw oops('refus'); if (!r.ok) throw oops('reseau'); return r;
   }
-  const files = async (signal) => { const out = {}; const r = await (await call(`${API}?spaces=appDataFolder&pageSize=100&orderBy=modifiedTime&fields=files(id,name,md5Checksum)`, {}, signal)).json(); for (const f of r.files || []) out[f.name.replace(/\.json$/, '')] = f; return out; };
+  const files = async (signal) => { const out = {}; const r = await (await call(`${API}?spaces=appDataFolder&pageSize=100&orderBy=modifiedTime&fields=files(id,name,md5Checksum)`, {}, signal)).json(); for (const f of r.files || []) if (f.name.startsWith(tag)) out[f.name.slice(tag.length).replace(/\.json$/, '')] = f; return out; };
   async function push(key, env, file, signal) {
     const body = JSON.stringify(env); let r;
     if (file) r = await call(`${UPLOAD}/${file.id}?uploadType=media&fields=id,md5Checksum`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body }, signal);
-    else { const cut = 'gotc5partie'; r = await call(`${UPLOAD}?uploadType=multipart&fields=id,md5Checksum`, { method: 'POST', headers: { 'Content-Type': `multipart/related; boundary=${cut}` }, body: `--${cut}\r\nContent-Type: application/json\r\n\r\n${JSON.stringify({ name: `${key}.json`, parents: ['appDataFolder'] })}\r\n--${cut}\r\nContent-Type: application/json\r\n\r\n${body}\r\n--${cut}--` }, signal); }
+    else { const cut = 'gotc5partie'; r = await call(`${UPLOAD}?uploadType=multipart&fields=id,md5Checksum`, { method: 'POST', headers: { 'Content-Type': `multipart/related; boundary=${cut}` }, body: `--${cut}\r\nContent-Type: application/json\r\n\r\n${JSON.stringify({ name: `${tag}${key}.json`, parents: ['appDataFolder'] })}\r\n--${cut}\r\nContent-Type: application/json\r\n\r\n${body}\r\n--${cut}--` }, signal); }
     const { md5Checksum } = await r.json(); if (mem.on) mem.last[key] = { md5: md5Checksum, sum: env.sum };
   }
   async function pull(key, env, md5, signal) { if (signal?.aborted) throw oops('reseau'); beforePull(key); const r = await store.write(key, env); if (r.error) throw oops('place'); mem.last[key] = { md5, sum: env.sum }; }

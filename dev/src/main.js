@@ -515,7 +515,7 @@ function game(k) {
 /** Un jeu lancé pour lui-même, sans récompense au choix. */
 function play2(k, more, done) { modalOpen = true; $('modal').hidden = true; music.volume(prefs.mus * 0.5); const out = () => { music.volume(prefs.mus); modalOpen = false; }; openGame(k, { box: $('arcade'), more, sound: (n) => play(n, 0.35), quit: () => { out(); hud(); draw(true); }, done(stars) { out(); done(stars); } }); }
 /** Gestes à confirmer d'un deuxième toucher : tout autre geste annule la demande. */
-const CONFIRM = ['demolish', 'newgame', 'restore', 'dismantle', 'bookclear', 'sellship', 'law', 'switch', 'leave', 'dropdeal', 'g-out', 'origin', 'distances', 'prep', 'lclose', 'pickpath', 'convert'];
+const CONFIRM = ['demolish', 'newgame', 'restore', 'dismantle', 'bookclear', 'sellship', 'law', 'switch', 'leave', 'dropdeal', 'g-out', 'origin', 'distances', 'prep', 'lclose', 'pickpath', 'convert', 'official'];
 /** Ce que la fin d'un projet permet de bâtir, à annoncer une fois. */
 const opened = (id) => { const k = Object.keys(BUILDINGS).find((x) => BUILDINGS[x].after === id && id.startsWith('d_')); return k ? ` ${t('pl_new', { x: t(k) })}` : ''; };
 /** Tir de plasma piloté par le joueur : plus l'expérience est osée, plus le plasma se débat. */
@@ -625,6 +625,7 @@ function act(a, v, w, el) {
     case 'full': (document.fullscreenElement ? document.exitFullscreen() : root.requestFullscreen({ navigationUI: 'hide' })).catch(() => {}); break; case 'install': installer?.prompt(); installer = null; ui.can.install = false; draw(true); break; case 'update': update(); break;
     case 'savenow': dirty = true; queueSave().then(() => { draw(true); if (!frozen) toast(ui.saveText, 'good'); }); play('click'); break;
     case 'export': exportGame(); break; case 'import': ui.importing = true; draw(true); $('paste')?.focus(); break; case 'import-go': importGame($('paste')?.value || ''); break; case 'origin': if (ui.sure !== `origin${v || ''}`) { ui.sure = `origin${v || ''}`; draw(true); break; } ui.sure = ''; restore(v || 'origine'); break; case 'restore': if (ui.sure !== 'restore') { ui.sure = 'restore'; draw(true); break; } ui.sure = ''; restore(); break;
+    case 'official': if (ui.sure !== 'official') { ui.sure = 'official'; draw(true); break; } ui.sure = ''; takeOfficial(); break;
     case 'alt': after(C.setAlt(S, +v, w === '1')); break; case 'hire': { const r = C.hire(R, v); if (after(r, 'done')) toast(t('crew_new', { x: t(v).split(',')[0] }), 'good'); break; } case 'train': after(C.train(R, v), 'done'); break; case 'assign': after(C.assign(R, v, +w)); break;
     case 'project': { const r = C.startProject(R, v, w); if (after(r, 'done')) $('pbody').scrollTop = 0; break; }
     case 'iternews': modal(iterNews()); play('click', 0.3); break; case 'seeiter': closeModal(); ui.site = 'iter'; openPanel({ k: 'site' }); view.lookSite(44); play('click', 0.3); break;
@@ -740,6 +741,8 @@ function news() { if (S.flags.neuf) { const x = S.flags.neuf; delete S.flags.neu
   modal(`<h2>${t('news')}</h2><p>${t('news_d', { n: Math.ceil(S.relief / 60) })}</p><div class="gains">${SERVICE_KEYS.map((k) => `<span>${ic(k)}${t(`v_${k}`)}</span>`).join('')}</div><button type="button" class="btn main wide" data-a="seenews">${t('x_open')}</button>`); }
 async function exportGame() { const text = JSON.stringify(Store.pack(R, device, meta.seen)); let ok = false; try { await navigator.clipboard.writeText(text); ok = true; } catch { /* presse-papiers refusé */ } try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' })); a.download = `guardians-${new Date().toISOString().slice(0, 10)}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); } catch { /* téléchargement refusé */ } if (ok) toast(t('copied'), 'good'); }
 async function importGame(text) { try { const env = JSON.parse(text); const st = Store.open(env); await queueSave(); use(st, { seen: env.seen }); await queueSave(); toast(t('import_ok'), 'good'); } catch (e) { toast(t(e.message === 'version' ? 'newer_import' : 'import_bad'), 'bad'); } }
+/** Sur DEV : une copie de la partie officielle remplace la partie d'essai, qui reste dans la copie précédente. */
+async function takeOfficial() { const env = await Store.official(keyOf()); if (!env) { toast(t('of_none'), 'bad'); draw(true); return; } let st; try { st = Store.open(env); } catch { toast(t('import_bad'), 'bad'); return; } await queueSave(); await Store.write(keyOf(), env); use(st, { seen: env.seen, sum: env.sum }); toast(t('of_ok'), 'good'); }
 async function restore(kind = 'avant') { const prev = await Store.read(`${keyOf()}:${kind}`); if (!prev) return; try { use(Store.open(prev), { seen: meta.seen, sum: meta.sum }); toast(t('import_ok'), 'good'); dirty = true; } catch { toast(t('import_bad'), 'bad'); } }
 
 // --- Boucle ---------------------------------------------------------------------------------------------------------
