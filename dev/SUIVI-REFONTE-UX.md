@@ -117,7 +117,7 @@ Problèmes constatés en lisant le code et en exécutant les fonctions, au-delà
 | D28 | Listes : vide, filtre vide, cible verrouillée, accès perdu, élément supprimé | 1 | Codé | relu, contrôle complet au lot 6 |
 | D29 | Alertes groupées par cause ; priorité, nouveauté et récompense distinguées par texte et symbole | 1 | Codé | relu, contrôle complet au lot 6 |
 | D30 | Raccourcis 1 à 4, R, C, M, caméra, retour ; coupés dans les champs | 1 | Codé | relu, contrôle complet au lot 6 |
-| D31 | Aide toujours accessible ; Paramètres › Guide ouvre la même aide | 3 | À faire |  |
+| D31 | Aide toujours accessible ; Paramètres › Guide ouvre la même aide | 3 | Vérifié | Paramètres › Aide et « ? » ouvrent la même page |
 | D32 | « Auteurs » distingué du solde en crédits | 1 | Vérifié | set_credits = Auteurs |
 | D33 | Consigne de la carte adaptée au mode réel du partenaire | 1 | Vérifié | `world_pick`, texte de la fiche selon le pays |
 | D34 | Aucun raccourci n'ouvre une autre rubrique en silence | 1 | Vérifié | tests/nav.test.mjs et captures 320 à 1366 px |
@@ -146,33 +146,33 @@ Problèmes constatés en lisant le code et en exécutant les fonctions, au-delà
 
 | Id | Exigence | Lot | État | Preuve |
 |---|---|---|---|---|
-| T01 | Mission en deux phrases, « Commencer avec le guide » ou « Jouer librement » | 3 | À faire |  |
-| T02 | Six objectifs vérifiables : repérer, loger, cultiver, nourrir, équilibrer, construire ITER | 3 | À faire |  |
-| T03 | Prochaine mission calculée d'après la ville, solutions existantes reconnues | 3 | À faire |  |
-| T04 | « Montre-moi » sur demande, aucune étape où un seul élément répond | 3 | À faire |  |
-| T05 | Échec d'une action expliqué avec une correction légale | 3 | À faire |  |
-| T06 | Geste et effet distingués ; pause, attente, stock initial non comptés | 3 | À faire |  |
-| T07 | Réduire, Passer cette étape, Quitter, Reprendre, Revoir | 3 | À faire |  |
-| T08 | Reprise après rechargement ou plus de 60 secondes, anciennes parties à tuto 99 | 3 | À faire |  |
-| T09 | Modes libres et essais : aide à la demande, campagne jamais imposée | 3 | À faire |  |
-| T10 | Après les six : choix entre quartier, production et ITER | 3 | À faire |  |
-| T11 | Marché distingué de la production de repas | 3 | À faire |  |
-| T12 | Gestes selon le support : doigt, souris, clavier | 3 | À faire |  |
-| T13 | Aucune flèche sur un bouton absent ; chemin écrit à la place | 3 | À faire |  |
+| T01 | Mission en deux phrases, « Commencer avec le guide » ou « Jouer librement » | 3 | Vérifié | `ui/guide.js` introPage ; vu à 360, 390, 1366 |
+| T02 | Six objectifs vérifiables : repérer, loger, cultiver, nourrir, équilibrer, construire ITER | 3 | Vérifié | `core/start.js` ; tests/start.test.mjs ; guide joué en entier avec de vrais clics (390 FR, 360 EN) |
+| T03 | Prochaine mission calculée d'après la ville, solutions existantes reconnues | 3 | Vérifié | test « construire dans un autre ordre compte aussi » |
+| T04 | « Montre-moi » sur demande, aucune étape où un seul élément répond | 3 | Vérifié | `ui/tour.js` ; rien ne bloque les clics, doigt après « Montre-moi » |
+| T05 | Échec d'une action expliqué avec une correction légale | 3 | Partiel | la cause est écrite à la pose ; la correction proposée est faite au lot 4 |
+| T06 | Geste et effet distingués ; pause, attente, stock initial non comptés | 3 | Vérifié | tests « stock de départ », « effet attendu », « cause » |
+| T07 | Réduire, Passer cette étape, Quitter, Reprendre, Revoir | 3 | Vérifié | joué avec de vrais clics (fr.mjs) et test « passer, quitter, reprendre, relire » |
+| T08 | Reprise après rechargement ou plus de 60 secondes, anciennes parties à tuto 99 | 3 | Vérifié | page rechargée au milieu du guide, reprise à la même tâche ; tests anciennes parties |
+| T09 | Modes libres et essais : aide à la demande, campagne jamais imposée | 3 | Vérifié | `adopt` : campagne neuve seulement ; test anciennes parties |
+| T10 | Après les six : choix entre quartier, production et ITER | 3 | Vérifié | finale à trois directions, vue à 360 |
+| T11 | Marché distingué de la production de repas | 3 | Vérifié | tâches `plat` et `marche` séparées, bilan avec provisions de départ |
+| T12 | Gestes selon le support : doigt, souris, clavier | 3 | Vérifié | `ui/hands.js` ; vu à 1366 |
+| T13 | Aucune flèche sur un bouton absent ; chemin écrit à la place | 3 | Vérifié | le doigt demande un bouton visible, sinon le chemin est écrit |
 
 ### H. Aide permanente (A3)
 
 | Id | Exigence | Lot | État | Preuve |
 |---|---|---|---|---|
-| H01 | « ? » près des notions ambiguës : règle, exemple de la ville, lien vers la fiche | 3 | À faire |  |
-| H02 | « Pourquoi ? » sur blocage, taux réduit, action indisponible ; accessible même si le bouton est éteint | 3 | À faire |  |
+| H01 | « ? » près des notions ambiguës : règle, exemple de la ville, lien vers la fiche | 3 | Vérifié | « ? » dans l’en-tête de chaque écran, exemples de la ville ; tests/help.test.mjs |
+| H02 | « Pourquoi ? » sur blocage, taux réduit, action indisponible ; accessible même si le bouton est éteint | 3 | À faire | déplacé au lot 4, avec les fiches |
 | H03 | Voir sélectionne, Comparer prévisualise, Confirmer engage | 4 | À faire |  |
-| H04 | Une sollicitation à la fois, par priorité ; rien pendant un tracé ou une confirmation | 3 | À faire |  |
-| H05 | Aide : Reprendre le guide, Comprendre un problème, Parcourir les mécanismes, Nouveautés | 3 | À faire |  |
-| H06 | Recherche d'aide avec symptômes, aucun résultat expliqué | 3 | À faire |  |
-| H07 | Les 39 leçons classées et toujours consultables, anciens liens valides | 3 | À faire |  |
+| H04 | Une sollicitation à la fois, par priorité ; rien pendant un tracé ou une confirmation | 3 | Vérifié | `core/calm.js` et `tour.idle` |
+| H05 | Aide : Reprendre le guide, Comprendre un problème, Parcourir les mécanismes, Nouveautés | 3 | Vérifié | `ui/help.js` |
+| H06 | Recherche d'aide avec symptômes, aucun résultat expliqué | 3 | Vérifié | « Trouver une aide » ; test des questions de joueur |
+| H07 | Les 39 leçons classées et toujours consultables, anciens liens valides | 3 | Vérifié | `core/help.js` : 42 sujets, une seule table |
 | H08 | Lisible hors ligne | 6 | À faire |  |
-| H09 | Table des familles : identifiant, décision, signal, public, explication, preuve, aide, test | 3 | À faire |  |
+| H09 | Table des familles : identifiant, décision, signal, public, explication, preuve, aide, test | 3 | À faire | avec dev/CLAUDE.md, lot 5 |
 
 ### P. Parcours des mécaniques (A5)
 
@@ -267,3 +267,12 @@ Problèmes constatés en lisant le code et en exécutant les fonctions, au-delà
 - Tests : suite entière 385 sur 385 (4 min 06). Parcours de l'Inde joué à la main simulée (vrais clics, 390 × 844) : accord, fermeture, reprise, ligne, sans doublon.
 - Reproduire le cas de l'Inde : étape 6, bandeau du chantier, « Voir l'accord », « Signer », fermer, rouvrir le chantier, « Préparer la ligne vers l'Inde », « Ouvrir la ligne ».
 - Limite : la prévision ne connaît pas les évènements futurs ni les décisions du joueur.
+
+### Lot 3, version 0.10.2 (28/12)
+
+- Nouveaux modules : `core/start.js` (six objectifs lus dans la ville), `core/help.js` (sujets d'aide), `ui/help.js`, `ui/hands.js`, `core/texts32.js`. Réécrit : `ui/tour.js`. Retirés : 44 textes de l'ancienne visite, jamais plus affichés.
+- Décision : le guide ne bloque plus aucun bouton. Le doigt vient sur demande.
+- Décision : pendant les provisions de départ, l'objectif « Équilibrer » dit quand les familles commenceront à demander des repas, au lieu d'un « 0 demandé » trompeur.
+- Corrigé en chemin : des textes récents en remplaçaient d'autres (titre des nouvelles du marché, spécialité à choisir, bouton Aider). Un test l'interdit désormais.
+- Tests : suite entière 402 sur 402, puis 32 sur 32 sur les fichiers touchés par les dernières retouches de textes et de style.
+- Reste : contrôle sur un vrai téléphone.

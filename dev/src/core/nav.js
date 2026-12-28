@@ -76,6 +76,6 @@ export function shelf(type) {
 
 // --- Chemins écrits dans les textes, toujours justes : ils viennent de la table ci-dessus.
 const ROOT = { manage: 'manage', site: 'site', world: 'world_t' };
-export const pathList = (k) => { const p = PAGES[k]; if (p) return [t(ROOT[p.in[0]]), ...(p.in[1] ? [t(`nvg_${p.in[1]}`)] : []), t(`pg_${k}`)]; if (CATS[k]) return [t('build'), t(`cx_${k}`)]; return { sauvegarde: () => [t('settings'), t('set_sauvegarde')], aide: () => [t('settings'), t('set_guide')] }[k]?.() || null; };
+export const pathList = (k) => { const p = PAGES[k]; if (p) return [t(ROOT[p.in[0]]), ...(p.in[1] ? [t(`nvg_${p.in[1]}`)] : []), t(`pg_${k}`)]; const c = k.replace('rayon_', ''); if (CATS[c]) return [t('build'), t(`cx_${c}`)]; /* rayon_services : le rayon, pas la page */ return { sauvegarde: () => [t('settings'), t('set_sauvegarde')], aide: () => [t('settings'), t('set_guide')] }[k]?.() || null; };
 export const pathOf = (k) => pathList(k)?.join(', ') || k;
 setPaths(pathOf);

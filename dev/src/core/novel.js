@@ -1,6 +1,6 @@
 // Journal des nouveautés : une entrée par changement visible. L'ordre des versions est celui de RELEASES, jamais l'ordre alphabétique.
 // Pour ajouter une nouveauté : voir dev/CLAUDE.md, « Faire vivre l'aide à chaque version ».
-export const RELEASES = ['0.10.0', '0.10.1'];
+export const RELEASES = ['0.10.0', '0.10.1', '0.10.2'];
 /** id : sujet stable · rev : change seulement si la règle expliquée change · kind : ajout, regle, equilibre, deplace, renomme, retrait, corrige · go : bouton « Me montrer ». */
 export const NOVEL = [
   { id: 'menus.rangement', rev: 1, release: '0.10.0', kind: 'deplace', icon: 'manage', go: ['tab', 'manage'] },
@@ -9,6 +9,8 @@ export const NOVEL = [
   { id: 'chantier.suivre', rev: 1, release: '0.10.1', kind: 'ajout', icon: 'site', go: ['open', 'etape'] },
   { id: 'pays.accord', rev: 1, release: '0.10.1', kind: 'ajout', icon: 'monde', go: ['open', 'pays'] },
   { id: 'fret.convois', rev: 1, release: '0.10.1', kind: 'ajout', icon: 'convoi', go: ['open', 'fret'] },
+  { id: 'aide.page', rev: 1, release: '0.10.2', kind: 'ajout', icon: 'livre', go: ['helpall', ''] },
+  { id: 'aide.guide', rev: 1, release: '0.10.2', kind: 'regle', icon: 'play', go: ['guidego', 'review'] },
 ];
 export const copyOf = (n) => `nw_${n.id.replace('.', '_')}`;
 const mark = (n) => `${n.id}@${n.rev}`;
