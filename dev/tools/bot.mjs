@@ -13,6 +13,11 @@ import { SHOT_KEYS, machineOn, shotOpen, toolOk, shotBlock, repairNeed } from '.
 import { HIGH_MAX } from '../src/core/decom.js';
 import { prepOn, prepDone, prepState, PREP_KEYS, staffLeft, TRADE_KEYS } from '../src/core/crews.js';
 import * as Nat from '../src/core/nations.js';
+import * as Fr from '../src/core/fret.js';
+import * as Pa from '../src/core/pacts.js';
+import * as G from '../src/core/grand.js';
+import { planModule } from '../src/core/moon.js';
+import { openMap } from '../src/core/ten.js';
 import { PROJECTS, PROJECT_KEYS, CREW, CREW_KEYS } from '../src/core/chapters.js';
 import { drawDistrict, kindOpen, lotBlock, setTax, nextLot } from '../src/core/town.js';
 import * as X from '../src/core/exports.js';
@@ -93,9 +98,27 @@ function country(R) {
   const x = `x_${L.land}`; if (!alive(L, x).length) { const r = place(L, x); if (r.ok) return r; } if (L.land === 'russie' && !alive(L, 'depot').length) { const r = place(L, 'depot'); if (r.ok) return r; }
   return decide(L);
 }
+/** Fret de la carte ouverte : une ligne par pays signé, le bon nombre de véhicules, le directeur et ses choix. */
+function freight(S) {
+  for (const land of LAND_KEYS) {
+    if (!Fr.onFret(S, land)) continue; const l = Fr.mainLine(S, land); const p = Fr.preset(S, land); if (!l) { if (p) Fr.openLine(S, { to: land, ...p }); continue; } if (p && (p.mode !== l.mode || p.n > l.n) && Fr.forecast(S, land).brake === 'transport') Fr.editLine(S, l.id, { mode: p.mode, n: p.n });
+    for (const at of Fr.PICK_AT) if (Fr.pickState(S, land, at) === 'pret') Fr.pick(S, land, at, Fr.PICKS[land][at][0]); const f = Fr.forecast(S, land); if (f.brake === 'atelier' && S.credits > C.directorPrice(S, land) * 1.5) C.raiseDirector(S, land); if (f.brake === 'transport' && !alive(S, 'gare').length && C.available(S, 'gare')) place(S, 'gare');
+    if (f.brake === 'matiere' && f.miss && !RES[f.miss].part) { const b = bottleneck(S, f.miss); if (b.build && grow(S, b.build).ok) return { ok: true }; }
+  }
+  return null;
+}
+const PACTS = { inde: 'eau', japon: 'usine', coree: 'stockage', russie: 'reserve', usa: 'calme', chine: 'budget' };
+/** Après la dernière étape : tous les contrats de centrale à la fois, puis les grands programmes. */
+function beyond(S) {
+  for (const k of order) { if (Pa.pactState(S, k) === 'pret') Pa.startPact(S, k); if (Pa.decideState(S, k) === 'attend' && PACTS[k]) Pa.decide(S, k, PACTS[k]); } if (S.nationalContracts?.allemagne) for (const t of Nat.TOWNS) Pa.contribute(S, t); if (S.nat?.pick) Nat.pickGift(S, 'tech');
+  if (!G.grandsOpen(S)) return null; for (const id of G.activeWorks(S)) { const b = G.workBrake(S, id); if (b.k === 'matiere' && !RES[b.r].part) { const n = bottleneck(S, b.r); if (n.build && grow(S, n.build).ok) return { ok: true }; } }
+  for (const id of G.WORK_KEYS) { const w = G.WORKS[id]; const x = G.workOf(S, id); if (x?.st === 'pret') G.launch(S, id); if (x) continue; const miss = G.lacks(S, id); if (miss.length === 1 && miss[0].k === 'batir') { const r = place(S, miss[0].type); if (r.ok) return r; } if (miss.length || G.activeWorks(S).length > 3) continue; const l = G.plantsOf(S); const has = (a, b) => (S.programs?.links || []).some((p) => p.includes(a) && p.includes(b)); const pair = l.flatMap((a, i) => l.slice(i + 1).map((b) => [a, b])).find(([a, b]) => !has(a, b)); G.startWork(S, id, { opt: Object.keys(w.opts || {}).find((k) => G.optOpen(S, id, k)), site: w.second ? 'glace' : 'plaine', pair }); }
+  if (S.programs?.moon?.on) for (const k of ['recyclage', 'serre', 'atelier', 'observatoire', 'energie', 'habitat']) if (!S.programs.moon.plan.includes(k)) planModule(S, k); return null;
+}
 const order = ['inde', 'chine', 'japon', 'coree', 'russie', 'usa', 'allemagne'];
 function decide(S) {
   if (!S.land && S.stage >= STAGES.length && S.sat.repas > 0.95 && S.flow.r.repas.made >= S.flow.r.repas.demand - 0.05) { const r = after(S); if (r?.ok) return r; } if (!S.land && S.time % 300 === 0) team(S);
+  if (!S.land && S.time % 60 === 0) { const r = freight(S); if (r?.ok) return r; }
   if (!S.land && wayState(S) === 'choix') C.pickWay(S, 'ab'[S.stage % 2]); const who = !S.land && folkNow(S); if (who && folkState(S, who) === 'pret') C.helpFolk(S, who);
   const F = S.flow; for (const b of S.buildings) if (b.susp && S.credits > 300) C.setPaused(S, b.id, false);
   if (!S.land && C.redressReady(S)) C.startRedress(S); for (const c of C.challenges(S)) if (c.ready) C.claim(S, c.k);
@@ -150,11 +173,11 @@ function decide(S) {
   if (S.buildings.filter((b) => b.type === 'parc').length < Math.min(12, 1 + F.airLost / 20)) return place(S, 'parc');
   return null;
 }
-export function play(seed, mode = 'normal', { hours = 40, log = false, dt = 3, full = false, onStep = null, from = null } = {}) {
-  const S = from || C.newGame({ seed, mode }); let susp = 0; const marks = {}; let minNet = 0; const spent = {}; let idle = 0; let n = 0;
-  while ((S.stage < STAGES.length || (full && !S.done.includes('releve'))) && S.time < hours * 3600) {
+export function play(seed, mode = 'normal', { hours = 40, log = false, dt = 3, full = false, onStep = null, from = null, open = true, until = null } = {}) {
+  const S = from || C.newGame({ seed, mode, open }); let susp = 0; const marks = {}; let minNet = 0; const spent = {}; let idle = 0; let n = 0;
+  while ((until ? !until(S) : S.stage < STAGES.length || (full && !S.done.includes('releve'))) && S.time < hours * 3600) {
     for (const e of E.step(S, dt)) { if (e.type === 'jalon' || e.type === 'projet') onStep?.(S, e.id); if (e.type === 'nation' || e.type === 'centrale') onStep?.(S, `${e.land}${e.n || ' fini'}`, e); if (e.type === 'projet') marks[e.id] = +(S.time / 3600).toFixed(2); if (e.type === 'jalon') { marks[e.id] = +(S.time / 3600).toFixed(2); if (log) console.log(`${marks[e.id]} h  ${e.id}  hab ${S.flow.pop} ${JOBS.map((k) => `${k}${S.flow.jobs[k].need.toFixed(0)}/${S.flow.jobs[k].have}`).join(' ')}  crédits ${S.credits | 0}  solde ${S.flow.net | 0}  bât ${S.buildings.length}  zones ${S.zones.length}  pays ${Object.entries(S.partners).map(([k, p]) => k.slice(0, 2) + p.lvl).join(' ')}  rech ${S.techs.length}`); } if (e.type === 'veille') susp += 1; }
-    minNet = Math.min(minNet, S.flow.net); if (S.time % 15) continue; n += 1; const r = decide(S); if (!r?.ok) idle += 1; if (Nat.nationsOpen(S)) country(S);
+    minNet = Math.min(minNet, S.flow.net); if (S.time % 15) continue; n += 1; const r = decide(S); if (!r?.ok) idle += 1; if (Nat.nationsOpen(S)) { if (openMap(S)) { if (S.time % 60 === 0) beyond(S); } else country(S); }
     if (S.time % 1800 === 0) onStep?.(S, "");
     if (log && S.time % 1800 === 0) { const g = currentGoal(S); console.log(`   ${(S.time / 3600).toFixed(1)}  ${g?.id}  ¢${S.credits | 0} ${S.flow.net | 0}/min  pr ${S.pr | 0}  ${JOBS.map((k) => `${k}${S.flow.jobs[k].need.toFixed(0)}/${S.flow.jobs[k].have}`).join(' ')}  ${Object.entries(E.stageOf(S)?.need || {}).map(([k, q]) => `${k} ${(S.site[k] || 0).toFixed(0)}/${q}@${S.flow.r[k].made.toFixed(2)}`).join(' ')}  sat ${Object.entries(S.sat).filter(([, v]) => v < 0.95).map(([k, v]) => k + v.toFixed(2)).join(' ')} ${Object.entries(S.flow.serv).filter(([, v]) => v.need > v.cap).map(([k]) => k).join(' ')} ${r?.error || ''} ${r?.res || r?.tech || ''}`); }
   }

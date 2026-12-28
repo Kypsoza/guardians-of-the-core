@@ -93,7 +93,10 @@ export const attachAll = (S) => { for (const L of Object.values(S.lands || {})) 
 export const fork = (S, over) => Object.assign(Object.create(Object.getPrototypeOf(S)), S, over);
 /** Copie indépendante, pour prévoir l'effet d'une action sans toucher à la partie. */
 export function clone(S) { const T = JSON.parse(JSON.stringify({ ...S, flow: undefined, undo: undefined, lands: undefined, hist: [] })); if (S.land) { for (const k of SHARED) T[k] = structuredClone(S[k]); T.root = S.root; } else T.lands = {}; return T; }
-export function jobsOf(S, b) {
+/** Valeurs d'un bâtiment déjà trouvées pendant le calcul en cours : postes, services rendus et consommés ne bougent pas d'une passe à l'autre. Vide en dehors d'un calcul. */
+let memo = null; const kept4 = (b) => { let x = memo.get(b); if (!x) memo.set(b, x = { use: {} }); return x; };
+export const jobsOf = (S, b) => { if (!memo) return jobsNow(S, b); const x = kept4(b); return (x.jobs ||= jobsNow(S, b)); };
+function jobsNow(S, b) {
   if (def(b).shop || def(b).team) return { o: def(b).jobs.o * (def(b).shop ? shopJobs(b) : (b.team ?? def(b).team) / def(b).team) }; // postes choisis, aucun allègement
   const out = {}; const less = gains(b).jobs; const auto1 = has(S, 'aut1') && def(b).cat === 'industrie'; const auto2 = has(S, 'aut2') && def(b).cat === 'industrie'; const all = ((has(S, 'aut3') ? 0.8 : 1) * (1 - perk(S, 'equipe'))) / best(S, 'jobs');
   for (const [k, n] of Object.entries(def(b).jobs)) out[k] = n * LEVEL.jobs(b.lvl) * less * all * (k === 't' ? trait(S, 'equipe') : 1) * (k === 'o' && auto1 ? 0.75 : 1) * (k === 't' && auto2 ? 0.75 : 1);
@@ -104,8 +107,10 @@ export function upkeepOf(S, b) {
   const [fix, vari] = def(b).upkeep; const k = m * (b.k || 1) * (def(b).team ? 0.3 + 0.07 * (b.team ?? 10) : 1); return [fix * k * trait(S, 'fixe'), vari * k];
 }
 /** Consommation d'un service à plein régime. La recherche réduit celle du courant puis celle de l'eau. */
-export const useOf = (S, b, k) => (def(b).use?.[k] || 0) * LEVEL.out(b.lvl) * gains(b).use * (k === 'courant' || k === 'entretien' ? trait(S, k) : 1) * (k === 'courant' ? (has(S, 'env1') ? 0.85 : 1) * (1 - perk(S, 'conso')) : k === 'entretien' ? 1 + perk(S, 'usure') : 1) * (k === 'eau' && has(S, 'env2') ? 0.7 : 1);
-export const servOf = (S, b) => { const [k, q] = Object.entries(def(b).serv || {})[0] || []; return k ? { k, q: q * outOf(b) * richOf(S, b) * localGain(S, b) * (1 + perk(S, k)) * best(S, 'services') * (k === 'eau' ? trait(S, k) : 1) } : null; };
+export const useOf = (S, b, k) => { if (!def(b).use?.[k]) return 0; if (!memo) return useNow(S, b, k); const x = kept4(b).use; return (x[k] ??= useNow(S, b, k)); };
+const useNow = (S, b, k) => (def(b).use?.[k] || 0) * LEVEL.out(b.lvl) * gains(b).use * (k === 'courant' || k === 'entretien' ? trait(S, k) : 1) * (k === 'courant' ? (has(S, 'env1') ? 0.85 : 1) * (1 - perk(S, 'conso')) : k === 'entretien' ? 1 + perk(S, 'usure') : 1) * (k === 'eau' && has(S, 'env2') ? 0.7 : 1);
+export const servOf = (S, b) => { if (!def(b).serv) return null; if (!memo) return servNow(S, b); const x = kept4(b); return x.serv === undefined ? (x.serv = servNow(S, b)) : x.serv; };
+const servNow = (S, b) => { const [k, q] = Object.entries(def(b).serv || {})[0] || []; return k ? { k, q: q * outOf(b) * richOf(S, b) * localGain(S, b) * (1 + perk(S, k)) * best(S, 'services') * (k === 'eau' ? trait(S, k) : 1) } : null; };
 /** Combustible brûlé par minute à pleine puissance : { r, q }, ou null. Une ancienne centrale tourne sans rien pendant `free` secondes. */
 export const fuelOf = (S, b) => { const [r, q] = Object.entries(def(b).fuel || {})[0] || []; return r && !(b.free > 0) ? { r, q: q * LEVEL.out(b.lvl) * gains(b).fuel } : null; };
 /** Part de la cadence permise par l'état de la machine. */
@@ -187,7 +192,9 @@ export const reserveOf = (S, r) => Math.min(S.reserve[r], capFor(S, r) * 0.9);
 function setApart(S) { const set = { ...S.aside }; for (const [r, q] of Object.entries(S.grow?.mats || {})) set[r] = (set[r] || 0) + q; return set; }
 
 export function compute(S, dt = 1, opts = {}) {
-  if (!S.land) S.perk = perksOf(S);
+  const outer = memo; memo = null; if (!S.land) S.perk = perksOf(S); memo = new Map(); try { return computeNow(S, dt, opts); } finally { memo = outer; }
+}
+function computeNow(S, dt, opts) {
   const m = dt / 60; const ev = eventNow(S); const top1 = storeCap(S); const top2 = safeCap(S); const top3 = top1 + tankCap(S); const topOf = (r) => (RES[r].part ? Infinity : RES[r].danger ? top2 : r === 'gaz' ? top3 : top1); const open = tradeOpen(S); const set = setApart(S); const kept = (r) => Math.max(set[r] || 0, Math.min(S.reserve[r], topOf(r) * 0.9)); /* `aside` : matières gardées pour une amélioration choisie par le joueur */ const paces = new Map(); const paceOf = (b) => { let v = paces.get(b.id); if (v === undefined) paces.set(b.id, v = pace(S, b)); return v; };
   const capOf = (_, b) => { for (const r in def(b).out) return def(b).out[r] * paceOf(b); return 0; }; // même valeur, gardée en mémoire pour ce calcul
   const F = { b: new Map(), r: {}, jobs: Object.fromEntries(JOBS.map((k) => [k, { have: 0, need: 0, used: 0 }])), pop: 0, popMax: 0, cov: {}, money: {} };
@@ -357,24 +364,31 @@ function share(S, F, list, load, staff, pass, must) {
 
 const SOFT = { dechets: 1, entretien: 1 }; // ces deux services n'arrêtent rien : l'un salit la ville, l'autre use les machines
 // Partage des services, comme celui des équipes : foyers et vivres d'abord et à égalité, puis le reste à parts égales.
+/** Qui rend chaque service et qui s'en sert : la même liste pour toutes les passes d'un calcul. */
+function servers(S, list) {
+  const old = memo?.get(list); if (old) return old; const out = {}; for (const k of SERVICE_KEYS) out[k] = { users: [], vital: [], give: [] };
+  for (const b of list) { const d = def(b); if (d.use) for (const k in d.use) if (d.use[k] && out[k]) { out[k].users.push(b); if (d.essential) out[k].vital.push(b); } const s = servOf(S, b); const wet = spec(b, 'irrigue'); if (s && out[s.k]) out[s.k].give.push([b, s.k === 'eau' && wet ? [s.q, 30 * outOf(b)] : [s.q]]); if (wet && s?.k !== 'eau') out.eau.give.push([b, [0, 30 * outOf(b)]]); }
+  for (const k of SERVICE_KEYS) { out[k].rest = out[k].users.filter((b) => !def(b).essential); out[k].use = new Map(out[k].users.map((b) => [b, useOf(S, b, k)])); } memo?.set(list, out); return out;
+}
 function services(S, F, list, hab, load, staff, serv, pass, must, m) {
   serv.clear(); F.serv ||= {}; const free = S.relief > 0;
   // Un foyer en recul garde le besoin de son niveau acquis, sinon il oscillerait entre deux niveaux.
   const ev = eventNow(S); const folk = [0, 0, 0, 0]; for (const b of S.buildings) if (def(b).homes) folk[(b.lvl || 1) - 1] += homesOf(b) * S.occ * keepOf(S, (b.lvl || 1) - 1);
+  const who = servers(S, list);
   for (const k of SERVICE_KEYS) {
     if (k === 'courant') { current(S, F, list, folk, load, staff, serv, pass, must, m, free); continue; }
-    const d = SERVICES[k]; let cap = d.base * (k === 'eau' ? trait(S, k) : 1); for (const b of list) { const s = servOf(S, b); if (s?.k === k) cap += s.q * (staff.get(b.id) ?? 1); if (k === 'eau' && spec(b, 'irrigue')) cap += 30 * outOf(b); }
-    const home = folk.reduce((n, h, i) => n + h * d.person[i], 0) * (k === 'eau' ? ev?.water || 1 : 1); const users = list.filter((b) => def(b).use?.[k]); const sure = (b) => Math.min(load(b), must(b)); const part = SOFT[k] ? sure : load; const sum = (g, of = part) => g.reduce((n, b) => n + useOf(S, b, k) * of(b), 0);
-    const need = home + sum(users); const first = home + sum(users.filter((b) => def(b).essential), sure); let left = cap; const cov = free || first < EPS ? 1 : Math.min(1, cap / first);
+    const d = SERVICES[k]; let cap = d.base * (k === 'eau' ? trait(S, k) : 1); const W = who[k]; for (const [b, [q, wet]] of W.give) { cap += q * (staff.get(b.id) ?? 1); if (wet) cap += wet; }
+    const home = folk.reduce((n, h, i) => n + h * d.person[i], 0) * (k === 'eau' ? ev?.water || 1 : 1); const users = W.users; const full = new Map(); const firm = new Map(); for (const b of users) { const x = load(b); full.set(b, x); firm.set(b, Math.min(x, must(b))); } const all = (b) => full.get(b); const sure = (b) => firm.get(b); const part = SOFT[k] ? sure : all; const sum = (g, of = part) => { let n = 0; for (const b of g) n += W.use.get(b) * of(b); return n; };
+    const need = home + sum(users); const first = home + sum(W.vital, sure); let left = cap; const cov = free || first < EPS ? 1 : Math.min(1, cap / first);
     // Les déchets se partagent entre tous et ne freinent jamais une usine : ils salissent la ville.
     const out = { cap, need: pass ? F.serv[k].need : need, home, load: cap > EPS ? Math.min(1, need / cap) : 0, cov: SOFT[k] ? (free || need < EPS ? 1 : Math.min(1, cap / need)) : cov };
     F.serv[k] = out; if (SOFT[k] || free) continue;
     const got = new Map();
-    for (const of of [sure, (b) => load(b) - sure(b)]) for (const vital of [true, false]) {
-      const g = users.filter((b) => !!def(b).essential === vital); const q = sum(g, of) + (vital && of === sure ? home : 0); const ratio = q > EPS ? Math.min(1, Math.max(0, left) / q) : 1; left -= q * ratio;
+    for (const of of [sure, (b) => all(b) - sure(b)]) for (const vital of [true, false]) {
+      const g = vital ? W.vital : W.rest; const q = sum(g, of) + (vital && of === sure ? home : 0); const ratio = q > EPS ? Math.min(1, Math.max(0, left) / q) : 1; left -= q * ratio;
       for (const b of g) got.set(b, (got.get(b) || 0) + of(b) * ratio);
     }
-    for (const [b, v] of got) if (v < load(b) - 1e-9 && (!serv.has(b.id) || v < serv.get(b.id).v)) serv.set(b.id, { v, k });
+    for (const [b, v] of got) if (v < all(b) - 1e-9 && (!serv.has(b.id) || v < serv.get(b.id).v)) serv.set(b.id, { v, k });
   }
 }
 
@@ -601,12 +615,14 @@ function trade(S, F, dt, m, opts, ev) {
 }
 
 /** Absence : lots ordinaires seulement, sans crise ni dette. Les activités non couvertes par les recettes attendent. */
-export function catchUp(S, seconds) {
+export function catchUp(S, seconds) { const run = catching(S, seconds); for (;;) { const x = run.next(); if (x.done) return x.value; } }
+/** Le même calcul, morceau par morceau : `yield` donne la part déjà faite, pour que l'écran puisse vivre pendant ce temps. */
+export function* catching(S, seconds) {
   const focus = S.focus; S.focus = null; // pendant une absence, tout le monde travaille
   const total = Math.min(8 * 3600, Math.max(0, seconds)); const before = { credits: S.credits, pr: S.pr, stock: { ...S.stock }, stage: S.stage };
   const essentialOnly = compute(S, 5).net < 0; const ev = [];
   const pas = Math.max(5, Math.ceil(total / 720)); // 720 pas au plus : rouvrir le jeu reste rapide, même avec une grande ville
-  for (let t = 0; t < total; t += pas) ev.push(...step(S, Math.min(pas, total - t), { away: true, essentialOnly }));
+  for (let t = 0; t < total; t += pas) { ev.push(...step(S, Math.min(pas, total - t), { away: true, essentialOnly })); yield Math.min(1, (t + pas) / total); }
   S.focus = focus; S.flow = compute(S);
   return { seconds: total, essentialOnly, events: ev, credits: S.credits - before.credits, pr: S.pr - before.pr, stage: S.stage - before.stage, stock: Object.fromEntries(RES_KEYS.map((r) => [r, S.stock[r] - before.stock[r]]).filter(([, q]) => Math.abs(q) >= 1)) };
 }

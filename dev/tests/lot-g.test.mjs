@@ -1,7 +1,7 @@
 // Lot G du GDD R3 : grands programmes d'après ITER, partage du surplus, Lune, orbite, océans, déserts, énergie.
 import test from 'node:test'; import assert from 'node:assert/strict'; import { readFile } from 'node:fs/promises';
-import * as E from '../src/core/economy.js'; import * as Store from '../src/core/save.js'; import * as G from '../src/core/grand.js'; import * as M from '../src/core/moon.js'; import * as Na from '../src/core/nations.js';
-import { ready } from '../src/core/tests.js'; import { RES, RES_KEYS, LANDS, BUILDINGS } from '../src/core/data.js';
+import * as C from '../src/core/commands.js'; import * as E from '../src/core/economy.js'; import * as Store from '../src/core/save.js'; import * as G from '../src/core/grand.js'; import * as M from '../src/core/moon.js'; import * as Na from '../src/core/nations.js';
+import { ready } from '../src/core/tests.js'; import { RES, RES_KEYS, LANDS, BUILDINGS, STAGES, PARTS } from '../src/core/data.js';
 
 const raw = await readFile(new URL('../assets/tests/villes.json', import.meta.url), 'utf8'); const near = (a, b, e = 1e-6, m = '') => assert.ok(Math.abs(a - b) <= e, `${m} ${a} ≠ ${b}`);
 const world = () => { const R = ready(JSON.parse(raw)); R.credits = 1e6; R.pr = 5000; R.done = [...new Set([...R.done, 'releve', 'd_batiments'])]; for (const k of Object.keys(LANDS)) { R.partners[k] = { mode: 'dir', lvl: 5 }; delete R.lands[k]; } R.reserve = Object.fromEntries(RES_KEYS.map((r) => [r, 0])); R.autosell = {}; R.ships = []; R.orders = []; fill(R); R.flow = E.compute(R); return R; };
@@ -77,4 +77,9 @@ test('G écrans : chaque ouvrage, à chaque état, en français et en anglais, s
 });
 test('G équipes d’ITER : des groupes peuvent partir sur les grands programmes, et les livraisons vont plus vite', async () => {
   const C = await import('../src/core/commands.js'); const K = await import('../src/core/crews.js'); const { newDecom } = await import('../src/core/decom.js'); const S = world(); have(S, 'jardin_sols'); G.startWork(S, 'v_dessal'); const was = G.flowOf(S, 'v_dessal'); S.decom = { ...newDecom(), staff: { left: 600, got: {} } }; assert.ok(C.retrain(S, 'grands').ok); assert.ok(K.JOBS_FOR.includes('grands')); assert.ok(G.flowOf(S, 'v_dessal') > was);
+});
+test('G01 un site partenaire refait des supraconducteurs pour un programme, même après ITER ; un site reconverti le dit', async () => {
+  const Fr = await import('../src/core/fret.js'); const S = C.newGame({ seed: 7, open: true }); delete S.prep; delete S.paid; S.credits = 1e6; S.pr = 5000; S.stage = 8; assert.ok(C.sign(S, 'russie').ok); S.stage = STAGES.length; for (const r of RES_KEYS) S.stock[r] = PARTS[r] || RES[r].part ? 0 : 5000; S.nat = { gifts: {}, done: ['inde', 'russie', 'coree'] }; S.slot = 'campagne'; S.done = [...S.done, 'releve']; S.flow = E.compute(S);
+  assert.ok(Fr.openLine(S, { to: 'russie', ...Fr.preset(S, 'russie') }).ok); assert.equal(Fr.left(S, 'conducteur'), 0); assert.ok(Fr.reconvert(S, 'russie').ok); const st = G.startWork(S, 'n_lien1', { pair: ['inde', 'russie'] }); assert.ok(st.ok, JSON.stringify([st, G.lacks(S, 'n_lien1')])); S.flow = E.compute(S); assert.ok(Fr.left(S, 'conducteur') >= 340); const b = G.workBrake(S, 'n_lien1'); assert.equal(b.k, 'reconverti'); assert.equal(b.land, 'russie'); assert.ok(Fr.reconvert(S, 'russie', false).ok); assert.equal(Fr.reconvert(S, 'russie').error, 'type');
+  G.setOrder(S, 'n_lien1', 'suspendu'); assert.equal(Fr.left(S, 'conducteur'), 0); G.setOrder(S, 'n_lien1', 'normal'); let i = 0; for (; i < 3000; i += 2) { for (const r of RES_KEYS) if (!PARTS[r] && !RES[r].part) S.stock[r] = 5000; E.step(S, 2); } assert.ok(G.workOf(S, 'n_lien1').got.conducteur > 40, JSON.stringify([S.stock.conducteur, G.workOf(S, 'n_lien1').got]));
 });

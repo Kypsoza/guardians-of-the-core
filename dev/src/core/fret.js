@@ -2,6 +2,7 @@
 // Une ligne charge à quai, un manifeste transporte, le site étranger transforme, le retour ramène les pièces. Aucun rendu.
 import { BUILDINGS, LANDS, PARTS, RES, RES_KEYS, DIRECTOR_KEEPS } from './data.js';
 import { pactOn, pactEats, pactWants, pactWork } from './pacts.js';
+import { owed } from './grand.js';
 import { capOf, awaited, reserveOf, running, upkeepOf } from './economy.js';
 
 const EPS = 1e-9; const no = (error, data) => ({ error, ...data }); export const HOME = 'cadarache';
@@ -48,7 +49,7 @@ const per = (r, i) => PARTS[r].in[i] / PARTS[r].out; const localOf = (S, land, i
 /** Tout ce qui existe déjà d'une pièce, où qu'elle soit. */
 export function everywhere(S, r) { let n = S.stock[r] || 0; for (const k in S.partnerStocks || {}) n += S.partnerStocks[k][r] || 0; for (const x of S.manifests || []) n += x.goods[r] || 0; for (const l of S.freightLines || []) n += l.load?.[r] || 0; return n; }
 /** Pièces encore à fabriquer : étapes futures comprises, et celles que d'autres pièces mangeront. On peut donc prendre de l'avance avant même de signer le pays suivant. */
-export function left(S, r) { let n = awaited(S, r); for (const p in PARTS) if (PARTS[p].in[r]) n += left(S, p) * per(p, r); return Math.max(0, n - everywhere(S, r)); }
+export function left(S, r) { let n = awaited(S, r); const more = owed(S, r); if (more > 0) n += more + reserveOf(S, r); for (const p in PARTS) if (PARTS[p].in[r]) n += left(S, p) * per(p, r); return Math.max(0, n - everywhere(S, r)); }
 export const landLeft = (S, land) => LANDS[land].lines.reduce((n, r) => n + left(S, r), 0);
 /** Matières demandées par minute à pleine cadence, sans la part locale. `all` : avec. */
 export function eats(S, land, all = false) { const o = {}; if (pactOn(S, land)) return pactEats(S, land); if (S.partners[land].after) return { [AFTER[land]]: SITE.civil }; for (const r of LANDS[land].lines) if (left(S, r) > EPS) for (const i in PARTS[r].in) plus(o, i, installed(S, land, r) * per(r, i) * (all ? 1 : 1 - localOf(S, land, i))); return o; }
@@ -101,7 +102,7 @@ function depart(S, l) {
   const m = MODES[l.mode]; const used = trips(S, l.id).length; const n = vehicles(S, l); const step = m.every / n; if (!l.on || modeState(S, l.mode, l.from, l.to) !== 'ok') { l.next = Math.max(l.next, S.time) + (l.on ? 30 : 0); if (!l.on) l.next = Infinity; return; }
   if (used >= n) { l.next = Math.min(...trips(S, l.id).map((x) => x.end)) + 1e-3; if (l.next <= S.time) l.next = S.time + 30; return; }
   if (l.from !== HOME) { const K = stockOf(S, l.from); const w = wanted(S, l); l.load = {}; for (const [r, q] of Object.entries(w)) { const x = Math.min(q, Math.max(0, (K[r] || 0) - (l.min?.[r] || 0))); if (x > EPS) { l.load[r] = x; K[r] -= x; } } }
-  const K = onFret(S, l.to) && l.from === HOME && !S.partners[l.to].after ? LANDS[l.to].lines.reduce((a, r) => a + Math.floor((stockOf(S, l.to)[r] || 0) + 1e-6), 0) : 0; if (sum(l.load) < 0.5 && !K) { if (sum(l.load) > 0 && l.from !== HOME) { const back = stockOf(S, l.from); for (const [r, q] of Object.entries(l.load)) back[r] = (back[r] || 0) + q; l.load = {}; } l.next += 30; return; }
+  const K = onFret(S, l.to) && l.from === HOME && !S.partners[l.to].after ? LANDS[l.to].lines.reduce((a, r) => { const q = stockOf(S, l.to)[r] || 0; return a + (left(S, r) > 1e-6 ? Math.floor(q + 1e-6) : q > 1e-6 ? 1 : 0); }, 0) : 0; /* plus rien à fabriquer : la dernière fraction de pièce rentre aussi, sinon l'étape resterait à 15,19 sur 16 */ if (sum(l.load) < 0.5 && !K) { if (sum(l.load) > 0 && l.from !== HOME) { const back = stockOf(S, l.from); for (const [r, q] of Object.entries(l.load)) back[r] = (back[r] || 0) + q; l.load = {}; } l.next += 30; return; }
   S.fretSeq = (S.fretSeq || 0) + 1; S.manifests.push({ id: S.fretSeq, line: l.id, mode: l.mode, from: l.from, to: l.to, goods: l.load, leg: 'aller', at: l.next, end: l.next + m.every / 2 }); l.load = {}; l.next += step; l.runs = (l.runs || 0) + 1;
 }
 /** Un pas de temps, coupé aux départs et aux arrivées. `ship` : ce que la ville a amené à quai pendant ce pas, par ligne. */

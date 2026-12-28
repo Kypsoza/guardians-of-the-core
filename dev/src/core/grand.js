@@ -1,7 +1,7 @@
 // Mégaprojets d'après ITER (GDD R3, lot G) : quatre programmes, plusieurs chantiers à la fois, partage du surplus, puis une exploitation durable.
 // Le projet unique d'autrefois (S.project) garde sa place : rien ici ne l'écrase. Aucun texte : ui/grand.js raconte.
 // État, dans S.programs : works { id: { k, got, load, hold, st, opt, at } }, trips, moon, study, scrap, watts, links. Commandes dans S.allocations, réussites dans S.milestones.
-import { STAGES, RES } from './data.js';
+import { LANDS, STAGES, RES } from './data.js';
 import { NATION_KEYS } from './atlas.js';
 import { siteFree } from './decom.js';
 import { MODULES, moonAsks, moonTick, moonPerks, landMoon, newMoon, SITES4 } from './moon.js';
@@ -73,6 +73,8 @@ const away4 = (S, id, r) => S.programs.trips.reduce((n, t) => n + (t.w === id ? 
 /** Reste à charger pour le lot en cours. */
 export const leftOf = (S, id, r) => { const x = workOf(S, id); return Math.max(0, (needOf(S, id)[r] || 0) - (x.got[r] || 0) - (x.load[r] || 0) - away4(S, id, r)); };
 const perkOfAll = (S, k) => S.perk?.[k] || 0;
+/** Pièces de pays partenaire que les programmes en cours attendent encore, étapes suivantes comprises : le site étranger reprend sa fabrication pour elles. */
+export const owed = (S, r) => (on(S) ? activeWorks(S).filter((id) => orderOf(S, id) !== 'suspendu').reduce((n, id) => { const k = workOf(S, id).k; let q = leftOf(S, id, r); for (let i = k + 1; i < lotsOf(S, id).length; i += 1) q += needOf(S, id, i)[r] || 0; return n + q; }, 0) : 0);
 /** Places par minute à l'entrée du site. */
 export function flowOf(S, id) {
   const w = WORKS[id]; const x = workOf(S, id); let f = PROGS[w.p].flow * (optOf(S, id).flow || 1) * (1 + perkOfAll(S, 'grands')); if (w.p === 'espace') { if (gainOn(S, 'lourd')) f *= ['acier', 'aluminium', 'alliage', 'beton'].some((r) => needOf(S, id)[r]) ? 1.6 : 1; if (gainOn(S, 'double')) f *= 1.3; if (gainOn(S, 'ascenseur')) f *= 2; } if (w.p === 'oceans') { const n = decksOf(S).stock || 0; f *= 1 + 0.1 * n; if (gainOn(S, 'cale')) f *= 1.5; } return x && S.allocations?.[id] === 'suspendu' ? 0 : f;
@@ -112,7 +114,9 @@ export function promise(S, id, land) { const P = S.programs; if (!workOf(S, id) 
 export const grandPower = (S) => (on(S) ? activeWorks(S).reduce((n, id) => { const l = lotNow(S, id); return n + (l?.mw && orderOf(S, id) !== 'suspendu' && fullLot(S, id) ? Math.max(0, l.mw - wattsOf(S, id)) : 0); }, 0) : 0);
 export const fullLot = (S, id) => { const x = workOf(S, id); return Object.entries(needOf(S, id)).every(([r, q]) => (x.got[r] || 0) >= q - 1e-6); };
 /** Ce qui retient un chantier : 'suspendu', 'courant', 'lune', 'transit', 'matiere', 'essais' ou ''. */
-export function workBrake(S, id, F = S.flow) { const x = workOf(S, id); if (!x || x.st !== 'cours') return ''; if (orderOf(S, id) === 'suspendu') return { k: 'suspendu' }; if (fullLot(S, id)) return lotNow(S, id).mw > wattsOf(S, id) && (F?.power?.short || 0) > 0.05 ? { k: 'courant' } : { k: 'essais' }; const l = Object.keys(needOf(S, id)); if (l.includes('lune') && leftOf(S, id, 'lune') > 0.01 && l.length === 1) return { k: 'lune' }; const dry = l.filter((r) => RES[r] && leftOf(S, id, r) > 0.01 && (F?.grand?.[id]?.[r] || 0) < 0.05); if (dry.length) return { k: 'matiere', r: dry[0], list: dry }; return l.every((r) => leftOf(S, id, r) <= 0.01) ? { k: 'transit' } : { k: 'flux' }; }
+/** Le pays qui fabriquait cette pièce et dont le site est passé à une production civile. */
+const awayLand = (S, r) => Object.keys(S.partners || {}).find((k) => S.partners[k].fret && S.partners[k].after && LANDS[k].lines.includes(r)) || '';
+export function workBrake(S, id, F = S.flow) { const x = workOf(S, id); if (!x || x.st !== 'cours') return ''; if (orderOf(S, id) === 'suspendu') return { k: 'suspendu' }; if (fullLot(S, id)) return lotNow(S, id).mw > wattsOf(S, id) && (F?.power?.short || 0) > 0.05 ? { k: 'courant' } : { k: 'essais' }; const l = Object.keys(needOf(S, id)); if (l.includes('lune') && leftOf(S, id, 'lune') > 0.01 && l.length === 1) return { k: 'lune' }; const dry = l.filter((r) => RES[r] && leftOf(S, id, r) > 0.01 && (F?.grand?.[id]?.[r] || 0) < 0.05); const turned = dry.find((r) => awayLand(S, r)); if (turned) return { k: 'reconverti', r: turned, land: awayLand(S, turned) }; if (dry.length) return { k: 'matiere', r: dry[0], list: dry }; return l.every((r) => leftOf(S, id, r) <= 0.01) ? { k: 'transit' } : { k: 'flux' }; }
 
 // --- Le temps qui passe
 const finish = (S, id, ev) => {

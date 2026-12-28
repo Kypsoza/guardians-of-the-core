@@ -82,7 +82,7 @@ if ('sound' in prefs) { if (!prefs.sound) prefs.sfx = 0; if (!prefs.music) prefs
 const root = document.documentElement; const alone = () => matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone === true;
 const ui = { panel: null, cat: 'produits', prod: '', page: 'bilan', site: 'etape', set: 'reglages', can: { vib: !!navigator.vibrate && matchMedia('(pointer: coarse)').matches, full: !!root.requestFullscreen && document.fullscreenEnabled && !alone(), awake: 'wakeLock' in navigator, install: false, update: !/claude/.test(location.hostname), google: /^(kypsoza\.github\.io|localhost)$/.test(location.hostname) }, places: [], full: false, update: { state: 'idle', found: '' }, hint: '', sure: '', prefs, saveText: '', quality: null, place: null, road: null, need: '', drop: prefs.drop, sign: '' };
 let S = null; let R = null; // S : territoire affiché ; R : partie de Cadarache, celle qui avance et s'enregistre
-let view = null; let thumb = () => ''; let device = Store.deviceId(); let meta = {}; let frozen = false; let dirty = false; let modalOpen = false; let guide = null; let tour = null; let started = false;
+let view = null; let thumb = () => ''; let device = Store.deviceId(); let meta = {}; let frozen = false; let behind = false; let dirty = false; let modalOpen = false; let guide = null; let tour = null; let started = false;
 setLang(prefs.lang); const whole = (s) => s.slot === 'campagne' || s.slot === 'test'; // partie complète : objectifs, pays et scène de fin
 
 // --- Sons et messages ---------------------------------------------------------------------------------------
@@ -123,7 +123,7 @@ const fail = (r) => {
 
 // --- Sauvegarde ---------------------------------------------------------------------------------------------
 async function save() {
-  if (!R || frozen || holding) return; dirty = false; const env = Store.pack(R, device, meta.seen); const r = await Store.write(keyOf(), env, meta.sum || null);
+  if (!R || frozen || holding || behind) return; dirty = false; const env = Store.pack(R, device, meta.seen); const r = await Store.write(keyOf(), env, meta.sum || null);
   if (r.newer) { frozen = true; toast(t('newer_t'), 'bad'); } else if (r.conflict) { frozen = true; toast(t('tab_conflict'), 'bad'); } else if (r.error) ui.saveText = t('savefail'); else { meta = { seen: env.seen, sum: env.sum }; if (R.mode === 'expert' && R.slot === 'campagne' && R.credits > 400 && R.flow.net > 0 && !R.broke) Store.write(`${keyOf()}:sain`, env); ui.saveText = t('saved', { t: new Date(env.savedAt).toLocaleTimeString(getLang() === 'fr' ? 'fr-FR' : 'en-GB', { hour: '2-digit', minute: '2-digit' }) }); }
 }
 let chainSave = Promise.resolve(); const queueSave = () => (chainSave = chainSave.then(save, save));
@@ -499,6 +499,7 @@ function select(id) { const b = C.find(S, id); if (!b) return; const from = ui.p
 
 const after = (r, sound = 'ok') => { if (r.error) return fail(r); play(sound); dirty = true; settle(); view.sync(); prepare(); hud(); draw(true); return true; };
 function act(a, v, w, el) {
+  if (behind) return; // le temps d'absence se calcule encore
   if (!['tip', 'sign', 'guide-ok', 'tour-help', 'tour-skip'].includes(a)) P.tip.on = ''; if (!CONFIRM.includes(a)) ui.sure = ''; if (ui.road && !['pen', 'roadplan', 'lotkind', 'roadkind', 'roadok', 'roadno', 'undo', 'endroad', 'roads', 'quarter', 'shopzone', 'drop', 'speed', 'turn', 'guide-ok', 'tour-help', 'tour-skip', 'sign', 'tip', 'see'].includes(a)) endRoad();
   switch (a) {
     case 'tab': ui.hint = ''; if (ui.panel?.k === v || (v === 'manage' && ui.panel?.k === 'manage')) { closePanel(); break; } if (v === 'site') ui.site = R.stage >= STAGES.length && !R.done.includes('releve') && (!R.project || PROJECTS[R.project].ch === 'demontage') && C.chapterLock(R, 'projets') ? 'iter' : 'etape'; openPanel({ k: v }); if (v === 'site') view.lookSite(44); play('click', 0.3); break;
@@ -706,16 +707,28 @@ const HOLD = 10; let held = 0; // secondes
 function loop(now) {
   requestAnimationFrame(loop); if (document.hidden || !S) return; probe.frame(now); if (prefs.saver && now - prevT < 31) return; const dt = Math.min(0.1, (now - prevT) / 1000 || 0); prevT = now; if (!$('arcade').hidden) return; // un mini-jeu couvre tout : la ville n'est plus dessinée
   held = holding ? held + dt : 0; if (held > HOLD) holding = false; // la copie en ligne ne retient jamais la ville plus longtemps
-  const live = R.speed > 0 && !modalOpen && !holding;
+  const live = R.speed > 0 && !modalOpen && !holding && !behind;
   if (live) { acc += dt * R.speed; let n = 0; while (acc >= 1 && n < 12) { acc -= 1; n += 1; focus(); const at = performance.now(); const ev = E.step(R, 1); probe.step(performance.now() - at); if (ev.length) tell(ev); } if (n) view.sync(); }
   uiClock += dt; if (uiClock >= 0.5) { uiClock = 0; hud(); draw(); if (ui.place || ui.road) placeBar(); if (live) checkTrial(); checkMoment(); checkFinale(); checkWorld(); } saveClock += dt; if (saveClock > (dirty ? 3 : 15)) { saveClock = 0; queueSave(); }
   if (cloud.state.on && !cloud.state.paused && !cloud.state.busy && !modalOpen && now - cloudAt > 120000) { cloudAt = now; queueSave().then(() => sync([keyOf()].filter((k) => KEYS.includes(k)))).then(settleCloud); }
   if (show) show.tick(dt); if (!show?.alone) view.frame(dt, now, live || !!show); guide.frame(); tour.frame(now);
 }
-function onHide() { if (ui.can.awake) stayAwake(); if (document.hidden) { hiddenAt = Date.now(); queueSave().then(() => { if (cloud.state.on && !cloud.state.paused) sync([keyOf()].filter((k) => KEYS.includes(k))).then(settleCloud); }); } else if (hiddenAt) { prevT = performance.now(); const s = (Date.now() - hiddenAt) / 1000; hiddenAt = 0; if (s > 60) pullFirst(4000).then(async (out) => { const mine = out.some((x) => x.did === 'pull' && x.key === keyOf()); if (!mine && R?.speed > 0 && !modalOpen && !frozen) report(s); await settleCloud(out); }); } }
+function onHide() { if (ui.can.awake) stayAwake(); if (document.hidden) { hiddenAt = Date.now(); queueSave().then(() => { if (cloud.state.on && !cloud.state.paused) sync([keyOf()].filter((k) => KEYS.includes(k))).then(settleCloud); }); } else if (hiddenAt) { prevT = performance.now(); const s = (Date.now() - hiddenAt) / 1000; hiddenAt = 0; if (s > 60) pullFirst(4000).then(async (out) => { const mine = out.some((x) => x.did === 'pull' && x.key === keyOf()); if (!mine && R?.speed > 0 && !modalOpen && !frozen) await report(s); await settleCloud(out); }); } }
 document.addEventListener('visibilitychange', onHide); addEventListener('pagehide', () => queueSave());
-function report(seconds) {
-  if (R.slot !== 'campagne' || R.speed === 0 || seconds < 60) return; const was = Fr.awaySnap(R); const r = E.catchUp(R, seconds); view.sync(); hud(); dirty = true; if (seconds < 300) return;
+/** Une longue absence dans une grande ville demande plusieurs secondes : calcul par tranches, avec une barre qui avance, rien ne se fige. */
+async function since(T, seconds) {
+  const run = E.catching(T, seconds); const start = performance.now(); let own = false; const boot = $('loadbar'); behind = true;
+  try {
+    for (let from = start; ;) {
+      const x = run.next(); if (x.done) return x.value; const now = performance.now(); if (now - from < 40) continue;
+      if (boot) { $('loadt').textContent = t('away_run'); boot.style.width = `${Math.round(x.value * 100)}%`; } else if (own) $('awaybar').style.width = `${Math.round(x.value * 100)}%`; else if (now - start > 200) { own = true; modal(`<h2>${t('away')}</h2><p>${t('away_run')}</p><i class="bar" role="progressbar" aria-label="${t('away_run')}"><i id="awaybar" style="width:${Math.round(x.value * 100)}%"></i></i>`); }
+      await new Promise((ok) => { setTimeout(ok); }); from = performance.now();
+    }
+  } finally { behind = false; if (own) closeModal(); prevT = performance.now(); }
+}
+async function report(seconds) {
+  while (behind) await new Promise((ok) => { setTimeout(ok, 200); });
+  if (R.slot !== 'campagne' || R.speed === 0 || seconds < 60) return; const was = Fr.awaySnap(R); const r = await since(R, seconds); view.sync(); hud(); dirty = true; if (seconds < 300) return;
   const goods = Object.entries(r.stock).filter(([, q]) => q > 0); modal(`<h2>${t('away')}</h2><p>${t('away_t', { n: P.fmtTime(r.seconds) })} ${r.essentialOnly ? t('away_ess') : ''}</p><div class="gains"><span>${ic('credits')}+${num(r.credits)}</span>${r.pr >= 1 ? `<span>${ic('pr')}+${num(r.pr)}</span>` : ''}${goods.map(([k, q]) => `<span>${ic(k)}+${num(q)}</span>`).join('')}</div>${Fr.awayFret(R, was)}${awayPin(R)}${awayGrands(R)}<button type="button" class="btn main wide" data-a="closemodal">${t('ok')}</button>`);
 }
 
@@ -745,7 +758,7 @@ async function boot() {
     const models = await loadModels((p) => { $('loadbar').style.width = `${Math.round(p * 100)}%`; }); view = createScene($('stage'), models, hooks); ui.quality = view.quality; applyPrefs(); ui.probe = probe = createDevice({ view, get: () => ({ S, ui }), open: () => openPanel({ k: 'build' }), close: closePanel, modal }); ui.live = !!Store.prefs.get('suivi'); probe.follow(ui.live); const get = () => ({ S, ui, modal: modalOpen }); tour = createTour({ get, view }); guide = createGuide({ get, box: $('guide'), tour }); thumb = ui.thumb = makeThumbs(models); pics.get = createSites(); const slot = Store.prefs.get('slot') || 'campagne'; ui.hasTest = !!(await Store.read('test').catch(() => null));
     if (ui.can.google && cloud.state.on) $('loadt').textContent = t('google_find'); const found = await pullFirst(6000); const r = await openSlot(slot === 'campagne' ? placeKey(place) : slot).catch(() => null);
     if (r?.newer) tooNew(); else if (r?.st.flags.old8 && slot === 'campagne') await campaign(); // partie d'avant la version 8 : rangée à part
-    else if (r) { use(r.st, { seen: r.env.seen, sum: r.env.sum }); ui.saveText = t('saved', { t: '' }); report((Date.now() - new Date(r.env.savedAt)) / 1000); if (!modalOpen && R.flags.tuto !== 99) intro(0); if (!modalOpen) offer(); if (!modalOpen) news(); } else { use(C.newGame({ seed: 7 })); S.speed = 1; frozen = true; hello(); }
+    else if (r) { use(r.st, { seen: r.env.seen, sum: r.env.sum }); ui.saveText = t('saved', { t: '' }); await report((Date.now() - new Date(r.env.savedAt)) / 1000); if (!modalOpen && R.flags.tuto !== 99) intro(0); if (!modalOpen) offer(); if (!modalOpen) news(); } else { use(C.newGame({ seed: 7 })); S.speed = 1; frozen = true; hello(); }
     $('loading').classList.add('out'); setTimeout(() => $('loading').remove(), 500); prevT = performance.now(); requestAnimationFrame(loop); addEventListener('resize', inset); if (!modalOpen) settleCloud(found.filter((x) => x.did === 'ask')); if (cloud.state.paused && !warned) { warned = true; cloud.prepare(); inform(t('google_toast'), '', [t('google_back'), () => act('g-in')]); }
     if (location.search.includes('debug')) window.game = { get S() { return S; }, get R() { return R; }, visit, view, act, E, C, ui, hooks, use, loop, tell };
     if ('serviceWorker' in navigator && location.protocol === 'https:' && !/claude/.test(location.hostname)) navigator.serviceWorker.register('sw.js').catch(() => {});
