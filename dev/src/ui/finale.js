@@ -38,10 +38,10 @@ export function createFinale({ view, box, facts, cues, calm, done }) {
 }
 
 /** Petite scène d'une étape ou d'un projet terminé : la caméra tourne autour du chantier au crépuscule. Un toucher la passe. */
-export function createMoment({ view, box, icon, small, title, text, next, calm, done }) {
+export function createMoment({ view, box, icon, small, title, text, next, pic = '', calm, done }) {
   const cam = view.cam; const yaw = cam.tyaw; const tall = innerWidth < innerHeight; let at = 0; const LENGTH = 7.5; const film = { heat: 1, night: 0.55, tilt: null, crowd: true, fire: !calm };
   document.body.classList.add('film'); box.hidden = false; view.film(film); if (!tall) view.inset(-innerWidth * 0.26, 0); view.lookSite(tall ? 40 : 30);
-  box.innerHTML = `<div class="fcap"><small>${small}</small><h2 class="ih">${ic(icon)}<span>${title}</span></h2><p>${text}</p><p class="next">${next}</p></div><button type="button" class="btn soft" data-a="filmskip">${ic('skip')}${t('fin_skip')}</button>`;
+  box.innerHTML = `<div class="fcap"><small>${small}</small><h2 class="ih">${ic(icon)}<span>${title}</span></h2>${pic}<p>${text}</p><p class="next">${next}</p></div><button type="button" class="btn soft" data-a="filmskip">${ic('skip')}${t('fin_skip')}</button>`;
   function stop() { view.film(null); view.inset(0, 0); cam.tyaw = yaw; box.hidden = true; box.innerHTML = ''; document.body.classList.remove('film'); done(); }
   return { tick(dt) { at += dt; if (!calm) cam.tyaw += dt * 0.12; if (at > LENGTH - 2) film.fire = false; if (at > LENGTH) stop(); }, skip: stop };
 }

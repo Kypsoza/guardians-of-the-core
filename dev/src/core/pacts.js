@@ -12,7 +12,7 @@ import { rng } from './world.js';
 
 const EPS = 1e-9; const no = (error, data) => ({ error, ...data });
 /** `work` : unités posées par minute et par matière. `aim` : minutes visées par phase pour conseiller une ligne. Durées des aléas en secondes de jeu présent. */
-export const PACT = { work: 30, aim: 18, limit: 2700, dry: [420, 240], quake: [660, 150], cold: [480, 180], late: 0.6, night: 1.25, wages: 40, back: 2400 };
+export const PACT = { work: 30, aim: 18, limit: 2700, dry: [420, 240], quake: [660, 150], cold: [480, 180], late: 0.6, night: 1.25, wages: 40, watts: 30, back: 2400 };
 /** Décision propre à chaque pays : chaque option a un prix (crédits, matières prises en ville) et un effet durable sur le chantier. */
 export const DECIDE = {
   inde: { eau: { cost: 3000, mats: { beton: 40 } }, etaler: {} }, japon: { usine: { cost: 1500, mats: { beton: 30 } }, chantier: { cost: 1500, mats: { beton: 30 } } },
@@ -25,6 +25,10 @@ export const pactsOn = (R) => NATION_KEYS.filter((k) => pactOn(R, k)); export co
 /** 'fini', 'cours', 'pret' ou 'ferme'. Plusieurs contrats peuvent avancer ensemble. */
 export const pactState = (R, land) => (natDone(R, land) ? 'fini' : pactOn(R, land) || R.nat?.now === land ? 'cours' : nationsOpen(R) && R.partners?.[land]?.fret ? 'pret' : 'ferme');
 const lvlOf = (R, land) => R.partners[land]?.lvl || 1; const making = (R, land) => { const P = pactOf(R, land); return 2 * Object.values(BUILDINGS[`x_${land}`].out)[0] * LEVEL.out(lvlOf(R, land)) * (P.opt === 'inventeur' ? INVEST.inventeur.pace : 1) * (P.opt === 'renfort' ? PACT.night : 1); };
+/** Part de cadence gagnée par l'usine si le directeur prend un niveau. */
+export const paceUp = (R, land) => { const T = { ...R, partners: { ...R.partners, [land]: { ...R.partners[land], lvl: lvlOf(R, land) + 1 } } }; return making(T, land) / making(R, land); };
+/** Puissance gardée pour la Corée, prise sur le réseau de la ville. */
+export const pactPower = (R) => (R.nationalContracts && !R.land && pactOn(R, 'coree') && pactOf(R, 'coree').opt === 'marge' ? PACT.watts : 0);
 /** Ce qui ralentit ou retient le site : { k, v } avec `v` la part de cadence gardée. */
 export function pactBrake(R, land) {
   const P = pactOf(R, land); if (!P) return null; if (land === 'usa' && !P.opt) return { k: 'investisseur', v: 0 }; if (land === 'allemagne' && votesOf(P) < MAJORITY) return { k: 'vote', v: 0 };

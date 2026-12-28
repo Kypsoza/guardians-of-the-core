@@ -32,17 +32,17 @@
 | D06 | Filières | Vérifié | goods.js, chapters.js, view/own3.js | tests/lot-d et tests/looks (21 biens, 21 ateliers, un dessin chacun, chaînes complètes). |
 | D07 | Confort | Vérifié | civil.js, economy.js, view/scene.js | tests/lot-d (confort facultatif, aucun malus, décor qui apparaît). |
 | D08 | Vie locale | Vérifié | mayors.js, gaps.js, ui/quarter.js, index.html | tests/lot-d (envies, Rosalie, Baptiste, promenade contemplative). Suite complète : 306 essais sur 306. |
-| E01 | Fret | Vérifié | fret.js, commands.js, ui/fret.js | tests/lot-e : un accord ouvre un site partenaire sans ville à diriger, ligne conseillée, fiche avec cadence, frein, stocks et directeur. Écrans vus sur téléphone. |
-| E02 | Modes | Vérifié | fret.js, economy.js | tests/lot-e : bilan matière exact (ville, quai, route, site), retours crédités à l'arrivée seulement, aucune matière créée ni perdue. |
-| E03 | Réserves | Vérifié | fret.js, view/scene.js, ui/fret.js | tests/lot-e : cinq moyens de transport, capacités et durées, quai saturé, camions et barges chargés visibles, convois sur la carte du monde. |
-| E04 | Partenaires | Vérifié | fret.js, ui/fret.js | tests/lot-e : chargement automatique ou fixe, réserve en ville, priorité, arrêt et fermeture. |
-| E05 | Inde | Vérifié | fret.js | tests/lot-e : paroi à 0.336 par minute au niveau 5 avec 30 places toutes les 5 minutes, 0.42 avec un quart d'acier local. Choix des niveaux 3 et 6 chiffrés avant paiement. |
-| E06 | Russie | Vérifié | fret.js, ui/fret.js, save.js | tests/lot-e : conversion volontaire en deux gestes, copie « avant le fret » gardée, stocks et bâtiments repris, autres pays inchangés. |
-| E07 | Absence | Vérifié | fret.js, main.js | tests/lot-e : absence, reconversion après ITER, compte des convois au retour, rechargement à l'identique. |
-| F01 | Chantier | À faire | — | — |
-| F02 | Anneau | À faire | — | — |
-| F03 | Plasma | À faire | — | — |
-| F04 | Centrales | À faire | — | — |
+| E01 | Fret | Vérifié | fret.js, commands.js, ui/fret.js | tests/lot-e : ouvrir, suspendre et fermer une ligne, cargaison réelle suivie, retours crédités à l'arrivée seulement, site plein qui garde le convoi à quai. |
+| E02 | Modes | Vérifié | fret.js, view/scene.js, ui/fret.js | tests/lot-e : transporteur public, camion, train, navire et avion, capacités et durées. Camions chargés vus dans la ville, convois vus sur la carte du monde. |
+| E03 | Réserves | Vérifié | fret.js, economy.js | tests/lot-e : aucun double débit, réserve en ville et part protégée respectées, bilan matière exact (ville, quai, route, site). |
+| E04 | Partenaires | Vérifié | fret.js, ui/fret.js | tests/lot-e : directeur, cadence, frein, stocks, investissements chiffrés, prévision et reconversion dans une seule fiche, sans autre ville. Écrans vus sur téléphone. |
+| E05 | Inde | Vérifié | fret.js | tests/lot-e : paroi à 0.336 par minute au niveau 5 avec 30 places toutes les 5 minutes, 0.42 avec un quart d'acier local. |
+| E06 | Russie | Vérifié | fret.js, save.js | tests/lot-e : 40 supraconducteurs des deux premières bobines préparables avant le Japon, livraison directe. Conversion volontaire en deux gestes, copie d'avant gardée. |
+| E07 | Absence | Vérifié | fret.js, main.js | tests/lot-e : huit heures d'absence comparées au jeu simulé, chargement partiel en transit compris. |
+| F01 | Chantier | Vérifié | horizon.js, ui/horizon.js, ui/panels.js | tests/lot-f : trois horizons, date par le plus long entre réception et fabrication, convois comptés à l'arrivée, aperçu avant et après, projet épinglé. Écrans vus sur téléphone. Préparatifs, étapes, choix et seuils inchangés. |
+| F02 | Anneau | Vérifié | horizon.js, view/scene.js | tests/lot-f : 48 écrans puis huit lots de 49, arrivées désordonnées, reprise et absence, aucun double débit. Pièces posées une à une dans la scène. |
+| F03 | Plasma | Vérifié | horizon.js, economy.js | Essais existants (iter, after, power) réussis, 30 scientifiques et finale inchangés. Répétition facultative de huit minutes ajoutée. |
+| F04 | Centrales | Vérifié | pacts.js, nations.js, ui/pacts.js, view/sites.js | tests/lot-f : sept contrats, cinq phases, décision propre à chaque pays, primes uniques, fin à trois, ville de l'énergie et relève. Écrans vus sur téléphone avec l'image 3D de chaque phase. Série complète : 325 sur 325. |
 | G01 | Programmes | À faire | — | — |
 | G02 | Espace | À faire | — | — |
 | G03 | Lune | À faire | — | — |

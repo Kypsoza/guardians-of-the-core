@@ -36,7 +36,8 @@ import { gapPerks } from './gaps.js';
 import { groveTick } from './forest.js';
 import { civilAsks, civilNeed, civilTick, civilPower, shopJobs, worth } from './civil.js';
 import { paceNow, pilotGain, tradePerks } from './crews.js';
-import { pactsTick, pactCost } from './pacts.js';
+import { rehearsalTick } from './horizon.js';
+import { pactsTick, pactCost, pactPower } from './pacts.js';
 import { fretAsks, fretTick, fretCost, fretEarn, installed } from './fret.js';
 
 const ALT = Object.fromEntries(Object.entries(ALTS).map(([k, a]) => [k, { ...BUILDINGS[k], ...a }]));
@@ -172,6 +173,8 @@ export function meets(S, p) {
     if (c.k === 'serv') { const s = steady(F, c.s); v = s.need > 0.01 ? Math.min(9, s.cap / s.need) : 9; } else if (c.k === 'margin') { const s = steady(F, c.s); v = s.cap - s.need; } else if (c.k === 'net') v = L.land ? F.net * 3 : F.net; else if (c.k === 'job') v = (S.flow || F).jobs.s.have; else if (c.k === 'cov') v = F.cov[c.n]; else if (c.k === 'sol') return { ...c, ok: soilOk(S) }; else if (c.k === 'dech') return { ...c, ok: !S.decom || wasteOk(S) }; else if (c.k === 'clean') { v = L.buildings.filter((b) => def(b).serv?.courant && def(b).poll > 0 && running(b)).length; to = 0; return { ...c, v, to, ok: v === 0 }; }
     return { ...c, now: v, v, to, ok: v >= to - 1e-6 }; });
 }
+/** Unités par minute que le chantier peut recevoir de chaque matière. */
+export const siteRate = (S) => SITE_RATE * (eventNow(S)?.site || 1) * Math.max(0.2, 1 + perk(S, 'chantier')) * Math.max(0.1, S.siteCut ?? 1) * natCut(S);
 export const stageLeft = (S, r) => Math.max(0, (stageOf(S)?.need[r] || 0) - (S.site[r] || 0));
 /** Certaines étapes demandent aussi un service : au moins une installation en marche. */
 export const serviceReady = (S, st) => S.waive === S.stage || (!st.service || S.buildings.some((b) => def(b).serv?.[st.service] && running(b))) && (st.cond !== 's' || (S.flow?.hab[3] || 0) >= SCIENTISTS);
@@ -200,7 +203,7 @@ export function compute(S, dt = 1, opts = {}) {
   const direct = {};
   const ask = (r, who, rate, land) => { if (rate > EPS) { (direct[r] ||= []).push([who, rate, land]); } };
   ask('repas', 'habitants', Math.max(0, folk - (S.camp > 0 ? CAMP.people : 0)) * PEOPLE.meals * (ev?.meals || 1) * (1 + perk(S, 'table'))); ask('vetements', 'habitants', (hab[2] + hab[3]) * PEOPLE.clothes); ask('electronique', 'habitants', hab[3] * PEOPLE.devices);
-  if (S.feedSite && !S.siteFar && stageOf(S)) for (const r of Object.keys(stageOf(S).need)) ask(r, 'chantier', Math.min(SITE_RATE * (ev?.site || 1) * Math.max(0.2, 1 + perk(S, 'chantier')) * Math.max(0.1, S.siteCut ?? 1) * natCut(S), stageLeft(S, r) / m));
+  if (S.feedSite && !S.siteFar && stageOf(S)) for (const r of Object.keys(stageOf(S).need)) ask(r, 'chantier', Math.min(siteRate(S), stageLeft(S, r) / m));
   F.ship = {}; if (!S.land && S.focus !== '') for (const [land, P] of Object.entries(S.partners || {})) if (P.mode === 'self') for (const [r, q] of Object.entries(shortOf(S.lands[land]))) ask(r, 'pays', Math.min(ORDER_RATE, q / m), land);
   F.load = {}; const lot = fretAsks(S, m); for (const x of lot) ask(x.r, 'fret', x.rate, x);
   for (const o of S.orders) if (o.on) ask(o.res, 'commande', Math.min(ORDER_RATE, (o.qty - o.got) / m));
@@ -386,7 +389,7 @@ function current(S, F, list, folk, load, staff, serv, pass, must, m, free) {
   }
   const dry = {}; for (const [r, f] of Object.entries(fuels)) { const v = f.q > EPS ? Math.min(1, (S.stock[r] / m + F.r[r].cap * 0.95) / f.q) : 1; if (v < 0.999) { dry[r] = { v }; for (const p of f.list) { p.q *= v; p.mean *= v; } } }
   for (const p of plants) mean += p.mean;
-  const person = folk.reduce((n, h, i) => n + h * d.person[i], 0) + civilPower(S); const flat = Math.max(person * 0.4, person * (1 - perk(S, 'conso')) * trait(S, 'froid') * natHome(S) * (ev?.power || 1) - warm); const home = flat * homeCurve(hour); const users = list.filter((b) => def(b).use?.courant && !def(b).soft); const extra = list.filter((b) => def(b).soft);
+  const person = folk.reduce((n, h, i) => n + h * d.person[i], 0) + civilPower(S) + pactPower(S); const flat = Math.max(person * 0.4, person * (1 - perk(S, 'conso')) * trait(S, 'froid') * natHome(S) * (ev?.power || 1) - warm); const home = flat * homeCurve(hour); const users = list.filter((b) => def(b).use?.courant && !def(b).soft); const extra = list.filter((b) => def(b).soft);
   const asks = Object.fromEntries(GROUPS.map((g) => [g, [0, 0]])); asks.maisons[0] = home; asks.usines[0] = centreNeed(S); const sure = (b) => Math.min(load(b), must(b));
   // Une mine qui nourrit une centrale est servie avant tout le monde : sinon la panne s'entretient toute seule.
   const chain = feeding(Object.keys(fuels)); let first = 0; const feeds = new Set(users.filter((b) => Object.keys(def(b).out || {}).some((r) => chain.has(r)))); for (const b of feeds) first += useOf(S, b, 'courant') * load(b);
@@ -451,7 +454,7 @@ export function step(S, dt = 1, opts = {}) {
     for (const o of S.orders) if (q > 0 && o.on && o.res === r) { const x = Math.min(q, o.qty - o.got); o.got += x; q -= x; }
     if (!F.r[r].abroad) S.made[r] = (S.made[r] || 0) + F.r[r].made * m;
   }
-  if (!S.land) { fretTick(S, dt, F.load, ev); pactsTick(S, dt, ev, away); market(S, F, dt); deliver(S, F, dt, m, away, ev); }
+  if (!S.land) { fretTick(S, dt, F.load, ev); pactsTick(S, dt, ev, away); if (!away) rehearsalTick(S, ev); market(S, F, dt); deliver(S, F, dt, m, away, ev); }
   if (!S.land) civilTick(S, F, dt, ev);
   const st = stageOf(S);
   if (S.land) nationTick(S, dt, ev, away);

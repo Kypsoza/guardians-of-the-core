@@ -1,7 +1,7 @@
 // Lot F du GDD R3 : trois horizons, anneau, finale et essais, centrales sous contrat.
 import test from 'node:test'; import assert from 'node:assert/strict'; import { readFile } from 'node:fs/promises';
 import * as C from '../src/core/commands.js'; import * as E from '../src/core/economy.js'; import * as Store from '../src/core/save.js'; import * as Fr from '../src/core/fret.js'; import * as Pa from '../src/core/pacts.js'; import * as Na from '../src/core/nations.js';
-import { ready } from '../src/core/tests.js'; import { RES_KEYS, PARTS, LANDS } from '../src/core/data.js';
+import * as H from '../src/core/horizon.js'; import { ready } from '../src/core/tests.js'; import { RES_KEYS, PARTS, LANDS } from '../src/core/data.js';
 
 const raw = await readFile(new URL('../assets/tests/villes.json', import.meta.url), 'utf8'); const near = (a, b, e = 1e-6, m = '') => assert.ok(Math.abs(a - b) <= e, `${m} ${a} ≠ ${b}`);
 const world = () => { const R = ready(JSON.parse(raw)); R.credits = 1e6; R.pr = 5000; R.tradeVersion = 2; for (const k of Object.keys(LANDS)) { R.partners[k] = { mode: 'dir', lvl: 5, fret: true }; delete R.lands[k]; } R.reserve = Object.fromEntries(RES_KEYS.map((r) => [r, 0])); for (const r of RES_KEYS) if (!PARTS[r]) R.stock[r] = 1e5; R.flow = E.compute(R); return R; };
@@ -26,4 +26,27 @@ test('F04 une phase se construit vraiment avec ce que la ligne apporte ; le bila
 });
 test('F04 rien de mauvais n’arrive pendant une absence, et un aléa ne perd jamais une pièce', () => {
   const R = world(); Pa.startPact(R, 'russie'); Pa.startPact(R, 'japon'); const r = E.catchUp(R, 7200); assert.ok(!r.events.some((e) => e.type === 'pacte_alea')); assert.equal(R.nationalContracts.russie.t, 0); const was = JSON.stringify(R.nationalContracts.russie.site); run(R, 700); assert.ok(R.nationalContracts.russie.bad || R.nationalContracts.japon.bad); assert.equal(JSON.stringify(R.nationalContracts.russie.site), was);
+});
+
+const late = JSON.parse(await readFile(new URL('./parties/088-directeur.json', import.meta.url), 'utf8')); const site = (stage, got = {}) => { const S = Store.open(structuredClone(late)); S.stage = stage; S.site = got; S.speed = 1; S.flow = E.compute(S); return S; };
+test('F01 la date prend le plus long entre réception et fabrication, et les convois comptent à leur arrivée', () => {
+  assert.equal(H.when(0, 1), 0); assert.equal(H.when(10, 2), 300); assert.equal(H.when(10, 0), Infinity); assert.equal(H.when(10, 0, [{ at: 90, q: 4 }, { at: 200, q: 6 }]), 200); assert.equal(H.when(10, 2, [{ at: 60, q: 6 }]), 120); near(H.when(10, 0, [], 1, 120), 720); assert.deepEqual(H.plainRate(0.28), { n: 7, min: 25 }); assert.equal(H.plainRate(0), null);
+  const S = site(5); S.site = {}; S.stock.beton = 5000; S.stock.paroi = 0; S.partners.inde.lvl = 5; S.flow = E.compute(S); const b = H.matInfo(S, 'beton', 600); assert.equal(b.brake, 'reception'); near(b.eta, (600 / b.cap) * 60, 1e-6); const V = H.stageView(S); assert.equal(V.last.r, 'paroi'); assert.equal(V.eta, V.last.eta); S.feedSite = false; assert.equal(H.matInfo(S, 'beton', 600).brake, 'arret');
+});
+test('F01 un convoi en route n’est jamais crédité tout de suite, et l’aperçu compare avant et après', () => {
+  const S = site(5); S.tradeVersion = 2; Fr.convert(S, 'inde'); S.partners.inde.lvl = 3; S.stock.paroi = 0; for (const r of ['acier', 'pieces', 'beton']) S.stock[r] = 1e4; run(S, 900); const m = H.matInfo(S, 'paroi', 54); assert.ok(m.made > 0 && Number.isFinite(m.eta), JSON.stringify(m)); S.manifests = [{ id: 77, line: -1, mode: 'camion', from: 'cadarache', to: 'inde', goods: { paroi: 60 }, leg: 'retour', at: S.time, end: S.time + 600 }]; S.partners.inde.off = true; S.stock.paroi = 0; S.site.paroi = 0; const w = H.matInfo(S, 'paroi', 54); assert.equal(w.transit >= 60, true); assert.ok(w.eta >= 600 - 1e-6); assert.equal(w.brake, 'transit');
+  S.manifests = []; S.partners.inde.off = false; const x = H.intervention(S); assert.ok(x); if (Number.isFinite(x.before)) assert.ok(x.after < x.before); assert.equal(S.partners.inde.lvl, 3, 'un aperçu ne change rien');
+});
+test('F01 ensuite : composants indirects ; ma ville : projet épinglé, sauvé et rendu au retour', () => {
+  const S = site(6); S.stock.bobine = 0; const N = H.nextNeeds(S); assert.equal(N.st.id, 'anneau'); const b = N.list.find((x) => x.r === 'bobine'); assert.ok(b.in.some((i) => i.r === 'conducteur' && i.q > 0)); assert.ok(H.pinChoices(S).length); const p = H.pinChoices(S)[0]; assert.ok(H.pin(S, p).ok); const T = reload(S); assert.deepEqual(T.pinnedGoal, S.pinnedGoal); assert.equal(H.pinState(T).k, p.k); H.pin(S, null); assert.equal(S.pinnedGoal, null); assert.equal(H.pin(S, { k: 'plan', id: -4 }).error, 'type');
+});
+test('F01 les étapes 8 et 9 laissent choisir qui reçoit les supraconducteurs, l’étape 10 garde l’électronique', () => {
+  const R = world(); R.stage = 7; R.site = {}; R.nationalContracts = {}; for (const k of ['japon', 'usa']) { R.partners[k].keep = {}; } R.flow = E.compute(R); for (const k of ['russie', 'japon', 'usa', 'coree']) Fr.openLine(R, { to: k, ...Fr.preset(R, k) }); run(R, 5); R.partners.russie.rate = { conducteur: 2 }; const x = H.cableChoice(R); if (x) { const j = x.list.find((o) => o.k === 'japon'); const u = x.list.find((o) => o.k === 'usa'); if (j && u) { assert.ok(j.bobine <= u.bobine && u.solenoide <= j.solenoide); H.favour(R, 'usa'); assert.equal(H.cableChoice(R).now, 'usa'); H.favour(R, 'japon'); assert.equal(H.cableChoice(R).now, 'japon'); } } assert.ok(x, 'les deux lignes demandent des câbles'); const s = H.steelOf({ acier: 3500, poutre: 900, pieces: 700 }); assert.equal(s.direct, 3500); assert.equal(s.poutres, 1800); assert.ok(s.pieces > 0);
+});
+test('F02 48 écrans d’abord, puis huit lots de 49, dans le désordre et sans double débit', () => {
+  assert.deepEqual([H.ringOf(site(6, { ecran: 48, bobine: 1 })).screens, H.ringOf(site(6, { ecran: 48 })).done], [48, 0]); const at = (o) => H.ringOf(site(7, o)); assert.equal(at({ secteur: 8, bobine: 16, ecran: 48 }).done, 0); assert.equal(at({ secteur: 8, bobine: 16, ecran: 49 }).done, 1); assert.equal(at({ secteur: 3, bobine: 5, ecran: 392 }).done, 2); assert.equal(at({ secteur: 8, bobine: 16, ecran: 392 }).done, 8);
+  const S = site(7, { ecran: 100 }); Object.assign(S.stock, { secteur: 8, bobine: 16, ecran: 292 }); const sum = (r) => S.stock[r] + (S.site[r] || 0); const was = ['secteur', 'bobine', 'ecran'].map(sum); let T = S; for (let i = 0; i < 30; i += 1) { H.ringOf(T); E.step(T, 1); if (T.stage > 7) break; } assert.ok(H.ringOf(T).done >= 1); if (T.stage === 7) ['secteur', 'bobine', 'ecran'].forEach((r, i) => assert.ok(T.stock[r] + T.site[r] >= was[i] - 1e-6)); T = reload(T); E.catchUp(T, 3600); assert.ok(T.stage >= 8, 'l’absence termine l’anneau avec ce qui est livré'); assert.equal(H.ringOf(T).done, 8);
+});
+test('F03 répétition facultative d’une journée, 30 scientifiques et finale inchangées', () => {
+  const S = site(11); assert.ok(H.rehearse(S).ok); assert.equal(H.rehearse(S).error, 'type'); E.catchUp(S, 600); assert.equal(S.rehearsal.end, undefined, 'elle attend le joueur'); const ev = run(S, 500); const e = ev.find((x) => x.type === 'repetition'); assert.ok(e); assert.equal(S.rehearsal.ok, e.ok); assert.ok(S.rehearsal.low <= 1); assert.equal(S.stage, 11); assert.ok(H.canRehearse(S)); assert.ok(reload(S).rehearsal.end);
 });

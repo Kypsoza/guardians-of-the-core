@@ -86,6 +86,7 @@ const I = {
   visite: `<path d="M4 24h24M7 24V11l9-6 9 6v13" fill="#fff3d8" ${O}/><path d="M12 24v-8h8v8" fill="#2678dc" ${O}/>`,
   mistral: `<path d="M3 12h15a4 4 0 1 0-4-4M3 18h21a4 4 0 1 1-4 4M3 24h9" fill="none" stroke="#56a8c9" stroke-width="3" stroke-linecap="round"/>`,
   marche_haut: `<path d="M4 25l8-9 5 4 10-13" fill="none" stroke="#1fa88f" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M20 6h8v8" fill="none" stroke="#1fa88f" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>`,
+  pin: `<path d="M11 4h10l-1.5 8 4.5 5H8l4.5-5z" fill="#e8823a" ${O}/><path d="M16 17v11" fill="none" ${O}/>`,
   colis: `<path d="M4 11l12-6 12 6v11l-12 6-12-6z" fill="#e0b070" ${O}/><path d="M4 11l12 6 12-6M16 17v11" fill="none" ${O}/><path d="M10 8l12 6v5" fill="none" stroke="#fff" stroke-width="2.4"/>`,
   convoi: `<path d="M2 9h16v13H2zM18 13h6l5 5v4H18z" fill="#e8823a" ${O}/><circle cx="8" cy="23" r="3.500" fill="#33415c" ${O}/><circle cx="23" cy="23" r="3.500" fill="#33415c" ${O}/>`,
   inde: `<path d="M3 7h26v18H3z" fill="#fff"/><path d="M3 7h26v6H3z" fill="#ff9933"/><path d="M3 13h26v6H3z" fill="#fff"/><path d="M3 19h26v6H3z" fill="#138808"/><circle cx="16" cy="16" r="2.4" fill="none" stroke="#000088" stroke-width="1.4"/><path d="M3 7h26v18H3z" fill="none" ${O}/>`,

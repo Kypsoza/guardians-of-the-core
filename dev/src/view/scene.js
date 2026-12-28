@@ -2,6 +2,7 @@
 // Performances : un seul matériau à couleurs de sommets, pièces dessinées par lots (InstancedMesh),
 // ombres recalculées seulement quand la ville change, netteté ajustée à la vitesse mesurée.
 import { decomAt } from '../core/decom.js';
+import { ringOf } from '../core/horizon.js';
 import { kindAt as hoodStyle, hoodAt } from '../core/gaps.js';
 import { quarterOf } from '../core/civil.js';
 import { COZY_KEYS, cozyParts } from './own3.js';
@@ -239,7 +240,7 @@ export function createScene(host, models, hooks = {}) {
   // Avancement visible : chaque étape se dessine en STEPS paliers, un tous les 5 %.
   const STEPS = 20; const span = (f, a, b) => Math.min(1, Math.max(0, (f - a) / (b - a))); const nth = (f, n, i) => { const v = f * n - i; return v < 1e-6 ? 0 : v > 1 - 1e-6 ? 1 : v; }; // part de la i-ième pièce sur n
   /** Le tokamak, étape par étape : portique, cryostat, bobines et secteurs, solénoïde, équipements, coupole nervurée. */
-  function machine(g, stage, part, y0) {
+  function machine(g, stage, part, y0, set) {
     const done = (k) => (stage > k ? 1 : stage === k ? part : 0); const hall = done(4); const cryo = done(5); const lid = done(10); const mid0 = 0.25; const PI2 = Math.PI * 2;
     if (hall) { // hall ouvert : façade bleue au fond et demi-portique roulant, pour ne jamais cacher la machine
       const h = 5.6; const up = (t, o) => { if (t > 0) g.add(o.rise(t)); }; const legs = span(hall, 0, 0.35); const foot = span(hall, 0.2, 0.45); const beam = span(hall, 0.4, 0.65); const rail = span(hall, 0.75, 1);
@@ -249,7 +250,9 @@ export function createScene(host, models, hooks = {}) {
     }
     if (cryo) { const to = PI2 * cryo; const n = Math.max(3, Math.round(54 * cryo)); g.ring(y0 + 0.5, 3.12, 3.3, 2.7, 0xc9d3dc, n, 0, to); for (let i = 0; i < n; i += 3) { const a = ((i + 0.5) / 54) * PI2; g.add(new Shape().box(0, 0, 0, 0.12, 2.8, 0.14, 0x9fb0c0), Math.cos(a) * 3.36, y0 + 0.5, Math.sin(a) * 3.36, -a); } if (cryo >= 1) g.ring(y0 + 3.2, 3.05, 3.45, 0.14, 0xe8eef3, 54); }
     const back = PI2 * (5 / 9); const seats = 18; const first = done(6); const ring = done(7); // on commence au fond, bien en vue ; module : un secteur puis deux bobines ; anneau : les huit autres secteurs et seize bobines
-    const sect = (i) => (i ? nth(ring, 8, i - 1) : span(first, 0, 0.4)); const coilAt = (i) => (i < 2 ? nth(span(first, 0.35, 1), 2, i) : nth(ring, 16, i - 2));
+    const live = set && stage === 7 ? set : null; const start = set?.first && stage === 6 ? set : null; // les pièces livrées se posent une à une ; un ensemble complet reçoit son arc doré
+    const sect = (i) => (i ? (live ? +(live.sect >= i) : nth(ring, 8, i - 1)) : start ? Math.min(1, start.sect) : span(first, 0, 0.4)); const coilAt = (i) => (i < 2 ? (start ? +(start.coils > i) : nth(span(first, 0.35, 1), 2, i)) : live ? +(live.coils > i - 2) : nth(ring, 16, i - 2)); const lined = (i) => (i ? (live ? +(live.lots >= i) : stage > 7 ? 1 : 0) : start ? Math.min(1, start.screens / 48) : stage > 6 ? 1 : 0);
+    if (stage < 10) for (let i = 0; i < 9; i += 1) { const f = lined(i); const a = back + (i / 9) * PI2; const n = Math.round(6 * f); for (let k = 0; k < n; k += 1) { const w = a + ((k + 0.5) / 6) * (PI2 / 9); g.add(new Shape().box(0, 0, 0, 0.07, 0.62, 0.17, k % 2 ? 0xe8823a : 0xd8663a, 0.01), Math.cos(w) * 1.17, mid0 - 0.31, Math.sin(w) * 1.17, -w); } if (live && i && live.done >= i) g.ring(y0 + 0.62, 2.78, 2.98, 0.09, 0xffb61b, 5, a + 0.03, a + PI2 / 9 - 0.03); }
     for (let i = 0; i < 9; i += 1) { const t = sect(i); const a = back + (i / 9) * PI2; if (t > 0) g.add(new Shape().torus(mid0, 1.95, 0.72, i % 2 ? 0xaebdca : 0xbfccd7, 5, 12, a + 0.015, a + PI2 / 9 - 0.015, 1.35).rise(t)); }
     const D = first ? coil(0xd98a3d) : null; for (let i = 0; i < seats; i += 1) { const t = coilAt(i); const a = back + ((i + 0.5) / seats) * PI2; if (t > 0) g.add(t < 1 ? coil(0xd98a3d).rise(t) : D, Math.cos(a) * 1.9, mid0, Math.sin(a) * 1.9, -a, 0.98); }
     for (let i = 0; i < 6; i += 1) { const t = nth(done(8), 6, i); if (t > 0) g.add(new Shape().cyl(0, y0 + 0.75 + i * 0.68, 0, 0.62, 0.62, 0.62, i % 2 ? 0x3f86e0 : 0x2456b8, 20).cyl(0, y0 + 1.37 + i * 0.68, 0, 0.66, 0.66, 0.06, 0xffb61b, 20).rise(t)); } if (done(8) >= 1) g.cyl(0, y0 + 4.85, 0, 0.75, 0.55, 0.22, 0xe8eef3, 20);
@@ -302,7 +305,7 @@ export function createScene(host, models, hooks = {}) {
     yard(g, bought ? 'works' : 'lot');
     return g;
   }
-  function siteShape(stage, part, early = 1) {
+  function siteShape(stage, part, early = 1, set = null) {
     const g = new Shape(); const H = SITE.size; const R = 4.35; const done = (k) => (stage > k ? 1 : stage === k ? part : 0); const flat = done(0); const dig = done(1); const slab = done(2); const frame = done(3);
     const seg = 60; const topAt = (i) => (i < seg * flat - 1e-6 ? 0xe8dcc0 : 0xc79f6c); const bench = (i) => (dig >= 1 ? 4 : Math.floor((Math.round(dig * STEPS) + 4 - Math.floor(((i + seg) % seg) / 12)) / 5)); const deep = (i) => bench(i) * 0.5875; const depth = dig > 0 ? 0.25 + dig * 2.1 : 0;
     // Plateforme carrée percée d'un cercle
@@ -321,7 +324,7 @@ export function createScene(host, models, hooks = {}) {
       const belt = (f, y, r0, r1, w, hex) => { if (f > 0) g.ring(y, r0, r1, w, hex, Math.max(3, Math.round(54 * f)), 0, PI2 * f); }; belt(span(frame, 0.4, 0.65), 1.4, 3.55, 3.9, 0.22, 0xe8823a); belt(span(frame, 0.55, 0.8), 2.65, 3.55, 3.9, 0.22, 0xe8823a); belt(span(frame, 0.7, 1), 3.2, 3.5, 4.2, 0.18, 0xf4f6f8); belt(span(frame, 0.8, 1), y0 + 0.65, 1.5, 2.9, 0.55, 0xb7c2cc); belt(span(frame, 0.8, 1), y0 + 1.2, 1.7, 2.7, 0.2, 0xffb61b);
       for (let i = 0; i < n; i += 1) { const t = nth(span(frame, 0.65, 1), n, i); if (t <= 0) break; const a = ((i + 0.5) / n) * PI2; g.add(new Shape().box(0, 0, 0, 0.05, 1.1, 1.18, i % 3 ? 0x2678dc : 0x4a9bea).rise(t), Math.cos(a) * 4.02, 0.35, Math.sin(a) * 4.02, -a); }
     }
-    machine(g, stage, part, y0);
+    machine(g, stage, part, y0, set);
     const U = S.decom ? {} : S.sites || {}; reuse(g, U); const lv = giant(); if (stage >= 12 && lv >= 0) for (let i = 0; i < 6; i += 1) { const x = -3.1 + i * 1.02; g.box(x, 0.1, 5.35, 0.86, 1.15, 0.8, 0xf4f8fb, 0.05).box(x, 1.25, 5.35, 0.5, 0.12, 0.5, 0x33415c).box(x, 0.3, 5.76, 0.5, 0.7, 0.04, i < lv ? 0x3fe0b0 : 0x3a4a66); } // batteries géantes, une lumière par sixième
     // Abords : cabanes, matériaux, balisage
     const P = S.prep ?? 9; const got = (k) => (P > k ? 1 : P === k ? early : 0); const road = got(2); const base = got(3); // travaux d'avant chantier : piste, puis cabanes et clôture
@@ -363,9 +366,9 @@ export function createScene(host, models, hooks = {}) {
   }
   function drawSite() {
     drawCities();
-    const nat = S.land && S.root?.nat?.at[S.land] ? { step: S.root.nat.at[S.land].step, part: Math.floor(natPart(S) * STEPS + 1e-6) / STEPS } : null; if (S.land) { const k = nat ? `${S.land}|${nat.step}|${nat.part}` : S.land; if (siteKey === k) return false; siteKey = k; } const st = S.land ? null : S.prep != null ? (S.paid ? PREP[S.prep] : null) : stageAt(S); const part = st ? Object.keys(st.need).reduce((n, r) => n + Math.min(1, (S.site[r] || 0) / st.need[r]), 0) / Object.keys(st.need).length : 0; const q = Math.floor(part * STEPS + 1e-6) / STEPS; siteStep = q; if (!S.land) { const k = `${S.prep}|${S.paid}|${S.stage}|${q}|${Object.values(S.sites || {})}|${undone() ?? giant()}|${S.decom?.park}|${`${SITE.c},${SITE.r}`}|${stripOf(S).filter((x) => S.roads.includes(x) || S.rails?.includes(x))}`; if (k === siteKey) return false; siteKey = k; } plasma.visible = aglow(); const up = S.prep === 4 ? (S.paid ? q : 0) : 1; const off = undone(); if (nat && plasma.visible) { plasma.position.y = 1.75 * PLANTS[S.land].tall; plasma.children.forEach((o) => { o.visible = false; }); } else { plasma.position.y = 0.25; plasma.children.forEach((o) => { o.visible = true; }); } crane.visible = nat ? nat.step < 5 : !S.land && (S.stage < 5 || off > 0.5 && off < 11.5) && !(S.prep < 4) && up > 0; crane.scale.y = 0.1 + 0.9 * up;
+    const nat = S.land && S.root?.nat?.at[S.land] ? { step: S.root.nat.at[S.land].step, part: Math.floor(natPart(S) * STEPS + 1e-6) / STEPS } : null; if (S.land) { const k = nat ? `${S.land}|${nat.step}|${nat.part}` : S.land; if (siteKey === k) return false; siteKey = k; } const st = S.land ? null : S.prep != null ? (S.paid ? PREP[S.prep] : null) : stageAt(S); const part = st ? Object.keys(st.need).reduce((n, r) => n + Math.min(1, (S.site[r] || 0) / st.need[r]), 0) / Object.keys(st.need).length : 0; const q = Math.floor(part * STEPS + 1e-6) / STEPS; siteStep = q; if (!S.land) { const o = S.stage === 6 || S.stage === 7 ? ringOf(S) : null; const k = `${S.prep}|${S.paid}|${S.stage}|${q}|${o ? `${o.sect},${o.coils},${o.first ? Math.floor(o.screens / 8) : o.lots}` : ''}|${Object.values(S.sites || {})}|${undone() ?? giant()}|${S.decom?.park}|${`${SITE.c},${SITE.r}`}|${stripOf(S).filter((x) => S.roads.includes(x) || S.rails?.includes(x))}`; if (k === siteKey) return false; siteKey = k; } plasma.visible = aglow(); const up = S.prep === 4 ? (S.paid ? q : 0) : 1; const off = undone(); if (nat && plasma.visible) { plasma.position.y = 1.75 * PLANTS[S.land].tall; plasma.children.forEach((o) => { o.visible = false; }); } else { plasma.position.y = 0.25; plasma.children.forEach((o) => { o.visible = true; }); } crane.visible = nat ? nat.step < 5 : !S.land && (S.stage < 5 || off > 0.5 && off < 11.5) && !(S.prep < 4) && up > 0; crane.scale.y = 0.1 + 0.9 * up;
     if (siteMesh) { scene.remove(siteMesh); siteMesh.geometry.dispose(); }
-    siteMesh = new THREE.Mesh(lights((nat ? plantShape(S.land, nat.step, nat.part, SITE.size) : S.land ? dockShape(S.land) : vague() ? lotShape(S.prep, S.prep && S.paid ? q : 0) : S.prep != null ? siteShape(0, 0, S.paid ? q : 0) : off != null ? off < 1 ? ringShape(S.ways?.d_terrain === 'b', S.decom?.park, 1 - off) : off >= 12 ? siteShape(12, 0) : siteShape(Math.floor(off), off % 1) : siteShape(S.stage, q)).geometry()), solid); siteMesh.position.set(siteAt[0], siteY, siteAt[1]); siteMesh.castShadow = true; siteMesh.receiveShadow = true; scene.add(siteMesh); return true;
+    siteMesh = new THREE.Mesh(lights((nat ? plantShape(S.land, nat.step, nat.part, SITE.size) : S.land ? dockShape(S.land) : vague() ? lotShape(S.prep, S.prep && S.paid ? q : 0) : S.prep != null ? siteShape(0, 0, S.paid ? q : 0) : off != null ? off < 1 ? ringShape(S.ways?.d_terrain === 'b', S.decom?.park, 1 - off) : off >= 12 ? siteShape(12, 0) : siteShape(Math.floor(off), off % 1) : siteShape(S.stage, q, 1, ringOf(S))).geometry()), solid); siteMesh.position.set(siteAt[0], siteY, siteAt[1]); siteMesh.castShadow = true; siteMesh.receiveShadow = true; scene.add(siteMesh); return true;
   }
 
   // --- Véhicules, passants, fumée : purement décoratifs ---------------------------------------------------

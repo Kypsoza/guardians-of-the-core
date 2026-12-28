@@ -1,5 +1,10 @@
 // Point d'entrée : relie l'état, la simulation, la scène et l'interface.
 import * as Fr from './ui/fret.js';
+import * as Pa from './core/pacts.js';
+import * as H from './core/horizon.js';
+import { awayPin, pinParse } from './ui/horizon.js';
+import { pics, picture } from './ui/pics.js';
+import { createSites } from './view/sites.js';
 import { openLine, closeLine, pick as pickPath, reconvert, convert } from './core/fret.js';
 import { seen } from './core/marks.js';
 import { listenKeys } from './ui/keys.js';
@@ -199,7 +204,7 @@ function goalOf() {
   if (see === 'demontage' && S.decom.high >= HIGH_MAX && !S.decom.road) return { icon: 'dechets', text: t('goal_waste'), part: 1 }; if (!st && see === 'demontage' && !prepDone(S)) { const n = PREP_KEYS.filter((k) => prepState(S, k) === 'fini').length; return { icon: 'site', text: t('goal_prep', { n }), part: n / 3 }; } if (!st && see === 'demontage') return { icon: 'site', text: t('goal_decom') };
   if (!st && see) { const n = SHOT_KEYS.filter((k) => S.iter.done[k]).length; const next = SHOT_KEYS.find((k) => shotOpen(S, k) && !S.iter.done[k]); const need = needOf(S, SHOT_KEYS.includes(ui.shot) && shotOpen(S, ui.shot) ? ui.shot : next || 'allumage'); const f = Math.min(1, S.iter.charge / need); return { icon: 'atome', text: t('goal_shot', { n }), part: f, sub: f >= 1 ? t('goal_ready') : t('goal_fill', { n: num(Math.floor(f * 100)) }) }; }
   if (!st) return Nat.homeGoal(S) || (S.done.includes('releve') ? { icon: 'check', text: t('goal_done') } : { icon: 'site', text: t('goal_pick') });
-  const p = prereqs(S, st); const n = num(Math.floor(p.part * 100)); const left = p.mats.filter((m) => !m.ok); const slow = left.length && left.every((m) => m.rate > 0.004) ? Math.max(...left.map((m) => ((m.q - m.got) / m.rate) * 60)) : 0;
+  const p = prereqs(S, st); const n = num(Math.floor(p.part * 100)); const left = p.mats.filter((m) => !m.ok); const V = left.length ? H.stageView(S) : null; const slow = V && Number.isFinite(V.eta) ? V.eta : 0;
   return { icon: st.ch ? A.projectIcon(st.id) : 'site', text: st.ch ? t(`x_${st.id}`) : S.prep != null ? t(`pp_${st.id}`) : t('goal_step', { n: S.stage + 1, x: t(`s_${st.id}`) }), part: st.ch === 'demontage' ? (S.hold || 0) / st.hold : p.part, sub: S.siteFar ? t('u_far') : st.ch === 'demontage' && !left.length ? t('stage_pct', { n: num(Math.floor(((S.hold || 0) / st.hold) * 100)) }) : !S.feedSite ? t('goal_off') : wayState(S) === 'choix' && p.part < 0.02 ? t('wy_goal') : !left.length ? t('goal_wait') : slow ? t('goal_eta', { n, x: P.fmtTime(Math.max(60, slow)) }) : t('goal_part', { n }) };
 }
 /** Alertes : une petite icône ronde par problème, sur le côté. Toucher explique la cause, sans ouvrir de menu. Trois secondes d'attente évitent de clignoter. */
@@ -399,7 +404,9 @@ function tellLife(e) {
 function tellNation(e, from) {
   const k = e.type; const page = () => { if ((S.land || '') !== (e.land || '')) visit(e.land || ''); act('natpage'); }; const see = [t('na_see'), page]; const starts = [t('na_see'), () => { if (S.land) visit(''); ui.site = 'starts'; openPanel({ k: 'site' }); }];
   if (k === 'nation') { play('done', 0.6); if (S.land === e.land && !ui.road && !ui.place) view.lookSite(46); toast(t(e.good ? 'm_nation_good' : 'm_nation', { x: Nat.nameOf(e.land), y: t(`ns_${e.id}`), n: num(e.credits) }), 'good', see); view.sync(); }
-  else if (k === 'centrale') { play('done', 0.8); toast(t('m_centrale', { n: num(e.credits) }), 'good'); later = { icon: Nat.flagOf(e.land), small: t('nf_small', { n: R.nat.done.length }), title: Nat.nameOf(e.land), text: t(`nf_${e.land}`), next: t('nf_next', { x: Nat.nameOf(e.land) }), land: e.land, must: true }; }
+  else if (k === 'centrale') { const land = e.land || e.at; play('done', 0.8); toast(t('m_centrale', { n: num(e.credits) }), 'good'); later = { icon: Nat.flagOf(land), small: t('nf_small', { n: R.nat.done.length }), title: Nat.nameOf(land), text: t(`nf_${land}`), next: t('nf_next', { x: Nat.nameOf(land) }), land: e.land || '', must: true, pic: e.land ? '' : picture('pays', land, 5, 1, '') }; }
+  else if (k === 'repetition') { play(e.ok ? 'done' : 'ok', 0.4); toast(t(e.ok ? 'm_repetition' : 'm_repetition0'), e.ok ? 'good' : '', [t('na_see'), () => act('tab', 'site')]); }
+  else if (k === 'pacte') { play('done', 0.4); toast(t('m_pacte', { x: Nat.nameOf(e.at), y: t(`ns_${e.id}`) }), 'good', [t('na_see'), () => act('natsee', e.at)]); } else if (k === 'pacte_alea') { play('ok', 0.3); toast(t(`al_${e.at}`), '', [t('na_see'), () => act('natsee', e.at)]); }
   else if (k === 'palier') { play('coin', 0.5); toast(t('m_palier', { n: e.q * 25, c: num(e.credits) }), 'good'); for (let i = 0; i < 2; i += 1) if (!S.land) setTimeout(() => view.float(null, ic('credits')), i * 250); }
   else if (k === 'nat_seisme') { play('error', 0.6); if (S.land === e.land && !prefs.calm) { const v = $('stage'); v.classList.remove('quake'); void v.offsetWidth; v.classList.add('quake'); } toast(from + t('m_nat_seisme'), 'bad'); }
   else if (k === 'nat_abime') { if (e.n) { play('error', 0.35); toast(from + t('m_nat_abime', { n: e.n }), 'bad', see); } else toast(from + t('m_nat_tient'), 'good'); }
@@ -536,6 +543,11 @@ function act(a, v, w, el) {
     case 'reserve': after(C.setReserve(S, v, S.reserve[v] + Number(w)), 'click'); break; case 'autosell': after(C.setAutosell(S, v, !S.autosell[v]), 'click'); break; case 'priority': after(C.setPriority(S, v), 'click'); break; case 'order': after(C.acceptOrder(S, +v, !S.orders.find((o) => o.id === +v)?.on), 'click'); break;
     case 'redress': after(C.startRedress(S)); break; case 'advance': after(C.takeAdvance(S), 'coin'); break; case 'learn': { const s = C.techState(R, v); if (s === 'prete') { if (after(C.research(R, v), 'done')) $('pbody').scrollTop = 0; } else if (s === 'points') toast(`${num(Math.floor(S.pr))} / ${TECHS[v].pr}`, 'bad'); break; } case 'feed': S.feedSite = !S.feedSite; S.flow = E.compute(S); after({ ok: true }, 'click'); break;
     case 'speed': R.speed = Number(v); if (ui.drop === 'time') ui.drop = prefs.drop; play('click', 0.3); hud(); draw(true); break; case 'skip': skip(); break; case 'turn': view.turn(Number(v)); break;
+    case 'horizon': ui.horizon = v; draw(true); $('pbody').scrollTop = 0; break; case 'pin': if (after(H.pin(S, pinParse(v)), 'ok') && v) toast(t('hz_pinned'), 'good'); break;
+    case 'favour': after(H.favour(S, v), 'ok'); break; case 'chipguard': after(H.guardChips(S, !!v), 'ok'); break; case 'rehearse': after(H.rehearse(S), 'ok'); break;
+    case 'pactgo': { const r = Pa.startPact(R, v); if (r.error) { fail(r); break; } if (S.land) visit(''); dirty = true; delete R.flags.pays; play('done', 0.6); toast(t('m_pact_go', { x: Nat.nameOf(v) }), 'good'); draw(true); break; }
+    case 'pactpick': if (after(Pa.decide(R, v, w), 'done')) toast(t('m_pact_ok'), 'good'); break;
+    case 'pactgive': { const r = Pa.contribute(R, v); if (after(r, 'ok') && r.all) toast(t('m_pact_vote'), 'good'); break; }
     case 'natgo': { const r = Na.startNation(R, v); if (r.error) { fail(r); break; } dirty = true; delete R.flags.pays; visit(v); play('done', 0.6); toast(t('m_nat_go'), 'good'); act('natpage'); break; }
     case 'natpage': if (S.land && Na.natOf(S)) { openPanel({ k: 'site' }); break; } ui.site = 'etape'; openPanel({ k: 'site' }); break;
     case 'natsee': ui.world = v; openPanel({ k: 'world' }); play('click', 0.3); break; case 'seenat': closeModal(); ui.world = null; openPanel({ k: 'world' }); break;
@@ -681,7 +693,7 @@ function onHide() { if (ui.can.awake) stayAwake(); if (document.hidden) { hidden
 document.addEventListener('visibilitychange', onHide); addEventListener('pagehide', () => queueSave());
 function report(seconds) {
   if (R.slot !== 'campagne' || R.speed === 0 || seconds < 60) return; const was = Fr.awaySnap(R); const r = E.catchUp(R, seconds); view.sync(); hud(); dirty = true; if (seconds < 300) return;
-  const goods = Object.entries(r.stock).filter(([, q]) => q > 0); modal(`<h2>${t('away')}</h2><p>${t('away_t', { n: P.fmtTime(r.seconds) })} ${r.essentialOnly ? t('away_ess') : ''}</p><div class="gains"><span>${ic('credits')}+${num(r.credits)}</span>${r.pr >= 1 ? `<span>${ic('pr')}+${num(r.pr)}</span>` : ''}${goods.map(([k, q]) => `<span>${ic(k)}+${num(q)}</span>`).join('')}</div>${Fr.awayFret(R, was)}<button type="button" class="btn main wide" data-a="closemodal">${t('ok')}</button>`);
+  const goods = Object.entries(r.stock).filter(([, q]) => q > 0); modal(`<h2>${t('away')}</h2><p>${t('away_t', { n: P.fmtTime(r.seconds) })} ${r.essentialOnly ? t('away_ess') : ''}</p><div class="gains"><span>${ic('credits')}+${num(r.credits)}</span>${r.pr >= 1 ? `<span>${ic('pr')}+${num(r.pr)}</span>` : ''}${goods.map(([k, q]) => `<span>${ic(k)}+${num(q)}</span>`).join('')}</div>${Fr.awayFret(R, was)}${awayPin(R)}<button type="button" class="btn main wide" data-a="closemodal">${t('ok')}</button>`);
 }
 
 const hooks = {
@@ -707,7 +719,7 @@ const hooks = {
 async function boot() {
   $('loadt').textContent = t('loading');
   try {
-    const models = await loadModels((p) => { $('loadbar').style.width = `${Math.round(p * 100)}%`; }); view = createScene($('stage'), models, hooks); ui.quality = view.quality; applyPrefs(); ui.probe = probe = createDevice({ view, get: () => ({ S, ui }), open: () => openPanel({ k: 'build' }), close: closePanel, modal }); ui.live = !!Store.prefs.get('suivi'); probe.follow(ui.live); const get = () => ({ S, ui, modal: modalOpen }); tour = createTour({ get, view }); guide = createGuide({ get, box: $('guide'), tour }); thumb = ui.thumb = makeThumbs(models); const slot = Store.prefs.get('slot') || 'campagne'; ui.hasTest = !!(await Store.read('test').catch(() => null));
+    const models = await loadModels((p) => { $('loadbar').style.width = `${Math.round(p * 100)}%`; }); view = createScene($('stage'), models, hooks); ui.quality = view.quality; applyPrefs(); ui.probe = probe = createDevice({ view, get: () => ({ S, ui }), open: () => openPanel({ k: 'build' }), close: closePanel, modal }); ui.live = !!Store.prefs.get('suivi'); probe.follow(ui.live); const get = () => ({ S, ui, modal: modalOpen }); tour = createTour({ get, view }); guide = createGuide({ get, box: $('guide'), tour }); thumb = ui.thumb = makeThumbs(models); pics.get = createSites(); const slot = Store.prefs.get('slot') || 'campagne'; ui.hasTest = !!(await Store.read('test').catch(() => null));
     if (ui.can.google && cloud.state.on) $('loadt').textContent = t('google_find'); const found = await pullFirst(6000); const r = await openSlot(slot === 'campagne' ? placeKey(place) : slot).catch(() => null);
     if (r?.newer) tooNew(); else if (r?.st.flags.old8 && slot === 'campagne') await campaign(); // partie d'avant la version 8 : rangée à part
     else if (r) { use(r.st, { seen: r.env.seen, sum: r.env.sum }); ui.saveText = t('saved', { t: '' }); report((Date.now() - new Date(r.env.savedAt)) / 1000); if (!modalOpen && R.flags.tuto !== 99) intro(0); if (!modalOpen) offer(); if (!modalOpen) news(); } else { use(C.newGame({ seed: 7 })); S.speed = 1; frozen = true; hello(); }
