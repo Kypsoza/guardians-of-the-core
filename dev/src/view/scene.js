@@ -714,7 +714,7 @@ export function createScene(host, models, hooks = {}) {
     drawTags(); gl.render(scene, camera);
     quality.acc += dt; quality.n += 1; if (quality.acc >= 2) { quality.fps = quality.n / quality.acc; quality.calls = gl.info.render.calls; quality.tris = gl.info.render.triangles; quality.acc = 0; quality.n = 0; const target = hooks.fpsCap?.() === 30 ? 24 : 40; if (quality.auto && quality.fps < target) { quality.bad = (quality.bad || 0) + 1; if (quality.bad >= 2) { quality.bad = 0; if (quality.i < quality.steps.length - 1) { quality.i += 1; resize(); } else quality.low = true; } } else quality.bad = 0; }
   }
-  return { trips: () => trips,
+  return { gl, trips: () => trips,
     /** auto : s'adapte à la vitesse mesurée ; belle : netteté maximale ; fluide : plus légère, sans fumée. */
     setQuality(mode) { quality.auto = mode === 'auto'; quality.i = mode === 'fluide' ? quality.steps.length - 1 : 0; quality.low = mode === 'fluide'; quality.bad = 0; resize(); },
     setState, setSite, drawPlans, stray, sync, frame, setGhost, setPen, setRoadPick, drawLots, float, pop, quality, resize, cam, ground,
