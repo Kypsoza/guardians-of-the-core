@@ -1,5 +1,6 @@
 // Vie des quartiers : souhaits de confort, rues commerçantes, réalisations municipales. Rien n'est obligatoire,
 // et rien ici ne fait partir un habitant ni changer un métier. Aucun rendu.
+import { oldOf } from './relief.js';
 import { BUILDINGS, N, RES, JOBS, PEOPLE, AIR, LEVEL } from './data.js';
 import { WISHES, WISH_KEYS } from './goods.js';
 import { key, wideOf, tallOf, footprint, landOf, around, network, linked, occupancy, roadError, placeError, RAIL } from './world.js';
@@ -20,7 +21,7 @@ export const wishOpen = (S, id) => civilOn(S) && S.stage >= WISHES[id].from;
 const markOf = (S, h) => Object.keys(S.civicProjects || {}).find((k) => h.cells.has(+k));
 /** Dossier d'un quartier, sans le créer : { name, on, done, got, held, live }. */
 export const quarterOf = (S, h) => { const k = h && markOf(S, h); return k === undefined || k === null ? null : S.civicProjects[k]; };
-export const nameOf = (S, h) => quarterOf(S, h)?.name || NAMES[Math.abs((S.seed % 9973) * 31 + h.at * 7) % NAMES.length];
+export const nameOf = (S, h) => quarterOf(S, h)?.name || NAMES[Math.abs((oldOf(S.seed) % 9973) * 31 + h.at * 7) % NAMES.length];
 function dossier(S, h) {
   const k = markOf(S, h); if (k !== undefined) return S.civicProjects[k]; const q = { on: [], done: {}, got: {}, held: {}, live: {} }; S.civicProjects = { ...S.civicProjects, [h.at]: q }; return q;
 }
@@ -91,7 +92,7 @@ export function wishState(S, h, id, n) {
   return { on, done, part, why, places, n, got, rate: rateFor(S, id, n, got), total: w.per ? Math.ceil(w.per * n) : 0, live: q?.live[id] || 0 };
 }
 /** Idées montrées d'abord : jamais les douze à la fois. */
-export function ideas(S, h) { const q = quarterOf(S, h); const l = WISH_KEYS.filter((id) => wishOpen(S, id) && !q?.done[id] && !q?.on.includes(id)); const k = l.length ? (h.at * 13 + (S.seed % 97)) % l.length : 0; return [...l.slice(k), ...l.slice(0, k)]; }
+export function ideas(S, h) { const q = quarterOf(S, h); const l = WISH_KEYS.filter((id) => wishOpen(S, id) && !q?.done[id] && !q?.on.includes(id)); const k = l.length ? (h.at * 13 + (oldOf(S.seed) % 97)) % l.length : 0; return [...l.slice(k), ...l.slice(0, k)]; }
 
 // --- Rue commerçante : le joueur peint une zone le long d'une voie, les commerçants viennent s'ils ont des clients
 export const SHOP = { every: 30, serves: [80, 200, 500], jobs: [1, 2, 4], idle: 600, grow: 120 };

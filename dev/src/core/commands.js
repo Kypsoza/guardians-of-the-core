@@ -14,7 +14,7 @@ import { BUILDINGS, BUY_FACTOR, RES, RES_KEYS, MODES, MONEY, newTax, SHIP, TECHS
 import { rng, startRoads, placeError, connection, suggest, network, linked, fixedRoad, roadError, occupancy, footprint, key, zoneOpen, sizeOf, deepOf, wideOf, tallOf, areaOf, fitTurn, gapOf, farms, plotError, shuts, bestPlots, treesAt, woodRich, PLOTS } from './world.js';
 import { levelCost, choices, worthOf, GROUP, SPEC_AT } from './levels.js';
 import { newGrid, linePrice, LINE, GROUPS } from './power.js';
-import { GEN } from './relief.js';
+import { GEN, SHOE } from './relief.js';
 import { sectors } from './goals.js';
 import { mapOf, byThePort, seedFor, BOONS } from './maps.js';
 import * as T from './transit.js';
@@ -43,7 +43,7 @@ const uid = () => (globalThis.crypto?.randomUUID?.() || `g${Date.now().toString(
 
 /** Une campagne commence sur un terrain vague : une route, de l'argent, ni matière ni chantier. `village` ajoute une petite ville, pour les pays, les essais et le bac à sable. */
 export function newGame({ village = false, mode = 'normal', map = 'provence', boon = '', seed = seedFor(map), slot = 'campagne', id = uid(), open = false } = {}) {
-  if (open && seed < GEN) seed += GEN; // carte ouverte, avec relief
+  if (open && seed < GEN) seed += mapOf(seed) === 'provence' ? SHOE : GEN; // carte ouverte, avec relief ; en Provence, le fer à cheval
   const S = {
     v: 2, yard: 1, types: 1, regions: 1, smoke: 1, life: 1, gaps: 1, seven: 1, id, slot, seed, mode, time: 0, credits: MODES[mode].start + (village ? 0 : EMPTY.credits), pr: 0, advance: 0, redress: 0, stage: 0, site: {}, feedSite: true,
     stock: { ...zero(), pierre: village ? 20 : 0, bois: village ? 10 : 0, repas: village ? 40 : 0 }, reserve: Object.fromEntries(RES_KEYS.map((r) => [r, RES[r].reserve])), autosell: {},

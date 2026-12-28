@@ -1,8 +1,9 @@
 // Choisir la place d'ITER, puis prévoir la ville avant de la bâtir : trois emplacements conseillés, et des plans fantômes sans effet.
 import { N, SITE, BUILDINGS, OFF } from './data.js';
-import { key, inside, terrain, flatAt, levels, wild, siteOf, occupancy, network, connection, placeError, areaOf, roadError, railError, fixedRoad, mine, riverEdge, wideOf, tallOf } from './world.js';
+import { key, inside, terrain, flatAt, levels, wild, siteOf, occupancy, network, connection, placeError, areaOf, roadError, railError, fixedRoad, mine, riverEdge, riverWide, wideOf, tallOf } from './world.js';
 import { openMap } from './ten.js';
 import { mapOf } from './maps.js';
+import { genOf } from './relief.js';
 
 const SIZE = SITE.size;
 /** Le chantier se déplace librement jusqu'au premier terrassement. */
@@ -26,8 +27,8 @@ const fine = (S, c, r) => !siteCheck(S, c, r).why;
 /** Valeur d'un emplacement selon ce que l'on cherche. */
 const SCORES = {
   centre: () => (c, r) => -Math.hypot(c - SITE.c, r - SITE.r),
-  usines: (S) => { const t = terrain(S.seed); const ore = []; t.forEach((k, i) => { if (!/herbe|eau|roc|champ|foret/.test(k)) ore.push([i % N, Math.floor(i / N)]); }); return (c, r) => { let n = 0; for (const [x, y] of ore) { const d = Math.max(Math.abs(x - c - 3), Math.abs(y - r - 3)); if (d < 12) n += 1; } return Math.min(n, 90) - Math.hypot(c - 33, r - 33) * 1.6 - (Math.hypot(c - 33, r - 33) < 12 ? 200 : 0); }; },
-  rive: (S) => { const isle = mapOf(S.seed) === 'ile'; const t = terrain(S.seed); return (c, r) => { let near = 99; if (isle) { for (let d = 1; d < 9 && near === 99; d += 1) if ([[c - 1 - d, r + 3], [c + SIZE + d, r + 3], [c + 3, r - 1 - d], [c + 3, r + SIZE + d]].some(([x, y]) => !inside(x, y) || t[key(x, y)] === 'eau')) near = d; } else { const e = riverEdge(S.seed, r + 3); near = c < e ? e - c - SIZE : c - e - 5; } return -Math.abs(near - 2) * 8 - Math.hypot(c - 33, r - 33) * 0.5 - (Math.abs(c - SITE.c) + Math.abs(r - SITE.r) < 9 ? 200 : 0); }; },
+  usines: (S) => { if (genOf(S.seed) >= 3) return (c, r) => -Math.hypot(c - 28, (r - 24) * 1.3) - (Math.hypot(c - 33, r - 33) < 8 ? 200 : 0); const t = terrain(S.seed); const ore = []; t.forEach((k, i) => { if (!/herbe|eau|roc|champ|foret/.test(k)) ore.push([i % N, Math.floor(i / N)]); }); return (c, r) => { let n = 0; for (const [x, y] of ore) { const d = Math.max(Math.abs(x - c - 3), Math.abs(y - r - 3)); if (d < 12) n += 1; } return Math.min(n, 90) - Math.hypot(c - 33, r - 33) * 1.6 - (Math.hypot(c - 33, r - 33) < 12 ? 200 : 0); }; },
+  rive: (S) => { const isle = mapOf(S.seed) === 'ile'; const t = terrain(S.seed); return (c, r) => { let near = 99; if (isle) { for (let d = 1; d < 9 && near === 99; d += 1) if ([[c - 1 - d, r + 3], [c + SIZE + d, r + 3], [c + 3, r - 1 - d], [c + 3, r + SIZE + d]].some(([x, y]) => !inside(x, y) || t[key(x, y)] === 'eau')) near = d; } else { const e = riverEdge(S.seed, r + 3); near = c < e ? e - c - SIZE : c - e - riverWide(S.seed, r + 3); } return -Math.abs(near - 2) * 8 - Math.hypot(c - 33, r - 33) * 0.5 - (Math.abs(c - SITE.c) + Math.abs(r - SITE.r) < 9 ? 200 : 0); }; },
 };
 const memo = new Map();
 /** Trois emplacements conseillés, toujours valables : { id, c, r }. */
