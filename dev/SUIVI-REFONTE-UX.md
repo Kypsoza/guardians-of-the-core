@@ -16,14 +16,14 @@ Demande de Bastien du 28/12/2026. Références : `PROMPT-CLAUDE-CLARTE-CHANTIER.
 | Lot | Contenu | État | Version DEV | Commit |
 |---|---|---|---|---|
 | 0 | Données séparées, audit, ce fichier | Vérifié | 0.9.2 | 7b9ce59 |
-| 1 | Navigation, vocabulaire, catalogue, recherche | Vérifié (D33 reste) | 0.10.0 | voir journal |
-| 2 | Diagnostic du chantier, accords, fret, carte du monde | À faire | | |
+| 1 | Navigation, vocabulaire, catalogue, recherche | Vérifié | 0.10.0 | voir journal |
+| 2 | Diagnostic du chantier, accords, fret, carte du monde | Vérifié | 0.10.1 | voir journal |
 | 3 | Didacticiel en six missions, aide permanente | À faire | | |
 | 4 | Fiches des bâtiments, des ressources et de l'argent, mécaniques avancées | À faire | | |
 | 5 | Registre des nouveautés, reprise, règles durables | À faire | | |
 | 6 | Validation finale | À faire | | |
 
-**Prochaine action :** lot 2, diagnostic partagé en lecture seule (`core/watch.js`), puis premier écran du chantier.
+**Prochaine action :** lot 3, didacticiel en six missions et aide permanente.
 
 ## Décisions
 
@@ -98,7 +98,7 @@ Problèmes constatés en lisant le code et en exécutant les fonctions, au-delà
 | D09 | Chantier après le plasma : Exploitation, Projets, Grands programmes, Entreprises, Étapes | 1 | Vérifié | tests/nav.test.mjs et captures 320 à 1366 px |
 | D10 | Équipe séparée : directeurs de filière et équipes du chantier, ancien lien vers un choix | 1 | Écart | « Équipe » du code = responsables des bâtiments de la ville : page dans Gérer, Bâtiments |
 | D11 | Monde (M) : Partenaires, Fret, Villes voisines, Lieux ; condition expliquée si fermé | 1 | Vérifié | tests/nav.test.mjs et captures 320 à 1366 px |
-| D12 | Partenaires utiles à l'étape par défaut, tous les pays sur demande | 2 | À faire |  |
+| D12 | Partenaires utiles à l'étape par défaut, tous les pays sur demande | 2 | Vérifié | `ui/panels.js`, bouton « Tous les pays partenaires » |
 | D13 | Barre à cinq accès mesurée dans les deux langues, variante compacte sinon | 1 | Vérifié | captures 320, 390, 768, 844×390, 1366, FR et EN |
 | D14 | Construire : sept rayons, un rangement par bâtiment | 1 | Vérifié | tests/nav.test.mjs et captures 320 à 1366 px |
 | D15 | Production : Par produit et Par bâtiment, Biens du quotidien | 1 | Vérifié | tests/nav.test.mjs et captures 320 à 1366 px |
@@ -119,11 +119,11 @@ Problèmes constatés en lisant le code et en exécutant les fonctions, au-delà
 | D30 | Raccourcis 1 à 4, R, C, M, caméra, retour ; coupés dans les champs | 1 | Codé | relu, contrôle complet au lot 6 |
 | D31 | Aide toujours accessible ; Paramètres › Guide ouvre la même aide | 3 | À faire |  |
 | D32 | « Auteurs » distingué du solde en crédits | 1 | Vérifié | set_credits = Auteurs |
-| D33 | Consigne de la carte adaptée au mode réel du partenaire | 1 | À faire |  |
+| D33 | Consigne de la carte adaptée au mode réel du partenaire | 1 | Vérifié | `world_pick`, texte de la fiche selon le pays |
 | D34 | Aucun raccourci n'ouvre une autre rubrique en silence | 1 | Vérifié | tests/nav.test.mjs et captures 320 à 1366 px |
 | D35 | Largeurs 320, 390, 768, 1366 et paysage court ; texte agrandi ; clavier | 6 | À faire |  |
 | D36 | Captures avant et après sur partie neuve, cryostat et après plasma | 6 | À faire |  |
-| D37 | Nombre d'ouvertures : une action depuis l'alerte, deux depuis l'étape | 2 | À faire |  |
+| D37 | Nombre d'ouvertures : une action depuis l'alerte, deux depuis l'étape | 2 | Vérifié | parcours joué : bandeau, alerte, accord, soit deux ouvertures |
 
 ### V. Vocabulaire (A4)
 
@@ -135,9 +135,9 @@ Problèmes constatés en lisant le code et en exécutant les fonctions, au-delà
 | V04 | Stock, réserve, disponible et lieu | 4 | À faire |  |
 | V05 | Capacité, production, solde par minute | 4 | À faire |  |
 | V06 | Marché de quartier et Acheter et vendre | 1 | Vérifié | texts30, tests/nav |
-| V07 | Accord de fabrication, commande client, contrat de centrale | 2 | À faire |  |
-| V08 | Ligne, rotation, convoi, « Chargement » au lieu de « manifeste » | 2 | À faire |  |
-| V09 | À quai, en route, arrivé en ville, reçu au chantier | 2 | À faire |  |
+| V07 | Accord de fabrication, commande client, contrat de centrale | 2 | Vérifié | `terms()` dans marché, contrats et centrales ; fiche d’accord |
+| V08 | Ligne, rotation, convoi, « Chargement » au lieu de « manifeste » | 2 | Vérifié | `core/texts31.js` |
+| V09 | À quai, en route, arrivé en ville, reçu au chantier | 2 | Vérifié | tests/watch.test.mjs recette 3 ; `matFacts` sépare voyage et prêt |
 | V10 | Directeur de filière et directeur partenaire | 1 | Vérifié | texts30, tests/nav |
 | V11 | Maintenant, estimation, après modification | 4 | À faire |  |
 | V12 | Même mot partout : bandeau, boutons, guide, alertes, conseils | 1 | En cours | anciens chemins remplacés et testés, relu à chaque lot |
@@ -202,33 +202,33 @@ Problèmes constatés en lisant le code et en exécutant les fonctions, au-delà
 
 | Id | Exigence | Lot | État | Preuve |
 |---|---|---|---|---|
-| B01 | Premier écran : pièce déterminante, fabricant, action, une ligne par besoin | 2 | À faire |  |
-| B02 | Prochain événement réel par besoin, arrivée en ville distincte de la réception | 2 | À faire |  |
-| B03 | « Suivre cette pièce » : cinq emplacements dont la somme est exacte | 2 | À faire |  |
-| B04 | Autres conditions de l'étape, message principal si elles bloquent | 2 | À faire |  |
-| B05 | Offre : qui paie, fournit, transforme, reçoit | 2 | À faire |  |
-| B06 | Avant signature : fournitures, fabrication, transport, après signature | 2 | À faire |  |
-| B07 | Carte « Accord signé, transport à configurer » persistante | 2 | À faire |  |
-| B08 | Aucun double paiement ni double ligne | 2 | À faire |  |
-| B09 | Carte du monde centrée sur la pièce, itinéraires atténués, « Tout afficher », liste | 2 | À faire |  |
-| B10 | Deux sens lisibles avec contenu, quantité, prochain événement | 2 | À faire |  |
-| B11 | Un groupe liste tous ses chargements | 2 | À faire |  |
-| B12 | Rôle concret de chaque cargaison, « Voir l'usine », retour à l'étape | 2 | À faire |  |
-| B13 | Chaînes indirectes (Russie et Japon) avec protection contre les cycles | 2 | À faire |  |
-| B14 | Pays : niveau, production constatée, capacité, stocks, pièces en attente | 2 | À faire |  |
-| B15 | Douze situations de ralentissement, une cause prouvée et une action | 2 | À faire |  |
-| B16 | Comparaison sur une copie, « Aucun temps gagné » si rien ne bouge | 2 | À faire |  |
-| B17 | Diagnostic partagé en lecture seule dans core, sans calcul à chaque image | 2 | À faire |  |
-| B18 | Trois moments du premier accord | 2 | À faire |  |
+| B01 | Premier écran : pièce déterminante, fabricant, action, une ligne par besoin | 2 | Vérifié | tests/watch.test.mjs ; captures 360, 390, 844, 1366 |
+| B02 | Prochain événement réel par besoin, arrivée en ville distincte de la réception | 2 | Vérifié | tests/watch.test.mjs ; captures 360, 390, 844, 1366 |
+| B03 | « Suivre cette pièce » : cinq emplacements dont la somme est exacte | 2 | Vérifié | tests/watch.test.mjs ; captures 360, 390, 844, 1366 |
+| B04 | Autres conditions de l'étape, message principal si elles bloquent | 2 | Vérifié | `stageWatch.block`, recette 7 |
+| B05 | Offre : qui paie, fournit, transforme, reçoit | 2 | Vérifié | `dealBox`, captures FR et EN |
+| B06 | Avant signature : fournitures, fabrication, transport, après signature | 2 | Vérifié | `dealBox`, captures FR et EN |
+| B07 | Carte « Accord signé, transport à configurer » persistante | 2 | Vérifié | joué avec double touche : un paiement, une ligne |
+| B08 | Aucun double paiement ni double ligne | 2 | Vérifié | joué avec double touche : un paiement, une ligne |
+| B09 | Carte du monde centrée sur la pièce, itinéraires atténués, « Tout afficher », liste | 2 | Vérifié | `ui/fret.js`, captures ; le groupe ouvre `cargosPanel` |
+| B10 | Deux sens lisibles avec contenu, quantité, prochain événement | 2 | Vérifié | `ui/fret.js`, captures ; le groupe ouvre `cargosPanel` |
+| B11 | Un groupe liste tous ses chargements | 2 | Vérifié | `ui/fret.js`, captures ; le groupe ouvre `cargosPanel` |
+| B12 | Rôle concret de chaque cargaison, « Voir l'usine », retour à l'étape | 2 | Vérifié | `ui/fret.js`, captures ; le groupe ouvre `cargosPanel` |
+| B13 | Chaînes indirectes (Russie et Japon) avec protection contre les cycles | 2 | Vérifié | recette 7, `chain` et `landWhy` avec garde |
+| B14 | Pays : niveau, production constatée, capacité, stocks, pièces en attente | 2 | Vérifié | tests/watch.test.mjs recettes 5 et 6 |
+| B15 | Douze situations de ralentissement, une cause prouvée et une action | 2 | Vérifié | tests/watch.test.mjs recettes 5 et 6 |
+| B16 | Comparaison sur une copie, « Aucun temps gagné » si rien ne bouge | 2 | Vérifié | tests/watch.test.mjs recettes 5 et 6 |
+| B17 | Diagnostic partagé en lecture seule dans core, sans calcul à chaque image | 2 | Vérifié | recette 8 ; calcul après l’affichage, gardé en mémoire |
+| B18 | Trois moments du premier accord | 2 | Vérifié | tests/watch.test.mjs, trois moments dans l’ordre |
 | B19 | Retour après absence : ce qui a changé, ce qui attend | 5 | À faire |  |
-| B20 | Recette 1 : accord signé, fermeture, reprise | 2 | À faire |  |
-| B21 | Recette 2 : partie convertie | 2 | À faire |  |
-| B22 | Recette 3 : trois prêtes, deux en voyage | 2 | À faire |  |
-| B23 | Recette 4 : aller seul, retour vide ou partiel, superposés, à quai, fraction | 2 | À faire |  |
-| B24 | Recette 5 : causes de couverture | 2 | À faire |  |
-| B25 | Recette 6 : renforcer aide ou non | 2 | À faire |  |
-| B26 | Recette 7 : Corée, Russie et Japon, fournisseur local, vente, centrale, étape complète | 2 | À faire |  |
-| B27 | Recette 8 : aucune mutation, économie identique | 2 | À faire |  |
+| B20 | Recette 1 : accord signé, fermeture, reprise | 2 | Vérifié | tests/watch.test.mjs |
+| B21 | Recette 2 : partie convertie | 2 | Vérifié | tests/watch.test.mjs |
+| B22 | Recette 3 : trois prêtes, deux en voyage | 2 | Vérifié | tests/watch.test.mjs |
+| B23 | Recette 4 : aller seul, retour vide ou partiel, superposés, à quai, fraction | 2 | Vérifié | tests/watch.test.mjs |
+| B24 | Recette 5 : causes de couverture | 2 | Vérifié | tests/watch.test.mjs |
+| B25 | Recette 6 : renforcer aide ou non | 2 | Vérifié | tests/watch.test.mjs |
+| B26 | Recette 7 : Corée, Russie et Japon, fournisseur local, vente, centrale, étape complète | 2 | Vérifié | tests/watch.test.mjs |
+| B27 | Recette 8 : aucune mutation, économie identique | 2 | Vérifié | tests/watch.test.mjs |
 
 ### C. Nouveautés et reprise
 
@@ -258,3 +258,12 @@ Problèmes constatés en lisant le code et en exécutant les fonctions, au-delà
 | Q02 | Rien d'essentiel au survol, en couleur seule ou en animation | 6 | À faire |  |
 | Q03 | Lecteur d'écran : noms, états, pas d'annonce à chaque variation | 6 | À faire |  |
 | Q04 | Réduction des animations | 6 | À faire |  |
+
+### Lot 2, version 0.10.1 (28/12)
+
+- Nouveaux modules : `core/ahead.js` (prévision jouée sur une copie), `core/watch.js` (diagnostic partagé, lecture seule), `ui/watch.js`, `core/texts31.js`. Refaits : page de l'étape, fiche pays, accord avant et après signature, cargaisons.
+- Décision : la date vient d'une vraie simulation rapide (pas de 30 s, 9 h au plus), calculée après l'affichage et gardée une minute de jeu. Écart mesuré : 11 960 s prévues, 11 902 s réelles sur un cryostat neuf ; jusqu'à 17 % sur le solénoïde.
+- Décision : `intervention`, `matInfo` et `stageView` restent dans `core/horizon.js` pour les tests historiques ; l'écran ne lit plus que `core/watch.js`.
+- Tests : suite entière 385 sur 385 (4 min 06). Parcours de l'Inde joué à la main simulée (vrais clics, 390 × 844) : accord, fermeture, reprise, ligne, sans doublon.
+- Reproduire le cas de l'Inde : étape 6, bandeau du chantier, « Voir l'accord », « Signer », fermer, rouvrir le chantier, « Préparer la ligne vers l'Inde », « Ouvrir la ligne ».
+- Limite : la prévision ne connaît pas les évènements futurs ni les décisions du joueur.

@@ -10,6 +10,7 @@ import { btn, bar, fmtTime, chainTiles } from './panels.js';
 import { MODE_ICON, afterBox, brakeText, convoys } from './fret.js';
 import { picture } from './pics.js';
 import { ic } from './icons.js';
+import { terms } from './watch.js';
 
 const low = (r) => t(`r_${r}`).toLowerCase(); const T = (s) => fmtTime(Math.max(1, s)); const name = (land) => t(`nn_${land}`); const whole = (n) => num(Math.floor(n + 1e-6));
 export const PACT_ICON = { chine: 'fast', japon: 'alert', coree: 'courant', russie: 'froid', inde: 'eau', usa: 'credits', allemagne: 'maires' };
@@ -38,7 +39,7 @@ function director(R, land) {
 export function pactCard(R, land, flag) {
   const st = Pa.pactState(R, land); const P = Pa.pactOf(R, land); const head = (sub, right = '') => `<div class="lhead">${ic(flag)}<div><b>${name(land)}</b><small>${sub}</small></div>${right}</div>`; const pic = (n, part) => picture('pays', land, n, part, t('pc_pic', { x: name(land) }));
   if (st === 'fini') return `<div class="box land nat lit">${head(t('na_done'), ic('check'))}${pic(5, 1)}${afterBox(R, land)}</div>`;
-  if (st !== 'cours') return `<div class="box nat">${head(t('pc_start'), `<span class="hard h${NATIONS[land].hard}">${t(`na_h${NATIONS[land].hard}`)}</span>`)}<p class="rule">${ic(PACT_ICON[land])}<span><b>${t(`nr_${land}`)}</b>${t(`pd_${land}`)}</span></p><p class="only">${ic(NATIONS[land].res)}<span><small>${t('na_only')}</small><b>${t(`r_${NATIONS[land].res}`)}</b></span></p><p>${t('pc_d')}</p>${natHelp(R, land) < 1 ? `<p class="lockt good">${ic('check')}${t('na_help')}</p>` : ''}${st === 'pret' ? `<div class="acts">${btn('pactgo', t('pc_go2'), { v: land, cls: 'main', icon: 'site' })}</div>` : `<p class="lockt">${ic('cadenas')}${t('lk_starts')}</p>`}</div>`;
+  if (st !== 'cours') return `<div class="box nat">${head(t('pc_start'), `<span class="hard h${NATIONS[land].hard}">${t(`na_h${NATIONS[land].hard}`)}</span>`)}<p class="rule">${ic(PACT_ICON[land])}<span><b>${t(`nr_${land}`)}</b>${t(`pd_${land}`)}</span></p><p class="only">${ic(NATIONS[land].res)}<span><small>${t('na_only')}</small><b>${t(`r_${NATIONS[land].res}`)}</b></span></p><p>${t('pc_d')}</p>${terms('plant')}${natHelp(R, land) < 1 ? `<p class="lockt good">${ic('check')}${t('na_help')}</p>` : ''}${st === 'pret' ? `<div class="acts">${btn('pactgo', t('pc_go2'), { v: land, cls: 'main', icon: 'site' })}</div>` : `<p class="lockt">${ic('cadenas')}${t('lk_starts')}</p>`}</div>`;
   const stage = Pa.pactStage(R, land); const part = Pa.pactPart(R, land); const l = F.mainLine(R, land); const f = F.forecast(R, land); const own = pactWhy(R, land); const wait = f.brake === 'atelier' ? '' : brakeText(R, land, f); const cond = stage.cond ? meets(R, { cond: stage.cond }) : []; const moving = R.manifests.filter((x) => x.to === land); const ask = Pa.decideState(R, land) === 'attend';
   const why = `${own ? `<div class="why warn"><p>${own}</p></div>` : ''}${wait ? `<div class="why warn"><p>${wait}</p>${f.brake === 'matiere' && f.miss ? btn('res', t('show'), { v: f.miss, cls: 'soft small' }) : ''}</div>` : ''}`; const box = choice(R, land, P);
   const due = land === 'chine' ? (P.due > P.t ? `<div class="hold">${bar((P.due - P.t) / Pa.PACT.limit)}<b>${t('ch_left', { x: T(P.due - P.t) })}</b></div>` : `<p class="lack">${t('ch_late')}</p>`) : '';

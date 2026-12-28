@@ -38,7 +38,8 @@ import { byThePort } from '../core/maps.js';
 import { grandsPage } from './grand.js';
 import { grandsOpen, workOf, WORKS, WORK_KEYS } from '../core/grand.js';
 import { placeOpen } from '../core/places.js';
-import { horizonSeg, nowBox, tips, nextBox, cityBox, matFacts, etaText } from './horizon.js';
+import { horizonSeg, tips, nextBox, cityBox, matFacts, etaText } from './horizon.js';
+import { siteView, dealBox } from './watch.js';
 import { matInfo } from '../core/horizon.js';
 import { nationCard, nationPage, startsPage, gridLines, nameOf, flagOf } from './nations.js';
 import { nationsOpen, nationState, natOf } from '../core/nations.js';
@@ -276,16 +277,16 @@ function stagePage(S, ui) {
   const st = E.stageOf(S); const p = prereqs(S, st);
   const cond = p.cond.map((c) => `<li class="${c.ok ? 'ok' : 'no'}">${ic(c.k)}<span>${c.k === 's' ? t('jobs_s') : t(c.ok ? `st_${c.k}_ok` : `st_${c.k}`)}</span>${c.need ? `<b>${t('pr_have', { a: num(c.have), b: num(c.need) })}</b>` : ''}${ic(c.ok ? 'check' : 'close')}</li>`).join('');
   const seg = horizonSeg(ui); if (ui.horizon === 'next') return `${seg}<div class="stage">${nextBox(S)}</div>`; if (ui.horizon === 'city') return `${seg}<div class="stage">${cityBox(S)}</div>`;
-  return `${seg}<div class="stage"><small>${t('stage_n', { n: S.stage + 1 })}</small><h2>${t(`s_${st.id}`)}</h2><div class="hold">${bar(p.part)}<b>${num(Math.floor(p.part * 100))} %</b></div>${placeOpen(S, 'iter') ? btn('goplace', t('it_go'), { v: 'iter', cls: 'soft small', icon: 'eye' }) : ''}${far(S)}${nowBox(S)}${Gap.wayBox(S)}<h3>${t('pr_mats')}</h3><ul class="need">${p.mats.map((m) => matRow(S, m.r, m.q, m.got, matInfo(S, m.r, m.q))).join('')}</ul>${p.mats.every((m) => m.ok) ? '' : `<p class="hintt">${t('pr_key')}</p>`}${cond ? `<h3>${t('pr_cond')}</h3><ul class="conds card2">${cond}</ul>` : ''}${reqLists(S, p)}${tips(S)}<p class="fore">${t('reward', { a: num(st.credits), b: st.pr })}</p>${sw('feed', S.feedSite, t('feed'), t('feed_d'))}<p class="fun"><b>${t('fact')}</b>${t(`sf_${st.id}`)}</p></div>`;
+  const v = siteView(S, ui); return `${seg}<div class="stage"><small>${t('stage_n', { n: S.stage + 1 })}</small><h2>${t(`s_${st.id}`)}</h2><div class="hold">${bar(p.part)}<b>${num(Math.floor(p.part * 100))} %</b></div>${v.top}${v.rows}${cond ? `<h3>${t('pr_cond')}</h3><ul class="conds card2">${cond}</ul>` : ''}${reqLists(S, p)}${Gap.wayBox(S)}${tips(S)}${sw('feed', S.feedSite, t('feed'), t('feed_d'))}<p class="fore">${t('reward', { a: num(st.credits), b: st.pr })}</p>${placeOpen(S, 'iter') ? btn('goplace', t('it_go'), { v: 'iter', cls: 'soft small', icon: 'eye' }) : ''}<p class="fun"><b>${t('fact')}</b>${t(`sf_${st.id}`)}</p></div>`;
 }
 const landDone = (S, id) => LANDS[id].lines.every((r) => E.awaited(S, r) - S.stock[r] <= 0.01);
 /** Carte d'un pays partenaire : ce qu'il fabrique, ce qu'il reçoit, qui le dirige. */
-function landCard(S, id, ui) {
+export function landCard(S, id, ui) {
   const play = ui.panel?.k === 'world'; // sur la carte du monde, jouer le pays passe avant le reste
   const L = LANDS[id]; const st = C.landState(S, id); const P = S.partners[id]; const goods = L.lines.map((r) => `<span>${ic(r)}${t(`r_${r}`)}</span>`).join(''); const head = (sub, list = '') => `<div class="lhead">${ic(id)}<div><b>${t(id)}</b><small>${sub}</small></div></div>${list}`;
   if (st === 'plus_tard') return `<div class="box land off">${head(t('pays_locked', { n: L.from }), `<p class="meta">${goods}</p>`)}</div>`;
   const ins = [...new Set(L.lines.flatMap((r) => Object.keys(BUILDINGS[`p_${r}`].in)))]; const sends = `<p class="meta"><span>${t('land_send')}</span>${ins.map((r) => `<button type="button" class="${S.stock[r] < 1 && S.flow.r[r].made < 0.1 ? 'neg' : ''}" data-a="res" data-v="${r}">${ic(r)}${t(`r_${r}`)}</button>`).join('')}</p>`;
-  if (st === 'pret') return `<div class="box land ${ui.hint === id ? 'hint' : ''}">${head(t('land_makes'), `<p class="meta">${goods}</p>`)}${sends}<div class="acts">${btn('signland', `${t('sign')} · ${num(L.fee)}`, { v: id, cls: 'main', icon: 'check', off: S.credits < L.fee })}</div></div>`;
+  if (st === 'pret') return `<div class="box land ${ui.hint === id ? 'hint' : ''}">${head(t('land_makes'), `<p class="meta">${goods}</p>`)}${S.tradeVersion >= 2 && (ui.hint === id || ui.panel?.k === 'world' || ui.deal2 === id) ? dealBox(S, id) : `${sends}${S.tradeVersion >= 2 ? btn('dealsee', t('wa_deal'), { v: id, cls: 'soft wide', icon: 'contrat' }) : ''}`}<div class="acts">${btn('signland', `${t('sign')} · ${num(L.fee)}`, { v: id, cls: 'main', icon: 'check', off: S.credits < L.fee })}</div></div>`;
   if (P.fret) return fretCard(S, id, ui, head);
   if (P.mode === 'dir' && landDone(S, id)) return `<div class="box land ${ui.hint === id ? 'hint' : ''}">${head(t('land_done'), `<p class="meta">${goods}</p>`)}${A.missionLine(S, id)}${play ? `<div class="acts">${btn('take', t('play_land'), { v: id, cls: 'soft', icon: 'play' })}</div>` : ''}</div>`;
   const rows = L.lines.map((r) => { const f = P.mode === 'self' ? null : S.flow.b.get(`p_${r}`); const rate = P.mode === 'self' ? S.lands[id].flow?.r[r].made || 0 : f?.rate || 0; const c = f?.causes.find((x) => x.k === 'intrant'); const left = E.awaited(S, r) - S.stock[r]; return `<li><span>${ic(r)}${t(`r_${r}`)}</span><b>${flowOf(rate)}</b><small class="${c ? 'neg' : ''}">${left <= 0.01 ? t('c_done') : c ? t('land_missing', { x: t(`r_${c.res}`).toLowerCase() }) : rate < 0.004 ? t('land_idle') : P.mode === 'self' || f.x > 0.98 ? '' : ''}</small></li>`; }).join('');
@@ -304,7 +305,8 @@ export function sitePanel(S, ui) {
   if (S.land) return { title: landName(S), icon: nationsOpen(S.root) ? flagOf(S.land) : S.land, body: nationPage(S) || dockPage(S, ui) };
   const plan = () => `<ol class="steps">${STAGES.map((s, i) => `<li class="${i < S.stage ? 'done' : i === S.stage ? 'now' : ''}">${i < S.stage ? ic('check') : `<i>${i + 1}</i>`}<span>${t(`s_${s.id}`)}</span></li>`).join('')}</ol>`;
   const order = (k) => { const s = C.landState(S, k); return s === 'pret' ? 0 : s === 'plus_tard' ? 3 : landDone(S, k) && S.partners[k].mode === 'dir' ? 4 : LANDS[k].lines.some((r) => E.stageLeft(S, r) > 0) ? 1 : 2; }; // d'abord ceux qui comptent maintenant
-  const lands = () => `<div class="acts">${btn('world', t('world_t'), { cls: 'soft', icon: 'monde' })}</div><p class="hintt">${t(S.stage < LANDS.inde.from ? 'pays_none' : 'pays_d')}</p>${[...LAND_KEYS].sort((a, b) => order(a) - order(b)).map((k) => landCard(S, k, ui)).join('')}`;
+  const now = new Set(); const dig = (r) => { const l = BUILDINGS[`p_${r}`]?.partner; if (l && !now.has(l)) { now.add(l); Object.keys(BUILDINGS[`p_${r}`].in).forEach(dig); } }; Object.keys(E.stageOf(S)?.need || {}).forEach(dig); // les pays de l'étape, fournisseurs de fournisseurs compris
+  const lands = () => { const all = [...LAND_KEYS].sort((a, b) => order(a) - order(b)); const few = all.filter((x) => now.has(x) || ui.hint === x || (S.partners[x] && !S.partners[x].fret && !landDone(S, x))); const open = ui.allLands || !few.length; return `<p class="hintt">${t(S.stage < LANDS.inde.from ? 'pays_none' : 'pays_d')}</p>${open || !few.length ? '' : `<h3>${t('pa_now')}</h3>`}${(open ? all : few).map((x) => landCard(S, x, ui)).join('')}<div class="acts">${few.length && few.length < all.length ? btn('alllands', t(open ? 'pa_less' : 'pa_all'), { cls: 'soft' }) : ''}${btn('world', t('carte_t'), { cls: 'soft', icon: 'monde' })}</div>`; };
   const k = siteKey(S, ui.site); const body = !isOpen(S, k) ? `<h3>${t(`pg_${k}`)}</h3>${lockPage(S, k)}` : { etape: () => stagePage(S, ui), projets: () => A.projectsPage(S), iter: () => iterPage(S, ui), grands: () => grandsPage(S), starts: () => startsPage(S, ui.thumb), pays: lands, plan }[k]();
   return { title: t('site'), icon: 'site', tabs: pagesIn(S, 'site').map((x) => ['spage', x, t(`pg_${x}`), NAV[x].icon]), tab: k, body };
 }
