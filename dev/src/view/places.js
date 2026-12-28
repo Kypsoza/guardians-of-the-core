@@ -3,9 +3,9 @@
 import * as THREE from 'three';
 import { hourOf } from '../core/power.js';
 
-const BUILD = { centre: () => import('./places/centre.js'), orbite: () => import('./places/orbit.js'), lune: () => import('./places/moon.js'), mars: () => import('./places/mars.js'), ocean: () => import('./places/ocean.js'), abysses: () => import('./places/depths.js'), desert: () => import('./places/desert.js'), fusion: () => import('./places/fusion.js'), pays: () => import('./places/abroad.js') };
+const BUILD = { iter: () => import('./places/iter.js'), centre: () => import('./places/centre.js'), orbite: () => import('./places/orbit.js'), lune: () => import('./places/moon.js'), mars: () => import('./places/mars.js'), ocean: () => import('./places/ocean.js'), abysses: () => import('./places/depths.js'), desert: () => import('./places/desert.js'), fusion: () => import('./places/fusion.js'), pays: () => import('./places/abroad.js') };
 const SPACE = new Set(['orbite', 'fusion']); const V = () => new THREE.Vector3(); const clamp = (x, a, b) => Math.min(b, Math.max(a, x)); const smooth = (t) => t * t * (3 - 2 * t);
-const FADE = { centre: '#dbeefc', orbite: '#070d20', lune: '#0b1020', mars: '#f0b58c', ocean: '#cdeaf6', abysses: '#0a3247', desert: '#f6e2b4', fusion: '#070d20', pays: '#dbeefc' };
+const FADE = { iter: '#dbeefc', centre: '#dbeefc', orbite: '#070d20', lune: '#0b1020', mars: '#f0b58c', ocean: '#cdeaf6', abysses: '#0a3247', desert: '#f6e2b4', fusion: '#070d20', pays: '#dbeefc' };
 
 /** `o` : { gl, host, state(), low(), calm(), ratio(), onTap(spot|null), onChange(), onEnd(id), prefs } */
 const UPRIGHT = new THREE.Quaternion();

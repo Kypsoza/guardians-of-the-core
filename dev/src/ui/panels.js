@@ -34,6 +34,7 @@ import { mayorsOn } from '../core/mayors.js';
 import { byThePort } from '../core/maps.js';
 import { grandsPage } from './grand.js';
 import { grandsOpen, workOf, WORKS, WORK_KEYS } from '../core/grand.js';
+import { placeOpen } from '../core/places.js';
 import { horizonSeg, nowBox, tips, nextBox, cityBox, matFacts, etaText } from './horizon.js';
 import { matInfo } from '../core/horizon.js';
 import { nationCard, nationPage, startsPage, gridLines, nameOf, flagOf } from './nations.js';
@@ -308,7 +309,7 @@ function stagePage(S, ui) {
   if (S.stage >= STAGES.length) return A.projectsPage(S); const st = E.stageOf(S); const p = prereqs(S, st);
   const cond = p.cond.map((c) => `<li class="${c.ok ? 'ok' : 'no'}">${ic(c.k)}<span>${c.k === 's' ? t('jobs_s') : t(c.ok ? `st_${c.k}_ok` : `st_${c.k}`)}</span>${c.need ? `<b>${t('pr_have', { a: num(c.have), b: num(c.need) })}</b>` : ''}${ic(c.ok ? 'check' : 'close')}</li>`).join('');
   const seg = horizonSeg(ui); if (ui.horizon === 'next') return `${seg}<div class="stage">${nextBox(S)}</div>`; if (ui.horizon === 'city') return `${seg}<div class="stage">${cityBox(S)}</div>`;
-  return `${seg}<div class="stage"><small>${t('stage_n', { n: S.stage + 1 })}</small><h2>${t(`s_${st.id}`)}</h2><div class="hold">${bar(p.part)}<b>${num(Math.floor(p.part * 100))} %</b></div>${far(S)}${nowBox(S)}${Gap.wayBox(S)}<h3>${t('pr_mats')}</h3><ul class="need">${p.mats.map((m) => matRow(S, m.r, m.q, m.got, matInfo(S, m.r, m.q))).join('')}</ul>${p.mats.every((m) => m.ok) ? '' : `<p class="hintt">${t('pr_key')}</p>`}${cond ? `<h3>${t('pr_cond')}</h3><ul class="conds card2">${cond}</ul>` : ''}${reqLists(S, p)}${tips(S)}<p class="fore">${t('reward', { a: num(st.credits), b: st.pr })}</p>${sw('feed', S.feedSite, t('feed'), t('feed_d'))}<p class="fun"><b>${t('fact')}</b>${t(`sf_${st.id}`)}</p></div>`;
+  return `${seg}<div class="stage"><small>${t('stage_n', { n: S.stage + 1 })}</small><h2>${t(`s_${st.id}`)}</h2><div class="hold">${bar(p.part)}<b>${num(Math.floor(p.part * 100))} %</b></div>${placeOpen(S, 'iter') ? btn('goplace', t('it_go'), { v: 'iter', cls: 'soft small', icon: 'eye' }) : ''}${far(S)}${nowBox(S)}${Gap.wayBox(S)}<h3>${t('pr_mats')}</h3><ul class="need">${p.mats.map((m) => matRow(S, m.r, m.q, m.got, matInfo(S, m.r, m.q))).join('')}</ul>${p.mats.every((m) => m.ok) ? '' : `<p class="hintt">${t('pr_key')}</p>`}${cond ? `<h3>${t('pr_cond')}</h3><ul class="conds card2">${cond}</ul>` : ''}${reqLists(S, p)}${tips(S)}<p class="fore">${t('reward', { a: num(st.credits), b: st.pr })}</p>${sw('feed', S.feedSite, t('feed'), t('feed_d'))}<p class="fun"><b>${t('fact')}</b>${t(`sf_${st.id}`)}</p></div>`;
 }
 const landDone = (S, id) => LANDS[id].lines.every((r) => E.awaited(S, r) - S.stock[r] <= 0.01);
 /** Carte d'un pays partenaire : ce qu'il fabrique, ce qu'il reçoit, qui le dirige. */
