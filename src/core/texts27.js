@@ -1,6 +1,6 @@
 // Textes de la 0.9.1 : passage des parties en cours aux règles de la 0.9.
 export const MORE27 = {
-  n18: ['Ta partie passe à la 0.9', 'Your game moves to 0.9'], n18_d: ['Tout ce qui est nouveau s’applique dès maintenant. Ta ville n’a pas bougé. Une copie d’avant est gardée dans les Paramètres, page Sauvegarde.', 'Everything new applies right now. Your city has not moved. A copy from before is kept in Settings, Save page.'],
+  n18: ['Ta partie passe à la 0.9', 'Your game moves to 0.9'], n18_d: ['Tout ce qui est nouveau s’applique dès maintenant. Ta ville n’a pas bougé. Une copie d’avant est gardée dans [[sauvegarde]].', 'Everything new applies right now. Your city has not moved. A copy from before is kept in [[sauvegarde]].'],
   n18_map: ['Toute la région est à toi : plus de zone à acheter. Autour de ta ville, il y a maintenant des plateaux et des crêtes.', 'The whole region is yours: no more areas to buy. Around your city there are now plateaus and ridges.'],
   n18_zones: ['Tes {n} zones achetées sont remboursées : {c} crédits', 'Your {n} purchased areas are refunded: {c} credits'], n18_zone1: ['Ta zone achetée est remboursée : {c} crédits', 'Your purchased area is refunded: {c} credits'],
   n18_lands: ['Les échanges passent par de vraies lignes de fret. Une ligne est déjà ouverte vers : {x}', 'Trade now travels on real freight lines. A line is already open to: {x}'],

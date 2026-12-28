@@ -6,6 +6,7 @@ import { growthBlock, jobless, kindOpen, helpFor, justShort } from '../core/town
 import * as E from '../core/economy.js';
 import { lacking, wayTo } from '../core/remap.js';
 import { t, num } from '../core/i18n.js';
+import { shelf } from '../core/nav.js';
 
 export const LISTS = WANTS.map((l, i) => (i ? l : [...l, 'commerce']));
 /** Le besoin `n` est-il couvert pour accueillir un habitant de plus ? */
@@ -13,18 +14,16 @@ export const ready = (S, n) => { const F = S.flow; const c = F.care[n]; if (c) r
 const low = (k) => t(k).toLowerCase(); const list = (l) => l.map((n) => low(`n_${n}`)).join(', ');
 const pace = (n) => `${num(Math.max(1, Math.round(n)))} ${t('permin')}`;
 
-/** Où trouver un bâtiment dans le menu Construire. */
-export const shelf = (type) => { const d = BUILDINGS[type]; return d.out ? { product: Object.keys(d.out)[0] } : { cat: ['energie', 'services', 'transport', 'expos', 'objets'].includes(d.cat) ? d.cat : d.monument ? 'monuments' : 'ville' }; };
 /** Conseil écrit, à partir du remède calculé par le jeu. */
 export function hint(S, f) {
   if (!f) return ''; if (f.text) return t(f.text); if (f.roads) return t('h_roads'); if (f.quarter || f.build === 'residence') return t('h_quarter');
-  if (f.build) { const s = shelf(f.build); const x = t(f.build); if (f.build !== 'parc' && S.buildings.some((b) => b.type === f.build)) return t('h_more', { x, p: t(s.product ? `r_${s.product}` : `cat_${s.cat}`) }); return s.product ? t('h_product', { x, p: t(`r_${s.product}`) }) : t('h_build', { x, p: t(`cat_${s.cat}`) }); }
+  if (f.build) { const s = shelf(f.build); const x = t(f.build); if (f.build !== 'parc' && S.buildings.some((b) => b.type === f.build)) return t('h_more', { x, p: t(s.product ? `r_${s.product}` : `cx_${s.cat}`) }); return s.product ? t('h_product', { x, p: t(`r_${s.product}`) }) : t('h_build', { x, p: t(`cx_${s.cat}`) }); }
   if (f.zone) return t('h_zone', { x: t(`z_${f.zone}`) }); if (f.idle) return t('h_idle', { x: t(S.buildings.find((b) => b.id === f.idle)?.type || 'x_open') });
   if (f.open === 'pays') return t('h_pays', { x: t(f.land) }); return t(`h_${f.open}`);
 }
 
 /** Pourquoi une ressource n'arrive pas en quantité suffisante. */
-function whyRes(S, r) {
+export function whyRes(S, r) {
   const F = S.flow; const own = S.buildings.filter((b) => E.def(b).out?.[r]); if (RES[r].part) return '';
   const f = F.r[r]; const head = f.demand > f.made + 0.5 && f.demand < 5000 ? `${t('y_flow', { a: f.made < 0.5 ? num(0) : pace(f.made), b: pace(f.demand) })} ` : ''; if (!own.length) return head + t('y_none');
   const run = own.filter((b) => E.running(b)); if (!run.length) return head + t('y_stop', { x: t(own[0].type) });
