@@ -478,4 +478,4 @@ button:focus-visible, a:focus-visible, input:focus-visible, [tabindex]:focus-vis
 
 /* 0.10.4 : nouveautés et reprise */
 .novel .nst { display: inline-flex; align-items: center; gap: 5px; font-style: normal; font-size: 12.5px; font-weight: 800; color: var(--teal); } .novel .nst .ic { width: 15px !important; height: 15px !important; } .novel .nst.verifier { color: #a8480c; } .novel .nst.attente { color: var(--mute); } .novel .nvi .ic { flex: none; } .fold .novel { margin: 0; } .fold .novel li { padding: 8px 0; background: none; } .plain { padding-left: 18px; list-style: disc; } .plain li { margin: 3px 0; } #mbox .where { text-align: left; } #mbox .novel .btn { flex: none; }
-.rows li[data-a] { min-height: 46px; } .btn.small { min-height: 44px; }
+.rows li[data-a] { min-height: 46px; } .btn.small, .rows.soon .btn { min-height: 44px; } .pin.gpin { min-height: 44px; }

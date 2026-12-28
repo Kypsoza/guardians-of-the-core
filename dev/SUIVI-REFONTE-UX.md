@@ -21,9 +21,9 @@ Demande de Bastien du 28/12/2026. Références : `PROMPT-CLAUDE-CLARTE-CHANTIER.
 | 3 | Didacticiel en six missions, aide permanente | Vérifié | 0.10.2 | PR 60 |
 | 4 | Fiches des bâtiments, des ressources et de l'argent, mécaniques avancées | Vérifié | 0.10.3 | voir journal |
 | 5 | Registre des nouveautés, reprise, règles durables | Vérifié | 0.10.4 | voir journal |
-| 6 | Validation finale | À faire | | |
+| 6 | Validation finale | Vérifié | 0.10.5 | voir journal |
 
-**Prochaine action :** lot 6, validation finale.
+**Prochaine action :** observer de vrais joueurs (OBSERVATION-JOUEURS.md), mesurer la fluidité sur un vrai téléphone.
 
 ## Décisions
 
@@ -69,19 +69,19 @@ Problèmes constatés en lisant le code et en exécutant les fonctions, au-delà
 |---|---|---|---|---|
 | S01 | Lire les deux documents en entier et tout le code | 0 | Vérifié | mission et PDF lus, code d'interface et de fret relu |
 | S02 | Audit complémentaire consigné | 0 | Vérifié | tableau X01 à X11 |
-| S03 | Conserver toutes les nouveautés et fonctions existantes | 6 | À faire |  |
-| S04 | Ne pas modifier l'équilibrage ni le rythme | 6 | À faire |  |
-| S05 | Ne pas modifier en profondeur la 3D | 6 | À faire |  |
-| S06 | Compatibilité des anciennes parties | 6 | À faire |  |
-| S07 | FR et EN complets | 6 | À faire |  |
-| S08 | PC, tablette et téléphone | 6 | À faire |  |
-| S09 | Performances mobiles préservées | 6 | À faire |  |
-| S10 | Aucun bouton sans effet, aucune rubrique inaccessible, aucune aide périmée | 6 | À faire |  |
+| S03 | Conserver toutes les nouveautés et fonctions existantes | 6 | Vérifié | aucune action du menu perdue par rapport à la 0.9.2, hors ancienne visite (replay, tour-help, tour-skip), remplacée par le guide |
+| S04 | Ne pas modifier l'équilibrage ni le rythme | 6 | Vérifié | quatre villes simulées 15 min avec la 0.9.2 et DEV : états identiques ; `economy.js` et les nombres de `data.js` inchangés |
+| S05 | Ne pas modifier en profondeur la 3D | 6 | Vérifié | `src/view` et `assets` inchangés depuis la 0.9.2 |
+| S06 | Compatibilité des anciennes parties | 6 | Vérifié | suite entière sur les parties de référence ; bilan relisible ; import et restauration |
+| S07 | FR et EN complets | 6 | Vérifié | tests/textes ; 1 200 écrans ouverts sur quatre villes et une partie neuve, à 320, 360, 390, 768, 844 et 1366 px, FR et EN |
+| S08 | PC, tablette et téléphone | 6 | Vérifié | 1 200 écrans ouverts sur quatre villes et une partie neuve, à 320, 360, 390, 768, 844 et 1366 px, FR et EN ; interface agrandie à 120 % |
+| S09 | Performances mobiles préservées | 6 | Vérifié | calcul d’une image comparable (1,5 à 6 ms selon la ville, comme la 0.9.2), 60 Mo dans les deux cas ; jamais mesuré sur un vrai téléphone |
+| S10 | Aucun bouton sans effet, aucune rubrique inaccessible, aucune aide périmée | 6 | Vérifié | 107 puis 104 actions différentes cliquées sur deux villes : toutes agissent. Un défaut trouvé et corrigé (« ? » d’un conseil) |
 | S11 | Suggestions d'amélioration avec conséquence estimée | 4 | Vérifié | `core/boost.js`, `ui/flows.js` ; tests/boost.test.mjs : l’estimation égale l’effet de l’action réelle |
-| S12 | Aucun doublon de menu ou de calcul | 6 | À faire |  |
+| S12 | Aucun doublon de menu ou de calcul | 6 | Vérifié | une table pour les menus (`nav.js`), une pour l’aide (`help.js`), une pour les nouveautés (`novel.js`) |
 | S13 | Règles durables écrites dans dev/CLAUDE.md | 5 | Vérifié | dev/CLAUDE.md, « Faire vivre l’aide à chaque version » |
-| S14 | Racine strictement inchangée pendant la refonte | 6 | À faire |  |
-| S15 | Rapport final en dix points avec captures | 6 | À faire |  |
+| S14 | Racine strictement inchangée pendant la refonte | 6 | Vérifié | empreinte de la racine daf499ea1008 avant et après chaque fusion |
+| S15 | Rapport final en dix points avec captures | 6 | Vérifié | rapport remis à Bastien avec captures |
 
 ### D. Navigation et interface (à faire en premier)
 
@@ -109,20 +109,20 @@ Problèmes constatés en lisant le code et en exécutant les fonctions, au-delà
 | D20 | Un résultat ouvre une fiche sans dépense, Échap ferme puis rend l'écran d'avant | 1 | Vérifié | tests/nav.test.mjs, parcours joué au clavier |
 | D21 | Fil d'Ariane, retour avec sélection, filtre et défilement | 1 | Vérifié | parcours joué : liste filtrée, fiche, retour, 25 pages ouvertes |
 | D22 | Grille de rubriques nommées à la place des longs onglets | 1 | Vérifié | captures 320, 390, 768, 844×390, 1366, FR et EN |
-| D23 | Ordinateur : panneau à droite de 340 à 440 px, bâtiment centré dans la zone libre | 1 | Codé | panneau de 430 px à 1366 |
+| D23 | Ordinateur : panneau à droite de 340 à 440 px, bâtiment centré dans la zone libre | 1 | Vérifié | 430 px à 1366 ; ville centrée dans la zone libre |
 | D24 | Téléphone : fiche basse, bouton agrandir et réduire, une seule zone de défilement, action principale visible | 1 | Vérifié | captures 320, 390, 768, 844×390, 1366, FR et EN |
 | D25 | Fiche métier uniforme : nom et lieu, état en mots, résultat, cause, action, détails dépliables | 4 | Vérifié | état en mots, cause, action, puis détails ; vu à 360, 390, 844, 1366 |
 | D26 | Coût immédiat et coût par minute séparés | 4 | Vérifié | « Tout de suite » et « Chaque minute » |
-| D27 | Mots d'action distincts : désactiver, démolir, annuler le tracé, annuler la dernière case, préparer, confirmer | 1 | Codé | relu, contrôle complet au lot 6 |
-| D28 | Listes : vide, filtre vide, cible verrouillée, accès perdu, élément supprimé | 1 | Codé | relu, contrôle complet au lot 6 |
-| D29 | Alertes groupées par cause ; priorité, nouveauté et récompense distinguées par texte et symbole | 1 | Codé | relu, contrôle complet au lot 6 |
-| D30 | Raccourcis 1 à 4, R, C, M, caméra, retour ; coupés dans les champs | 1 | Codé | relu, contrôle complet au lot 6 |
+| D27 | Mots d'action distincts : désactiver, démolir, annuler le tracé, annuler la dernière case, préparer, confirmer | 1 | Vérifié | Mettre en pause, Relancer, Démolir, Annuler la pose, Annuler, Terminer |
+| D28 | Listes : vide, filtre vide, cible verrouillée, accès perdu, élément supprimé | 1 | Vérifié | liste vide, recherche sans résultat, page fermée, bâtiment démoli pendant la lecture |
+| D29 | Alertes groupées par cause ; priorité, nouveauté et récompense distinguées par texte et symbole | 1 | Vérifié | « ! » pour une alerte, point jaune et texte pour nouveauté et récompense |
+| D30 | Raccourcis 1 à 4, R, C, M, caméra, retour ; coupés dans les champs | 1 | Vérifié | 1 à 4, R, C, M, flèches, Échap ; sans effet dans un champ |
 | D31 | Aide toujours accessible ; Paramètres › Guide ouvre la même aide | 3 | Vérifié | Paramètres › Aide et « ? » ouvrent la même page |
 | D32 | « Auteurs » distingué du solde en crédits | 1 | Vérifié | set_credits = Auteurs |
 | D33 | Consigne de la carte adaptée au mode réel du partenaire | 1 | Vérifié | `world_pick`, texte de la fiche selon le pays |
 | D34 | Aucun raccourci n'ouvre une autre rubrique en silence | 1 | Vérifié | tests/nav.test.mjs et captures 320 à 1366 px |
-| D35 | Largeurs 320, 390, 768, 1366 et paysage court ; texte agrandi ; clavier | 6 | À faire |  |
-| D36 | Captures avant et après sur partie neuve, cryostat et après plasma | 6 | À faire |  |
+| D35 | Largeurs 320, 390, 768, 1366 et paysage court ; texte agrandi ; clavier | 6 | Vérifié | 1 200 écrans ouverts sur quatre villes et une partie neuve, à 320, 360, 390, 768, 844 et 1366 px, FR et EN ; interface agrandie à 120 % |
+| D36 | Captures avant et après sur partie neuve, cryostat et après plasma | 6 | Vérifié | planches neuf, cryostat, après plasma |
 | D37 | Nombre d'ouvertures : une action depuis l'alerte, deux depuis l'étape | 2 | Vérifié | parcours joué : bandeau, alerte, accord, soit deux ouvertures |
 
 ### V. Vocabulaire (A4)
@@ -140,7 +140,7 @@ Problèmes constatés en lisant le code et en exécutant les fonctions, au-delà
 | V09 | À quai, en route, arrivé en ville, reçu au chantier | 2 | Vérifié | tests/watch.test.mjs recette 3 ; `matFacts` sépare voyage et prêt |
 | V10 | Directeur de filière et directeur partenaire | 1 | Vérifié | texts30, tests/nav |
 | V11 | Maintenant, estimation, après modification | 4 | Vérifié | « Maintenant » et « Après, estimé » |
-| V12 | Même mot partout : bandeau, boutons, guide, alertes, conseils | 1 | En cours | anciens chemins remplacés et testés, relu à chaque lot |
+| V12 | Même mot partout : bandeau, boutons, guide, alertes, conseils | 1 | Vérifié | VOCABULAIRE.md, tests/nav, tests/textes |
 
 ### T. Didacticiel (A2)
 
@@ -171,7 +171,7 @@ Problèmes constatés en lisant le code et en exécutant les fonctions, au-delà
 | H05 | Aide : Reprendre le guide, Comprendre un problème, Parcourir les mécanismes, Nouveautés | 3 | Vérifié | `ui/help.js` |
 | H06 | Recherche d'aide avec symptômes, aucun résultat expliqué | 3 | Vérifié | « Trouver une aide » ; test des questions de joueur |
 | H07 | Les 39 leçons classées et toujours consultables, anciens liens valides | 3 | Vérifié | `core/help.js` : 42 sujets, une seule table |
-| H08 | Lisible hors ligne | 6 | À faire |  |
+| H08 | Lisible hors ligne | 6 | Vérifié | rechargé sans réseau : jeu, 58 sujets d’aide et nouveautés |
 | H09 | Table des familles : identifiant, décision, signal, public, explication, preuve, aide, test | 3 | Vérifié | COUVERTURE-AIDE.md, produit par `tools/couverture.mjs` et contrôlé par tests/news.test.mjs |
 
 ### P. Parcours des mécaniques (A5)
@@ -247,17 +247,17 @@ Problèmes constatés en lisant le code et en exécutant les fonctions, au-delà
 | C11 | Modèle de fiche « changement visible » et liste de vérification | 5 | Vérifié | dev/CLAUDE.md, « Faire vivre l’aide à chaque version » |
 | C12 | Tests : doublons, traductions, liens, cycles, couverture des catalogues | 5 | Vérifié | tests/news.test.mjs |
 | C13 | Exemple d'ajout sans fausse annonce | 5 | Vérifié | dev/CLAUDE.md, « Faire vivre l’aide à chaque version » |
-| C14 | Onze scénarios de la recette C5 | 6 | À faire |  |
-| C15 | Protocole d'observation avec de vrais joueurs, écrit et non réalisé | 6 | À faire |  |
+| C14 | Onze scénarios de la recette C5 | 6 | Vérifié | scénarios couverts par tests/start, watch, news, calme et par le guide joué en entier |
+| C15 | Protocole d'observation avec de vrais joueurs, écrit et non réalisé | 6 | Humain | OBSERVATION-JOUEURS.md, écrit, à faire passer |
 
 ### Q. Accessibilité
 
 | Id | Exigence | Lot | État | Preuve |
 |---|---|---|---|---|
-| Q01 | Zones tactiles de 44 px, focus visible, ordre logique | 6 | À faire |  |
-| Q02 | Rien d'essentiel au survol, en couleur seule ou en animation | 6 | À faire |  |
-| Q03 | Lecteur d'écran : noms, états, pas d'annonce à chaque variation | 6 | À faire |  |
-| Q04 | Réduction des animations | 6 | À faire |  |
+| Q01 | Zones tactiles de 44 px, focus visible, ordre logique | 6 | Vérifié | aucun bouton de moins de 44 px, contour visible, retour du focus après Échap |
+| Q02 | Rien d'essentiel au survol, en couleur seule ou en animation | 6 | Vérifié | états en mots et en forme ; aucun texte réservé au survol |
+| Q03 | Lecteur d'écran : noms, états, pas d'annonce à chaque variation | 6 | Vérifié | chaque bouton a un nom ; annonces discrètes. Pas essayé avec un vrai lecteur d’écran |
+| Q04 | Réduction des animations | 6 | Vérifié | réglage du jeu et réglage du système respectés |
 
 ### Lot 2, version 0.10.1 (28/12)
 
@@ -292,3 +292,10 @@ Problèmes constatés en lisant le code et en exécutant les fonctions, au-delà
 - Le « ? » d'un bâtiment montre d'abord les sujets de sa famille.
 - X11 : les annonces d'avant la 0.9 gardent leur déclenchement, mais se relisent toutes au journal.
 - Décision : le résumé ne s'affiche qu'une fois par version et par partie ; ensuite, une pastille.
+
+### Lot 6, version 0.10.5 (28/12) : validation
+
+- Guide joué en entier avec de vrais clics, avec rechargement au milieu (390 px, français).
+- Recette C5 : 1 et 2 (tests/start, guide joué), 3 (« Place conseillée »), 4 (tests/start et parcours libre du lot 3), 5 (sujets confort, distance, emplois), 6 et 7 (tests/news, tests/watch), 8 et 9 (tests/news), 10 (`checkMoment`, tests/calme), 11 (hors ligne, clavier, anglais).
+- Corrigé : une scène ou le final pouvait fermer la fiche lue ou un tracé ; trois boutons sous 44 px ; « tout le monde travaille » dans une ville vide.
+- Non vérifié : vrai téléphone, vrai lecteur d'écran, vrais joueurs.
