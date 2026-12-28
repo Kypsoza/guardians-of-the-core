@@ -23,6 +23,8 @@ import * as Pol from './politics.js';
 import { fire, pickWall as pickWallOf, FILL, repairCost, repairNeed, repairTime, note } from './shots.js';
 import { newDecom, sendConvoy, siteFree, parkLeft, STEP_COST, PARK_COST, cleanSoil, robotsOn } from './decom.js';
 import * as G from './gaps.js';
+import { ten, ROOT_ONLY } from './ten.js';
+import * as R from './roads.js';
 import { prepDone, startPrep as getReady, drill, train as teach, paceFor } from './crews.js';
 
 const err = (error, data) => ({ error, ...data });
@@ -30,13 +32,14 @@ const zero = () => Object.fromEntries(RES_KEYS.map((r) => [r, 0]));
 const uid = () => (globalThis.crypto?.randomUUID?.() || `g${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`);
 
 /** Une campagne commence sur un terrain vague : une route, de l'argent, ni matière ni chantier. `village` ajoute une petite ville, pour les pays, les essais et le bac à sable. */
-export function newGame({ village = false, mode = 'normal', map = 'provence', boon = '', seed = seedFor(map), slot = 'campagne', id = uid() } = {}) {
+export function newGame({ village = false, mode = 'normal', map = 'provence', boon = '', seed = seedFor(map), slot = 'campagne', id = uid(), open = false } = {}) {
   const S = {
     v: 2, yard: 1, types: 1, regions: 1, smoke: 1, life: 1, gaps: 1, seven: 1, id, slot, seed, mode, time: 0, credits: MODES[mode].start + (village ? 0 : EMPTY.credits), pr: 0, advance: 0, redress: 0, stage: 0, site: {}, feedSite: true,
     stock: { ...zero(), pierre: village ? 20 : 0, bois: village ? 10 : 0, repas: village ? 40 : 0 }, reserve: Object.fromEntries(RES_KEYS.map((r) => [r, RES[r].reserve])), autosell: {},
     buildings: [], nextId: 1, roads: startRoads(village), sat: { repas: 1, commerce: 1, eau: 1, courant: 1, mobilier: 1, dechets: 1, entretien: 1, vetements: 1, electronique: 1, sante: 1, savoirs: 1 }, relief: 0, gv: 2, occ: 1, hunger: 0, restore: 0, promo: 0,
     techs: [], seenTech: [], orders: [], ordersDone: 0, orderSeq: 0, priority: 'equilibre', speed: 1, goal: 0, flags: {}, made: {}, hist: [], wide: N, zones: [], partners: {}, lands: {}, prog: {}, chal: {}, held: 0, event: null, done: [], sites: {}, ways: {}, project: null, hold: 0, crew: {}, tax: newTax(), lots: [], each: true, grid: newGrid(), order: [...GROUPS], charge: 0, autobuy: {}, ships: [], merchant: null, mis: {}, rails: [], trams: [],
   };
+  ten(S, { terrain: open ? 2 : 1, trade: open ? 2 : 1 });
   if (BOONS[boon]) { S.boon = boon; S.credits += BOONS[boon].cash || 0; }
   if (!village) { S.flags.vide = true; S.prep = 0; refreshOrders(S); S.flow = compute(S); return S; }
   const put = (type, c, r) => { const b = make(S, type, c, r); S.buildings.push(b); return b; };
@@ -53,7 +56,7 @@ export const scaleOf = (type, size = 0) => BUILDINGS[type].sizes?.[size || sizeO
 export const priceOf = (type, size = 0) => { const d = BUILDINGS[type]; const k = scaleOf(type, size); return k === 1 ? { cost: d.cost, mats: d.mats } : { cost: Math.round((d.cost * k) / 5) * 5, mats: Object.fromEntries(Object.entries(d.mats || {}).map(([r, q]) => [r, Math.max(1, Math.round(q * k))])) }; };
 export function make(S, type, c, r, turn = null, size = 0) { const b = { id: S.nextId++, type, c, r, lvl: 1 }; const [w, h] = areaOf(S, type, 0, turn, size); if (w !== SIZE || h !== SIZE) b.w = w; if (h !== w) b.h = h; const k = scaleOf(type, size); if (k !== 1) b.k = k; if (BUILDINGS[type].plots) b.plots = []; if (type === 'scierie') b.trees = 0; if (BUILDINGS[type].homes) b.act = 1; return b; }
 /** Met à jour l'accès de chaque bâtiment : sans route reliée au chantier, il attend. */
-export function relink(S) { const net = network(S.roads); for (const b of S.buildings) if (linked(net, b.c, b.r, wideOf(b), tallOf(b))) delete b.far; else b.far = true; settleNear(S); settleWood(S); T.trimTrams(S); T.settleLines(S); }
+export function relink(S) { const net = network(S.roads); R.cleanKinds(S); for (const b of S.buildings) if (linked(R.heavy(b) ? R.freightNet(S) : net, b.c, b.r, wideOf(b), tallOf(b))) delete b.far; else b.far = true; settleNear(S); settleWood(S); T.trimTrams(S); T.settleLines(S); }
 /** Voisins utiles d'une usine : même chaîne (l'un fournit l'autre), assez près, deux au plus. */
 export function nearBy(S, b) {
   const d = def(b); if (!d.out || d.partner) return []; const mine = Object.keys(d.out); const wants = Object.keys(d.in || {});
@@ -104,7 +107,7 @@ export function build(S, type, c, r, turn = null, size = 0) {
 /** Annule la dernière pose : remboursement intégral, tant qu'aucune autre action ne l'a suivie. */
 export function undo(S) {
   if (S.undo?.line) { const u = S.undo; S.rails = u.rails; S.trams = u.trams; S.credits = Math.max(0, S.credits + u.cash); S.undo = null; relink(S); S.flow = compute(S); return { ok: true }; }
-  const u = S.undo; if (u?.lots) { S.lots = u.lots; if (u.tos) { S.kinds = u.kinds; for (const [id, to] of u.tos) { const b = find(S, id); if (b) { if (to && to !== b.lvl) b.to = to; else delete b.to; } } } if (u.roads) { S.roads = u.roads; relink(S); S.flow = compute(S); } S.undo = null; return { ok: true }; } if (u?.roads) { S.roads = u.roads; S.undo = null; relink(S); S.flow = compute(S); return { ok: true }; }
+  const u = S.undo; if (u?.lots) { S.lots = u.lots; if (u.tos) { S.kinds = u.kinds; for (const [id, to] of u.tos) { const b = find(S, id); if (b) { if (to && to !== b.lvl) b.to = to; else delete b.to; } } } if (u.roads) { S.roads = u.roads; relink(S); S.flow = compute(S); } S.undo = null; return { ok: true }; } if (u?.roads) { S.roads = u.roads; if (u.roadKinds) S.roadKinds = u.roadKinds; S.credits += u.paid || 0; S.undo = null; relink(S); S.flow = compute(S); return { ok: true }; }
   if (u?.plots) { const f = find(S, u.farm); if (f) { f.plots = u.plots; relink(S); S.flow = compute(S); } S.undo = null; return { ok: !!f }; }
   const b = u && find(S, u.id); if (!b || b.lvl > 1) return err('rien');
   const d = priceOf(b.type, BUILDINGS[b.type].sizes ? wideOf(b) : 0); S.credits += d.cost; for (const [r, q] of Object.entries(d.mats || {})) S.stock[r] += q;
@@ -113,7 +116,7 @@ export function undo(S) {
 }
 /** Trace (on) ou efface des cases de route. Un bâtiment privé de route attend, sans rien perdre. */
 export function editRoads(S, cells, on = true, keepUndo = false) {
-  const before = S.roads; const occ = occupancy(S); const set = new Set(before); let n = 0; let why = null;
+  const before = S.roads; const kinds = S.roadKinds; const occ = occupancy(S); const set = new Set(before); let n = 0; let why = null;
   for (const [c, r] of cells) {
     const k = key(c, r);
     if (on) { const e = roadError(S, c, r, occ); if (e) why = e; else if (!set.has(k)) { set.add(k); n += 1; } continue; }
@@ -121,7 +124,13 @@ export function editRoads(S, cells, on = true, keepUndo = false) {
     set.delete(k); n += 1;
   }
   if (!n) return why ? err('place', { why }) : { ok: true, n: 0 };
-  S.roads = [...set]; if (!keepUndo) S.undo = { roads: before }; relink(S); S.flow = compute(S); return { ok: true, n };
+  S.roads = [...set]; if (!keepUndo) S.undo = { roads: before, roadKinds: kinds }; relink(S); S.flow = compute(S); return { ok: true, n };
+}
+/** Donne un type de voie à tout un tracé d'un seul coup : tout passe, ou rien ne change. Les cases libres deviennent des rues de ce type. */
+export function setRoadKind(S, cells, kind) {
+  const p = R.planRoad(S, cells, kind); if (p.error) return p; if (p.blocked) return err('place', { why: p.blocked.why, cells: p.blocked.cells, ids: p.blocked.ids }); if (!p.cells.length && !p.fresh.length) return p.why ? err('place', { why: p.why }) : { ok: true, n: 0, cost: 0 };
+  if (p.poor) return err('credits', { lack: Math.ceil(p.cost - S.credits) }); S.undo = { roads: S.roads, roadKinds: R.kindsOf(S), paid: p.cost }; S.credits -= p.cost; if (p.fresh.length) S.roads = [...S.roads, ...p.fresh]; S.roadKinds = p.kinds; relink(S); S.flow = compute(S);
+  return { ok: true, n: p.cells.length, fresh: p.fresh.length, cost: p.cost };
 }
 /** Trace (on) ou enlève une voie de train ou de tram. `keepUndo` : suite du même geste. */
 export function editLine(S, k, cells, on = true, keepUndo = false) {
@@ -301,7 +310,7 @@ export function takeLand(S, id) { const P = S.partners[id]; if (!P) return err('
 export function leaveLand(S, id) { const P = S.partners[id]; if (!P || P.mode !== 'self') return err('type'); P.keep = { ...(P.keep || {}) }; for (const [r, q] of Object.entries(P.avg || {})) P.keep[r] = Math.max(P.keep[r] || 0, q); P.mode = 'dir'; S.flow = compute(S); return { ok: true }; }
 function makeLand(S, id) {
   const G = newGame({ village: true, mode: S.mode, seed: (S.seed + 1013 * (LAND_KEYS.indexOf(id) + 1)) % 1e9, slot: `pays-${id}`, id: `${S.id}-${id}` });
-  const L = { ...G, land: id }; for (const k of ['credits', 'pr', 'techs', 'seenTech', 'mode', 'stage', 'prog', 'partners', 'lands', 'chal', 'held', 'event', 'done', 'sites', 'ways', 'project', 'hold', 'crew', 'perk', 'joy', 'mayors', 'chiefs', 'boon', 'lines', 'move', 'rails', 'trams', 'laws', 'voices', 'boosts', 'ask', 'play', 'study', 'know', 'scores', 'tax', 'ships', 'merchant', 'flow', 'gv', 'goal', 'site', 'nat', 'starts', 'dc', 'items', 'skill', 'echoes', 'cat', 'wire', 'wave', 'fixed', 'nextNews', 'nextWave', 'course', 'vow', 'plea', 'grudge', 'poll', 'paper', 'folk', 'deals']) delete L[k]; L.orders = []; attach(S, L);
+  const L = { ...G, land: id }; for (const k of ['credits', 'pr', 'techs', 'seenTech', 'mode', 'stage', 'prog', 'partners', 'lands', 'chal', 'held', 'event', 'done', 'sites', 'ways', 'project', 'hold', 'crew', 'perk', 'joy', 'mayors', 'chiefs', 'boon', 'lines', 'move', 'rails', 'trams', 'laws', 'voices', 'boosts', 'ask', 'play', 'study', 'know', 'scores', 'tax', 'ships', 'merchant', 'flow', 'gv', 'goal', 'site', 'nat', 'starts', 'dc', 'items', 'skill', 'echoes', 'cat', 'wire', 'wave', 'fixed', 'nextNews', 'nextWave', 'course', 'vow', 'plea', 'grudge', 'poll', 'paper', 'folk', 'deals', ...ROOT_ONLY]) delete L[k]; L.orders = []; attach(S, L);
   const put = (type, extra = {}) => { const p = suggest(L, type); if (!p) return; const b = Object.assign(make(L, type, p.c, p.r, p.turn ?? null), extra); L.roads = [...L.roads, ...connection(L, p.c, p.r, undefined, wideOf(b), tallOf(b))]; L.buildings.push(b); relink(L); if (farms(b)) b.plots = bestPlots(L, b); };
   for (const type of ['ferme', 'cuisine', 'pompe', 'scierie', 'biomasse', 'biomasse', 'ferme', 'cuisine', 'tri', 'maintenance', 'entrepot']) put(type, { lvl: 2 }); for (let i = 0; i < 4; i += 1) put('residence', { lvl: 2, act: 2 }); put('marche', { lvl: 2 }); for (let i = 0; i < 2; i += 1) put('residence'); L.stay = { o: true };
   for (const [r, q] of Object.entries({ pierre: 80, beton: 60, acier: 30, bois: 60, repas: 60 })) L.stock[r] = q; relink(L); L.lots = lotsOf(L); return L;

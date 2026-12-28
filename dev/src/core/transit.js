@@ -1,6 +1,7 @@
 // Transports : le joueur trace les voies, le reste se gère tout seul. Bus, trams et trains emmènent les habitants ;
 // les trains et les trams portent aussi le fret des usines qu'ils longent. Aucun transport n'est obligatoire.
 import { BUILDINGS, LEVEL, N } from './data.js';
+import { avenueBus } from './roads.js';
 import { wideOf, tallOf, gapOf, around, key, railError, railKinds } from './world.js';
 
 /** `price` : crédits par case. `near` : distance servie, en cases. `fret` : gain des usines servies. */
@@ -40,8 +41,8 @@ export function settleLines(S) {
 export function riders(S, live, boost = 1) {
   const pop = { train: 0, tram: 0, all: 0 }; for (const b of S.buildings) if (BUILDINGS[b.type].homes) { const n = live(S, b); pop.all += n; if (b.ride) pop[b.ride] += n; }
   const cap = (type) => S.buildings.reduce((n, b) => n + (b.type === type && open(b) ? BUILDINGS[type].ride * LEVEL.out(b.lvl) : 0), 0) * boost;
-  const on = (k) => (S.lines || []).some((l) => l.k === k); const train = on('train') ? Math.min(pop.train, cap('gare')) : 0; const tram = on('tram') ? Math.min(pop.tram + pop.train - train, cap('tramway')) : 0; const bus = Math.min(pop.all - train - tram, cap('bus'));
-  const moved = train + tram + bus; return { train, tram, bus, moved, pop: pop.all, cov: pop.all ? moved / pop.all : 0 };
+  const on = (k) => (S.lines || []).some((l) => l.k === k); const train = on('train') ? Math.min(pop.train, cap('gare')) : 0; const tram = on('tram') ? Math.min(pop.tram + pop.train - train, cap('tramway')) : 0; const rest = pop.all - train - tram; const own = Math.min(rest, cap('bus')); const street = Math.min(rest - own, avenueBus(S, live).cap * boost); const bus = own + street; // un habitant déjà transporté n'est jamais recompté
+  const moved = train + tram + bus; return { train, tram, bus, street, moved, pop: pop.all, cov: pop.all ? moved / pop.all : 0 };
 }
 /** Avantages de la ville servie, lus par `perksOf`. */
 export const movePerk = (S) => { const v = S.move || 0; return v > 0.01 ? { joie: GAIN.joie * v, usines: GAIN.usines * v, extraction: GAIN.extraction * v } : {}; };

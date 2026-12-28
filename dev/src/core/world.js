@@ -1,6 +1,7 @@
 // Carte de Cadarache : chantier central, Durance à l'est, gisements variables selon la graine.
 import { N, SITE, SIZE, BUILDINGS, ZONE, OFF, RING, HOME_ZONES, FERTILE } from './data.js';
 import { mapOf } from './maps.js';
+import { openMap } from './ten.js';
 
 export function rng(seed) { let s = (seed >>> 0) || 1; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 export const key = (c, r) => r * N + c;
@@ -12,8 +13,11 @@ const ACROSS = N / ZONE; export const ZONES = ACROSS * ACROSS;
 export const zoneOld = (z) => (Math.floor(z / 4) + 1) * ACROSS + (z % 4) + 1;
 export const zoneAt = (c, r) => (inside(c, r) ? Math.floor(r / ZONE) * ACROSS + Math.floor(c / ZONE) : -1);
 export const zoneBox = (z) => [(z % ACROSS) * ZONE, Math.floor(z / ACROSS) * ZONE];
-export const owns = (S, z) => HOME_ZONES.includes(z) || S.zones.includes(z);
+/** Sur une carte ouverte, toute la région est à aménager : aucune zone à acheter. */
+export const owns = (S, z) => (!S.land && openMap(S)) || HOME_ZONES.includes(z) || S.zones.includes(z);
 export const mine = (S, c, r) => { const z = zoneAt(c, r); return z >= 0 && owns(S, z); };
+/** Chantier d'ITER de cette partie : l'endroit choisi par le joueur, ou celui d'origine. Un pays garde toujours le sien. */
+export const siteOf = (S) => { const p = !S.land && S.sitePlacement; return p ? { c: p.c, r: p.r, size: SITE.size } : SITE; };
 /** Une zone s'achète si elle touche la ville par un côté. */
 export const zoneOpen = (S, z) => { if (z < 0 || z >= ZONES || owns(S, z) || deepSea(S.seed, z)) return false; const x = z % ACROSS; const y = (z - x) / ACROSS; return [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => x + a >= 0 && y + b >= 0 && x + a < ACROSS && y + b < ACROSS && owns(S, (y + b) * ACROSS + x + a)); };
 /** Cases de chaque gisement d'une zone. */
@@ -150,7 +154,8 @@ const anchor = key(SITE.c - 1, SITE.r - 1);
 /** Route du pont : toujours en place, elle relie la ville au monde. Dans un pays, l'anneau de son village aussi. */
 export const fixedRoad = (k, S = null) => { const c = k % N; const r = (k - c) / N; const a = SITE.c - 1; const b = SITE.c + SITE.size; return (r === a && c >= a) || (!!S?.land && c >= a && c <= b && r >= a && r <= b); };
 /** Bande d'une case à gauche, à droite et en bas du chantier. Elle lui appartient depuis la 0.7.6 : l'anneau de route passait là. */
-export const STRIP = (() => { const s = []; const a = SITE.c - 1; const b = SITE.c + SITE.size; for (let r = SITE.r; r <= b; r += 1) s.push(key(a, r), key(b, r)); for (let c = SITE.c; c < b; c += 1) s.push(key(c, b)); return s; })();
+const stripAt = ({ c: c0, r: r0, size }) => { const s = []; const a = c0 - 1; const b = c0 + size; const e = r0 + size; for (let r = r0; r <= e; r += 1) s.push(key(a, r), key(b, r)); for (let c = c0; c < b; c += 1) s.push(key(c, e)); return s; };
+export const STRIP = stripAt(SITE); export const stripOf = (S) => { const s = siteOf(S); return s === SITE ? STRIP : stripAt(s); };
 /** Parties d'avant la 0.7.6 : retire de l'anneau tout ce qui ne sert pas. Aucun bâtiment, aucune parcelle, aucune rue du joueur ne perd son accès. */
 export function clearRing(S) {
   const old = network(S.roads); const strip = new Set(STRIP); const trams = new Set(S.trams || []); const linkedBefore = S.buildings.filter((b) => linked(old, b.c, b.r, wideOf(b), tallOf(b))); const lots = (S.lots || []).filter((k) => beside(k).some((n) => old.has(n))); const own = S.roads.filter((k) => old.has(k) && !strip.has(k));
@@ -183,7 +188,7 @@ export function railKinds(S, cells = S.rails || NONE) {
 
 export const footprint = (c, r, w = SIZE, h = w) => { const out = []; for (let y = 0; y < h; y += 1) for (let x = 0; x < w; x += 1) out.push([c + x, r + y]); return out; };
 /** Terrain réservé à ITER, jusqu'à la route du pont. Le joueur trace ses routes autour. Dans un pays, le terrain garde son ancienne taille. */
-export const inSite = (S, c, r) => { const e = S.land ? 0 : 1; return c >= SITE.c - e && r >= SITE.r && c < SITE.c + SITE.size + e && r < SITE.r + SITE.size + e; };
+export const inSite = (S, c, r) => { const e = S.land ? 0 : 1; const s = siteOf(S); return c >= s.c - e && r >= s.r && c < s.c + s.size + e && r < s.r + s.size + e; };
 
 export function occupancy(S, ignoreId = 0) {
   const o = new Map(); for (const k of S.rails || NONE) o.set(k, RAIL);

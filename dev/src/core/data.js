@@ -11,6 +11,7 @@ export const VERSION = '0.8.8';
 export const N = 72; export const ZONE = 12; export const OFF = 24; // OFF : décalage de l'ancienne carte de 24 cases
 export const RING = 12; // largeur de la couronne ajoutée autour de la carte de 48 cases (0.6.6)
 export const SITE = { c: 33, r: 33, size: 6 }; // chantier central
+export const SITE_ROAD = { c: 32, r: 32 }; // entrée de la région : bout de la route du pont, fixe quel que soit l'emplacement du chantier
 export const HOME_ZONES = [14, 15, 20, 21];
 export const zonePrice = (n) => Math.round((1500 * 1.5 ** Math.min(n, 8) * (1 + 0.25 * Math.max(0, n - 8))) / 50) * 50; // n : zones déjà achetées
 
