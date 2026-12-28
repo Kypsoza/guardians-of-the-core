@@ -21,6 +21,9 @@ import { MORE26 } from './texts26.js';
 import { MORE27 } from './texts27.js';
 import { MORE28 } from './texts28.js';
 import { MORE29 } from './texts29.js';
+import { MORE30 } from './texts30.js';
+import { MORE31 } from './texts31.js';
+import { MORE32 } from './texts32.js'; import { MORE33 } from './texts33.js'; import { MORE34 } from './texts34.js';
 // Textes du jeu : [français, anglais]. {x} est remplacé par une valeur.
 const T = {
   build: ['Construire', 'Build'], manage: ['Gestion', 'Manage'], research: ['Recherche', 'Research'], site: ['Chantier', 'Site'], close: ['Fermer', 'Close'], back: ['Retour', 'Back'], cancel: ['Annuler', 'Cancel'], ok: ['Compris', 'Got it'], show: ['Montrer', 'Show me'], undo: ['Annuler la pose', 'Undo placement'],
@@ -58,7 +61,7 @@ const T = {
   stage_n: ['Étape {n} sur 12', 'Step {n} of 12'], feed: ['Livrer au chantier', 'Deliver to the site'], feed_d: ['Le chantier se sert dans tes stocks.', 'The site draws from your stock.'], delivered: ['{a} sur {b}', '{a} of {b}'], reward: ['Récompense : {a} crédits et {b} points', 'Reward: {a} credits and {b} points'], later: ['Prochaines versions', 'Coming versions'], site_done: ['Le tokamak est terminé et le premier plasma a brillé. Ta ville reste ouverte : zones, niveaux, défis et programmes continuent.', 'The tokamak is finished and the first plasma has shone. Your town stays open: areas, levels, challenges and programmes go on.'],
   // Objectifs, alertes, messages
   goal: ['Objectif', 'Goal'], 
-  a_repas: ['Repas : {n} % des besoins couverts', 'Meals: {n}% of needs covered'], a_commerce: ['Marché : {n} % des habitants servis', 'Market: {n}% of residents served'], a_jobs_o: ['Il manque {n} ouvriers', '{n} workers missing'], a_jobs_t: ['Il manque {n} techniciens', '{n} technicians missing'], a_solde: ['La caisse perd {n} /min : {m} min de réserve', 'Losing {n} /min: {m} min of reserve'], a_veille: ['{n} activité(s) en veille', '{n} building(s) asleep'], a_stock: ['Entrepôts remplis à {n} %', 'Storage {n}% full'], a_none: ['Tout va bien. Bon moment pour agrandir la ville.', 'All is well. A good time to grow the town.'],
+  a_repas: ['Repas : {n} % des besoins couverts', 'Meals: {n}% of needs covered'], a_commerce: ['Commerce : {n} % des habitants servis', 'Shopping: {n}% of residents served'], a_jobs_o: ['Il manque {n} ouvriers', '{n} workers missing'], a_jobs_t: ['Il manque {n} techniciens', '{n} technicians missing'], a_solde: ['La caisse perd {n} /min : {m} min de réserve', 'Losing {n} /min: {m} min of reserve'], a_veille: ['{n} activité(s) en veille', '{n} building(s) asleep'], a_stock: ['Entrepôts remplis à {n} %', 'Storage {n}% full'], a_none: ['Tout va bien. Bon moment pour agrandir la ville.', 'All is well. A good time to grow the town.'],
   x_open: ['Voir', 'View'],
   m_depart: ['Des habitants partent : {x} manque', 'Residents are leaving: {x} is short'],
   m_jalon: ['{x} : étape terminée, +{n} crédits', '{x}: step complete, +{n} credits'], m_commande: ['Commande livrée, +{n} crédits', 'Order delivered, +{n} credits'], m_promotion: ['Des techniciens s’installent', 'Technicians move in'], m_recul: ['Un quartier recule : un besoin manque', 'A district slips back: a need is not met'], m_retour: ['Un quartier retrouve son niveau', 'A district regains its level'], m_veille: ['{x} passe en veille : la caisse est vide', '{x} goes to sleep: the treasury is empty'], m_redressement: ['Redressement terminé, +{n} crédits', 'Recovery complete, +{n} credits'], m_recherche: ['Recherche possible : {x}', 'Research available: {x}'], m_sold: ['Vendu : +{n} crédits', 'Sold: +{n} credits'], m_bought: ['Acheté : −{n} crédits', 'Bought: −{n} credits'],
@@ -166,18 +169,21 @@ const T = {
   ev_end: ['{x} : c’est terminé', '{x}: it is over'], jours: ['Commandes et évènements', 'Orders and events'], 
   news3: ['Le jeu complet est là', 'The full game is here'],
   news3_d: ['Ta ville est conservée, au centre d’une carte quatre fois plus grande. Tu peux maintenant aller jusqu’au tokamak terminé.', 'Your town is kept, at the centre of a map four times larger. You can now go all the way to the finished tokamak.'], n3_zones: ['12 zones à acheter', '12 areas to buy'], n3_lvl: ['10 niveaux', '10 levels'], n3_pays: ['7 pays', '7 countries'],
-  n3_steps: ['12 étapes', '12 steps'], le_zone: ['La ville est à l’étroit ? Ouvre Construire, puis Agrandir la carte.', 'Is the town cramped? Open Build, then Expand the map.'], 
+  n3_steps: ['12 étapes', '12 steps'], le_zone: ['La ville est à l’étroit ? Ouvre [[rues]], puis Agrandir la carte.', 'Is the town cramped? Open [[rues]], then Expand the map.'], 
   perh: ['/h', '/h'], autosell_all: ['Vente automatique', 'Automatic sales'],
   err_load: ['Le jeu n’a pas pu démarrer. Vérifie ta connexion puis recharge la page.', 'The game could not start. Check your connection, then reload.'],
 };
 for (const r of ['paroi', 'conducteur', 'secteur', 'ecran', 'bobine', 'solenoide', 'alim', 'diverteur']) { T[`p_${r}`] = T[`u_${r}`]; T[`d_p_${r}`] = T[`d_u_${r}`] = ['Fabrique une pièce d’ITER pour Cadarache.', 'Makes an ITER part for Cadarache.']; }
-Object.assign(T, MORE, MORE8, MORE9, MORE10, MORE11, MORE12, MORE13, MORE14, MORE15, MORE16, MORE17, MORE18, MORE19, MORE20, MORE21, MORE22, MORE23, MORE24, MORE25, MORE26, MORE27, MORE28, MORE29);
+Object.assign(T, MORE, MORE8, MORE9, MORE10, MORE11, MORE12, MORE13, MORE14, MORE15, MORE16, MORE17, MORE18, MORE19, MORE20, MORE21, MORE22, MORE23, MORE24, MORE25, MORE26, MORE27, MORE28, MORE29, MORE30, MORE31, MORE32, MORE33, MORE34);
 let lang = 0;
 export const setLang = (l) => { lang = l === 'en' ? 1 : 0; if (typeof document !== 'undefined') document.documentElement.lang = l === 'en' ? 'en' : 'fr'; };
 export const getLang = () => (lang ? 'en' : 'fr');
 for (const v of Object.values(T)) if (/ [:?!;%]/.test(v?.[0] || '')) v[0] = v[0].replace(/ (?=[:?!;%])/g, '\u00a0'); // la ponctuation française ne part jamais seule à la ligne
 for (const x of Object.values(T)) if (x[0]) x[0] = x[0].replace(/« /g, '«\u00a0').replace(/ ([»?!:;])/g, '\u00a0$1'); // une ponctuation ne passe jamais seule à la ligne
-export const t = (k, v) => { const s = T[k]?.[lang] ?? k; return v ? s.replace(/\{(\w+)\}/g, (_, x) => v[x] ?? '') : s; };
+/** Un texte ne cite jamais un chemin de menu en toutes lettres : `[[bilan]]` devient « Gérer, Économie, Budget », d'après core/nav.js. */
+let path = (k) => k; export const setPaths = (f) => { path = f; };
+const put = (s) => (s.includes('[[') ? s.replace(/\[\[(\w+)\]\]/g, (_, k) => path(k)) : s);
+export const t = (k, v) => { const s = put(T[k]?.[lang] ?? k); return v ? s.replace(/\{(\w+)\}/g, (_, x) => v[x] ?? '') : s; };
 export const num = (n, d = 0) => { const v = Math.abs(n) < 0.5 / 10 ** d ? 0 : n; return v.toLocaleString(lang ? 'en-GB' : 'fr-FR', { maximumFractionDigits: d }); };
 export const short = (n) => (Math.abs(n) >= 1e7 ? `${num(n / 1e6)} M` : Math.abs(n) >= 1e5 ? `${num(n / 1e3)} k` : num(Math.floor(n)));
 export const signed = (n, d = 0) => { const s = num(Math.abs(n), d); return s === '0' ? '0' : (n > 0 ? '+' : '−') + s; };

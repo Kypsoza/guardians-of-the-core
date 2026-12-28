@@ -9,6 +9,7 @@ import { NAT_STEPS } from '../core/atlas.js';
 import { brakeText, convoyText } from './fret.js';
 import { workName, lotName } from './grand.js';
 import { btn, bar, fmtTime } from './panels.js';
+import { PAGES as NAV, pagesIn } from '../core/nav.js';
 import { picture } from './pics.js';
 import { desk } from './keys.js';
 import { ic } from './icons.js';
@@ -24,10 +25,11 @@ function card(S, id, ui) {
   const open = placeOpen(S, id); const here = (ui.zone || 'cadarache') === id; const call = open ? placeCall(S, id) : ''; const [k, w] = open ? ['', ''] : placeNext(S, id); const fav = ui.spots.fav.includes(id); const sub = !open ? t(k, { x: w ? workName(w) : '' }) : here ? t('lx_here') : call === 'pret' ? t('lx_call') : call === 'cours' ? t('lx_run') : t(landOf(id) ? 'lxd_pays' : `lxd_${id}`);
   return `<div class="lplace${open ? '' : ' off'}${here ? ' here' : ''}${call === 'pret' ? ' call' : ''}"><button type="button" data-a="goplace" data-v="${id}"${open ? '' : ' aria-disabled="true"'}>${open && ui.pics !== false ? shot(S, id) : ''}<i>${ic(placeIcon(id))}</i><span><b>${placeName(id)}</b><small>${sub}</small></span>${open ? '' : ic('cadenas')}</button>${open && id !== 'cadarache' && id !== 'monde' ? `<button type="button" class="round star${fav ? ' on' : ''}" data-a="favplace" data-v="${id}" aria-pressed="${fav}" aria-label="${t(fav ? 'lx_unfav' : 'lx_fav')}">${ic('etoile')}</button>` : ''}</div>`;
 }
-export const TABS = () => [['wtab', 'carte', t('lx_map')], ['wtab', 'lieux', t('lx_t')]];
+/** Pages de Monde. */
+export const TABS = (S) => pagesIn(S, 'world').map((k) => ['wtab', k, t(`pg_${k}`), NAV[k].icon]);
 export function placesPanel(S, ui) {
   const all = [...PLACES, ...ABROAD.map((k) => `pays:${k}`)]; const order = (id) => (id === 'cadarache' ? -2 : ui.spots.fav.includes(id) ? -1 : placeOpen(S, id) ? 0 : 1); const l = all.filter((id) => placeOpen(S, id) || !landOf(id)).sort((a, b) => order(a) - order(b)); const last = ui.spots.last; const back = last && last !== ui.zone && placeOpen(S, last) ? `<button type="button" class="btn soft wide" data-a="goplace" data-v="${last}">${ic(placeIcon(last))}${t('lx_last')} : ${placeName(last)}</button>` : '';
-  return { title: t('lx_t'), icon: 'pin', tabs: TABS(), tab: 'lieux', body: `<p class="hintt">${t('lx_d')}</p>${back}<div class="lplaces">${l.map((id) => card(S, id, ui)).join('')}</div>` };
+  return { title: t('world_t'), icon: 'monde', tabs: TABS(S), tab: 'lieux', body: `<p class="hintt">${t('lx_d')}</p>${back}<div class="lplaces">${l.map((id) => card(S, id, ui)).join('')}</div>` };
 }
 
 // --- La barre du lieu
@@ -39,7 +41,7 @@ function landFacts(S, land) {
 }
 /** État d'un chantier en deux lignes, avec ce qui le retient. */
 function workLines(S, id) {
-  const x = G.workOf(S, id); if (!x) return `<small>${t('sp_wait')}</small>`; if (x.st === 'fini') return `<small class="pos">${ic('check')}${t('sp_done')}</small>`; if (x.st === 'pret') return `<small class="pos">${t('sp_ready')}</small>`; const l = G.lotNow(S, id); return `<small>${t('sp_lot', { x: lotName(l.id) })} · ${t('sp_part', { n: pct(G.workPart(S, id)) })}</small>${bar(G.lotPart(S, id))}`;
+  const x = G.workOf(S, id); if (!x) return `<small>${t('sp_todo')}</small>`; if (x.st === 'fini') return `<small class="pos">${ic('check')}${t('sp_done')}</small>`; if (x.st === 'pret') return `<small class="pos">${t('sp_ready')}</small>`; const l = G.lotNow(S, id); return `<small>${t('sp_lot', { x: lotName(l.id) })} · ${t('sp_part', { n: pct(G.workPart(S, id)) })}</small>${bar(G.lotPart(S, id))}`;
 }
 function facts(S, s) {
   const P = S.programs || {}; const L = P.moon; if (s.trip) { const x = [...(P.trips || []), ...(L?.trips || [])].find((q) => q.id === s.trip && !!q.life === !!s.moon); if (!x) return ''; return `<small>${t('sp_in', { x: T(x.end - S.time) })}</small>${bar((S.time - x.at) / Math.max(1, x.end - x.at))}<p class="meta mats">${x.goods ? goods(x.goods) : `${['vivres', 'eau', 'pieces', 'soins'].filter((k) => x.life?.[k]).map((k) => `<span>${ic({ vivres: 'repas' }[k] || k)}${num(x.life[k])}</span>`).join('')}${Object.entries(x.mods || {}).map(([k, q]) => `<span>${t(`mo_${k}`)} ${num(Math.round(q))}</span>`).join('')}`}</p>`; }

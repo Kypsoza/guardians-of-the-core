@@ -74,10 +74,14 @@ export function shopPanel(S, b) {
 export const crewBox = (S, b) => { const n = b.team ?? 10; const x = S.flow.b.get(b.id)?.x ?? 1; return `<div class="box"><label class="range"><span><b>${t('eq_t')}</b><output>${t('eq_n', { n })}</output></span><input type="range" data-crew="${b.id}" min="0" max="10" step="1" value="${n}" style="--v:${n * 10}%"></label><p class="hintt">${t('eq_d')}</p><span class="fxs"><span class="fx up">${t('eq_joy', { n: one(4 * (n / 10) * x) })}</span></span></div>`; };
 
 // --- Emploi et prochain logement
+const vacant = (S) => {
+  const m = new Map(); for (const b of S.buildings) { const f = S.flow.b.get(b.id); if (!f?.jobs) continue; const k = Object.keys(f.jobs)[0]; const n = k ? f.jobs[k] - (f.staff?.[k] ?? f.jobs[k]) : 0; if (n > 0.5 && f.causes?.some((c) => c.k === 'travail')) m.set(b.type, (m.get(b.type) || 0) + n); }
+  const l = [...m].sort((a, b) => b[1] - a[1]).slice(0, 3); return l.length ? `<p class="hintt">${t('jb_where', { x: l.map(([k, n]) => `${t(k)} ${num(Math.ceil(n))}`).join(', ') })}</p>` : '';
+};
 export function jobsBox(S) {
-  if (S.land || S.flow.pop < 1) return ''; const v = Civ.jobsView(S); const own = v.rows.reduce((a, r) => a + r.own, 0); const over = v.idle - LEAVE.idle - LEAVE.share * own; const wait = MODES[S.mode].wait;
+  if (S.land || S.flow.pop < 1) return ''; const v = Civ.jobsView(S); const own = v.rows.reduce((a, r) => a + r.own, 0); const posts = v.rows.reduce((a, r) => a + r.posts, 0); const miss = v.rows.reduce((a, r) => a + Math.min(r.posts, r.miss), 0); const over = v.idle - LEAVE.idle - LEAVE.share * own; const wait = MODES[S.mode].wait;
   const row = (r, i) => (r.own < 0.5 && r.posts < 1 ? '' : `<li>${ic(r.k)}<span><b>${t(`jobs_${r.k}`)}</b><small>${r.posts ? t('jb_posts', { a: num(r.posts), b: num(Math.min(r.posts, r.posts - r.miss)) }) : t('jb_none')}</small></span><b class="${r.miss ? 'neg' : ''}">${r.miss ? t('jb_miss', { n: num(r.miss) }) : i === undefined ? '' : num(r.own)}</b></li>`);
-  return `<div class="box"><b class="ih">${ic('o')}<span>${t('jb_t')}</span></b><ul class="rows jobl">${v.rows.map(row).join('')}<li><span>${t('jb_free')}</span><b>${num(v.idle)}</b></li></ul><p class="${over > 0 ? 'lack' : 'hintt'}">${S.fled ? t('jb_gone') : over > 0 ? t('jb_risk', { x: fmtTime(Math.max(60, wait - (S.idle || 0))) }) : t('jb_ok')} ${t('jb_up')}</p>${nextHome(S)}</div>`;
+  return `<div class="box"><b class="ih">${ic('o')}<span>${t('jb_t')}</span></b><p>${t('jb_line', { a: num(own), b: num(posts), c: num(posts - miss) })}</p>${vacant(S)}<ul class="rows jobl">${v.rows.map(row).join('')}<li><span>${t('jb_free')}</span><b>${num(v.idle)}</b></li></ul><p class="${over > 0 ? 'lack' : 'hintt'}">${S.fled ? t('jb_gone') : over > 0 ? t('jb_risk', { x: fmtTime(Math.max(60, wait - (S.idle || 0))) }) : t('jb_ok')} ${t('jb_up')}</p>${nextHome(S)}</div>`;
 }
 const nextHome = (S) => { const n = needsOf(S, 0, 10); return S.flow.pop < 5 ? '' : `<p><b>${t('jb_next')}</b><br>${t('jb_next_d', { a: 10, b: num(10 * PEOPLE.work), c: n.a, d: n.b, e: n.c })}</p>`; };
 

@@ -17,10 +17,8 @@ export const MORE10 = {
   grow_place: ['Rien ne se construit : tes quartiers n’ont plus de place au bord d’une route. Trace une nouvelle zone, ou produis des meubles et du béton pour agrandir les maisons.', 'Nothing is being built: your districts have no room left beside a road. Draw a new area, or make furniture and concrete to enlarge homes.'],
   le_quartier: ['Choisis qui va habiter là, puis trace la zone. Aucune route ne se fait seule : une parcelle orange attend la tienne. Si une maison bloque le passage, déplace-la ou démolis-la.', 'Choose who will live there, then draw the area. No road builds itself: an orange plot is waiting for yours. If a home blocks the way, move it or demolish it.'],
   // Maisons
- 
   size_t: ['Taille de la maison', 'Size of the home'], size_n: ['{n} habitants au plus', '{n} residents at most'], size_next: ['Taille suivante, {n} habitants :', 'Next size, {n} residents:'], size_go: ['Agrandir maintenant', 'Enlarge now'], size_max: ['C’est la plus grande taille.', 'This is the largest size.'],
   hold_t: ['Garder cette taille', 'Keep this size'], hold_d: ['Sinon elle s’agrandit seule, jusqu’à la plus grande taille, quand la ville a besoin de monde.', 'Otherwise it grows by itself, up to the largest size, when the town needs people.'], m_etage: ['Une maison s’est agrandie', 'A home has grown'],
- 
   // Production et stockage
   this_one: ['Cette usine', 'This building'], store_all: ['Place par produit', 'Room per product'],
   c_full: ['Le stock est plein. L’usine ne fait plus que ce qui est utilisé. Agrandis tes entrepôts, ou vends le surplus.', 'Storage is full. The factory only makes what is used. Add storage, or sell the surplus.'], c_even: ['Le stock est plein, et tout ce qui est produit est utilisé.', 'Storage is full, and everything made is used.'], c_ok: ['Tourne à plein régime', 'Running at full pace'],
@@ -70,7 +68,7 @@ export const MORE10 = {
   a_taxe: ['Entreprises : production en baisse de {n} %', 'Businesses: output down {n}%'],
   y_taxe: ['Les entreprises trouvent leur impôt trop haut et produisent moins.', 'Businesses find their tax too high and produce less.'],
   c_taxe: ['Impôt trop haut : cette usine produit {n} % de moins.', 'Tax too high: this factory makes {n}% less.'],
-  h_taxe: ['Baisse l’impôt des entreprises dans Gestion, Ville, Argent.', 'Lower the business tax in Manage, Town, Money.'],
+  h_taxe: ['Baisse l’impôt des entreprises dans [[bilan]].', 'Lower the business tax in [[bilan]].'],
   m_fuite_impots: ['Des habitants partent ({x}) : leur impôt est trop haut', 'Residents are leaving ({x}): their tax is too high'],
   m_fuite_emploi: ['Des habitants partent ({x}) : pas assez de travail', 'Residents are leaving ({x}): not enough work'],
 };

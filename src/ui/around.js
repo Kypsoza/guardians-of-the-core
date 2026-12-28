@@ -26,11 +26,11 @@ function lackText(S, k, why) {
 function moveBox(S, k, R) {
   const L = T.LINES[k]; const from = BUILDINGS[STOP[k]].from; const head = `<div class="sline">${ic(STOP[k])}<b>${t(`tp_${k}`)}</b>`; if (S.stage < from) return `<div class="box line later">${head}</div>${lock(from)}</div>`;
   const lack = T.lackOf(S, k); const n = L ? T.trackOf(S, k).length : 0; const served = L ? S.buildings.filter((b) => b.fret === L.fret).length : 0; const depot = lack === 'depot';
-  return `<div class="box line ${lack ? '' : 'on'}">${head}<em>${lack ? '' : t('tp_on')}</em></div>${lack ? `<p>${lackText(S, k, lack)}</p>` : `<p>${t('tp_carry', { n: num(R[k]) })}</p>`}${L ? `<small>${[n ? t('tp_cells', { n: num(n) }) : '', t('tp_price', { n: L.price }), L.deep ? t('tp_deep', { n: L.price * L.deep }) : '', lack ? t('tp_fret', { n: num(L.fret * 100) }) : t('tp_served', { n: num(served) })].filter(Boolean).join(' · ')}</small>` : ''}<div class="acts">${L ? btn('line', t('tp_draw'), { v: k, cls: lack && !depot ? 'main' : 'soft', icon: 'route' }) : ''}${depot || k === 'bus' || lack === 'gares' ? btn('build', t(STOP[k]), { v: STOP[k], cls: depot ? 'main' : 'soft', icon: 'plus' }) : ''}</div></div>`;
+  return `<div class="box line ${lack ? '' : 'on'}">${head}<em>${lack ? '' : t('tp_on')}</em></div>${lack ? `<p>${lackText(S, k, lack)}</p>` : `<p>${t('tp_carry', { n: num(R[k]) })}</p>`}${L ? `<small>${[n ? t('tp_cells', { n: num(n) }) : '', t('tp_price', { n: L.price }), L.deep ? t('tp_deep', { n: L.price * L.deep }) : '', lack ? t('tp_fret', { n: num(L.fret * 100) }) : t('tp_served', { n: num(served) })].filter(Boolean).join(' · ')}</small>` : ''}<div class="acts">${L ? btn('track', t('tp_draw'), { v: k, cls: lack && !depot ? 'main' : 'soft', icon: 'route' }) : ''}${depot || k === 'bus' || lack === 'gares' ? btn('build', t(STOP[k]), { v: STOP[k], cls: depot ? 'main' : 'soft', icon: 'plus' }) : ''}</div></div>`;
 }
 export function linesPage(S) {
   const R = T.riders(S, liveIn); const G = T.GAIN;
-  return `<p class="hintt">${t('tp_d')}</p><div class="box"><div class="sline">${ic('pop')}<b>${t('tp_cov')}</b><em>${t('tp_of', { a: num(R.moved), b: num(R.pop) })}</em></div>${bar(R.cov)}<small>${t('tp_gain', { j: G.joie, n: num(G.usines * 100) })}</small></div>${['bus', 'tram', 'train'].map((k) => moveBox(S, k, R)).join('')}`;
+  return `<p class="hintt">${t('tp_d')}</p>${S.freightLines?.length ? `<div class="why"><p><b>${t('lm_t')}</b> ${t('lm_d')}</p>${btn('open', t('lm_go'), { v: 'fret', cls: 'soft small' })}</div>` : ''}<div class="box"><div class="sline">${ic('pop')}<b>${t('tp_cov')}</b><em>${t('tp_of', { a: num(R.moved), b: num(R.pop) })}</em></div>${bar(R.cov)}<small>${t('tp_gain', { j: G.joie, n: num(G.usines * 100) })}</small></div>${['bus', 'tram', 'train'].map((k) => moveBox(S, k, R)).join('')}`;
 }
 
 // --- Maires voisins
@@ -67,7 +67,7 @@ function chiefCard(S, k) {
   const step = (d, s) => `<button type="button" class="round" data-a="budget" data-v="${k}" data-w="${Ch.BUDGETS[i + d] ?? ''}" ${Ch.BUDGETS[i + d] == null ? 'aria-disabled="true"' : ''} aria-label="${s}">${s}</button>`;
   return `<div class="box chief"><div class="order crew">${head}<small>${t('chf_did', { a: num(c.ups), b: num(c.fixes) })}</small></div></div><div class="thr"><span><b>${t('chf_budget')}</b><small>${t('chf_purse', { n: num(c.purse) })}</small></span><span class="stepper">${step(-1, '−')}<b>${num(c.budget)}</b>${step(1, '+')}</span></div>${wait ? `<p class="hintt">${t(`chf_${wait}`)}</p>` : ''}${nx ? `<p class="hintt">${t('chf_next', { x: t(nx.type).toLowerCase(), n: nx.n, c: num(nx.cost) })}</p>` : ''}${last ? `<small>${last}</small>` : ''}</div>`;
 }
-export const chiefsBox = (S) => (S.land || S.stage < 3 ? '' : `<h3>${t('chf_t')}</h3><p class="hintt">${t('chf_d')}</p>${Ch.CHIEF_KEYS.map((k) => chiefCard(S, k)).join('')}<h3>${t('crew_heads')}</h3>`);
+export const chiefsBox = (S) => (S.land || S.stage < 3 ? '' : `<h3>${t('chf_t')}</h3><p class="hintt">${t('chf_d')}</p>${Ch.CHIEF_KEYS.map((k) => chiefCard(S, k)).join('')}`);
 
 // --- Nouvelle partie : où, et avec quoi
 const ART = {

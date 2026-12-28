@@ -1,0 +1,32 @@
+// Journal des nouveautés : une entrée par changement visible. L'ordre des versions est celui de RELEASES, jamais l'ordre alphabétique.
+// Pour ajouter une nouveauté : voir dev/CLAUDE.md, « Faire vivre l'aide à chaque version ».
+// Quatre choses restent séparées : la conversion de la partie (core/renew.js), son annonce, la lecture de l'explication, et le geste du joueur.
+
+export const RELEASES = ['0.9.1', '0.10.0', '0.10.1', '0.10.2', '0.10.3', '0.10.4', '0.10.5', '0.10.6'];
+export const KINDS = ['ajout', 'regle', 'equilibre', 'deplace', 'renomme', 'retrait', 'remplace', 'corrige', 'migration'];
+/**
+ * id : sujet stable · rev : change seulement si la règle expliquée change, l'entrée revient alors aux joueurs · kind : voir KINDS · go : ce qu'ouvre « Voir ».
+ * page : écran déplacé, dont core/nav.js connaît l'ancien et le nouveau chemin · topic : sujet d'aide.
+ * only(S) : cette ville est-elle concernée ? sinon l'entrée n'existe pas pour elle · open(S) : déjà accessible ? sinon elle attend. Sans open, l'écran de `go` répond.
+ * Un geste utile dans certaines villes : l'écrire dans CHECKS, core/news.js.
+ * over : sujets plus anciens que celui-ci remplace.
+ */
+export const NOVEL = [
+  { id: 'partie.region', rev: 1, release: '0.9.1', kind: 'migration', icon: 'map', go: ['recap', ''], only: (S) => !!S.recap },
+  { id: 'menus.rangement', rev: 1, release: '0.10.0', kind: 'deplace', icon: 'manage', go: ['tab', 'manage'], page: 'stocks' },
+  { id: 'menus.monde', rev: 1, release: '0.10.0', kind: 'deplace', icon: 'monde', go: ['open', 'carte'], page: 'voisins' },
+  { id: 'menus.trouver', rev: 1, release: '0.10.0', kind: 'ajout', icon: 'loupe', go: ['find', ''] },
+  { id: 'chantier.suivre', rev: 1, release: '0.10.1', kind: 'ajout', icon: 'site', go: ['open', 'etape'], topic: 'chantier' },
+  { id: 'pays.accord', rev: 1, release: '0.10.1', kind: 'ajout', icon: 'monde', go: ['open', 'pays'], topic: 'pays' },
+  { id: 'fret.convois', rev: 1, release: '0.10.1', kind: 'ajout', icon: 'convoi', go: ['open', 'fret'], topic: 'fretligne' },
+  { id: 'aide.page', rev: 1, release: '0.10.2', kind: 'ajout', icon: 'livre', go: ['helpall', ''] },
+  { id: 'aide.guide', rev: 1, release: '0.10.2', kind: 'regle', icon: 'play', go: ['guidego', 'review'] },
+  { id: 'fiches.temps', rev: 1, release: '0.10.3', kind: 'ajout', icon: 'horloge', go: ['res', 'repas'] },
+  { id: 'fiches.etat', rev: 1, release: '0.10.3', kind: 'ajout', icon: 'usine', go: ['open', 'batiments'] },
+  { id: 'journal.nouveautes', rev: 1, release: '0.10.4', kind: 'ajout', icon: 'journal', go: ['open', 'nouveautes'], page: 'nouveautes' },
+  { id: 'scenes.attente', rev: 1, release: '0.10.5', kind: 'corrige', icon: 'eye' },
+];
+export const copyOf = (n) => `nw_${n.id.replace('.', '_')}`;
+export const mark = (n) => `${n.id}@${n.rev}`;
+/** Lu : la nouveauté ne revient plus. Cela ne valide aucune action du jeu. */
+export function readNovel(S, ids) { const seen = new Set(S.novel || []); for (const n of NOVEL) if (!ids || ids.includes(n.id)) seen.add(mark(n)); S.novel = [...seen]; }
