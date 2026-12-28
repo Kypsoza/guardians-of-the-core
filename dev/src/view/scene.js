@@ -129,7 +129,7 @@ export function createScene(host, models, hooks = {}) {
   let S = null; let landMesh = null; const landGroup = new THREE.Group(); scene.add(landGroup);
   const edgeOf = (r) => riverEdge(S.seed, r);
   const kindAt = (c, r) => (inside(c, r) ? terrain(S.seed)[key(c, r)] : place0() === 'ile' ? 'eau' : c >= edgeOf(r) && c < edgeOf(r) + 5 ? 'eau' : 'herbe');
-  const GRASS = { inde: 0xc9c25a, russie: 0xe3ecf2, coree: 0x9fce74, japon: 0xb4d780, usa: 0xe0b878, chine: 0xb9cd6b, allemagne: 0x93c65a, ile: 0xb3d96a, montagne: 0x9cc76a, desert: 0xe8c78a }; const WOOD = { russie: 0xb7cfc4, usa: 0xb9a562, montagne: 0x6fa85a, desert: 0xb7b46c }; // chaque pays a sa terre
+  const GRASS = { inde: 0xc9c25a, russie: 0xe3ecf2, coree: 0x9fce74, japon: 0xb4d780, usa: 0xe0b878, chine: 0xb9cd6b, allemagne: 0x93c65a, provence: 0xc0cb60, ile: 0xa4dc74, montagne: 0x86ba7c, desert: 0xe8c78a }; const WOOD = { russie: 0xb7cfc4, usa: 0xb9a562, montagne: 0x55896a, desert: 0xb7b46c }; // chaque pays a sa terre
   const TINT = { herbe: 0xa9d160, foret: 0x7db64c, eau: 0xe9dcbc, roc: 0x98a1ad }; // un gisement ne se voit qu'à son rocher, ou en plaçant un bâtiment qui en a besoin
   const tintOf = (k) => (k === 'herbe' && GRASS[place0()]) || (k === 'foret' && WOOD[place0()]) || TINT[k];
   /** Hauteur des sommets rocheux à chaque coin de case : plus on est loin du bord, plus c'est haut. */
@@ -137,7 +137,7 @@ export function createScene(host, models, hooks = {}) {
   function peak(c, r) {
     if ((place0() !== 'montagne' && !relief.on) || c < 1 || r < 1 || c >= N || r >= N) return 0;
     if (peakKey !== S.seed) { peakKey = S.seed; const t = terrain(S.seed); peaks = new Uint8Array((N + 1) * (N + 1)); const roc = (x, y) => x > 0 && y > 0 && x < N && y < N && t[key(x, y)] === 'roc' && t[key(x - 1, y)] === 'roc' && t[key(x, y - 1)] === 'roc' && t[key(x - 1, y - 1)] === 'roc'; for (let k = 1; k < 6; k += 1) for (let y = 1; y < N; y += 1) for (let x = 1; x < N; x += 1) if (k === 1 ? roc(x, y) : peaks[y * (N + 1) + x] === k - 1 && [[1, 0], [-1, 0], [0, 1], [0, -1]].every(([a, b]) => peaks[(y + b) * (N + 1) + x + a] >= k - 1)) peaks[y * (N + 1) + x] = k; }
-    const k = peaks[r * (N + 1) + c]; return k ? k * 1.75 + noise(c * 1.3, r * 1.3, S.seed) * 1.3 : 0;
+    const k = peaks[r * (N + 1) + c]; return k ? k * (place0() === 'montagne' ? 2.5 : 1.75) + noise(c * 1.3, r * 1.3, S.seed) * 1.3 : 0;
   }
   const RISE = { ile: 0, desert: 0.55, montagne: 1.75 };
   function hill(c, r) { const d = Math.max(-c, -r, r - N, c - N, 0); return d <= 0 ? peak(c, r) : (smooth(0, 9, d) * (1.5 + noise(c / 5, r / 5, S.seed) * 7.5) + noise(c / 2, r / 2, S.seed) * Math.min(0.5, d * 0.2)) * (RISE[place0()] ?? 1); }
@@ -157,7 +157,8 @@ export function createScene(host, models, hooks = {}) {
     }
     return g;
   }
-  const BANK = [0xc9a877, 0xa88457]; // talus de terre, plus sombre au pied
+  /** Talus entre deux paliers, par bandes du haut vers le bas : terre ocre, calcaire, roche grise ou grès. */
+  const BANKS = { ile: [0xf4ead0, 0xe3d2a8, 0xcdb88a], montagne: [0xb3b8bf, 0x8c949f, 0xa4abb4], desert: [0xe9a566, 0xc9723f, 0xdd9156], base: [0xd9b27a, 0xb98a55, 0xa0784c] };
   let landKey = ''; const bounds = [-24, -24, 24, 24]; // ville achetée, en unités de scène
   /** La lumière et la caméra suivent la taille de la ville : ombres nettes au début, larges ensuite. */
   function frameZones() {
@@ -166,6 +167,8 @@ export function createScene(host, models, hooks = {}) {
   }
   /** Avant le premier travail, le futur chantier n'est qu'un terrain vague : herbe, buissons et un panneau. */
   const vague = () => S.prep <= 1;
+  /** Distance de ce coin à l'eau, en cases, jusqu'à 4 : les plages d'une île. */
+  const coast = (c, r) => { for (let d = 1; d < 4; d += 1) for (let i = -d; i < d; i += 1) if ([[c + i, r - d], [c + i, r + d - 1], [c - d, r + i], [c + d - 1, r + i]].some(([x, y]) => kindAt(x, y) === 'eau')) return d; return 4; };
   function drawLand() {
     for (const o of [...landGroup.children]) { landGroup.remove(o); o.geometry.dispose(); } const sn = SEASON[seasonNow()]; leaf.color.setRGB(...sn.leaf); const hue = {}; const turf = new THREE.Color(sn.ground); for (const k of Object.keys(TINT)) { hue[k] = new THREE.Color(tintOf(k)); if (k === 'herbe' || k === 'foret') if (place0() !== 'desert') hue[k].lerp(turf, k !== 'foret' ? sn.k : sn.k * 0.7); }
     const rocky = place0() === 'montagne'; water.scale.x = place0() === 'ile' ? 17 : 1; water.position.x = place0() === 'ile' ? 0 : wx(OFF + 24.5); const pad = 18; const a = -pad; const b = N + pad; const w = b - a + 1; const pos = []; const col = []; const idx = []; const cc = new THREE.Color(); const c2 = new THREE.Color();
@@ -174,14 +177,15 @@ export function createScene(host, models, hooks = {}) {
       const h = wet === 4 ? -1.5 : wet ? -0.12 : hill(c, r) + (relief.on ? (relief.level(c, r) + relief.level(c - 1, r) + relief.level(c, r - 1) + relief.level(c - 1, r - 1)) * STEP / 4 : 0); pos.push(wx(c) + jx * T * 0.5, h, wx(r) + jx * 0.6);
       cc.setRGB(0, 0, 0); for (const k of near) { const q = hue[k] || hue.herbe; cc.r += q.r / 4; cc.g += q.g / 4; cc.b += q.b / 4; }
       if (vague() && c >= SITE.c - 1 && r >= SITE.r && c <= SITE.c + SITE.size + 1 && r <= SITE.r + SITE.size + 1) cc.lerp(c2.set(0xc9a468), 0.6 + noise(c / 1.7, r / 1.7, 8) * 0.4); // terre sèche du terrain vague
-      if (wet) cc.set(0xf0e4c6); const v = 0.9 + noise(c / 2.6, r / 2.6, 5) * 0.2 - (h > 3 && !relief.on ? 0.05 : 0); if (relief.on && inside(c, r)) { const top = peak(c, r); if (top > 0.4) cc.lerp(c2.set(0xa7a19a), Math.min(1, top / 2.4)); } else if (rocky) { const snow = h + noise(c, r, 6); if (h > 2.6 || (h > 0.5 && inside(c, r))) cc.lerp(c2.set(0x98a1ad), Math.min(1, h / 3)); if (snow > (inside(c, r) ? 4.1 : 7.4)) cc.lerp(c2.set(0xffffff), 0.92); } else if (h > 6.2) cc.lerp(c2.set(0xe9dcbc), 0.75); const own = [[c, r], [c - 1, r], [c, r - 1], [c - 1, r - 1]].filter(([x, y]) => mine(S, x, y)).length; if (own < 4) cc.lerp(c2.set(0x5f7f74), (inside(c, r) ? 0.42 : 0.55) * (1 - own / 4)); // hors de la ville, le sol s'éteint
+      if (wet) cc.set(0xf0e4c6); const v = 0.9 + noise(c / 2.6, r / 2.6, 5) * 0.2 - (h > 3 && !relief.on ? 0.05 : 0); if (relief.on && inside(c, r)) { const top = peak(c, r); if (top > 0.4) cc.lerp(c2.set(rocky ? 0x98a1ad : 0xa7a19a), Math.min(1, top / 2.4)); if (rocky && top + noise(c, r, 6) > 4.6) cc.lerp(c2.set(0xffffff), 0.92); if (place0() === 'ile' && !wet) { const sea = coast(c, r); if (sea < 4) cc.lerp(c2.set(0xf3e3b8), sea < 3 ? 0.85 : 0.4); } } else if (rocky) { const snow = h + noise(c, r, 6); if (h > 2.6 || (h > 0.5 && inside(c, r))) cc.lerp(c2.set(0x98a1ad), Math.min(1, h / 3)); if (snow > (inside(c, r) ? 4.1 : 7.4)) cc.lerp(c2.set(0xffffff), 0.92); } else if (h > 6.2) cc.lerp(c2.set(0xe9dcbc), 0.75); const own = [[c, r], [c - 1, r], [c, r - 1], [c - 1, r - 1]].filter(([x, y]) => mine(S, x, y)).length; if (own < 4) cc.lerp(c2.set(0x5f7f74), (inside(c, r) ? 0.42 : 0.55) * (1 - own / 4)); // hors de la ville, le sol s'éteint
       col.push(cc.r * v, cc.g * v, cc.b * v * 0.98);
     }
     for (let r = a; r < b; r += 1) for (let c = a; c < b; c += 1) {
       if (!vague() && c >= SITE.c && r >= SITE.r && c < SITE.c + SITE.size && r < SITE.r + SITE.size) continue;
       const i = (r - a) * w + (c - a); if (relief.mixed(c, r)) { // case au bord d'un palier : son propre sol, puis ses talus
         const n0 = pos.length / 3; [[0, 0], [1, 0], [0, 1], [1, 1]].forEach(([u, v]) => { const j = (i + u + v * w) * 3; pos.push(wx(c + u), relief.inCell(c, r, u, v) + peak(c + u, r + v), wx(r + v)); col.push(col[j], col[j + 1], col[j + 2]); }); idx.push(n0, n0 + 2, n0 + 1, n0 + 1, n0 + 2, n0 + 3);
-        for (const [[p, q], dx, dy] of relief.banks(c, r)) { const m = pos.length / 3; for (const e of [p, q]) for (const [y, hex] of [[e[2], BANK[0]], [e[3], BANK[1]]]) { const pk = peak(Math.round((e[0] + HALF) / T), Math.round((e[1] + HALF) / T)); pos.push(e[0], y + pk, e[1]); cc.set(hex); col.push(cc.r, cc.g, cc.b); } if (dx > 0 || dy < 0) idx.push(m, m + 2, m + 1, m + 1, m + 2, m + 3); else idx.push(m, m + 1, m + 2, m + 1, m + 3, m + 2); } continue; }
+        for (const [[p, q], dx, dy] of relief.banks(c, r)) (BANKS[place0()] || BANKS.base).forEach((hex, n, all) => { const m = pos.length / 3; const rim = !inside(c + dx, r + dy); const top = (e) => (rim ? Math.max(e[2], pos[((Math.round((e[1] + HALF) / T) - a) * w + Math.round((e[0] + HALF) / T) - a) * 3 + 1]) : e[2]); const low = (e, i) => top(e) + (e[3] - top(e)) * (i / all.length); // au bord de la carte, le talus rejoint le sol du dehors
+          for (const e of [p, q]) for (const y of [low(e, n), low(e, n + 1)]) { const pk = peak(Math.round((e[0] + HALF) / T), Math.round((e[1] + HALF) / T)); pos.push(e[0], y + pk, e[1]); cc.set(hex); col.push(cc.r, cc.g, cc.b); } if ((dx > 0 || dy < 0) !== (rim && [p, q].some((e) => top(e) > e[2] + 0.02))) idx.push(m, m + 2, m + 1, m + 1, m + 2, m + 3); else idx.push(m, m + 1, m + 2, m + 1, m + 3, m + 2); }); continue; }
       if ((c + r) % 2) idx.push(i, i + w, i + 1, i + 1, i + w, i + w + 1); else idx.push(i, i + w, i + w + 1, i, i + w + 1, i + 1);
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
@@ -201,7 +205,7 @@ export function createScene(host, models, hooks = {}) {
   function drawRoads() {
     const own = kindsOf(S); let mix = 7; for (const i in own) mix = (mix * 31 + +i * (own[i] === 'avenue' ? 2 : 3)) % 1e9; const some = mix !== 7; const k = `${S.seed}|${S.roads.length}|${S.roads.reduce((a, b) => (a * 31 + b) % 1e9, 7)}|${mix}|${S.rails?.length || 0}|${S.trams?.length || 0}|${some ? S.buildings.reduce((n, b) => (n * 31 + b.c * N + b.r + (b.size || 0)) % 1e9, 7) : 0}`; if (k === roadKey) return false; roadKey = k;
     if (roadMesh) { scene.remove(roadMesh); roadMesh.geometry.dispose(); }
-    const g = streetShape(S.roads, { S, edge: bridgeEdge }); const flat = drape(g.geometry()); g.p = [...flat.attributes.position.array]; const more = relief.works(); if (more) g.add(more);
+    const g = streetShape(S.roads, { S, edge: bridgeEdge }); const flat = drape(g.geometry()); g.p = [...flat.attributes.position.array]; const more = relief.works(peak); if (more) g.add(more);
     for (let c = N; c < N + (place0() === 'ile' ? 46 : 16); c += 1) { const wet = kindAt(c, BRIDGE) === 'eau'; const x = mid(c); const z = mid(BRIDGE); const y = wet ? 0 : Math.max(0, hill(c + 0.5, BRIDGE + 0.5)); g.box(x, y - 0.1, z, T, 0.16, T, 0x47546c).box(x, y + 0.05, z, 0.7, 0.02, 0.09, 0xfff4d6); for (const s of [-1, 1]) { g.box(x, y, z + s * 0.9, T, wet ? 0.62 : 0.11, 0.2, wet ? 0xe6d7b4 : 0xf1e7d2); if (wet) g.box(x, -1.6, z + s * 0.8, 0.5, 1.5, 0.35, 0xe1d0a8); } }
     roadMesh = new THREE.Mesh(lights(g.geometry()), solid); roadMesh.receiveShadow = true; roadMesh.castShadow = true; scene.add(roadMesh); drawPools(); return true;
   }
@@ -215,7 +219,7 @@ export function createScene(host, models, hooks = {}) {
 
   // --- Décor -----------------------------------------------------------------------------------------
   function drawDecor() {
-    const dry = place0() === 'desert'; const TALL = S.land === 'usa' || dry ? 'p/cactus' : S.land === 'japon' || S.land === 'coree' ? 'p/cherry' : 'p/cypress';
+    const dry = place0() === 'desert'; const alp = place0() === 'montagne'; const sun0 = place0() === 'provence'; const TALL = S.land === 'usa' || dry ? 'p/cactus' : S.land === 'japon' || S.land === 'coree' ? 'p/cherry' : alp ? 'p/fir' : place0() === 'ile' ? 'p/palm' : 'p/cypress';
     const list = []; const occ = occupancy(S); const roads = new Set(S.roads); const land = terrain(S.seed); if (ghost) for (let y = 0; y < ghost.h; y += 1) for (let x = 0; x < ghost.w; x += 1) occ.set(key(ghost.c + x, ghost.r + y), -1);
     const busy = (c, r) => !inside(c, r) || occ.has(key(c, r)) || roads.has(key(c, r)) || (!vague() && inSite(S, c, r));
     const [x0, z0, x1, z1] = bounds.map((v) => (v + HALF) / T); const beyond = (c, r) => c < x0 - 14 || r < z0 - 14 || c > x1 + 14 || r > z1 + 14; // trop loin de la ville : rien à dessiner
@@ -224,7 +228,7 @@ export function createScene(host, models, hooks = {}) {
       if (busy(c, r) || beyond(c, r)) continue; const h = hash(c, r, S.seed); const k = land[key(c, r)]; if (k === 'eau' || k === 'roc') continue; const own = mine(S, c, r); if (!own && hash(c, r, 77) > 0.55) continue; // les zones voisines restent légères
       if (vague() && c >= SITE.c - 1 && r >= SITE.r && c <= SITE.c + SITE.size && r <= SITE.r + SITE.size && !(c > SITE.c && c < SITE.c + 4 && r === SITE.r)) { if (S.prep === 1 && S.paid && (r - SITE.r) * 6 + c - SITE.c < Math.round(36 * siteStep)) continue; const w = hash(c, r, 21); if (w < 0.3) put('nat/Bush_1_A_Color1', c, r, { w: 0.6 + w * 2 }, 0.8); else if (w < 0.38) put('nat/Rock_1_J_Color1', c, r, { w: 0.7 }); else if (w < 0.44) put('nat/Tree_2_A_Color1', c, r, { h: 1.8 }); continue; }
       if (grove && k === 'foret') { const s = treeState(S, key(c, r)); if (s === 'coupe') { need(models, 'p/stump'); put('p/stump', c, r, { s: 1, y: -0.02 }); continue; } if (s === 'jeune') { put(dry ? 'p/palm' : `nat/Tree_${1 + Math.floor(h * 3.99)}_A_Color1`, c, r, dry ? { s: 0.45 } : { h: 0.8 + h * 0.3 }); continue; } }
-      if (dry) { if (k === 'foret') { put(h < 0.5 ? 'p/palm' : 'p/olive', c, r, { s: 0.9 + h * 0.5 }); if (h > 0.7) put('nat/Bush_1_A_Color1', c, r, { w: 0.6 }, 0.9); } else if (h < 0.045) put('p/cactus', c, r, { s: 0.8 + h * 6 }); else if (h < 0.07) put('p/palm', c, r, { s: 1.1 }); else if (h < 0.12) put('nat/Rock_1_A_Color1', c, r, { w: 0.6 }); } else if (k === 'foret') { put(`nat/Tree_${1 + Math.floor(h * 3.99)}_A_Color1`, c, r, { h: 1.7 + h * 0.9 }); if (h > 0.6) put('nat/Bush_1_A_Color1', c, r, { w: 0.6, y: 0 }, 0.9); } else { if (h < 0.05) put('p/olive', c, r, { s: 1 }); else if (h < 0.09) put(TALL, c, r, { s: 0.85 }); else if (h < 0.115) put('p/plane', c, r, { s: 0.95 }); else if (h < 0.19) put('nat/Bush_3_A_Color1', c, r, { w: 0.5 }); else if (h < 0.215) put('nat/Rock_1_A_Color1', c, r, { w: 0.5 }); }
+      if (dry) { if (k === 'foret') { put(h < 0.5 ? 'p/palm' : 'p/olive', c, r, { s: 0.9 + h * 0.5 }); if (h > 0.7) put('nat/Bush_1_A_Color1', c, r, { w: 0.6 }, 0.9); } else if (h < 0.045) put('p/cactus', c, r, { s: 0.8 + h * 6 }); else if (h < 0.07) put('p/palm', c, r, { s: 1.1 }); else if (h < 0.12) put('nat/Rock_1_A_Color1', c, r, { w: 0.6 }); } else if (k === 'foret') { if (alp && h > 0.2) put('p/fir', c, r, { s: 0.85 + h * 0.5 }); else put(`nat/Tree_${1 + Math.floor(h * 3.99)}_A_Color1`, c, r, { h: 1.7 + h * 0.9 }); if (h > 0.6) put('nat/Bush_1_A_Color1', c, r, { w: 0.6, y: 0 }, 0.9); } else { if (sun0 && k !== 'champ' && r % 2 && noise(c / 4.5, r / 4.5, S.seed + 3) > 0.7) { put('p/lavender', c, r, { s: 1, rot: 0 }, 0.02); continue; } if (h < 0.05) put(alp ? 'nat/Rock_1_J_Color1' : 'p/olive', c, r, alp ? { w: 0.9 } : { s: 1 }); else if (h < 0.09) put(TALL, c, r, { s: 0.85 }); else if (h < 0.115) put('p/plane', c, r, { s: 0.95 }); else if (h < 0.19) put('nat/Bush_3_A_Color1', c, r, { w: 0.5 }); else if (h < 0.215) put('nat/Rock_1_A_Color1', c, r, { w: 0.5 }); }
     }
     for (let r = -9; r < N + 9; r += 1) for (let c = -9; c < N + 9; c += 1) { if (inside(c, r) || kindAt(c, r) === 'eau' || kindAt(c - 1, r) === 'eau' || Math.abs(r - BRIDGE) < 2 || beyond(c, r)) continue; const h = hash(c, r, S.seed + 9); if (h > 0.16) continue; put(h < 0.08 ? TALL : h < 0.13 && !dry ? 'p/plane' : dry ? 'p/palm' : 'p/olive', c, r, { s: 0.9 + h * 2, y: hill(c + 0.5, r + 0.5) - 0.15 }); }
     findLodes(); for (const l of lodes) if (l.kind !== 'foret') list.push([`p/lode_${l.kind}`, l.x, l.z, { rot: 0.6, s: 1.45, y: lift(l.x, l.z) }]);
