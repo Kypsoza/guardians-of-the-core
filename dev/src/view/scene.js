@@ -15,6 +15,8 @@ import { Shape, unpack, lights } from './geo.js';
 import { need } from './late.js';
 import { hourOf, windOf } from '../core/power.js';
 import { createTraffic, tracks } from './traffic.js';
+import { streetShape, lampAt } from './streets.js';
+import { kindsOf, roadKind, freightNet } from '../core/roads.js';
 import { mapOf } from '../core/maps.js';
 import { LINES } from '../core/transit.js';
 import { CUSTOM, parts, rotor, smokeOf, coil, sample, FLAG } from './buildings.js';
@@ -173,38 +175,23 @@ export function createScene(host, models, hooks = {}) {
 
   // --- Routes ----------------------------------------------------------------------------------------
   let roadMesh = null; let roadKey = '';
-  function roadShape(cells, ghost = false) {
-    const set = new Set(cells); const near = ghost ? new Set([...cells, ...S.roads]) : set; const g = new Shape(); const land = terrain(S.seed);
-    for (const k of set) {
-      const c = k % N; const r = (k - c) / N; const x = mid(c); const z = mid(r); const on = (dc, dr) => (c + dc >= N && r === SITE.r - 1 ? true : inside(c + dc, r + dr) && near.has(key(c + dc, r + dr))); const wet = land[k] === 'eau';
-      g.box(x, -0.1, z, T, 0.14, T, ghost ? 0xffd27a : 0x47546c); const E = on(1, 0); const O = on(-1, 0); const Z = on(0, 1); const A = on(0, -1); const kerb = wet ? 0xe6d7b4 : 0xf1e7d2;
-      for (const [open, dx, dz] of [[E, 1, 0], [O, -1, 0], [Z, 0, 1], [A, 0, -1]]) if (!open) { g.box(x + dx * 0.9, 0, z + dz * 0.9, dx ? 0.2 : T, wet ? 0.62 : 0.11, dz ? 0.2 : T, kerb, 0.03); if (wet) g.box(x + dx * 0.95, 0.62, z + dz * 0.95, dx ? 0.3 : T, 0.1, dz ? 0.3 : T, 0xf6ecd3, 0.03); }
-      for (const [p, q, dx, dz] of [[E, Z, 1, 1], [E, A, 1, -1], [O, Z, -1, 1], [O, A, -1, -1]]) if (p && q && !near.has(key(c + dx, r + dz))) g.box(x + dx * 0.9, 0, z + dz * 0.9, 0.2, 0.11, 0.2, kerb, 0.03);
-      if (wet) for (const s of [-1, 1]) g.box(x, -1.6, z + s * 0.8, 0.5, 1.5, 0.35, 0xe1d0a8, 0.05);
-      const n = E + O + Z + A; if (n === 2 && E && O) g.box(x, 0.02, z, 0.7, 0.03, 0.09, 0xfff4d6); else if (n === 2 && Z && A) g.box(x, 0.02, z, 0.09, 0.03, 0.7, 0xfff4d6);
-      else if (n > 2) for (const [open, dx, dz] of [[E, 1, 0], [O, -1, 0], [Z, 0, 1], [A, 0, -1]]) if (open) for (let i = -2; i <= 2; i += 1) g.box(x + dx * 0.86 + (dz ? i * 0.3 : 0), 0.02, z + dz * 0.86 + (dx ? i * 0.3 : 0), dx ? 0.26 : 0.15, 0.03, dz ? 0.26 : 0.15, 0xf5ecd6);
-    }
-    if (!ghost) for (const k of set) { // un réverbère toutes les quelques cases, et sa flaque de lumière
-      const c = k % N; const r = (k - c) / N; if ((c * 3 + r * 5) % 7 || land[k] === 'eau') continue; const x = mid(c); const z = mid(r); const side = !near.has(key(c + 1, r)) ? [1, 0] : !near.has(key(c, r + 1)) ? [0, 1] : !near.has(key(c - 1, r)) ? [-1, 0] : [0, -1]; const px = x + side[0] * 0.9; const pz = z + side[1] * 0.9; g.box(px, 0.1, pz, 0.07, 1.25, 0.07, 0x33415c).box(px - side[0] * 0.16, 1.33, pz - side[1] * 0.16, 0.24, 0.1, 0.24, 0xfff3c4, 0.02);
-    }
-    return g;
-  }
+  const bridgeEdge = (c, r) => c >= N && r === SITE.r - 1; // la route du pont continue sur l'autre rive
   /** Lumière au sol, sous chaque réverbère. Une seule nappe transparente pour toute la ville. */
   const poolMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { k: { value: 0 }, c: { value: new THREE.Vector3(1, 0.68, 0.3) } }, vertexShader: 'attribute vec2 uv2d; varying vec2 u; void main(){ u = uv2d; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'uniform float k; uniform vec3 c; varying vec2 u; void main(){ float d = max(0., 1. - length(u)); gl_FragColor = vec4(c * d * d * k, 1.); }' }); let poolMesh = null;
   function drawPools() {
-    if (poolMesh) { scene.remove(poolMesh); poolMesh.geometry.dispose(); poolMesh = null; } const p = []; const u = []; const land = terrain(S.seed); for (const k of S.roads) { const c = k % N; const r = (k - c) / N; if ((c * 3 + r * 5) % 7 || land[k] === 'eau') continue; const x = mid(c); const z = mid(r); const R = 2.6; for (const [a, b] of [[-1, 1], [1, 1], [1, -1], [-1, 1], [1, -1], [-1, -1]]) { p.push(x + a * R, 0.17, z + b * R); u.push(a, b); } }
+    if (poolMesh) { scene.remove(poolMesh); poolMesh.geometry.dispose(); poolMesh = null; } const p = []; const u = []; const land = terrain(S.seed); for (const k of S.roads) { const c = k % N; const r = (k - c) / N; if (!lampAt(c, r, roadKind(S, k)) || land[k] === 'eau') continue; const x = mid(c); const z = mid(r); const R = 2.6; for (const [a, b] of [[-1, 1], [1, 1], [1, -1], [-1, 1], [1, -1], [-1, -1]]) { p.push(x + a * R, 0.17, z + b * R); u.push(a, b); } }
     if (!p.length) return; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv2d', new THREE.Float32BufferAttribute(u, 2)); poolMesh = new THREE.Mesh(g, poolMat); poolMesh.renderOrder = 2; poolMesh.visible = false; scene.add(poolMesh);
   }
   function drawRoads() {
-    const k = `${S.seed}|${S.roads.length}|${S.roads.reduce((a, b) => (a * 31 + b) % 1e9, 7)}`; if (k === roadKey) return false; roadKey = k;
+    const own = kindsOf(S); let mix = 7; for (const i in own) mix = (mix * 31 + +i * (own[i] === 'avenue' ? 2 : 3)) % 1e9; const some = mix !== 7; const k = `${S.seed}|${S.roads.length}|${S.roads.reduce((a, b) => (a * 31 + b) % 1e9, 7)}|${mix}|${S.rails?.length || 0}|${S.trams?.length || 0}|${some ? S.buildings.reduce((n, b) => (n * 31 + b.c * N + b.r + (b.size || 0)) % 1e9, 7) : 0}`; if (k === roadKey) return false; roadKey = k;
     if (roadMesh) { scene.remove(roadMesh); roadMesh.geometry.dispose(); }
-    const g = roadShape(S.roads); // la route du pont continue sur l'autre rive
+    const g = streetShape(S.roads, { S, edge: bridgeEdge });
     for (let c = N; c < N + (place0() === 'ile' ? 46 : 16); c += 1) { const wet = kindAt(c, SITE.r - 1) === 'eau'; const x = mid(c); const z = mid(SITE.r - 1); const y = wet ? 0 : Math.max(0, hill(c + 0.5, SITE.r - 0.5)); g.box(x, y - 0.1, z, T, 0.16, T, 0x47546c).box(x, y + 0.05, z, 0.7, 0.02, 0.09, 0xfff4d6); for (const s of [-1, 1]) { g.box(x, y, z + s * 0.9, T, wet ? 0.62 : 0.11, 0.2, wet ? 0xe6d7b4 : 0xf1e7d2); if (wet) g.box(x, -1.6, z + s * 0.8, 0.5, 1.5, 0.35, 0xe1d0a8); } }
     roadMesh = new THREE.Mesh(lights(g.geometry()), solid); roadMesh.receiveShadow = true; roadMesh.castShadow = true; scene.add(roadMesh); drawPools(); return true;
   }
 
   // --- Voies de train et de tram
-  let trackMesh = null; let trackKey = ''; const traffic = createTraffic({ put: (...a) => putMover(...a), path: (a, b) => path(a, b), door: (b) => doorOf(b) });
+  let trackMesh = null; let trackKey = ''; const traffic = createTraffic({ put: (...a) => putMover(...a), path: (a, b) => path(a, b), door: (b) => doorOf(b), lane: (k, w) => lane(k, w) });
   function drawTracks() {
     const sum = (l) => (l || []).reduce((a, b) => (a * 31 + b) % 1e9, 7); const k = `${S.seed}|${sum(S.rails)}|${sum(S.trams)}|${S.trams?.length || S.rails?.length ? S.roads.length : 0}|${S.rails?.length ? S.buildings.reduce((n, b) => (n * 31 + b.c * N + b.r) % 1e9, 7) : 0}`; traffic.refresh(S); if (k === trackKey) return false; trackKey = k; if (trackMesh) { scene.remove(trackMesh); trackMesh.geometry.dispose(); trackMesh = null; }
     if (!S.land && (S.rails?.length || S.trams?.length)) { trackMesh = new THREE.Mesh(tracks(S).geometry(), solid); trackMesh.receiveShadow = true; scene.add(trackMesh); } return true;
@@ -401,8 +388,9 @@ export function createScene(host, models, hooks = {}) {
     sky2.geometry.setDrawRange(0, n); P.needsUpdate = true;
   }
   let convoyAt = 0; const trips = []; const people = []; const puffs = []; let roadSet = new Set(); let tripClock = 0;
-  const doorOf = (b) => { for (const [x, y] of around(b.c, b.r, wideOf(b), tallOf(b))) if (roadSet.has(key(x, y))) return key(x, y); return -1; };
-  function path(a, b) { if (a < 0 || b < 0) return null; const from = new Map([[a, -1]]); const q = [a]; for (let i = 0; i < q.length; i += 1) { const k = q[i]; if (k === b) { const out = []; let p = k; while (p !== -1) { out.unshift(p); p = from.get(p); } return out; } const x = k % N; const y = (k - x) / N; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nk = key(x + dx, y + dy); if (inside(x + dx, y + dy) && roadSet.has(nk) && !from.has(nk)) { from.set(nk, k); q.push(nk); } } } return null; }
+  const doorOf = (b, ways = roadSet) => { for (const [x, y] of around(b.c, b.r, wideOf(b), tallOf(b))) if (ways.has(key(x, y))) return key(x, y); return -1; };
+  const lane = (k, wide) => (roadKind(S, k) === 'avenue' ? wide : wide * 0.62); // chacun roule dans la largeur de sa voie
+  function path(a, b, ways = roadSet) { if (a < 0 || b < 0) return null; const from = new Map([[a, -1]]); const q = [a]; for (let i = 0; i < q.length; i += 1) { const k = q[i]; if (k === b) { const out = []; let p = k; while (p !== -1) { out.unshift(p); p = from.get(p); } return out; } const x = k % N; const y = (k - x) / N; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nk = key(x + dx, y + dy); if (inside(x + dx, y + dy) && ways.has(nk) && !from.has(nk)) { from.set(nk, k); q.push(nk); } } } return null; }
   const TRUCK = { pierre: 'car/truck', bois: 'car/truck-flat', fer: 'car/truck', ble: 'car/tractor', repas: 'car/van', mobilier: 'car/delivery', beton: 'car/garbage-truck', acier: 'car/truck-flat', poutre: 'car/truck-flat', fibres: 'car/tractor', vetements: 'car/delivery', electronique: 'car/van', silicium: 'car/delivery', outils: 'car/van' };
   /** Habitants qui s'arrêtent : marché, parc, école, monument. Ils se balancent sur place, tournés vers le centre. */
   const SPOTS = { marche: 5, parc: 4, ecole: 3, mairie: 3, clinique: 2 };
@@ -411,9 +399,9 @@ export function createScene(host, models, hooks = {}) {
   }
   function newTrip() {
     const src = S.buildings.filter((b) => S.flow?.b.get(b.id)?.rate > 0.3 && BUILDINGS[b.type].out); if (!src.length) return; const b = src[Math.floor(Math.random() * src.length)]; const r = Object.keys(BUILDINGS[b.type].out)[0];
-    const users = S.buildings.filter((x) => BUILDINGS[x.type].in?.[r] || (r === 'repas' && x.type === 'residence') || (r === 'mobilier' && x.type === 'marche')); const toSite = S.flow.r[r].use.chantier > 0 && Math.random() < 0.6; let end = -1;
-    if (toSite || !users.length) end = gate(); else end = doorOf(users[Math.floor(Math.random() * users.length)]);
-    const p = path(doorOf(b), end); if (p && p.length > 2) trips.push({ p: [...p, ...p.slice(0, -1).reverse()], t: 0, m: TRUCK[r] || 'car/truck', v: 2.1 + Math.random() * 0.5, rot: null });
+    const net = freightNet(S); const users = S.buildings.filter((x) => BUILDINGS[x.type].in?.[r] || (r === 'repas' && x.type === 'residence') || (r === 'mobilier' && x.type === 'marche')); const toSite = S.flow.r[r].use.chantier > 0 && Math.random() < 0.6; let end = -1;
+    if (toSite || !users.length) end = gate(); else end = doorOf(users[Math.floor(Math.random() * users.length)], net);
+    const p = path(doorOf(b, net), end, net); if (p && p.length > 2) trips.push({ p: [...p, ...p.slice(0, -1).reverse()], t: 0, m: TRUCK[r] || 'car/truck', v: 2.1 + Math.random() * 0.5, rot: null });
   }
   function along(p, t, side) { // position sur le trajet, en tenant sa droite
     const i = Math.min(p.length - 2, Math.floor(t)); const f = t - i; const a = p[i]; const b = p[i + 1]; const ax = mid(a % N); const az = mid(Math.floor(a / N)); const bx = mid(b % N); const bz = mid(Math.floor(b / N)); const dx = Math.sign(bx - ax); const dz = Math.sign(bz - az); return [ax + (bx - ax) * f - dz * side, az + (bz - az) * f + dx * side, Math.atan2(dx, dz)];
@@ -434,7 +422,7 @@ export function createScene(host, models, hooks = {}) {
     if (live && !S.land && S.decom?.road && S.decom.road !== convoyAt) { convoyAt = S.decom.road; const p = path(gate(), key(N - 1, SITE.r - 1)); if (p) trips.push({ p, t: 0, m: 'car/truck-flat', v: 1.7, rot: null, big: 1.35, cargo: 'p/cask' }, { p, t: 1.4, m: 'car/van', v: 1.7, rot: null }); } // déchets très radioactifs, avec leur escorte
     for (let i = trips.length - 1; i >= 0; i -= 1) {
       const o = trips[i]; if (live) o.t += (dt * o.v) / T; if (o.t >= o.p.length - 1.01 || o.p.some((k) => !roadSet.has(k))) { trips.splice(i, 1); continue; }
-      const [x, z, rot] = along(o.p, o.t, 0.4); o.x = o.x == null ? x : o.x + (x - o.x) * Math.min(1, dt * 9); o.z = o.z == null ? z : o.z + (z - o.z) * Math.min(1, dt * 9); let d = rot - (o.rot ?? rot); d = Math.atan2(Math.sin(d), Math.cos(d)); o.rot = (o.rot ?? rot) + d * Math.min(1, dt * 8);
+      const [x, z, rot] = along(o.p, o.t, lane(o.p[Math.min(o.p.length - 1, Math.round(o.t))], 0.4)); o.x = o.x == null ? x : o.x + (x - o.x) * Math.min(1, dt * 9); o.z = o.z == null ? z : o.z + (z - o.z) * Math.min(1, dt * 9); let d = rot - (o.rot ?? rot); d = Math.atan2(Math.sin(d), Math.cos(d)); o.rot = (o.rot ?? rot) + d * Math.min(1, dt * 8);
       const s = (0.62 * (o.big || 1)) / models[o.m].s[0]; putMover(o.m, o.x, 0.05, o.z, o.rot, s, 12); putMover('p/shade', o.x + 0.1, 0.052, o.z - 0.05, o.rot, 0.85 * (o.big || 1)); if (o.cargo) putMover(o.cargo, o.x - Math.sin(o.rot) * 0.22, 0.42, o.z - Math.cos(o.rot) * 0.22, o.rot, 0.5, 4);
     }
     const want = Math.min(quality.low ? 8 : 34, Math.floor((S.flow?.pop || 0) / 6)); const cells = S.roads;
@@ -525,7 +513,14 @@ export function createScene(host, models, hooks = {}) {
     for (const k of lots) { if (roads.has(k) || (occ.has(k) && !full) || !(full || near.has(k) || far.has(k))) continue; const x = wx(k % N) + 0.06; const z = wx(Math.floor(k / N)) + 0.06; const w = T - 0.12; s.quad([x, 0.15, z + w], [x + w, 0.15, z + w], [x + w, 0.15, z], [x, 0.15, z], near.has(k) || occ.has(k) ? KIND[kindAt(k) - 1] : 0xff8a1f); n += 1; }
     if (n) { lotMesh = new THREE.Mesh(s.geometry(), lotMat); scene.add(lotMesh); }
   }
-  let farm = 0; function setPen(on, what = on, id = 0) { pen = on; lay = what; farm = id; drawLots(); drag.stroke = null; drawAccess(); drawTint(); drawNo(); }
+  // Voie choisie, avant de confirmer : la couleur du type voulu, et en rouge ce qui empêche.
+  const pickMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.62, depthWrite: false, depthTest: false }); let pickMesh = null; let freshMesh = null; const WAY = { rue: 0xffc93c, avenue: 0x2f7dea, pedestrian: 0xa35be0 };
+  function setRoadPick(plan) { // aperçu de core/roads.js, ou null
+    for (const m of [pickMesh, freshMesh]) if (m) { scene.remove(m); m.geometry.dispose(); } pickMesh = freshMesh = null; if (!plan?.all?.length) return; const s = new Shape(); const bad = new Set(plan.blocked?.cells || []); const change = new Set([...plan.cells, ...plan.fresh]);
+    for (const k of plan.all) { const x = wx(k % N) + 0.08; const z = wx(Math.floor(k / N)) + 0.08; const w = T - 0.16; s.quad([x, 0.16, z + w], [x + w, 0.16, z + w], [x + w, 0.16, z], [x, 0.16, z], bad.has(k) ? 0xe5372f : change.has(k) ? WAY[plan.kind] : 0xb9c3d3); }
+    pickMesh = new THREE.Mesh(s.geometry(), pickMat); pickMesh.renderOrder = 6; scene.add(pickMesh); if (plan.fresh.length) { freshMesh = new THREE.Mesh(lights(streetShape(plan.fresh, { S, near: new Set([...plan.fresh, ...S.roads]), kind: plan.kind, edge: bridgeEdge, plain: true }).geometry()), solid); scene.add(freshMesh); }
+  }
+  let farm = 0; function setPen(on, what = on, id = 0) { pen = on; lay = what; farm = id; drawLots(); drag.stroke = null; drawAccess(); drawTint(); if (on !== true) setRoadPick(null); drawNo(); }
   /** Un ouvrage du bord de l'eau se tourne vers la rivière. */
   const facing = (b, c = b.c, r = b.r) => (BUILDINGS[b.type].shore ? { ...b, side: sideOf(S.seed, { ...b, c, r }) } : b);
   /** Pendant une pose ou un tracé, le terrain d'ITER se couvre de rayures rouges : rien ne s'y construit. */
@@ -668,7 +663,7 @@ export function createScene(host, models, hooks = {}) {
   return {
     /** auto : s'adapte à la vitesse mesurée ; belle : netteté maximale ; fluide : plus légère, sans fumée. */
     setQuality(mode) { quality.auto = mode === 'auto'; quality.i = mode === 'fluide' ? quality.steps.length - 1 : 0; quality.low = mode === 'fluide'; quality.bad = 0; resize(); },
-    setState, stray, sync, frame, setGhost, setPen, drawLots, float, pop, quality, resize, cam, ground,
+    setState, stray, sync, frame, setGhost, setPen, setRoadPick, drawLots, float, pop, quality, resize, cam, ground,
     get ghost() { return ghost; },
     select(id) { selected = id || 0; if (id) pop(id); drawTint(); },
     /** Calque affiché ('' : aucun). À rappeler quand la ville change : rien n'est refait si rien n'a bougé. */

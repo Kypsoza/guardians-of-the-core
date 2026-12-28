@@ -70,10 +70,12 @@ export function avenueBus(S, live) {
 const bins = (cells) => new Set(cells); const nearAny = (b, set, d) => { for (let r = b.r - d; r < b.r + tallOf(b) + d; r += 1) for (let c = b.c - d; c < b.c + wideOf(b) + d; c += 1) if (inside(c, r) && set.has(key(c, r)) && gapOf(b, c, r, 1, 1) < d) return true; return false; };
 /** Ce bâtiment donne-t-il sur une avenue, une rue piétonne ? Un seul avantage, même au coin de plusieurs. */
 export const faces = (S, b, kind) => { const kinds = kindsOf(S); return around(b.c, b.r, wideOf(b), tallOf(b)).some(([c, r]) => kinds[key(c, r)] === kind); };
+/** Un commerce ou un lieu où l'on entre : il sort sa terrasse sur une rue piétonne. */
+export const isShop = (b) => { const d = BUILDINGS[b.type]; return !!(d.shop || d.service?.commerce || (d.fun && !d.shore)); };
 /** Un secteur dense donne à son avenue l'allure d'un boulevard : pure apparence. */
 export function boulevards(S) {
   const kinds = kindsOf(S); const cells = Object.keys(kinds).filter((k) => kinds[k] === 'avenue').map(Number); const out = new Set(); if (!cells.length) return out; const dense = new Set();
-  for (const b of S.buildings) if (b.type === 'tour' || (b.size || 1) >= 4 && b.type === 'residence' || BUILDINGS[b.type].shop) for (const [c, r] of around(b.c, b.r, wideOf(b), tallOf(b))) dense.add(key(c, r));
+  for (const b of S.buildings) if (b.type === 'tour' || ((b.size || 1) >= 4 && b.type === 'residence') || isShop(b)) for (const [c, r] of around(b.c, b.r, wideOf(b), tallOf(b))) dense.add(key(c, r));
   for (const k of cells) if (dense.has(k)) for (const n of [k, ...beside(k)]) if (kinds[n] === 'avenue') out.add(n); return out;
 }
 export const cleanKinds = (S) => { const kinds = S.roadKinds; if (!kinds) return; let gone = null; let all = null; for (const k in kinds) { all ||= new Set(S.roads); if (!all.has(+k)) (gone ||= []).push(k); } if (gone) { S.roadKinds = { ...kinds }; for (const k of gone) delete S.roadKinds[k]; } };

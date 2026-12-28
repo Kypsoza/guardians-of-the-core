@@ -254,7 +254,7 @@ const SETS = {
   },
   sauvegarde(S, ui) {
     return `${googleBox(ui)}<div class="box"><b>${t('save')}</b><p>${ui.saveText || t('saved_never')}</p><small>${t('save_auto')}</small><div class="acts">${btn('savenow', t('savenow'), { cls: 'main', icon: 'check' })}${btn('export', t('export'), { cls: 'soft' })}${btn('import', t('import'), { cls: 'soft' })}</div>${ui.importing ? `<textarea id="paste" rows="3" placeholder="${t('import_d')}" aria-label="${t('import_d')}"></textarea><div class="acts">${btn('import-go', t('import'), { cls: 'main' })}</div>` : ''}</div>
-      ${ui.hasPrev ? `<div class="box"><b>${t('restore')}</b><p>${t('restore_d')}</p>${btn('restore', t(ui.sure === 'restore' ? 'restore2' : 'restore'), { cls: 'soft' })}</div>` : ''}`;
+      ${ui.hasPrev ? `<div class="box"><b>${t('restore')}</b><p>${t('restore_d')}</p>${btn('restore', t(ui.sure === 'restore' ? 'restore2' : 'restore'), { cls: 'soft' })}</div>` : ''}${ui.hasOrigin ? `<div class="box"><b>${t('origin_t')}</b><p>${t('origin_d')}</p>${btn('origin', t(ui.sure === 'origin' ? 'origin_go2' : 'origin_go'), { cls: 'soft' })}</div>` : ''}`;
   },
   guide: () => guidePage(),
   test: (S, ui) => A.testPage(S, ui),

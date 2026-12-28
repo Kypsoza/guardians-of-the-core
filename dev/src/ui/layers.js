@@ -13,7 +13,7 @@ function legend(S, k) {
   if (k === 'air') return scale('smog', t('ly_clean'), t('ly_dirty')); if (k === 'champ' || k === 'nappe') return scale('soil', t('ly_poor'), t('ly_rich'));
   if (k === 'mines') return [...new Set(oresOf(S).map(([, o]) => o))].map((o) => dot(ORES[o], t(`r_${o === 'foret' ? 'bois' : o}`))).join('');
   if (k === 'maisons') return dot(TONE.good, t('ly_h_good')) + dot(TONE.warn, t('ly_h_warn')) + dot(TONE.bad, t('ly_h_bad'));
-  return dot(TONE.road, t('ly_r_road')) + dot(TONE.bad, t('ly_r_bad')) + dot(TONE.warn, t('ly_r_lot'));
+  const kinds = new Set(Object.values(S.roadKinds || {})); return dot(TONE.road, t('ly_r_road')) + (kinds.has('avenue') ? dot(TONE.avenue, t('ly_r_av')) : '') + (kinds.has('pedestrian') ? dot(TONE.walk, t('ly_r_ped')) : '') + dot(TONE.bad, t('ly_r_bad')) + dot(TONE.warn, t('ly_r_lot'));
 }
 /** Une phrase sur l'état de la ville pour ce calque. */
 function note(S, k) {

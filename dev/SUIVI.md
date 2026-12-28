@@ -4,19 +4,19 @@
 
 | ID | Sujet | État | Fichiers | Test, résultat et preuve |
 |---|---|---|---|---|
-| A01 | Fondations | À faire | — | — |
-| A02 | Historique | À faire | — | — |
-| A03 | Catalogue | À faire | — | — |
-| A04 | Simulation | À faire | — | — |
-| A05 | Expérience | À faire | — | — |
-| B01 | Réseau | À faire | — | — |
-| B02 | Avenue | À faire | — | — |
-| B03 | Sélection | À faire | — | — |
-| B04 | Transaction | À faire | — | — |
-| B05 | Ouvrages | À faire | — | — |
-| B06 | Piéton | À faire | — | — |
-| B07 | Rendu | À faire | — | — |
-| B08 | Bus | À faire | — | — |
+| A01 | Fondations | Vérifié | ten.js, save.js, main.js | tests/lot-a : 13 parties 0.8.8 (9 de référence, 4 cas rares) ouvertes, exportées et rouvertes deux fois à l'identique. Copie « origine » gardée, version future refusée sans rien écraser. |
+| A02 | Historique | En cours | save.js | Territoire manuel et directeur au niveau supérieur à 5 poursuivis à l'identique (tests/lot-a). La conversion volontaire vient avec le lot E. |
+| A03 | Catalogue | Vérifié | data.js | tests/lot-a compare les identifiants de reference/inventaire-088.json : aucun ne manque. Le défi « zones » sera adapté au lot C. |
+| A04 | Simulation | Vérifié | economy.js | tests/lot-a : mêmes gestes, pas affichés par 1, 3 ou 12, état final identique au bit près. |
+| A05 | Expérience | En cours | economy.js, main.js | Absence de 8 h testée. Modes, langues, cloche et hors ligne seront repris en recette finale (H). |
+| B01 | Réseau | Vérifié | roads.js, commands.js | tests/lot-b |
+| B02 | Avenue | Vérifié | roads.js, commands.js | tests/lot-b : routes, emprises, entrées, occupation, habitants et emplois identiques à temps gelé. |
+| B03 | Sélection | Vérifié | roads.js, main.js | tests/lot-b et essai dans le jeu (toucher, aperçu, confirmer, annuler). |
+| B04 | Transaction | Vérifié | commands.js | tests/lot-b : 180 crédits, refus sans conversion partielle, remboursement unique. |
+| B05 | Ouvrages | En cours | roads.js, transit.js | Pont, passages à niveau, trams vérifiés et rechargés. Ponts, tunnels et rampes du joueur arrivent au lot C. |
+| B06 | Piéton | Vérifié | roads.js | tests/lot-b : pont, train, accès unique d'une usine et du chantier refusés, cases montrées en rouge. |
+| B07 | Rendu | Vérifié | view/streets.js, view/scene.js | Captures dans les quatre rotations et de loin, avenue et boulevard lisibles. Rue piétonne à revoir avec les commerces (lot D). |
+| B08 | Bus | Vérifié | transit.js, roads.js, view/traffic.js | tests/lot-b : aucun passager compté deux fois, aucun réglage. |
 | C01 | Planification | À faire | — | — |
 | C02 | Foncier | À faire | — | — |
 | C03 | Site | À faire | — | — |

@@ -1,6 +1,8 @@
 // Transports et vie de la ville : modèles, voies, trains, trams, bus, avion, bateaux, vélos, oiseaux.
 // Purement décoratif : lit les lignes tracées par le joueur, ne change jamais un résultat du jeu.
 import { N, BUILDINGS } from '../core/data.js';
+import { avenueBus } from '../core/roads.js';
+import { liveIn } from '../core/economy.js';
 import { key, inside, around, wideOf, tallOf, riverEdge, sideOf, railKinds } from '../core/world.js';
 import { linesOf } from '../core/transit.js';
 import { mapOf } from '../core/maps.js';
@@ -81,7 +83,7 @@ export function tracks(S) {
 function route(set, a, goal) { const from = new Map([[a, -1]]); const q = [a]; let end = a; for (let i = 0; i < q.length; i += 1) { end = q[i]; if (goal && goal(end)) break; for (const n of next(end)) if (n >= 0 && set.has(n) && !from.has(n)) { from.set(n, end); q.push(n); } } if (goal && !goal(end)) return null; const out = []; for (let k = end; k !== -1; k = from.get(k)) out.unshift(k); return out; }
 
 /** Fait vivre les transports. `put` pose un modèle mobile, `path` cherche un trajet sur les rues. */
-export function createTraffic({ put, path, door }) {
+export function createTraffic({ put, path, door, lane }) {
   let S = null; let sign = ''; let trains = []; let trams = []; const buses = []; const bikes = []; let plane = null; let freighter = null; const birds = Array.from({ length: 6 }, (_, i) => ({ a: i * 1.05, r: 5 + (i % 3) * 2.2, h: 5.5 + (i % 4) * 0.8, v: 0.22 + (i % 3) * 0.05 }));
   /** Relit les lignes quand le joueur en change une. */
   function refresh(state) {
@@ -99,12 +101,14 @@ export function createTraffic({ put, path, door }) {
     if (live) shuttle(o, dt, 5.2, 1); const n = Math.min(4, Math.max(2, Math.floor(o.p.length / 1.3))); const face = o.face ?? 1; if (o.rest <= 0 || o.face == null) o.face = o.dir; const span = 1.0; const len = (n - 1) * span; const head = (o.t / (o.p.length - 1)) * Math.max(0, o.p.length - 1 - len) + (face > 0 ? len : 0);
     for (let i = 0; i < n; i += 1) { const [x, z, r] = glide(o.p, Math.max(0, Math.min(o.p.length - 1, head - face * i * span))); if (o.dark?.[Math.floor(Math.max(0, Math.min(o.p.length - 1, head - face * i * span)) + 0.5)]) continue; put(i === 0 ? 'p/loco' : i === 1 ? 'p/coach' : 'p/wagon', x, 0.14, z, face > 0 ? r : r + Math.PI, 0.92, 24); }
   }
+  /** Cases d'avenue où le bus automatique roule. */
+  let bus = { at: null, l: [] }; const avenues = () => { if (bus.at !== S.roadKinds || bus.pop !== Math.round((S.flow?.pop || 0) / 20)) bus = { at: S.roadKinds, pop: Math.round((S.flow?.pop || 0) / 20), l: avenueBus(S, liveIn).on ? Object.keys(S.roadKinds).filter((k) => S.roadKinds[k] === 'avenue').map(Number) : [] }; return bus.l; };
   function streets(dt, live, low) {
-    const depots = S.buildings.filter((b) => b.type === 'bus' && !b.far && !b.paused && !b.susp); const want = S.land ? 0 : Math.min(low ? 3 : 7, depots.length * 3); while (buses.length > want) buses.pop(); if (live && buses.length < want && Math.random() < dt * 0.6) { const k = door(depots[buses.length % depots.length]); if (k >= 0) buses.push({ here: k, rest: 0, p: null, t: 0 }); }
-    for (const o of buses) { if (!o.p) { if (live) o.rest -= dt; if (o.rest <= 0) { const homes = S.buildings.filter((b) => BUILDINGS[b.type].homes || b.type === 'marche' || b.type === 'ecole'); const b = homes[Math.floor(Math.random() * homes.length)]; const p = b && path(o.here, door(b)); if (p && p.length > 3) { o.p = p; o.t = 0; } else { o.rest = 2; if (b && !p) { const k = door(depots[0]); if (k >= 0) o.here = k; } } } }
-      if (o.p) { if (live) o.t += (dt * 2.3) / T; if (o.t >= o.p.length - 1.01) { o.here = o.p.at(-1); o.p = null; o.rest = 2.2; } else { const [x, z, r] = glide(o.p, o.t); o.x = x - Math.cos(r) * 0.42; o.z = z + Math.sin(r) * 0.42; o.r = r; } } if (o.x != null) { put('p/bus', o.x, 0.05, o.z, o.r, 0.92, 8); shade(o.x, o.z, o.r, 1); } }
+    const depots = S.buildings.filter((b) => b.type === 'bus' && !b.far && !b.paused && !b.susp); const av = S.land ? [] : avenues(); const want = S.land ? 0 : Math.min(low ? 3 : 7, depots.length * 3 + (av.length ? 1 + Math.floor(av.length / 24) : 0)); while (buses.length > want) buses.pop(); if (live && buses.length < want && Math.random() < dt * 0.6) { const k = depots.length && (!av.length || buses.length % 2) ? door(depots[buses.length % depots.length]) : av[buses.length * 7 % av.length] ?? -1; if (k >= 0) buses.push({ here: k, rest: 0, p: null, t: 0 }); }
+    for (const o of buses) { if (!o.p) { if (live) o.rest -= dt; if (o.rest <= 0) { const homes = S.buildings.filter((b) => BUILDINGS[b.type].homes || b.type === 'marche' || b.type === 'ecole'); const b = homes[Math.floor(Math.random() * homes.length)]; const p = b && path(o.here, door(b)); if (p && p.length > 3) { o.p = p; o.t = 0; } else { o.rest = 2; if (b && !p) { const k = depots.length ? door(depots[0]) : av[0] ?? -1; if (k >= 0) o.here = k; } } } }
+      if (o.p) { if (live) o.t += (dt * 2.3) / T; if (o.t >= o.p.length - 1.01) { o.here = o.p.at(-1); o.p = null; o.rest = 2.2; } else { const [x, z, r] = glide(o.p, o.t); const w = lane(o.p[Math.floor(o.t)], 0.42); o.x = x - Math.cos(r) * w; o.z = z + Math.sin(r) * w; o.r = r; } } if (o.x != null) { put('p/bus', o.x, 0.05, o.z, o.r, 0.92, 8); shade(o.x, o.z, o.r, 1); } }
     const many = low || S.land ? 0 : Math.min(8, Math.floor((S.flow?.pop || 0) / 70)); while (bikes.length > many) bikes.pop(); if (live && bikes.length < many && S.roads.length > 12 && Math.random() < dt) bikes.push({ here: S.roads[Math.floor(Math.random() * S.roads.length)], p: null, t: 0 });
-    for (let i = bikes.length - 1; i >= 0; i -= 1) { const o = bikes[i]; if (!o.p) { const p = path(o.here, S.roads[Math.floor(Math.random() * S.roads.length)]); if (!p || p.length < 4) { bikes.splice(i, 1); continue; } o.p = p.slice(0, 40); o.t = 0; } if (live) o.t += (dt * 1.5) / T; if (o.t >= o.p.length - 1.01) { o.here = o.p.at(-1); o.p = null; continue; } const [x, z, r] = glide(o.p, o.t); put('p/bike', x - Math.cos(r) * 0.74, 0.05, z + Math.sin(r) * 0.74, r, 0.8, 8); }
+    for (let i = bikes.length - 1; i >= 0; i -= 1) { const o = bikes[i]; if (!o.p) { const p = path(o.here, S.roads[Math.floor(Math.random() * S.roads.length)]); if (!p || p.length < 4) { bikes.splice(i, 1); continue; } o.p = p.slice(0, 40); o.t = 0; } if (live) o.t += (dt * 1.5) / T; if (o.t >= o.p.length - 1.01) { o.here = o.p.at(-1); o.p = null; continue; } const [x, z, r] = glide(o.p, o.t); const w = lane(o.p[Math.floor(o.t)], 0.66); put('p/bike', x - Math.cos(r) * w, 0.05, z + Math.sin(r) * w, r, 0.8, 8); }
   }
   const ease = (x) => x * x * (3 - 2 * x);
   function sky(dt, now, live, calm, cam) {
