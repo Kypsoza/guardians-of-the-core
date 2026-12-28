@@ -8,7 +8,7 @@ import { openMap } from './ten.js';
 export const HAUL = { free: 12, step: 2, max: 10 };
 export const lossAt = (d) => (d == null ? HAUL.max : Math.min(HAUL.max, Math.max(0, d - HAUL.free) / HAUL.step)) / 100;
 /** Les distances comptent dans les parties nouvelles, et dans une ancienne ville quand le joueur les active. */
-export const haulOn = (S) => !S.land && (openMap(S) || !!S.flags?.distances);
+export const haulOn = (S) => !S.land && !S.grace && (openMap(S) || !!S.flags?.distances);
 /** Un entrepôt ouvert : relié, en marche. La mairie sert de premier dépôt ; une ville commencée sans mairie a le sien à l'entrée de la région. */
 export const isDepot = (b) => !!(BUILDINGS[b.type].store || b.type === 'mairie') && !b.far && !b.paused && !b.susp && !b.raw;
 /** Seuls les ateliers et les récoltes comptent. Repas, eau, soins et secours n'y perdent jamais rien. */

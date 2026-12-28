@@ -1,3 +1,7 @@
+## Mandat graphique complémentaire
+
+Pour la mission graphique, lis PROMPT-GRAPHISMES-CLAUDE.md en entier et utilise SUIVI-GRAPHISMES.md en complément des 50 contrôles fonctionnels. Pour cette mission, commence après l’audit par la navigation et le parcours spatial décrits en section 13 du prompt. Le mandat de refonte globale ci-dessous reste la référence pour les mécanismes.
+
 # Guardians of the Core • Mission d’intégration
 
 À partir de ce dépôt 0.8.8, implémente la cible de GDD-Guardians-1.0-R3.md. Commence par lire ce document en entier et ouvrir SUIVI.md. Le GDD R3 est le cahier des charges du projet. Les 50 lignes du suivi sont des contrôles de recette, pas une réduction du périmètre. Les anciennes notes sont historiques. Ne repars pas de zéro.
