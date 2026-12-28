@@ -93,9 +93,11 @@ export function homeUps(name, on) {
   const [, kind, v] = /^p\/(house|flats|condo|tower)(\d*)/.exec(name); const n = Number(v) || 0; let r = '';
   if (on.has('soleil')) r += 's'; if (on.has('vert') && kind !== 'tower' && (kind !== 'house' || n % 2 === 0)) r += 'v'; if (on.has('bois') && (kind === 'flats' || kind === 'condo' || (kind === 'house' && n % 2 === 1))) r += 'b'; return r;
 }
-export function homeShape(name, k, ups) {
-  const st = STYLES[k] || BASE; const wood = ups.includes('b'); const base = wood ? { ...st, wall: /house/.test(name) ? TIMBER : [st.wall[0], TIMBER[0], st.wall[2], st.wall[3]] } : st;
-  const g = styledHome(name, k, wood || k ? base : null); const P = st.pitch; const e = st.eave; const sun = ups.includes('s'); const green = ups.includes('v');
+/** Teintes de rue de la Provence : ocre, rose, crème et vert amande. Une rue garde la sienne, une maison sur cinq prend celle d'à côté. */
+export const STREET = [null, { wall: [0xf2b9a0, 0xe89f86, 0xf6d2bd, 0xdd8d74], tile: [0xb5533a, 0xa3472f, 0xc4654a], blue: 0x5f9c8a, pitch: 1, eave: 0.14 }, { wall: [0xfaf1dc, 0xf1e2c0, 0xffffff, 0xe9d2a6], tile: [0x6f8fa8, 0x5f7f99, 0x86a5bd], blue: 0x3f6f9f, pitch: 1, eave: 0.14 }, { wall: [0xf3dc8c, 0xe9c565, 0xf9ecb8, 0xe0b04e], tile: [0x7f9f5a, 0x6c8c4a, 0x98b56e], blue: 0xb5563a, pitch: 1, eave: 0.14 }];
+export function homeShape(name, k, ups, tint = 0) {
+  const st = STYLES[k] || STREET[tint] || BASE; const wood = ups.includes('b'); const base = wood ? { ...st, wall: /house/.test(name) ? TIMBER : [st.wall[0], TIMBER[0], st.wall[2], st.wall[3]] } : st;
+  const g = styledHome(name, k, wood || k || tint ? base : null); const P = st.pitch; const e = st.eave; const sun = ups.includes('s'); const green = ups.includes('v');
   if (/house/.test(name)) {
     const f = Number(name.split('_')[1]) || 1; const h = f * 0.86 + 0.18; const Z = 0.6 + e; const top = h + 0.5 * P; const lean = (z) => h - 0.04 + (0.5 * P + 0.04) * (1 - Math.abs(z) / Z) + 0.09;
     if (wood) for (let y = 0.2; y < h - 0.05; y += 0.2) g.box(0, y, 0, 1.52, 0.025, 1.22, 0x8a5a36);
