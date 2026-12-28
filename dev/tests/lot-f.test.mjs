@@ -50,3 +50,7 @@ test('F02 48 écrans d’abord, puis huit lots de 49, dans le désordre et sans 
 test('F03 répétition facultative d’une journée, 30 scientifiques et finale inchangées', () => {
   const S = site(11); assert.ok(H.rehearse(S).ok); assert.equal(H.rehearse(S).error, 'type'); E.catchUp(S, 600); assert.equal(S.rehearsal.end, undefined, 'elle attend le joueur'); const ev = run(S, 500); const e = ev.find((x) => x.type === 'repetition'); assert.ok(e); assert.equal(S.rehearsal.ok, e.ok); assert.ok(S.rehearsal.low <= 1); assert.equal(S.stage, 11); assert.ok(H.canRehearse(S)); assert.ok(reload(S).rehearsal.end);
 });
+test('la dernière pièce d’un pays arrive, même quand il ne manque qu’une miette de matière', () => {
+  const S = C.newGame({ seed: 7, open: true }); S.stage = 9; S.prep = null; S.site = { diverteur: 53.0832 }; S.partners.allemagne = { mode: 'dir', lvl: 10, fret: true, picks: {} }; S.partnerStocks.allemagne = { outils: 0, electronique: 5, diverteur: 0.84 }; const l = Fr.openLine(S, { to: 'allemagne', mode: 'public' }); assert.ok(l.ok, l.error); const x = S.freightLines.at(-1); assert.ok(Fr.left(S, 'diverteur') > 0.01 && Fr.left(S, 'diverteur') < 0.2);
+  const w = Fr.wanted(S, x); assert.ok(w.outils > 0 && w.outils < 0.5, `${w.outils}`); const ev = []; Fr.fretTick(S, 1, { [x.id]: { outils: w.outils } }, ev); for (let i = 0; i < 600 && Fr.left(S, 'diverteur') > 1e-6; i += 1) { S.time += 3; Fr.fretTick(S, 3, {}, ev); } assert.ok(Fr.left(S, 'diverteur') <= 1e-6, 'le pays finit sa dernière pièce');
+});

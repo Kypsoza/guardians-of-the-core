@@ -1,8 +1,11 @@
 // Choisir la place d'ITER, puis prévoir la ville avant de la bâtir : trois emplacements conseillés, et des plans fantômes sans effet.
 import { N, SITE, BUILDINGS, OFF } from './data.js';
-import { key, inside, terrain, flatAt, levels, wild, siteOf, occupancy, network, connection, placeError, areaOf, roadError, railError, fixedRoad, mine, riverEdge, wideOf, tallOf } from './world.js';
+import { key, inside, terrain, flatAt, levels, wild, siteOf, occupancy, network, connection, placeError, areaOf, roadError, railError, fixedRoad, mine, riverEdge, riverWide, wideOf, tallOf } from './world.js';
 import { openMap } from './ten.js';
 import { mapOf } from './maps.js';
+import { genOf } from './relief.js';
+import { freightNet, siteLinked } from './roads.js';
+import { plusSpots } from './lodes.js';
 
 const SIZE = SITE.size;
 /** Le chantier se déplace librement jusqu'au premier terrassement. */
@@ -12,22 +15,30 @@ export const siteCells = (c, r) => { const l = []; for (let y = r; y <= r + SIZE
 /** Matières dont la partie a besoin : il doit toujours en rester de quoi poser plusieurs mines. */
 const NEEDED = ['pierre', 'fer', 'foret', 'cuivre', 'sable', 'charbon', 'gaz', 'uranium', 'bauxite', 'lithium', 'niobium', 'tungstene']; const KEEP = 20;
 const stocks = new Map(); const stockOf = (seed) => { if (!stocks.has(seed)) { const n = {}; for (const k of terrain(seed)) n[k] = (n[k] || 0) + 1; stocks.set(seed, n); } return stocks.get(seed); };
-/** Les critères d'un emplacement, tous montrés au joueur : [{ k, ok, ... }]. `why` : la première raison qui bloque, ou null. */
+/** La mine de chaque matière : sert à savoir si le chantier prendrait la dernière place possible. */
+const MINE_OF = Object.fromEntries(NEEDED.filter((k) => k !== 'foret').map((k) => [k, Object.keys(BUILDINGS).find((b) => BUILDINGS[b].terrain === k)]));
+const sealed = (S, c, r, kind) => { const type = MINE_OF[kind]; return !!type && !S.buildings.some((b) => BUILDINGS[b.type].terrain === kind) && !plusSpots({ ...S, sitePlacement: { c, r } }, type).some((x) => x.spot); };
+/**
+ * Les critères d'un emplacement, tous montrés au joueur : [{ k, ok, ... }]. Trois questions séparées :
+ * `why` : ce qui empêche physiquement la pose, ou null. Une route qui manque n'en fait jamais partie.
+ * `linked` : les camions arrivent-ils aujourd'hui, par le vrai réseau de fret ?
+ * `path` : un tracé simple proposé jusqu'au réseau, ou null s'il faut un détour, un pont ou un tunnel. Une idée, pas un raccordement.
+ */
 export function siteCheck(S, c, r) {
-  const t = terrain(S.seed); const cells = siteCells(c, r); const fits = cells.every(([x, y]) => inside(x, y)) && inside(c, r - 1); if (!fits) return { why: 'hors', list: [{ k: 'plat', ok: false }], road: null };
+  const t = terrain(S.seed); const cells = siteCells(c, r); const fits = cells.every(([x, y]) => inside(x, y)) && inside(c, r - 1); if (!fits) return { why: 'hors', list: [{ k: 'plat', ok: false }], linked: false, path: null, road: null };
   const flat = flatAt(S.seed, c - 1, r, SIZE + 2, SIZE + 1); const dry = !cells.some(([x, y]) => wild(t[key(x, y)])); const occ = occupancy(S); const roads = new Set(S.roads); const busy = cells.some(([x, y]) => occ.has(key(x, y)) || roads.has(key(x, y)) || fixedRoad(key(x, y), S));
-  const used = {}; for (const [x, y] of cells) { const k = t[key(x, y)]; used[k] = (used[k] || 0) + 1; } const all = stockOf(S.seed); const lost = NEEDED.filter((k) => used[k] && all[k] - used[k] < KEEP);
-  const path = dry && flat && !busy ? accessPath(S, c, r) : null; const list = [{ k: 'plat', ok: flat && dry }, { k: 'libre', ok: !busy }, { k: 'acces', ok: !!path, n: path?.length || 0 }, { k: 'ressources', ok: !lost.length, lost }];
-  return { why: !dry ? 'sol' : !flat ? 'pente' : busy ? 'occupe' : !path ? 'acces' : lost.length ? 'ressource' : null, list, path, road: path?.length ?? null, covers: Object.entries(used).filter(([k]) => NEEDED.includes(k)).map(([k, n]) => ({ k, n })) };
+  const used = {}; for (const [x, y] of cells) { const k = t[key(x, y)]; used[k] = (used[k] || 0) + 1; } const all = stockOf(S.seed); const fit = dry && flat && !busy; const lost = NEEDED.filter((k) => used[k] && (all[k] - used[k] < KEEP || (fit && sealed(S, c, r, k))));
+  const linked = fit && siteLinked({ ...S, sitePlacement: { c, r } }); const path = linked ? [] : fit ? accessPath(S, c, r) : null; const list = [{ k: 'plat', ok: flat && dry }, { k: 'libre', ok: !busy }, { k: 'acces', ok: linked, soft: !linked, n: path?.length || 0 }, { k: 'ressources', ok: !lost.length, lost }];
+  return { why: !dry ? 'sol' : !flat ? 'pente' : busy ? 'occupe' : lost.length ? 'ressource' : null, list, linked, path, road: path?.length ?? null, covers: Object.entries(used).filter(([k]) => NEEDED.includes(k)).map(([k, n]) => ({ k, n })) };
 }
-/** Route la plus courte jusqu'à l'entrée de la région, sans ouvrage. Le chantier d'aujourd'hui ne compte pas comme un obstacle. */
-export function accessPath(S, c, r) { const T = { ...S, sitePlacement: { c, r } }; return connection(T, c - 1, r, undefined, SIZE + 2, SIZE + 1)?.map((k) => [k % N, Math.floor(k / N)]) || null; }
-const fine = (S, c, r) => !siteCheck(S, c, r).why;
+/** Route la plus courte jusqu'au réseau des camions, sans ouvrage. Une voie isolée ou piétonne ne compte pas. Le chantier d'aujourd'hui ne compte pas comme un obstacle. */
+export function accessPath(S, c, r) { const T = { ...S, sitePlacement: { c, r }, roads: [...freightNet(S)] }; return connection(T, c - 1, r, undefined, SIZE + 2, SIZE + 1)?.map((k) => [k % N, Math.floor(k / N)]) || null; }
+const fine = (S, c, r) => { const x = siteCheck(S, c, r); return !x.why && (x.linked || !!x.path); }; // une idée proposée doit pouvoir se relier simplement
 /** Valeur d'un emplacement selon ce que l'on cherche. */
 const SCORES = {
   centre: () => (c, r) => -Math.hypot(c - SITE.c, r - SITE.r),
-  usines: (S) => { const t = terrain(S.seed); const ore = []; t.forEach((k, i) => { if (!/herbe|eau|roc|champ|foret/.test(k)) ore.push([i % N, Math.floor(i / N)]); }); return (c, r) => { let n = 0; for (const [x, y] of ore) { const d = Math.max(Math.abs(x - c - 3), Math.abs(y - r - 3)); if (d < 12) n += 1; } return Math.min(n, 90) - Math.hypot(c - 33, r - 33) * 1.6 - (Math.hypot(c - 33, r - 33) < 12 ? 200 : 0); }; },
-  rive: (S) => { const isle = mapOf(S.seed) === 'ile'; const t = terrain(S.seed); return (c, r) => { let near = 99; if (isle) { for (let d = 1; d < 9 && near === 99; d += 1) if ([[c - 1 - d, r + 3], [c + SIZE + d, r + 3], [c + 3, r - 1 - d], [c + 3, r + SIZE + d]].some(([x, y]) => !inside(x, y) || t[key(x, y)] === 'eau')) near = d; } else { const e = riverEdge(S.seed, r + 3); near = c < e ? e - c - SIZE : c - e - 5; } return -Math.abs(near - 2) * 8 - Math.hypot(c - 33, r - 33) * 0.5 - (Math.abs(c - SITE.c) + Math.abs(r - SITE.r) < 9 ? 200 : 0); }; },
+  usines: (S) => { if (genOf(S.seed) >= 3) return (c, r) => -Math.hypot(c - 28, (r - 24) * 1.3) - (Math.hypot(c - 33, r - 33) < 8 ? 200 : 0); const t = terrain(S.seed); const ore = []; t.forEach((k, i) => { if (!/herbe|eau|roc|champ|foret/.test(k)) ore.push([i % N, Math.floor(i / N)]); }); return (c, r) => { let n = 0; for (const [x, y] of ore) { const d = Math.max(Math.abs(x - c - 3), Math.abs(y - r - 3)); if (d < 12) n += 1; } return Math.min(n, 90) - Math.hypot(c - 33, r - 33) * 1.6 - (Math.hypot(c - 33, r - 33) < 12 ? 200 : 0); }; },
+  rive: (S) => { const isle = mapOf(S.seed) === 'ile'; const t = terrain(S.seed); return (c, r) => { let near = 99; if (isle) { for (let d = 1; d < 9 && near === 99; d += 1) if ([[c - 1 - d, r + 3], [c + SIZE + d, r + 3], [c + 3, r - 1 - d], [c + 3, r + SIZE + d]].some(([x, y]) => !inside(x, y) || t[key(x, y)] === 'eau')) near = d; } else { const e = riverEdge(S.seed, r + 3); near = c < e ? e - c - SIZE : c - e - riverWide(S.seed, r + 3); } return -Math.abs(near - 2) * 8 - Math.hypot(c - 33, r - 33) * 0.5 - (Math.abs(c - SITE.c) + Math.abs(r - SITE.r) < 9 ? 200 : 0); }; },
 };
 const memo = new Map();
 /** Trois emplacements conseillés, toujours valables : { id, c, r }. */

@@ -72,6 +72,7 @@ export function alerts(S) {
   const F = S.flow; const A = []; if (!F) return A;
   if (S.sat.repas < NEEDS.ok || (F.r.repas.made < F.r.repas.demand - 0.05 && (S.stock.repas < reserveOf(S, 'repas') * 0.4 || S.stock.repas / (F.r.repas.demand - F.r.repas.made) < SOON))) A.push({ id: 'repas', soon: S.sat.repas >= NEEDS.ok, big: S.sat.repas < NEEDS.low, n: Math.round(S.sat.repas * 100), min: Math.max(1, Math.round(S.stock.repas / Math.max(0.05, F.r.repas.demand - F.r.repas.made))), fix: bottleneck(S, 'repas') });
   const far = S.buildings.filter((b) => b.far); if (far.length) A.push({ id: 'route', big: true, n: far.length, fix: { roads: far[0].id } });
+  if (!S.land && S.siteFar && S.prep !== 0 && S.slot !== 'libre') A.push({ id: 'chantier_route', big: S.prep == null || !!S.paid, fix: { site: true } });
   if (F.cov.commerce < NEEDS.ok) A.push({ id: 'commerce', n: Math.round(F.cov.commerce * 100), fix: { build: 'marche' } });
   for (const [k, type] of [['sante', 'clinique'], ['savoirs', 'ecole']]) if (F.cov[k] < NEEDS.ok) A.push({ id: k, n: Math.round(F.cov[k] * 100), fix: { build: type } });
   for (const r of ['mobilier', 'vetements', 'electronique']) if (S.sat[r] < NEEDS.ok) A.push({ id: r, n: Math.round(S.sat[r] * 100), fix: bottleneck(S, r) });
