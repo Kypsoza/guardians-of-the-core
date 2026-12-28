@@ -8,6 +8,7 @@ const SPACE = new Set(['orbite', 'fusion']); const V = () => new THREE.Vector3()
 const FADE = { centre: '#dbeefc', orbite: '#070d20', lune: '#0b1020', mars: '#f0b58c', ocean: '#cdeaf6', abysses: '#0a3247', desert: '#f6e2b4', fusion: '#070d20', pays: '#dbeefc' };
 
 /** `o` : { gl, host, state(), low(), calm(), ratio(), onTap(spot|null), onChange(), onEnd(id), prefs } */
+const UPRIGHT = new THREE.Quaternion();
 export function createPlaces(o) {
   const { gl, host } = o; const el = document.createElement('div'); el.id = 'lieu'; el.hidden = true; el.tabIndex = 0; const tags = document.createElement('div'); tags.id = 'lieutags'; const veil = document.createElement('div'); veil.id = 'lieuveil'; host.after(el, veil); el.append(tags);
   const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 2400); const size = { w: 1, h: 1 }; const tex = new Map(); let cur = null; let token = 0; let film = null; let clear = null; const been = new Set();
@@ -20,7 +21,7 @@ export function createPlaces(o) {
   async function make(id, alive = () => true) { const [kind, land] = id.split(':'); const mod = await BUILD[kind](); const ctx = { low: o.low(), calm: o.calm(), land, load, breathe, alive, glLimits: gl.capabilities }; const sc = await mod.build(ctx, o.state()); sc.id = id; sc.sync(o.state()); return sc; }
   const trash = (sc) => { sc?.end?.(); sc?.stage.dispose(); };
   // --- Caméra
-  function home(sc = cur, now = false) { const h = sc.home(o.state()); aimAt(h, now); rig.lim = sc.limits; rig.follow = ''; }
+  function home(sc = cur, now = false) { const h = { q: UPRIGHT, ...sc.home(o.state()) }; aimAt(h, now); rig.lim = sc.limits; rig.follow = ''; }
   function aimAt(h, now = false) { if (h.t) rig.gt.set(...(h.t.isVector3 ? h.t.toArray() : h.t)); if (h.yaw != null) { const turn = Math.round((rig.yaw - h.yaw) / (Math.PI * 2)) * Math.PI * 2; rig.gyaw = h.yaw + turn; } if (h.pitch != null) rig.gpitch = h.pitch; if (h.d) rig.gd = h.d; if (h.q) rig.gq.copy(h.q); if (now) snap(); }
   const snap = () => { rig.t.copy(rig.gt); rig.yaw = rig.gyaw; rig.pitch = rig.gpitch; rig.d = rig.gd; rig.q.copy(rig.gq); rig.vx = rig.vy = 0; };
   const A = V(); const B = V();
