@@ -28,6 +28,7 @@ import { createUpgrades, homeUps, homeShape } from './upgrades.js';
 import { smokeKept } from '../core/marks.js';
 import { natPart } from '../core/nations.js';
 import { createRelief, STEP } from './relief.js';
+import { createFinish, finish, riverMat, shoreMap } from './finish.js';
 import { depotMap, lossAt, haulOn } from '../core/depots.js';
 import { treeState, living } from '../core/forest.js';
 import { planCells, planClash, planAt } from '../core/site.js';
@@ -69,9 +70,9 @@ export function createScene(host, models, hooks = {}) {
       o.fragmentShader = o.fragmentShader.replace('#include <common>', '#include <common>\nuniform float lit; uniform float lampsOn; varying float vGlow;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(1.0, 0.66, 0.26) * (vGlow * lit * lampsOn);');
     }; return m;
   }
-  const paint = painted(); const moving = painted(); const solid = painted(street);
+  const F = createFinish(); const paint = finish(painted(), F, { cut: true }); const moving = finish(painted(), F); const solid = finish(painted(street), F); const soil = finish(new THREE.MeshLambertMaterial({ vertexColors: true }), F, { ground: true });
   // Feuillages : même matériau, dont la teinte suit la saison.
-  const leaf = new THREE.MeshLambertMaterial({ vertexColors: true }); const leafy = (name) => /^nat\/(Tree|Bush)|^p\/plane$/.test(name);
+  const leaf = finish(new THREE.MeshLambertMaterial({ vertexColors: true }), F, { leaf: true, cut: true }); const leafy = (name) => /^nat\/(Tree|Bush)|^p\/plane$/.test(name);
   const SEASON = { printemps: { leaf: [1.08, 1.1, 0.9], ground: 0xb6e06a, k: 0.35 }, ete: { leaf: [1, 1, 1], ground: 0xd3cc62, k: 0.22 }, automne: { leaf: [3.1, 0.66, 0.3], ground: 0xd0b058, k: 0.36 }, hiver: { leaf: [2, 1.4, 3.6], ground: 0xeef3f3, k: 0.8 } };
   const place0 = () => (S.land ? S.land : mapOf(S.seed)); // pays, ou carte choisie au départ
   const seasonNow = () => (hooks.decor?.() === false || place0() === 'desert' ? 'ete' : SEASONS[seasonOf(S)]);
@@ -87,7 +88,7 @@ export function createScene(host, models, hooks = {}) {
   function reserve(name, n) {
     const k = bucket(name); if (k.cap >= n && k.mesh) return k;
     if (k.mesh) { scene.remove(k.mesh); k.mesh.dispose(); }
-    k.cap = Math.max(4, Math.ceil(n * 1.5)); k.mesh = new THREE.InstancedMesh(models[name].g, leafy(name) ? leaf : paint, k.cap); if (!leafy(name)) { k.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(k.cap * 3).fill(1), 3); } k.mesh.frustumCulled = false; k.mesh.castShadow = k.cast; k.mesh.receiveShadow = true; scene.add(k.mesh);
+    k.cap = Math.max(4, Math.ceil(n * 1.5)); k.all = new Float32Array(k.cap * 16); k.on = new Float32Array(k.cap).fill(1); const ball = models[name].g.boundingSphere || (models[name].g.computeBoundingSphere(), models[name].g.boundingSphere); k.r = ball.radius + ball.center.length(); k.mesh = new THREE.InstancedMesh(models[name].g, leafy(name) ? leaf : paint, k.cap); if (!leafy(name)) { k.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(k.cap * 3).fill(1), 3); } k.mesh.frustumCulled = false; k.mesh.castShadow = k.cast; k.mesh.receiveShadow = true; scene.add(k.mesh);
     return k;
   }
   const entities = new Map(); // identifiant → { x, z, list, scale }
@@ -102,15 +103,26 @@ export function createScene(host, models, hooks = {}) {
     const count = new Map(); for (const e of entities.values()) for (const p of e.list) count.set(p[0], (count.get(p[0]) || 0) + 1);
     for (const [name, n] of count) reserve(name, n);
     for (const k of buckets.values()) k.n = 0;
-    for (const e of entities.values()) { e.slots = []; for (const p of e.list) { const k = buckets.get(p[0]); k.mesh.setMatrixAt(k.n, matrixOf(e, p)); if (k.mesh.instanceColor) k.mesh.instanceColor.array[k.n * 3 + 2] = e.off ? 0.99 : 1; e.slots.push(k.n); k.n += 1; } }
-    for (const k of buckets.values()) if (k.mesh) { k.mesh.count = k.n; k.mesh.visible = k.n > 0; k.mesh.instanceMatrix.needsUpdate = true; if (k.mesh.instanceColor) k.mesh.instanceColor.needsUpdate = true; }
-    gl.shadowMap.needsUpdate = true;
+    for (const e of entities.values()) { e.slots = []; for (const p of e.list) { const k = buckets.get(p[0]); matrixOf(e, p).toArray(k.all, k.n * 16); k.on[k.n] = e.off ? 0.99 : 1; e.slots.push(k.n); k.n += 1; } }
+    stale = true; gl.shadowMap.needsUpdate = true;
   }
-  function refresh(e) { e.list.forEach((p, i) => { const k = buckets.get(p[0]); k.mesh.setMatrixAt(e.slots[i], matrixOf(e, p)); k.mesh.instanceMatrix.needsUpdate = true; }); }
+  function refresh(e) { e.list.forEach((p, i) => { const k = buckets.get(p[0]); matrixOf(e, p).toArray(k.all, e.slots[i] * 16); }); stale = true; }
+  /** Ne garde que les pièces dans le champ, et saute celles qui feraient moins de deux points à l'écran. La carte des ombres, elle, voit toute la ville. */
+  let stale = true; const seen = { x: 1e9, y: 0, z: 0, yaw: 0, all: false }; const cone = new THREE.Frustum(); const eyeM = new THREE.Matrix4();
+  function cull() {
+    const all = gl.shadowMap.needsUpdate; const P = camera.position; const far = Math.hypot(P.x - seen.x, P.y - seen.y, P.z - seen.z) > cam.d * 0.012 || Math.abs(cam.yaw - seen.yaw) > 0.012 || cam.ox !== seen.ox || cam.oy !== seen.oy; if (!stale && !far && !all && !seen.all) return; stale = false; Object.assign(seen, { x: P.x, y: P.y, z: P.z, yaw: cam.yaw, all, ox: cam.ox, oy: cam.oy });
+    cone.setFromProjectionMatrix(eyeM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); const L = cone.planes; const dot = size.h / (2 * Math.tan((camera.fov * Math.PI) / 360)) / cam.d; const slack = 1.2 + cam.d * 0.03;
+    for (const k of buckets.values()) {
+      if (!k.mesh) continue; const A = k.all; const B = k.mesh.instanceMatrix.array; const C = k.mesh.instanceColor?.array; let n = 0; if (all) { B.set(A.subarray(0, k.n * 16)); if (C) for (let i = 0; i < k.n; i += 1) C[i * 3 + 2] = k.on[i]; n = k.n; } else for (let i = 0; i < k.n; i += 1) {
+        const o = i * 16; const s = Math.max(Math.hypot(A[o], A[o + 1], A[o + 2]), Math.abs(A[o + 5])) * k.r; if (s * dot < (k.tiny ? 2.1 : 1.7)) continue; const x = A[o + 12]; const y = A[o + 13]; const z = A[o + 14]; let hid = false; for (let j = 0; j < 4; j += 1) { const q = L[j]; if (q.normal.x * x + q.normal.y * y + q.normal.z * z + q.constant < -s - slack) { hid = true; break; } } if (hid) continue; const t = n * 16; for (let j = 0; j < 16; j += 1) B[t + j] = A[o + j]; if (C) C[n * 3 + 2] = k.on[i]; n += 1;
+      }
+      k.tiny = n === 0; k.mesh.count = n; k.mesh.visible = n > 0; k.mesh.instanceMatrix.clearUpdateRanges(); k.mesh.instanceMatrix.addUpdateRange(0, n * 16); k.mesh.instanceMatrix.needsUpdate = true; if (C) k.mesh.instanceColor.needsUpdate = true;
+    }
+  }
 
   /** Fenêtres éteintes là où le courant n'arrive pas. */
   const unlit = (b) => { if (b.far || b.paused || b.susp || b.trip) return true; if (BUILDINGS[b.type].homes) return !!S.dark; return b.cold > 0 || !!S.flow?.b.get(b.id)?.causes.some((x) => x.k === 'courant' && x.v < 0.25); };
-  function blackout() { street.value = S.dark ? 0 : 1; for (const e of entities.values()) { if (!e.id || !e.slots) continue; const b = S.buildings.find((x) => x.id === e.id); const off = !!b && unlit(b); if (off === !!e.off) continue; e.off = off; e.list.forEach((p, i) => { const k = buckets.get(p[0]); if (k?.mesh?.instanceColor) { k.mesh.instanceColor.array[e.slots[i] * 3 + 2] = off ? 0.99 : 1; k.mesh.instanceColor.needsUpdate = true; } }); } }
+  function blackout() { street.value = S.dark ? 0 : 1; for (const e of entities.values()) { if (!e.id || !e.slots) continue; const b = S.buildings.find((x) => x.id === e.id); const off = !!b && unlit(b); if (off === !!e.off) continue; e.off = off; e.list.forEach((p, i) => { const k = buckets.get(p[0]); if (k?.on) k.on[e.slots[i]] = off ? 0.99 : 1; }); stale = true; } }
 
   // --- Terrain ---------------------------------------------------------------------------------------
   const relief = createRelief(); const drape = (g) => relief.drape(g); const lift = (x, z) => relief.at(x, z); const liftOf = (b) => relief.level(b.c, b.r) * STEP;
@@ -173,17 +185,9 @@ export function createScene(host, models, hooks = {}) {
       if ((c + r) % 2) idx.push(i, i + w, i + 1, i + 1, i + w, i + w + 1); else idx.push(i, i + w, i + w + 1, i, i + w + 1, i + 1);
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
-    landMesh = new THREE.Mesh(g, solid); landMesh.receiveShadow = true; landGroup.add(landMesh); const w2 = new THREE.Mesh(limits().geometry(), solid); w2.castShadow = true; w2.receiveShadow = true; landGroup.add(w2);
+    { const U = water.material.uniforms; U.shore.value = shoreMap(a, w, (c, r) => kindAt(c, r) === 'eau', U.shore.value); U.box.value.set(wx(a), wx(a), w * T, w * T); } landMesh = new THREE.Mesh(g, soil); landMesh.receiveShadow = true; landGroup.add(landMesh); const w2 = new THREE.Mesh(limits().geometry(), solid); w2.castShadow = true; w2.receiveShadow = true; landGroup.add(w2);
   }
-  const water = new THREE.Mesh(new THREE.PlaneGeometry(24, 260).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
-    uniforms: { t: { value: 0 }, dim: { value: 1 }, fogc: { value: new THREE.Color(SKY) } },
-    vertexShader: 'varying vec3 w; varying float d; void main(){ vec4 p = modelMatrix * vec4(position,1.); w = p.xyz; vec4 v = viewMatrix * p; d = -v.z; gl_Position = projectionMatrix * v; }',
-    fragmentShader: `uniform float t; uniform float dim; uniform vec3 fogc; varying vec3 w; varying float d;
-      void main(){ vec2 q = w.xz * .55; float a = sin(q.x*1.7 + sin(q.y*1.1 + t*.7)*1.6) * sin(q.y*1.3 - t*.55 + sin(q.x*.9)*1.4); float b = sin(q.x*3.1 - t*.9 + sin(q.y*2.3)*1.2) * sin(q.y*2.7 + t*.6);
-      vec3 c = mix(vec3(.018,.42,.50), vec3(.045,.62,.66), .5 + .5*a); c = mix(c, vec3(.72,.95,.93), smoothstep(.62,.8,a*.62 + b*.42)); c *= dim; c = mix(c, fogc, smoothstep(70.,150.,d)); gl_FragColor = vec4(c,1.);
-      #include <colorspace_fragment>
-      }`,
-  })); water.position.set(wx(OFF + 24.5), -0.42, 0); scene.add(water);
+  const water = new THREE.Mesh(new THREE.PlaneGeometry(24, 260).rotateX(-Math.PI / 2), riverMat(SKY)); water.position.set(wx(OFF + 24.5), -0.42, 0); scene.add(water);
 
   // --- Routes ----------------------------------------------------------------------------------------
   let roadMesh = null; let roadKey = '';
@@ -477,10 +481,10 @@ export function createScene(host, models, hooks = {}) {
     fire.geometry.setDrawRange(0, n); P.needsUpdate = true; K.needsUpdate = true;
   }
   /** Nuit voulue par le réglage : 1 normale, environ une moitié pour « claire », 0 pour « toujours jour ». */
-  const nightAt = (h) => (h < 12 ? 1 - smooth(5, 7.5, h) : smooth(18.5, 21, h)); const DUSK = new THREE.Color(0xf6b98a); const WARM = new THREE.Color(0xff9a55); const NOON = new THREE.Color(0xfff0d2); let lightKey = '';
+  const nightAt = (h) => (h < 12 ? 1 - smooth(5, 7.5, h) : smooth(18.5, 21, h)); const DUSK = new THREE.Color(0xf6b98a); const WARM = new THREE.Color(0xff9a55); const NOON = new THREE.Color(0xfff0d2); const MOON = new THREE.Color(0x9dbcff); const HIGH = new THREE.Color(0xeaf5ff); const MOONSKY = new THREE.Color(0x8ea8ea); let lightKey = '';
   function daylight(dt) {
     const h = hourOf(S); const deep = hooks.night?.() ?? 1; const aimed = film ? film.night || 0 : nightAt(h) * 0.78 * deep; const d = aimed - mood.night; mood.night = Math.abs(d) < 0.002 ? aimed : mood.night + d * (1 - Math.exp(-dt * 1.6)); const k = mood.night; const red = film ? 0 : deep * Math.max(0, 1 - Math.abs(h - 19.3) / 1.6, 1 - Math.abs(h - 6.2) / 1.2) * 0.75; const id = `${k.toFixed(3)}|${red.toFixed(2)}`; if (id === lightKey) return; lightKey = id;
-    sky.intensity = 2 - k * 1.42; sun.intensity = 2.1 - k * 1.8; sun.color.lerpColors(NOON, WARM, red); scene.fog.color.lerpColors(DAY, NIGHT, k).lerp(DUSK, red * 0.55 * (1 - k)); gl.setClearColor(scene.fog.color); water.material.uniforms.fogc.value.copy(scene.fog.color); water.material.uniforms.dim.value = 1 - k * 0.62; lit.value = smooth(0.12, 0.5, k) * 0.95; poolMat.uniforms.k.value = S?.laws?.includes('nuit_noire') ? 0 : lit.value * 0.75; if (S?.techs?.includes('en1')) poolMat.uniforms.c.value.set(0.72, 0.8, 0.95); else poolMat.uniforms.c.value.set(1, 0.68, 0.3);
+    sky.color.lerpColors(HIGH, MOONSKY, k); sky.intensity = 2 - k * 1.3; sun.intensity = 2.1 - k * 1.8; sun.color.lerpColors(NOON, WARM, red).lerp(MOON, k * 0.85); scene.fog.color.lerpColors(DAY, NIGHT, k).lerp(DUSK, red * 0.55 * (1 - k)); gl.setClearColor(scene.fog.color); water.material.uniforms.fogc.value.copy(scene.fog.color); water.material.uniforms.dim.value = 1 - k * 0.62; lit.value = smooth(0.12, 0.5, k) * 0.95; poolMat.uniforms.k.value = S?.laws?.includes('nuit_noire') ? 0 : lit.value * 0.75; if (S?.techs?.includes('en1')) poolMat.uniforms.c.value.set(0.72, 0.8, 0.95); else poolMat.uniforms.c.value.set(1, 0.68, 0.3);
   }
   function filming(dt, now) {
     const ease = 1 - Math.exp(-dt * 1.6); const heat = film ? film.heat : 1;
@@ -629,9 +633,11 @@ export function createScene(host, models, hooks = {}) {
   const homeStyle = (b) => (b.act ? styleNow() || hoodStyle(S, b) : ''); const cozyOf = (b) => (b.type === 'residence' && !S.land && S.civicProjects ? quarterOf(S, hoodAt(S, b.c, b.r))?.done : null); const cozyKey = (b) => { const d = cozyOf(b); return d ? COZY_KEYS.filter((k) => d[k]).join('') : ''; };
   const lookKey = (b) => `${b.lvl}${b.sells || ''}${cozyKey(b)}${b.act || ''}${b.size || ''}${b.raw ? `r${b.raw}` : ''}${b.plots?.length ?? ''}${b.plots?.at(-1) ?? ''}${homeStyle(b)}${upgrades.sig(b)}`;
   /** Pièces d'un bâtiment, avec les maisons au style du pays, ou à celui choisi pour Cadarache. */
+  /** Teinte de la rue : la même pour un pâté de maisons, avec une exception de temps en temps. */
+  const streetOf = (b) => (S.land ? 0 : Math.floor(hash(Math.floor(b.c / 7) + (hash(b.c, b.r, 61) < 0.2 ? 1 : 0), Math.floor(b.r / 7), 62) * 3.999));
   function dressed(b, bare = false) {
     const l = parts(facing(b)); for (const p of l) need(models, p[0]); if (!b.act) return l; const k = homeStyle(b);
-    return l.map(([m, ...o]) => { if (!isHome(m)) return [m, ...o]; const ups = bare ? '' : homeUps(m, upgrades.on()); if (!k && !ups) return [m, ...o]; const name = `${m}~${k}${ups && `+${ups}`}`; if (!models[name]) { const g = lights((ups ? homeShape(m, k, ups) : styledHome(m, k)).geometry()); g.computeBoundingBox(); const s = new THREE.Vector3(); g.boundingBox.getSize(s); models[name] = { g, s: [s.x, s.y, s.z] }; } return [name, ...o]; });
+    return l.map(([m, ...o]) => { if (!isHome(m)) return [m, ...o]; const ups = bare ? '' : homeUps(m, upgrades.on()); const hue = k || bare ? 0 : streetOf(b); if (!k && !ups && !hue) return [m, ...o]; const name = `${m}~${k}${ups && `+${ups}`}${hue ? `#${hue}` : ''}`; if (!models[name]) { const g = lights((ups || hue ? homeShape(m, k, ups, hue) : styledHome(m, k)).geometry()); g.computeBoundingBox(); const s = new THREE.Vector3(); g.boundingBox.getSize(s); models[name] = { g, s: [s.x, s.y, s.z] }; } return [name, ...o]; });
   }
   const upgrades = createUpgrades(models, (b) => dressed(b, true)); // ce que les découvertes, spécialités et lois ajoutent
   /** Le bâtiment, plus ce qui l'entoure : ses champs, ou les souches laissées par les bûcherons. */
@@ -664,7 +670,7 @@ export function createScene(host, models, hooks = {}) {
     const k = 1 - Math.exp(-dt * 9); const cl = (v, i) => Math.max(bounds[i] - 6, Math.min(bounds[i + 2] + 6, v)); if (!drag.on && (Math.abs(cam.vx) + Math.abs(cam.vz) > 0.02)) { cam.tx += cam.vx * dt; cam.tz += cam.vz * dt; const f = Math.exp(-dt * 5); cam.vx *= f; cam.vz *= f; }
     cam.tx = cl(cam.tx, 0); cam.tz = cl(cam.tz, 1); for (const a of ['x', 'z', 'd', 'yaw']) cam[a] += (cam[`t${a}`] - cam[a]) * (drag.on && a !== 'yaw' ? 1 : k); cam.ox += (cam.tox - cam.ox) * k; cam.oy += (cam.toy - cam.oy) * k;
     cam.tilt += ((film?.tilt ?? 0) - cam.tilt) * Math.min(1, dt * 1.8); const flat = 0.80 + 0.16 * smooth(30, 90, cam.d); const pitch = Math.max(flat, cam.tilt); const h = Math.cos(pitch) * cam.d; camera.position.set(cam.x + Math.sin(cam.yaw) * h, Math.sin(pitch) * cam.d, cam.z + Math.cos(cam.yaw) * h); camera.lookAt(cam.x, 0.6, cam.z);
-    camera.setViewOffset(size.w, size.h, cam.ox, cam.oy, size.w, size.h); camera.updateMatrixWorld(); scene.fog.near = 60 + cam.d * 0.55; scene.fog.far = 130 + cam.d * 0.8;
+    camera.setViewOffset(size.w, size.h, cam.ox, cam.oy, size.w, size.h); camera.updateMatrixWorld(); scene.fog.near = 60 + cam.d * 0.55; scene.fog.far = 130 + cam.d * 0.8; water.material.uniforms.near.value = scene.fog.near; water.material.uniforms.far.value = scene.fog.far;
   }
   const ray = new THREE.Raycaster(); const ndc = new THREE.Vector2();
   function ground(px, py, y = 0) { const b = gl.domElement.getBoundingClientRect(); ndc.set(((px - b.left) / b.width) * 2 - 1, 1 - ((py - b.top) / b.height) * 2); ray.setFromCamera(ndc, camera); const o = ray.ray.origin; const d = ray.ray.direction; const t = (y - o.y) / d.y; return [o.x + d.x * t, o.z + d.z * t]; }
@@ -703,15 +709,20 @@ export function createScene(host, models, hooks = {}) {
 
   // --- Image ------------------------------------------------------------------------------------------
   let floatClock = 0; let blinkClock = 0;
+  /** Valeurs de la finition, une fois par image : vent, nuages, et trouée devant le bâtiment choisi. */
+  function polish(now) {
+    const calm = hooks.calm?.(); const rich = quality.low ? 0 : 1; F.now.value = calm ? 0 : (now / 1000) % 7200; F.rich.value = rich; water.material.uniforms.rich.value = rich; F.cloud.value = rich && hooks.decor?.() !== false ? 1 - mood.night : 0; const b = !ghost && !film && S.buildings.find((x) => x.id === selected); if (!b) { F.hole.value.z = 0; return; }
+    const [x, z] = center(b); const w = wideOf(b); const h = tallOf(b); V.set(x, liftOf(b) + 0.9, z).applyMatrix4(camera.matrixWorldInverse); const deep = -V.z; V.applyMatrix4(camera.projectionMatrix); const px = gl.getPixelRatio(); F.hole.value.set((V.x * 0.5 + 0.5) * size.w * px, (V.y * 0.5 + 0.5) * size.h * px, ((Math.max(w, h) * 0.9 + 1.1) / deep) * (size.h / (2 * Math.tan((camera.fov * Math.PI) / 360))) * px, deep - 0.2); F.keep.value.set(x - w, z - h, x + w, z + h);
+  }
   function frame(dt, now, live) {
-    if (!S || lost) return; aim(dt); water.material.uniforms.t.value = now / 1000;
+    if (!S || lost) return; aim(dt); water.material.uniforms.t.value = now / 1000; polish(now);
     for (const [id, a] of anims) { const e = entities.get(id); a.t += dt / 0.55; if (!e || !e.slots) { anims.delete(id); continue; } const k = Math.min(1, a.t); e.scale = a.kind === 'new' ? 1 - (1 - k) ** 3 * Math.cos(k * 9) : 1 + Math.sin(k * Math.PI * 3) * (1 - k) * 0.16; if (k >= 1) { e.scale = 1; anims.delete(id); gl.shadowMap.needsUpdate = true; } refresh(e); }
     animate(dt, now, live);
     const sel = S.buildings.find((b) => b.id === selected); ring.visible = !!sel && !ghost; if (sel) { const [x, z] = center(sel); ring.position.set(x, liftOf(sel), z); const p = 1 + Math.sin(now * 0.006) * 0.012; ring.scale.set((p * wideOf(sel)) / 2, 1, (p * tallOf(sel)) / 2); }
     if (live) { floatClock -= dt; if (floatClock <= 0) { floatClock = 1.4; if (!hooks.calm?.()) hooks.onPulse?.(); } }
     for (let i = pool.length - 1; i >= 0; i -= 1) { const f = pool[i]; f.t += dt / 1.5; f.el.style.opacity = String(Math.min(1, (1 - f.t) * 3)); if (f.t >= 1) { f.el.remove(); pool.splice(i, 1); } }
     blinkClock -= dt; if (blinkClock <= 0) { blinkClock = 0.5; blackout(); } if (poolMesh) poolMesh.visible = lit.value > 0.02 && street.value > 0;
-    drawTags(); gl.render(scene, camera);
+    drawTags(); cull(); gl.render(scene, camera);
     quality.acc += dt; quality.n += 1; if (quality.acc >= 2) { quality.fps = quality.n / quality.acc; quality.calls = gl.info.render.calls; quality.tris = gl.info.render.triangles; quality.acc = 0; quality.n = 0; const target = hooks.fpsCap?.() === 30 ? 24 : 40; if (quality.auto && quality.fps < target) { quality.bad = (quality.bad || 0) + 1; if (quality.bad >= 2) { quality.bad = 0; if (quality.i < quality.steps.length - 1) { quality.i += 1; resize(); } else quality.low = true; } } else quality.bad = 0; }
   }
   return { gl, trips: () => trips,
