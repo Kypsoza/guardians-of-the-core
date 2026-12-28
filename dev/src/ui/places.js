@@ -41,7 +41,7 @@ function landFacts(S, land) {
 }
 /** État d'un chantier en deux lignes, avec ce qui le retient. */
 function workLines(S, id) {
-  const x = G.workOf(S, id); if (!x) return `<small>${t('sp_wait')}</small>`; if (x.st === 'fini') return `<small class="pos">${ic('check')}${t('sp_done')}</small>`; if (x.st === 'pret') return `<small class="pos">${t('sp_ready')}</small>`; const l = G.lotNow(S, id); return `<small>${t('sp_lot', { x: lotName(l.id) })} · ${t('sp_part', { n: pct(G.workPart(S, id)) })}</small>${bar(G.lotPart(S, id))}`;
+  const x = G.workOf(S, id); if (!x) return `<small>${t('sp_todo')}</small>`; if (x.st === 'fini') return `<small class="pos">${ic('check')}${t('sp_done')}</small>`; if (x.st === 'pret') return `<small class="pos">${t('sp_ready')}</small>`; const l = G.lotNow(S, id); return `<small>${t('sp_lot', { x: lotName(l.id) })} · ${t('sp_part', { n: pct(G.workPart(S, id)) })}</small>${bar(G.lotPart(S, id))}`;
 }
 function facts(S, s) {
   const P = S.programs || {}; const L = P.moon; if (s.trip) { const x = [...(P.trips || []), ...(L?.trips || [])].find((q) => q.id === s.trip && !!q.life === !!s.moon); if (!x) return ''; return `<small>${t('sp_in', { x: T(x.end - S.time) })}</small>${bar((S.time - x.at) / Math.max(1, x.end - x.at))}<p class="meta mats">${x.goods ? goods(x.goods) : `${['vivres', 'eau', 'pieces', 'soins'].filter((k) => x.life?.[k]).map((k) => `<span>${ic({ vivres: 'repas' }[k] || k)}${num(x.life[k])}</span>`).join('')}${Object.entries(x.mods || {}).map(([k, q]) => `<span>${t(`mo_${k}`)} ${num(Math.round(q))}</span>`).join('')}`}</p>`; }

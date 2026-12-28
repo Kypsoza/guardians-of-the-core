@@ -12,6 +12,7 @@ import { natOf } from '../core/nations.js';
 import { NATIONS } from '../core/atlas.js';
 import { CATS, SUBS, catOf, shelf, PAGES, isOpen } from '../core/nav.js';
 import { search, TOOLS } from '../core/find.js';
+import { helpEntries } from '../core/help.js';
 import { ic } from './icons.js';
 import * as A from './after.js';
 import { sizeText } from './build.js';
@@ -87,12 +88,13 @@ export function typePanel(S, k, ui, thumb) {
 const KIND = { cat: 'page' };
 function subOf(S, e) {
   if (e.kind === 'type') { const s = shelf(e.key); const n = own(S, e.key).length; return [t(`cx_${s.cat}`), n ? t('ty_mine_n', { n: num(n) }) : C.available(S, e.key) || BUILDINGS[e.key].auto || BUILDINGS[e.key].fixed ? '' : A.laterText(S, e.key)].filter(Boolean).join(' · '); }
-  if (e.kind === 'res') return `${t('h_stock')} ${num(Math.floor(S.stock[e.key] || 0))}`; if (e.kind === 'page') return isOpen(S, e.key) ? t(`pd_${e.key}`) : lockText(S, e.key); if (e.kind === 'tool') return t(TOOLS[e.key].d); if (e.kind === 'fix') return t(`fzd_${e.key}`); if (e.kind === 'help') return e.sub || ''; return SUBS[e.key]?.map((s) => t(`sx_${s}`)).join(', ');
+  if (e.kind === 'res') return `${t('h_stock')} ${num(Math.floor(S.stock[e.key] || 0))}`; if (e.kind === 'page') return isOpen(S, e.key) ? t(`pd_${e.key}`) : lockText(S, e.key); if (e.kind === 'tool') return t(TOOLS[e.key].d); if (e.kind === 'fix') return t(`fzd_${e.key}`); if (e.kind === 'help') return e.sub ? t(e.sub) : ''; return SUBS[e.key]?.map((s) => t(`sx_${s}`)).join(', ');
 }
 const iconFor = (e) => (e.icon ? ic(e.icon) : e.kind === 'type' ? icon(e.key) : e.kind === 'res' ? ic(e.key) : e.kind === 'page' ? ic(PAGES[e.key].icon) : e.kind === 'tool' ? ic(TOOLS[e.key].icon) : e.kind === 'cat' ? ic(CATS[e.key]) : ic('souci'));
-export function foundList(S, q, extra = []) {
-  const l = search(S, q, extra); if (!q.trim()) return `<h3>${t('fx_try')}</h3><div class="chips fxt">${['fz_repas', 'fz_chomage', 'fz_arret', 'r_acier', 'marche', 'pg_commerce'].map((k) => `<button type="button" data-a="findq" data-v="${t(k)}">${t(k)}</button>`).join('')}</div>`;
+export function foundList(S, q, help = false) {
+  const l = search(S, q, helpEntries(), help ? 24 : 14); if (help) l.sort((a, b) => (HELPS.includes(b.kind) ? 1 : 0) - (HELPS.includes(a.kind) ? 1 : 0)); if (!q.trim()) return `<h3>${t('fx_try')}</h3><div class="chips fxt">${['fz_repas', 'fz_chomage', 'fz_arret', 'r_acier', 'marche', 'pg_commerce'].map((k) => `<button type="button" data-a="findq" data-v="${t(k)}">${t(k)}</button>`).join('')}</div>`;
   if (!l.length) return `<p>${t('fx_none')}</p><div class="goods">${Object.entries(CATS).map(([c, i]) => `<button type="button" class="good" data-a="shelf" data-v="${c}">${ic(i)}<span><b>${t(`cx_${c}`)}</b></span></button>`).join('')}</div>`;
-  return `<p class="hintt" role="status">${t(l.length > 1 ? 'fx_n' : 'fx_n1', { n: l.length })}</p><ul class="rows found">${l.map((e) => `<li><button type="button" data-a="${e.go[0]}" data-v="${e.go[1]}">${iconFor(e)}<span><b>${t(e.name)}</b><small>${t(`fk_${KIND[e.kind] || e.kind}`)} · ${subOf(S, e)}</small></span>${ic('chevron')}</button></li>`).join('')}</ul>`;
+  return `<p class="hintt" role="status">${t(l.length > 1 ? 'fx_n' : 'fx_n1', { n: l.length })}</p><ul class="rows found">${l.map((e) => `<li><button type="button" data-a="${e.go[0]}" data-v="${e.go[1]}">${iconFor(e)}<span><b>${t(e.name)}</b><small>${t(`fe_${KIND[e.kind] || e.kind}`)} · ${subOf(S, e)}</small></span>${ic('chevron')}</button></li>`).join('')}</ul>`;
 }
-export const findPanel = (S, ui, extra) => ({ title: t('fx_t'), icon: 'loupe', body: `<div class="fxb"><input id="findq" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="${t('fx_ph')}" aria-label="${t('fx_t')}" value="${String(ui.q || '').replace(/[&<>"]/g, '')}"><button type="button" class="btn soft small" data-a="findq" data-v="">${t('fx_clear')}</button></div><p class="hintt">${t('fx_d')}</p><div id="found">${foundList(S, ui.q || '', extra)}</div>` });
+const HELPS = ['help', 'fix'];
+export const findPanel = (S, ui) => ({ title: t(ui.panel?.help ? 'hp_find' : 'fx_t'), icon: 'loupe', body: `<div class="fxb"><input id="findq" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="${t('fx_ph')}" aria-label="${t('fx_t')}" value="${String(ui.q || '').replace(/[&<>"]/g, '')}"><button type="button" class="btn soft small" data-a="findq" data-v="">${t('fx_clear')}</button></div><p class="hintt">${t('fx_d')}</p><div id="found">${foundList(S, ui.q || '', !!ui.panel?.help)}</div>` });
