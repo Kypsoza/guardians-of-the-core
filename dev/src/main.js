@@ -525,11 +525,13 @@ function checkMoment() {
   const free = !modalOpen && !guide.on && !ui.place && !ui.road; if (R.flags.neuf && free && !ui.panel) { news(); return; } if (force && !later && R.ask && free && (!ui.panel || urgent(R))) { force = false; ask(true); return; }
   if (free && !ui.panel && !later && !(R.ask && urgent(R)) && !S.land && R.flags.tuto === 99 && !PENDING.some((k) => R.flags[k]) && due(R) && S === R && S.slot === 'campagne' && !tour.busy) { novelties(); return; }
   if (notes.length && !later && free && !ui.panel) { const n = notes.shift(); if (S.land) visit(''); play(n.good ? 'done' : 'ok', 0.5); modal(n.html()); return; }
-  if (!later || modalOpen || guide.on || ui.place || ui.road) return; if (zones?.id && !later.end && !later.must) return; const m = later; later = null; if (!prefs.scenes && !m.end && !m.must) return; closePanel(); if ((S.land || '') !== (m.land || '')) visit(m.land || ''); modalOpen = true;
+  if (!later || modalOpen || guide.on || reading()) return; if (zones?.id && !later.end && !later.must) return; const m = later; later = null; if (!prefs.scenes && !m.end && !m.must) return; closePanel(); if ((S.land || '') !== (m.land || '')) visit(m.land || ''); modalOpen = true;
   show = createMoment({ ...m, view, box: $('film'), calm: prefs.calm, done() { show = null; modalOpen = false; view.lookSite(50); hud(true); if (m.end) modal(`<h2>${t('epi_t')}</h2><p>${t('epi_d')}</p><button type="button" class="btn main wide" data-a="closemodal">${t('epi_go')}</button><button type="button" class="btn soft wide" data-a="libre">${t('libre')}</button>`); } });
 }
+/** Le joueur lit une fiche ou trace : une scène attend qu'il ait fini. Le chantier peut rester ouvert. */
+const reading = () => !!ui.place || !!ui.road || !!ui.siting || (!!ui.panel && ui.panel.k !== 'site');
 /** Lance la scène une seule fois, quelques secondes après la dernière livraison (ou au retour du joueur). */
-function checkFinale() { if (!whole(R) || R.stage < STAGES.length || R.flags.film || S.land || modalOpen || guide.on) { showIn = 0; return; } showIn += 1; if (showIn > 5) finale(); }
+function checkFinale() { if (!whole(R) || R.stage < STAGES.length || R.flags.film || S.land || modalOpen || guide.on || reading()) { showIn = 0; return; } showIn += 1; if (showIn > 5) finale(); }
 function checkTrial() { if (S.land || !S.slot.startsWith('essai-') || S.flags.won) return; if (TRIALS[S.slot.slice(6)].won(S)) { S.flags.won = true; play('done', 0.6); modal(`<h2>${t('won', { n: num(S.time / 60) })}</h2><div class="acts">${`<button type="button" class="btn main" data-a="campaign">${t('back_campaign')}</button>`}<button type="button" class="btn soft" data-a="closemodal">${t('ok')}</button></div>`); } }
 function skip() {
   focus(); const r = E.advance(R); const n = num(Math.max(1, r.seconds / 60)); play('click');

@@ -18,7 +18,7 @@ export function lockText(S, k) {
 export const lockPage = (S, k) => `<div class="why warn">${ic('cadenas')}<p><b>${t('nv_lock')}</b> ${lockText(S, k)}</p></div><p>${t(`pd_${k}`)}</p><div class="acts">${btn('open', t('pg_etape'), { v: 'etape', cls: 'main', icon: 'site' })}</div>`;
 export const prizes = (S) => (S.land ? 0 : challenges(S).filter((c) => c.ready).length + missions(S).filter((m) => m.ready).length);
 const FACTS = {
-  ville: (S) => { const n = Math.round(jobless(S)); return [`${t('nf_pop', { n: num(S.flow.pop) })}, ${n > 0 ? t('nf_idle', { n: num(n) }) : t('nf_jobs').toLowerCase()}`, n > 0]; },
+  ville: (S) => { if (S.flow.pop < 1) return [t('nf_pop0'), false]; const n = Math.round(jobless(S)); return [`${t('nf_pop', { n: num(S.flow.pop) })}, ${n > 0 ? t('nf_idle', { n: num(n) }) : t('nf_jobs').toLowerCase()}`, n > 0]; },
   eco: (S) => [t('nf_net', { n: signed(S.flow.net) }), S.flow.net < -0.5],
   bat: (S) => { const l = S.buildings.filter((b) => stateOf(S, b) !== null); const n = l.filter((b) => stateOf(S, b) === 'stop').length; return [n ? t(n > 1 ? 'nf_stop' : 'nf_stop1', { n: num(n) }) : l.length ? t('nf_run', { n: num(l.length) }) : t('nf_run0'), n > 0]; },
   journal: (S) => { const p = prizes(S); if (p) return [t(p > 1 ? 'nf_prize' : 'nf_prize1', { n: num(p) }), false, true]; const w = S.land ? 0 : fresh(S).length; const n = signals(S).filter((a) => !a.info).length; return [n ? t(n > 1 ? 'nf_alert' : 'nf_alert1', { n: num(n) }) : w ? t(w > 1 ? 'nf_new' : 'nf_new1', { n: num(w) }) : t('nf_calm'), n > 0, !n && w > 0]; },
