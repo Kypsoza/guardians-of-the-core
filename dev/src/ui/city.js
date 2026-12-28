@@ -7,7 +7,8 @@ import { alerts } from '../core/goals.js';
 import { access, growthBlock, conditions, nextIn, kindOpen, quarterAt, nextLot, lotBlock, helpFor } from '../core/town.js';
 import { key } from '../core/world.js';
 import { ic } from './icons.js';
-import { hoodRow, hoodBox } from './gaps.js';
+import { hoodBox } from './gaps.js';
+import { quarterRow, quarterHead, heightBox, wishBox, jobsBox } from './quarter.js';
 import { btn, sw, bar, why as whyRow, alertRows, fmtTime, knownRes } from './panels.js';
 import { LISTS, ready, cure, needIcon, fullText, roomFix } from './advice.js';
 
@@ -40,7 +41,7 @@ export function housePanel(S, b) {
     if (b.to) { const why = E.promotionBlock(S, b, S.flow) || S.climb; const x = low(b.to); h += whyRow(S, 'evo', why && why !== 'act' ? t('kd_wait', { x, y: needName(why) }) : t('kd_soon', { x }), why && cure(S, why), why ? '' : 'good'); }
     h += `<h3>${t('kd_t')}</h3>${kindSeg(S, b.to || b.lvl, 'setkind', key(b.c, b.r))}<p class="hintt">${t('kd_d')}</p>`;
   }
-  if (b.type === 'residence') h += hoodRow(S, b) + sizeBox(S, b);
+  if (b.type === 'residence') h += quarterRow(S, b) + sizeBox(S, b);
   if (air > AIR.bad) h += whyRow(S, 'air', t('air_home', { n: num(air * AIR.loss * 100) }), { build: 'parc' });
   return h;
 }
@@ -57,14 +58,14 @@ export const waitIcon = (why) => ({ repas: 'repas', eau: 'eau', commerce: 'shop'
 /** Liste de tout ce qu'il faut pour qu'une maison se construise, coché ou non. */
 export const checklist = (S, kind = 0) => `<ul class="rows cond">${conditions(S, kind).filter((c) => kind < 2 || c.k !== 'impots' || !c.ok).map((c) => `<li class="${c.ok ? 'ok' : 'no'}">${ic(waitIcon(c.k))}<span>${t(`co_${c.k}`)}</span>${ic(c.ok ? 'check' : 'close')}</li>`).join('')}</ul>`;
 /** Fiche d'un quartier : ouverte en touchant une parcelle libre. */
-export function lotsPanel(S, at = S.lots[0]) {
-  const g = growthBlock(S); const k = quarterAt(S, at)?.kind || 1; return { title: t('quarter_of', { x: low(k) }), icon: JOBS[k - 1], body: `${access(S).far.has(at) ? whyRow(S, 'cut', t('grow_far'), { roads: true }) : kindWhy(S, k) || growthBox(S)}<h3>${t('kd_t')}</h3>${kindSeg(S, k, 'setkind', at)}${k > 1 ? `<h3>${needText(S, k)}</h3>${kindNeeds(S, k)}` : `<p class="hintt">${t('kd_d')}</p>`}<h3>${t('co_tk', { x: low(k) })}</h3>${checklist(S, k)}<p class="hintt">${g?.ok ? t('co_in', { n: num(nextIn(S)) }) : t('co_d')}</p>${hoodBox(S, at)}` };
+export function lotsPanel(S, at = S.lots[0], ui = {}) {
+  const g = growthBlock(S); const k = quarterAt(S, at)?.kind || 1; return { title: t('quarter_of', { x: low(k) }), icon: JOBS[k - 1], body: `${quarterHead(S, at, ui)}${wishBox(S, at, ui)}${heightBox(S, at)}<h3>${t('grow_t')}</h3>${access(S).far.has(at) ? whyRow(S, 'cut', t('grow_far'), { roads: true }) : kindWhy(S, k) || growthBox(S)}<h3>${t('kd_t')}</h3>${kindSeg(S, k, 'setkind', at)}${k > 1 ? `<h3>${needText(S, k)}</h3>${kindNeeds(S, k)}` : `<p class="hintt">${t('kd_d')}</p>`}<h3>${t('co_tk', { x: low(k) })}</h3>${checklist(S, k)}<p class="hintt">${g?.ok ? t('co_in', { n: num(nextIn(S)) }) : t('co_d')}</p>${hoodBox(S, at)}` };
 }
 /** Un type manque : ses maisons grandissent-elles, ou faut-il agir ? Rien si le haut de la page le dit déjà. */
 function roomRow(S, k) { if (!kindOpen(S, k)) return ''; const x = helpFor(S, k); const full = fullText(S, x); return x.ok ? `<p class="hintt">${t(x.g ? 'full_ok' : 'grow_ok')}</p>` : full && growthBlock(S)?.kind !== k ? whyRow(S, `room${k}`, full, roomFix(S, x)) : ''; }
 export function peoplePage(S) {
   const F = S.flow; const top = Math.min(JOBS.length - 1, Math.max(0, ...F.hab.map((n, i) => (n > 0.5 ? i : 0))) + 1);
-  return `${growthBox(S)}${checklist(S)}${JOBS.slice(0, top + 1).map((k, i) => { const j = F.jobs[k]; const miss = Math.ceil(j.need - j.have - 0.05); return `<div class="box ppl"><div class="sline">${ic(k)}<b>${t(`jobs_${k}`)}</b><em>${num(F.hab[i])}</em></div>${miss > 0 ? `<p class="lack">${t(`a_jobs_${k}`, { n: num(miss) })}</p>${roomRow(S, i + 1)}` : ''}<div class="nts">${LISTS[i].map((n) => tile(n, F.hab[i] > 0.5 ? S.sat[n] >= NEEDS.ok : ready(S, n))).join('')}</div>${kindOpen(S, i + 1) && (miss > 0 || (i && F.hab[i] < 0.5)) ? btn('quarter', t('kd_draw', { x: low(i + 1) }), { v: i + 1, cls: miss > 0 && !helpFor(S, i + 1).ok ? 'main wide' : 'soft wide', icon: 'home' }) : ''}</div>`; }).join('')}<p class="hintt">${t('people_d')}</p>`;
+  return `${growthBox(S)}${checklist(S)}${jobsBox(S)}${JOBS.slice(0, top + 1).map((k, i) => { const j = F.jobs[k]; const miss = Math.ceil(j.need - j.have - 0.05); return `<div class="box ppl"><div class="sline">${ic(k)}<b>${t(`jobs_${k}`)}</b><em>${num(F.hab[i])}</em></div>${miss > 0 ? `<p class="lack">${t(`a_jobs_${k}`, { n: num(miss) })}</p>${roomRow(S, i + 1)}` : ''}<div class="nts">${LISTS[i].map((n) => tile(n, F.hab[i] > 0.5 ? S.sat[n] >= NEEDS.ok : ready(S, n))).join('')}</div>${kindOpen(S, i + 1) && (miss > 0 || (i && F.hab[i] < 0.5)) ? btn('quarter', t('kd_draw', { x: low(i + 1) }), { v: i + 1, cls: miss > 0 && !helpFor(S, i + 1).ok ? 'main wide' : 'soft wide', icon: 'home' }) : ''}</div>`; }).join('')}<p class="hintt">${t('people_d')}</p>`;
 }
 
 // --- Argent
@@ -80,8 +81,8 @@ export function moneyPage(S) {
   const left = C.advanceLeft(S); const take = Math.min(MONEY.advanceStep * (1 + S.stage), left); const ready1 = C.redressReady(S); const net = S.flow.net;
   return `<div class="lead"><span class="big ${net < 0 ? 'neg' : 'pos'}">${ic('credits')}${signed(net)} ${t('permin')}</span></div>${net < 0 && S.credits < 200 ? `<div class="why warn"><p>${t(S.mode === 'expert' ? 'broke_x' : 'broke_n')}</p></div>` : ''}
     ${taxRows(S)}
-    <h3>${t('earn')}</h3><ul class="rows">${row('tax_h', m.homes, true)}${row('tax_e', m.firms, true)}${row('m_sales', m.sales, true)}${row('m_ships', Math.max(0, m.ships))}${row('m_power', Math.max(0, m.power))}</ul>
-    <h3>${t('spend')}</h3><ul class="rows">${row('m_charges', -m.charges, true)}${row('m_buys', -m.buys)}${row('m_ships', Math.min(0, m.ships))}${row('m_power', Math.min(0, m.power))}${row('m_repay', -m.repay)}</ul>
+    <h3>${t('earn')}</h3><ul class="rows">${row('tax_h', m.homes, true)}${row('tax_e', m.firms, true)}${row('m_sales', m.sales, true)}${row('m_shops', m.shops || 0)}${row('m_ships', Math.max(0, m.ships))}${row('m_abroad', m.abroad || 0)}${row('m_grands', Math.max(0, m.grands || 0))}${row('m_power', Math.max(0, m.power))}</ul>
+    <h3>${t('spend')}</h3><ul class="rows">${row('m_charges', -m.charges, true)}${row('m_fret', -(m.fret || 0))}${row('m_grands', Math.min(0, m.grands || 0))}${row('m_buys', -m.buys)}${row('m_ships', Math.min(0, m.ships))}${row('m_power', Math.min(0, m.power))}${row('m_repay', -m.repay)}</ul>
     ${S.land ? `<p class="hintt">${t('land_share')}</p>` : `<div class="box"><b>${t('advance')}</b><p>${S.advance > 0 ? t('loan_due', { n: num(S.advance) }) : t('loan_d')}</p><div class="acts">${btn('advance', t('take', { n: num(take) }), { cls: 'soft', off: left < 1 })}</div></div>${ready1 || S.redress ? `<div class="box"><b>${t('redress')}</b><p>${S.redress ? t('redress_on', { n: num(S.redress) }) : t('redress_d', { n: MODES[S.mode].redress })}</p>${ready1 ? btn('redress', t('start'), { cls: 'main' }) : ''}</div>` : ''}`}${alerts(S).length ? `<h3>${t('watch')}</h3>${alertRows(S)}` : ''}`;
 }
 

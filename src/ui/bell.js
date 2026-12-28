@@ -3,11 +3,12 @@ import { missions } from '../core/missions.js';
 import { challenges } from '../core/commands.js';
 import { t, num } from '../core/i18n.js';
 import { ic } from './icons.js';
+import { openMap } from '../core/ten.js';
 
 const MAX = 30; // au-delà, les plus anciennes nouvelles s'effacent
 const SHOWN = 3; // récompenses montrées ; les autres sont dans la page des missions, pour laisser voir les nouvelles
 /** Récompenses gagnées et pas encore prises : `a` est l'action du bouton qui les donne, dans la page des missions. */
-export const rewards = (R) => [...missions(R).filter((m) => m.ready).map((m) => ({ a: 'mission', k: m.k, icon: m.icon, name: t(`mi_${m.k}`), pay: m.pay })), ...challenges(R).filter((c) => c.ready).map((c) => ({ a: 'claim', k: c.k, icon: 'trophy', name: t(`c_${c.k}`), pay: c.pay }))];
+export const rewards = (R) => [...missions(R).filter((m) => m.ready).map((m) => ({ a: 'mission', k: m.k, icon: m.icon, name: t(`mi_${m.k}`), pay: m.pay })), ...challenges(R).filter((c) => c.ready).map((c) => ({ a: 'claim', k: c.k, icon: 'trophy', name: t(c.k === 'zones' && openMap(R) ? 'c_zones2' : `c_${c.k}`), pay: c.pay }))];
 
 export function createBell() {
   let list = []; let next = 1;

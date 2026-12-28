@@ -8,6 +8,7 @@ import { LEISURE, leisureParts } from './leisure.js';
 import { PLOTS7, fullParts, fullSmoke } from './plots.js';
 import { CUP_LATE, GIFT_LATE } from './own2.js';
 import { OWN_LATE, ownParts, ownSmoke } from './own.js';
+import { SHOPS, BLOCKS, COZY, shopParts, towerParts } from './own3.js';
 
 
 const WALL = [0xf3d69d, 0xeec28c, 0xf7e6c4, 0xf0b98d]; const TILE = [0xd8663a, 0xc95a33, 0xe07a45]; let BLUE = 0x2f74c8; let PITCH = 1; let EAVE = 0.14; let PLAIN = [0xf8f5ec, 0xd5dde4, 0x2678dc];
@@ -216,7 +217,7 @@ const MADE = { 'p/oreba': orePile(0xb5583a, 0xd97a4c, 0x8f4028), 'p/oreli': oreP
 const ENERGY = { 'p/gasplant': gasPlant, 'p/mast': mast, 'p/dam': dam, 'p/damhouse': damHouse, 'p/tidemill': tideMill, 'p/cells': cells, 'p/gaswell': gasWell, 'p/digesters': digesters, 'p/fuelworks': fuelWorks, 'p/hydrogas': hydroGas, 'p/reactor': reactor, 'p/basin': basin, 'p/sunhut': sunHut, 'p/pylon': pylon, ...Object.fromEntries([0, 1, 2, 3].flatMap((k) => [[`p/plotL${k || ''}`, () => large(k, 0xe2d7c1)], [`p/gardenL${k || ''}`, () => large(k, 0x9ccb57)]])) };
 
 /** Modèles fabriqués seulement quand la ville en a besoin : ils sont nombreux, et rares à la fois. */
-export const LATE = { ...PLOTS7, ...OWN_LATE, ...CUP_LATE, ...GIFT_LATE };
+export const LATE = { ...PLOTS7, ...OWN_LATE, ...CUP_LATE, ...GIFT_LATE, ...SHOPS, ...BLOCKS, ...COZY };
 export const CUSTOM = {
   ...Object.fromEntries(Object.entries(LODES).map(([k, f]) => [`p/lode_${k}`, f])),
   ...ENERGY, ...MADE, ...MODELS,
@@ -236,6 +237,7 @@ const S1 = { s: 1 };
 export function parts(b) {
   const wide = b.w || 2; const v = b.id % 4; const big = b.size || 1; const look = lookOf(b.act ? 1 : b.lvl); const up = look > 0; const P = [];
   const add = (m, x, z, o = S1) => P.push([look && /^p\/(plot|garden)[ML]?$/.test(m) ? `${m}${look}` : look && /^p\/(plot|garden)\dx\d$/.test(m) ? `${m}_${look}` : m, x, z, o]);
+  if (shopParts(b, add) || towerParts(b, add)) return turnedWest(b, P);
   if (ownParts(b, add, look)) return turnedWest(b, P);
   if (fullParts(b, add, look)) return turnedWest(b, P); if (leisureParts(b, add, up)) return P;
   switch (b.type) {

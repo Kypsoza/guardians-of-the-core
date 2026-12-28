@@ -1,6 +1,7 @@
 // Bonheur de la ville : un seul visage, six causes. Chaque cause ajoute ou retire des points, et le jeu les montre toutes.
 import { BUILDINGS, TAX, LEVEL } from './data.js';
 import { funOf, variety } from './gaps.js';
+import { civilJoy } from './civil.js';
 
 export const CAUSES = ['besoins', 'air', 'loisirs', 'securite', 'impots', 'travail'];
 export const HAPPY = 70; export const SAD = 35; export const ANGRY = 20; export const FROM = 80; // habitants à partir desquels le visage compte
@@ -24,7 +25,7 @@ export function causesOf(S, F = S.flow) {
   out.securite = open(S, 'caserne') ? Math.round(cut(placesOf(S, 'guard') / pop, 0, 1) * 13 - 6) : 0;
   const h = F.hab || [1]; const n = h.reduce((a, b) => a + b, 0) || 1; const tax = h.reduce((a, x, i) => a + x * (S.tax[['o', 't', 'i', 's'][i]] ?? TAX.base), 0) / n; out.impots = Math.round(cut((TAX.base - tax) * 1.6, -26, 12));
   const idle = (F.idle || 0) / Math.max(1, n * 0.5); out.travail = S.fled ? -14 : Math.round(cut(8 - idle * 40, -14, 8));
-  const more = S.perk?.joie || 0; if (more) out.choix = Math.round(more); return out;
+  const cozy = Math.round(civilJoy(S)); if (cozy > 0) out.confort = cozy; const more = S.perk?.joie || 0; if (more) out.choix = Math.round(more); return out;
 }
 export const goalOf = (S, F) => cut(44 + Object.values(causesOf(S, F)).reduce((a, b) => a + b, 0), 0, 100);
 export const joyOf = (S) => (S.root || S).joy ?? 60;

@@ -11,7 +11,7 @@ function ground(w, d, look, hex) {
   g.box(0, 0, 0, W, h, D, EDGE[look], 0.04).box(0, h, 0, W - m, 0.02, D - m, hex); if (look >= 2) for (const [a, b] of at) g.cyl(a, 0.1, b, 0.05, 0.04, 0.55, DARK, 6).ball(a, 0.72, b, 0.11, 0xfff0b8, 0.11, 7);
   if (look >= 3) for (const [a, b] of at.slice(2)) g.cyl(a, 0.7, b, 0.025, 0.025, 0.8, 0xffffff, 5).box(a + 0.2, 1.22, b, 0.36, 0.24, 0.03, GOLD); return g;
 }
-const SHAPES = ['1x1', '3x2', '4x2', '1x2', '2x3', '4x3', '5x3', '5x4', '5x5', '7x2', '7x3'];
+const SHAPES = ['1x1', '3x2', '4x2', '1x2', '2x3', '4x3', '5x3', '5x4', '5x5', '7x2', '7x3', '8x2', '2x8'];
 const grounds = Object.fromEntries(SHAPES.flatMap((k) => { const [w, d] = k.split('x').map(Number); return [0, 1, 2, 3].flatMap((l) => [[`p/plot${k}${l ? `_${l}` : ''}`, () => ground(w, d, l, STONE)], [`p/garden${k}${l ? `_${l}` : ''}`, () => ground(w, d, l, GRASS)]]); }));
 /** Clôture autour d'un terrain, avec un portail devant. */
 export function fence(g, w, d, hex = 0xd9e2ea, gate = 1.6, h = 0.62) {

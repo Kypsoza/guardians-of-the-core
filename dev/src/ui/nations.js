@@ -12,6 +12,7 @@ import { ic } from './icons.js';
 import { btn, bar, sw, fmtTime, matRow, chainTiles, fmtMats, PINS } from './panels.js';
 import { perkText } from './after.js';
 import { crewFace } from './faces.js';
+import { pactCard, pactRow, pactGoal } from './pacts.js';
 
 const { NATIONS, NATION_KEYS, NAT_STEPS, NATIONS_FOR_END } = Na; const T = (s) => (s < 60 ? `${Math.max(1, Math.ceil(s))} s` : fmtTime(s)); const low = (k) => t(k).toLowerCase();
 export const nameOf = (land) => t(`nn_${land}`); export const flagOf = (land) => (land === 'allemagne' ? 'europe' : land);
@@ -21,6 +22,7 @@ export const RULE_ICON = { chine: 'fast', japon: 'alert', coree: 'courant', russ
 
 /** Fiche d'un pays, pour la carte du monde et la page des centrales. */
 export function nationCard(R, land, open = true) {
+  if (R.partners?.[land]?.fret && R.nat?.now !== land && !R.lands[land]) return open ? pactCard(R, land, flagOf(land)) : pactRow(R, land, flagOf(land));
   const st = Na.nationState(R, land); const head = (sub, right = '') => `<div class="lhead">${ic(flagOf(land))}<div><b>${nameOf(land)}</b><small>${sub}</small></div>${right}</div>`;
   if (st === 'fini') return `<div class="box nat lit">${head(t('na_done'), ic('check'))}<div class="acts">${btn('take', t('na_town'), { v: land, cls: 'soft', icon: 'chevron' })}</div></div>`;
   if (st === 'cours') { const L = R.lands[land]; const N = R.nat.at[land]; return `<div class="box nat now">${head(t('na_now', { a: N.step + 1, x: t(`ns_${NAT_STEPS[N.step].id}`) }))}${bar(Na.natPart(L))}${wait(L)}<div class="acts">${btn('visit', t('na_visit'), { v: land, cls: 'main', icon: 'play' })}</div></div>`; }
@@ -61,7 +63,7 @@ export function nationPage(L) {
 }
 /** But affiché en haut pendant qu'on est dans un pays en chantier. */
 export function nationGoal(L) { const st = Na.natStage(L); if (!st) return null; const w = waitText(L); const N = Na.natOf(L); const p = Na.natPart(L); return { icon: flagOf(L.land), text: `${N.step + 1} / 5 · ${t(`ns_${st.id}`)}`, part: p, sub: w ? w.title : t('goal_part', { n: num(Math.floor(p * 100)) }) }; }
-export function homeGoal(R) { const k = R.nat?.now; if (k) { const p = Na.natPart(R.lands[k]); const w = waitText(R.lands[k]); return { icon: flagOf(k), text: `${nameOf(k)} · ${R.nat.at[k].step + 1} / 5`, part: p, sub: w ? w.title : t(`ns_${NAT_STEPS[R.nat.at[k].step].id}`) }; } if (Na.nationsOpen(R) && (R.nat?.done.length || 0) < NATIONS_FOR_END) return { icon: 'monde', text: t('na_goal'), part: (R.nat?.done.length || 0) / NATIONS_FOR_END, sub: t('na_count', { a: R.nat?.done.length || 0, b: NATIONS_FOR_END }) }; return null; }
+export function homeGoal(R) { const c = R.nationalContracts && pactGoal(R, flagOf); if (c) return c; const k = R.nat?.now; if (k) { const p = Na.natPart(R.lands[k]); const w = waitText(R.lands[k]); return { icon: flagOf(k), text: `${nameOf(k)} · ${R.nat.at[k].step + 1} / 5`, part: p, sub: w ? w.title : t(`ns_${NAT_STEPS[R.nat.at[k].step].id}`) }; } if (Na.nationsOpen(R) && (R.nat?.done.length || 0) < NATIONS_FOR_END) return { icon: 'monde', text: t('na_goal'), part: (R.nat?.done.length || 0) / NATIONS_FOR_END, sub: t('na_count', { a: R.nat?.done.length || 0, b: NATIONS_FOR_END }) }; return null; }
 /** Fenêtre du cadeau, une fois la centrale allumée. */
 export function giftModal(R) {
   const k = R.nat.pick; const d = NATIONS[k]; const card = (v, icon, title, text) => `<button type="button" class="card row gift" data-a="natgift" data-v="${v}">${icon}<span class="ct"><b>${title}</b><small>${text}</small></span>${ic('chevron')}</button>`;

@@ -4,6 +4,7 @@
 import { shed, chimney, silo, heap, gantry, fence, round } from './plots.js';
 import { WHITE, DARK, NAVY, PANE, GOLD, RED, STEEL, GREY, WOOD, CREAM, BRICK, COPPER, GLOW, VIOLET, PI, TAU, S, lay, lean, drum, hoop, gear, belt, crate, cart, rails, crystal, mast } from './kit.js';
 import { ABROAD } from './own2.js';
+import { TOWN } from './own3.js';
 
 // --- Extraction (3 × 3, l'uranium 4 × 4)
 /** Cuivre : cratère en spirale, lac turquoise, pelle géante. */
@@ -147,7 +148,7 @@ export const OWN = {
   mine_cuivre: { at: 3, make: copperMine }, mine_charbon: { at: 3, make: coalMine }, mine_bauxite: { at: 3, make: redMine }, mine_niobium: { at: 3, make: blueMine }, mine_tungstene: { at: 3, make: peakMine }, mine_terres: { at: 3, make: rareMine }, mine_uranium: { at: 4, make: yellowMine },
   atelier: { at: 2, make: frameShop, smoke: [[0.8, 0.8, -0.5]] }, outillage: { at: 2, make: toolShop, smoke: [[0.9, 1.4, -1.2]] }, menuiserie: { at: 2, make: joinery, smoke: [[-0.05, 0.8, 1.05]] }, textile: { at: 2, make: textileMill, smoke: [[-1.2, 1.7, -0.9]] }, tri: { at: 2, make: sorter }, incinerateur: { at: 3, make: burner, smoke: [[1.9, 4.3, -1.6]] },
   plasturgie: { at: 2, make: plasticWorks, smoke: [[0.2, 1.4, -1.2]] }, usine_he: { at: 2, make: heliumWorks }, impression: { at: 2, make: printShop }, verrerie: { at: 2, make: glassWorks, smoke: [[-0.65, 2.9, -0.6]] }, ferme_fibres: { at: 2, make: cottonFarm, green: true },
-  ...ABROAD,
+  ...ABROAD, ...TOWN,
   cimenterie: { at: 3, make: cementWorks, smoke: [[-1.75, 3.7, -1.7]] }, mecanique: { at: 3, make: gearWorks, smoke: [[1.6, 2.2, -1.85]] }, fonderie: { at: 3, make: foundry, smoke: [[1.95, 4.1, -2.0], [1.95, 3.5, -1.1]] }, usine_d: { at: 3, make: heavyWater }, usine_t: { at: 3, make: tritiumVault },
 };
 

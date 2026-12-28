@@ -5,12 +5,14 @@ import { MONUMENTS } from './chapters.js';
 import { mapOf } from './maps.js';
 import { NATIONS, NATION_KEYS } from './atlas.js';
 import { OBJECTS, EXPOS } from './objects.js';
+import { CIVIL_RES, CIVIL } from './goods.js';
 
-export const VERSION = '0.8.8';
+export const VERSION = '0.9.0';
 // La carte fait 6 × 6 zones de 12 cases. Les quatre du centre sont offertes, les autres s'achètent de proche en proche.
 export const N = 72; export const ZONE = 12; export const OFF = 24; // OFF : décalage de l'ancienne carte de 24 cases
 export const RING = 12; // largeur de la couronne ajoutée autour de la carte de 48 cases (0.6.6)
 export const SITE = { c: 33, r: 33, size: 6 }; // chantier central
+export const SITE_ROAD = { c: 32, r: 32 }; // entrée de la région : bout de la route du pont, fixe quel que soit l'emplacement du chantier
 export const HOME_ZONES = [14, 15, 20, 21];
 export const zonePrice = (n) => Math.round((1500 * 1.5 ** Math.min(n, 8) * (1 + 0.25 * Math.max(0, n - 8))) / 50) * 50; // n : zones déjà achetées
 
@@ -54,6 +56,7 @@ export const RES = {
   hydrogene: { rank: 1, price: 9, sale: 6, reserve: 0 }, // du courant en trop, gardé sous forme de gaz
   // Matières dangereuses : elles ne vont que dans un dépôt sécurisé. Sans lui, leurs usines ne démarrent pas.
   deuterium: { rank: 2, price: 60, reserve: 0, danger: true }, tritium: { rank: 3, price: 160, reserve: 0, danger: true }, usee: { rank: 0, price: 0, reserve: 0, danger: true }, // usee : combustible sorti du réacteur
+  ...CIVIL_RES, // filières de la ville (1.0)
   module: { rank: 4, price: 700, reserve: 4 }, // module de fusion, pour les villes de l'énergie
   ...Object.fromEntries(NATION_KEYS.map((k) => [NATIONS[k].res, { rank: 4, price: 160, reserve: 0, nation: k }])), // produits que l'on ne fait que dans un pays
 };
@@ -86,7 +89,7 @@ export const RELIEF = 1200; // secondes de réseau provisoire pour une partie co
 export const JOBS = ['o', 't', 'i', 's'];
 export const BUILDINGS = {
   mairie: { size: 3, cat: 'ville', fixed: true, homes: [10, 10, 10, 10], cost: 0, jobs: {}, upkeep: [0, 0] },
-  residence: { cat: 'ville', homes: [10, 20, 30, 40], cost: 120, jobs: {}, upkeep: [0, 0] },
+  residence: { cat: 'ville', homes: [10, 20, 30, 40, 200, 240], cost: 120, jobs: {}, upkeep: [0, 0] },
   parc: { size: 2, sizes: { 1: 0.45, 2: 1, 3: 2.1 }, cat: 'ville', poll: -0.8, cost: 90, jobs: {}, upkeep: [2, 0] },
   musee: { size: 3, cat: 'ville', from: 3, fun: 250, cost: 900, mats: { beton: 25, mobilier: 15 }, jobs: { o: 4 }, use: { courant: 5 }, upkeep: [10, 8] },
   caserne: { size: 3, cat: 'ville', from: 4, essential: true, guard: 450, cost: 800, mats: { beton: 25, acier: 8 }, jobs: { o: 4 }, use: { eau: 4, courant: 3 }, upkeep: [9, 8] },
@@ -156,6 +159,9 @@ export const BUILDINGS = {
   assemblage: { size: 5, deep: 4, cat: 'industrie', after: 'derniere', in: { conducteur: 1.5, alliage: 3, electronique: 2 }, out: { module: 1 }, cost: 12000, mats: { beton: 80, pieces: 30, electronique: 30 }, jobs: { i: 6, s: 3 }, use: { entretien: 6, courant: 20, eau: 4, dechets: 3 }, upkeep: [60, 120] },
   labo: { cat: 'savoir', pr: 2, cost: 280, mats: { pierre: 15 }, jobs: { t: 1 }, use: { courant: 3 }, upkeep: [6, 10] },
   campus: { size: 3, cat: 'savoir', from: 12, after: 'd_batiments', unique: true, pr: 9, perk: { savoir: 0.15 }, cost: 12000, mats: { beton: 120, electronique: 40 }, jobs: { s: 6 }, use: { courant: 14 }, upkeep: [40, 40] },
+  centre_mission: { size: 3, cat: 'savoir', from: 12, unique: true, pr: 6, cost: 12000, mats: { beton: 120, electronique: 60, verre: 40 }, jobs: { i: 4, s: 2 }, use: { courant: 18 }, upkeep: [40, 30] },
+  institut_ocean: { size: 3, cat: 'savoir', from: 12, unique: true, pr: 6, cost: 10000, mats: { beton: 100, acier: 80, verre: 40 }, jobs: { i: 3, s: 2 }, use: { courant: 12, eau: 8 }, upkeep: [36, 30] },
+  jardin_sols: { size: 3, cat: 'savoir', from: 12, unique: true, pr: 6, cost: 9000, mats: { bois: 80, verre: 60, beton: 60 }, jobs: { t: 4, s: 2 }, use: { courant: 8, eau: 10 }, upkeep: [32, 30] },
   universite: { size: 3, cat: 'savoir', from: 12, after: 'd_terrain', unique: true, pr: 6, perk: { equipe: 0.04 }, cost: 14000, mats: { pierre: 150, mobilier: 60 }, jobs: { s: 6 }, use: { courant: 12 }, upkeep: [40, 40] },
   institut: { size: 3, cat: 'savoir', from: 7, pr: 9, cost: 3500, mats: { beton: 40, electronique: 15 }, jobs: { s: 10 }, use: { courant: 12 }, upkeep: [40, 60] },
   quantique: { size: 3, cat: 'savoir', from: 6, tech: 'quantique1', unique: true, study: 1, cost: 9000, mats: { electronique: 60, helium: 40, beton: 40 }, jobs: { i: 4 }, use: { courant: 40 }, upkeep: [60, 20] },
@@ -185,9 +191,13 @@ export const BUILDINGS = {
   geothermie: { size: 3, cat: 'energie', from: 6, tech: 'chaleur_terre', drill: 0.6, essential: true, source: 'terre', serv: { courant: 80 }, cost: 3000, mats: { acier: 40, outils: 20 }, jobs: { t: 2 }, use: { eau: 4, entretien: 2 }, upkeep: [10, 4] },
   logistique: { size: 4, deep: 3, cat: 'savoir', from: 12, after: 'd_aimants', unique: true, store: 1000, perk: { ventes: 0.1 }, cost: 10000, mats: { acier: 120, beton: 120 }, jobs: { t: 6 }, use: { courant: 12 }, upkeep: [34, 26] },
   maison_pays: { size: 3, cat: 'ville', from: 12, after: 'd_batiments', unique: true, fun: 160, perk: { savoir: 0.06, equipe: 0.03, ventes: 0.04 }, cost: 11000, mats: { pierre: 120, mobilier: 60, verre: 40 }, jobs: { i: 4 }, use: { courant: 8 }, upkeep: [26, 20] },
+  // Ville 1.0. `auto` : bâti par les habitants, jamais par le joueur. `team` : équipe que le joueur règle de zéro à dix.
+  boutique: { cat: 'ville', auto: true, shop: true, cost: 0, jobs: { o: 2 }, use: { courant: 1 }, upkeep: [0, 0] },
+  regie: { size: 2, cat: 'ville', from: 2, unique: true, team: 10, cost: 700, mats: { bois: 20, beton: 10 }, jobs: { o: 10 }, use: { eau: 3 }, upkeep: [2, 12] },
+  ...CIVIL,
   ...MONUMENTS, ...EXPOS, ...OBJECTS,
 };
-export const CATS = ['ville', 'vivres', 'services', 'energie', 'extraction', 'industrie', 'savoir', 'transport', 'monuments', 'expos', 'objets'];
+export const CATS = ['ville', 'vivres', 'services', 'energie', 'extraction', 'industrie', 'artisanat', 'savoir', 'transport', 'monuments', 'expos', 'objets'];
 export const SIZE = 2; // parcelle ordinaire de 2 × 2 cases ; `size` dans une fiche en demande une plus grande
 export const BASE_STORE = 50; // place pour chaque matière avant le premier entrepôt
 /** Ce qu'il faut pour agrandir une maison à la taille 2, 3 ou 4. La taille règle le nombre d'habitants, le métier règle qui y vit. */

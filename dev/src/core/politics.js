@@ -1,4 +1,6 @@
 // Politique de la ville (0.7) : cap choisi, promesses aux conseillers, élections, journal. Aucune défaite ne termine la partie.
+import { hoodsOf } from './gaps.js';
+import { quarterOf, nameOf } from './civil.js';
 import { turn, took } from './calm.js';
 import { LAWS, LAW_KEYS, COUNCIL, COUNCIL_KEYS, lawsOpen, lawState, passed, trustOf, shift, balance } from './laws.js';
 import { NEWS, newsNow, waveNow } from './cycles.js';
@@ -37,7 +39,9 @@ export function edition(S, F = S.flow) {
   if (S.lastPoll && S.time - S.lastPoll.at < PAPER.every) l.push([S.lastPoll.ok ? 'gz_elu' : 'gz_batu', { n: S.lastPoll.yes }]); if (w) l.push([`gz_${w.k}`]);
   l.push([joy >= 80 ? 'gz_joie3' : joy >= 60 ? 'gz_joie2' : joy >= 40 ? 'gz_joie1' : 'gz_joie0', { n: Math.round(joy) }]);
   if (S.vow) l.push(['gz_vow', { who: S.vow.who, k: S.vow.k }]); if (last) l.push(['gz_loi', { k: last }]); if (left) l.push(['gz_oubli', { g: left }]); if (S.course) l.push([`gz_cap_${S.course.k}`]);
-  if (n) l.push(['gz_prix', { id: n.id, up: NEWS[n.id].k > 0 }]); if ((F?.airHomes || 0) > 2) l.push(['gz_air', { n: F.airHomes }]); if ((F?.idle || 0) > 20) l.push(['gz_travail', { n: Math.round(F.idle) }]); if (l.length < 4) l.push(['gz_chantier', { s: S.stage }]);
+  if (n) l.push(['gz_prix', { id: n.id, up: NEWS[n.id].k > 0 }]); if ((F?.airHomes || 0) > 2) l.push(['gz_air', { n: F.airHomes }]); if ((F?.idle || 0) > 20) l.push(['gz_travail', { n: Math.round(F.idle) }]); const shops = S.buildings.filter((b) => b.type === 'boutique' && !b.far).length; const nadia = (S.folk?.nadia?.n || (S.folk?.nadia?.done ? 1 : 0)) > 0; const turn3 = (S.paper?.n || 0) % 3;
+  if (nadia && turn3 === 0) l.splice(1, 0, ['gz_nadia']); else if (shops > 1 && turn3 === 1) l.splice(1, 0, ['gz_boutiques', { n: shops }]); else if (turn3 === 2) { const h = hoodsOf(S).find((x) => Object.keys(quarterOf(S, x)?.done || {}).length); if (h) l.splice(1, 0, ['gz_quartier', { x: nameOf(S, h) }]); }
+  if (l.length < 4) l.push(['gz_chantier', { s: S.stage }]);
   return l.slice(0, 5);
 }
 

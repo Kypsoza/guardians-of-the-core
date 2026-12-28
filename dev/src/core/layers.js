@@ -3,11 +3,12 @@ import { AIR, FERTILE, N, NEEDS, WANTS } from './data.js';
 import { terrain, field, key, mine, zoneAt, zoneOpen, footprint, wideOf, tallOf, network, occupancy } from './world.js';
 import { airOf, airAt, trailOf } from './economy.js';
 import { access } from './town.js';
+import { kindsOf } from './roads.js';
 
 export const LAYERS = ['mines', 'champ', 'nappe', 'air', 'maisons', 'routes'];
 /** Couleur de chaque gisement, la même dans la légende. */
 export const ORES = { foret: 0x2f8f3f, pierre: 0xe9e4d4, fer: 0xd0623c, sable: 0xffd95a, cuivre: 0x2fb39a, charbon: 0x2b2f3a, gaz: 0x8fd3ff, uranium: 0x7dff4a, bauxite: 0xff8f5e, lithium: 0xff7de0, niobium: 0x8f7bff, tungstene: 0x4d6a8f };
-export const TONE = { good: 0x1fae4b, warn: 0xff8a1f, bad: 0xe5372f, road: 0x2f7dea };
+export const TONE = { good: 0x1fae4b, warn: 0xff8a1f, bad: 0xe5372f, road: 0x2f7dea, avenue: 0x0f348f, walk: 0xb06ee0 };
 const mix = (a, b, x) => [16, 8, 0].reduce((n, s) => n | (Math.round(((a >> s) & 255) + (((b >> s) & 255) - ((a >> s) & 255)) * x) << s), 0);
 /** Du jaune au rouge : air de plus en plus mauvais. */
 export const smog = (a) => mix(0xffd23c, 0xe5372f, Math.min(1, a / 0.7));
@@ -29,7 +30,7 @@ export function layerCells(S, id) {
   if (id === 'air') airOf(S).forEach((a, k) => { if (a >= AIR.seen) out.push([k, smog(a)]); });
   else if (id === 'champ' || id === 'nappe') { const occ = occupancy(S); const roads = new Set(S.roads); field(S.seed, id).forEach((v, k) => { const c = k % N; if (v && mine(S, c, (k - c) / N) && !occ.has(k) && !roads.has(k)) out.push([k, soil(v)]); }); } else if (id === 'mines') for (const [k, o] of oresOf(S)) out.push([k, ORES[o]]);
   else if (id === 'maisons') { const m = airOf(S); for (const b of S.buildings) if (b.type === 'residence') { const st = homeState(S, b, m); for (const k of cellsOfB(b)) out.push([k, TONE[st]]); } } else if (id === 'routes') {
-    const net = network(S.roads); for (const k of S.roads) out.push([k, net.has(k) ? TONE.road : TONE.bad]); for (const b of S.buildings) if (b.far) for (const k of cellsOfB(b)) out.push([k, TONE.bad]); for (const k of access(S).far) out.push([k, TONE.warn]);
+    const net = network(S.roads); const kinds = kindsOf(S); for (const k of S.roads) out.push([k, net.has(k) ? { avenue: TONE.avenue, pedestrian: TONE.walk }[kinds[k]] || TONE.road : TONE.bad]); for (const b of S.buildings) if (b.far) for (const k of cellsOfB(b)) out.push([k, TONE.bad]); for (const k of access(S).far) out.push([k, TONE.warn]);
   }
   return out;
 }

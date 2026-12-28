@@ -35,7 +35,7 @@ export const STEP_TIME = 1200;
 export const wasteOk = (S) => S.decom.low < LOW_MAX && S.decom.high < HIGH_MAX;
 /** Une seconde de travail produit sa part de déchets ; les matières saines repartent dans les stocks tant qu'il y a de la place. */
 export function wasteStep(S, id, dt, room) {
-  const w = WASTE[id]; const D = S.decom; if (!w || !D) return; const k = dt / STEP_TIME; D.low += w.low * k; D.high += w.high * k * (robotsOn(S) ? ROBOTS.high : 1); for (const [r, q] of Object.entries(w.back)) { D.normal += q * k; const x = Math.min(q * k, room(r)); if (x > 0) S.stock[r] += x; }
+  const w = WASTE[id]; const D = S.decom; if (!w || !D) return; const k = dt / STEP_TIME; D.low += w.low * k; D.high += w.high * k * (robotsOn(S) ? ROBOTS.high : 1); for (const [r, q] of Object.entries(w.back)) { D.normal += q * k; const x = Math.min(q * k, room(r)); const kept = S.programs?.keep && r !== 'pierre'; if (kept) S.programs.scrap = { ...S.programs.scrap, [r]: (S.programs.scrap?.[r] || 0) + q * k }; else if (x > 0) S.stock[r] += x; }
 }
 /** Emballage dans le béton et arrivée des convois : continue même quand rien ne se démonte. */
 export function haul(S, dt, ev, away) {

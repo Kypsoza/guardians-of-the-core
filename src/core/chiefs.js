@@ -4,7 +4,7 @@ import { canUpgrade, upgradePrice, upgradeMats, REPAIR, levelOf } from './comman
 import { reserveOf } from './economy.js';
 
 export const CHIEFS = {
-  recolte: { cats: ['extraction', 'vivres'], from: 4, cost: 1500 }, usines: { cats: ['industrie'], from: 4, cost: 2000 },
+  recolte: { cats: ['extraction', 'vivres'], from: 4, cost: 1500 }, usines: { cats: ['industrie', 'artisanat'], from: 4, cost: 2000 },
   reseaux: { cats: ['energie', 'services'], from: 5, cost: 2000 }, ville: { cats: ['ville', 'savoir', 'transport'], from: 5, cost: 1800 },
 };
 export const CHIEF_KEYS = Object.keys(CHIEFS); export const BUDGETS = [0, 25, 50, 100, 200, 400]; const PURSE = 60; const EVERY = 20; const WORN = 0.6; const SERVICE = 0.08;
@@ -17,6 +17,8 @@ export const team = (S, k) => S.buildings.filter((b) => CHIEFS[k].cats.includes(
 const spare = (S, mats) => Object.entries(mats).every(([r, q]) => S.stock[r] - q >= Math.max(reserveOf(S, r), S.aside?.[r] || 0));
 /** Prochaine amélioration : le bâtiment le moins haut, puis le moins cher. */
 export function nextUp(S, k) { return team(S, k).filter((b) => levelOf(b) < MAX_LEVEL && !['max', 'type', 'recherche'].includes(canUpgrade(S, b).error)).sort((a, b) => levelOf(a) - levelOf(b) || upgradePrice(a) - upgradePrice(b))[0] || null; }
+/** Sa prochaine dépense, dite d'avance : { type, n, cost }. */
+export function nextSpend(S, k) { const b = S.chiefs?.[k]?.budget ? nextUp(S, k) : null; return b ? { type: b.type, n: levelOf(b) + 1, cost: upgradePrice(b) } : null; }
 /** Ce qui le retient : '' (il travaille), 'rien', 'argent', 'matiere' ou 'pause'. */
 export function chiefWait(S, k) { const c = S.chiefs[k]; if (!c.budget) return 'pause'; const b = nextUp(S, k); if (!b) return 'rien'; return !spare(S, upgradeMats(b)) ? 'matiere' : c.purse < upgradePrice(b) ? 'argent' : ''; }
 export function chiefs(S, F, dt, ev) {

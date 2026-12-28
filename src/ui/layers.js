@@ -13,7 +13,7 @@ function legend(S, k) {
   if (k === 'air') return scale('smog', t('ly_clean'), t('ly_dirty')); if (k === 'champ' || k === 'nappe') return scale('soil', t('ly_poor'), t('ly_rich'));
   if (k === 'mines') return [...new Set(oresOf(S).map(([, o]) => o))].map((o) => dot(ORES[o], t(`r_${o === 'foret' ? 'bois' : o}`))).join('');
   if (k === 'maisons') return dot(TONE.good, t('ly_h_good')) + dot(TONE.warn, t('ly_h_warn')) + dot(TONE.bad, t('ly_h_bad'));
-  return dot(TONE.road, t('ly_r_road')) + dot(TONE.bad, t('ly_r_bad')) + dot(TONE.warn, t('ly_r_lot'));
+  const kinds = new Set(Object.values(S.roadKinds || {})); return dot(TONE.road, t('ly_r_road')) + (kinds.has('avenue') ? dot(TONE.avenue, t('ly_r_av')) : '') + (kinds.has('pedestrian') ? dot(TONE.walk, t('ly_r_ped')) : '') + dot(TONE.bad, t('ly_r_bad')) + dot(TONE.warn, t('ly_r_lot'));
 }
 /** Une phrase sur l'état de la ville pour ce calque. */
 function note(S, k) {
@@ -22,4 +22,4 @@ function note(S, k) {
   if (k === 'maisons') { const m = airOf(S); const n = homes.filter((b) => homeState(S, b, m) !== 'good').length; return !homes.length ? t('ly_h_0') : n ? t(n > 1 ? 'ly_h_n' : 'ly_h_1', { n: num(n) }) : t('ly_h_ok'); }
   if (k === 'routes') return t(S.buildings.some((b) => b.far) || farLot(S) ? 'ly_r_no' : 'ly_r_ok'); return t(`ly_${k}_d`);
 }
-export const layerBar = (S, on) => `<div class="lhead"><b>${t(`ly_${on}`)}</b><button type="button" class="round" data-a="layers" aria-label="${t('close')}">${ic('close')}</button></div><p>${note(S, on)}</p><div class="legend">${legend(S, on)}</div><div class="lchips">${LAYERS.map((k) => `<button type="button" data-a="layer" data-v="${k}" aria-pressed="${k === on}">${ic(ICON[k])}<span>${t(`ly_${k}_s`)}</span></button>`).join('')}</div>`;
+export const layerBar = (S, on) => `<div class="lhead"><b>${t(`ly_${on}`)}</b><button type="button" class="round" data-a="layers" aria-label="${t('close')}">${ic('close')}</button></div><p>${note(S, on)}</p><div class="legend">${legend(S, on)}</div><div class="lchips">${LAYERS.map((k) => `<button type="button" data-a="layer" data-v="${k}" aria-pressed="${k === on}">${ic(ICON[k])}<span>${t(`ly_${k}_s`)}</span></button>`).join('')}</div><button type="button" class="btn soft wide quietgo" data-a="quiet">${ic('eye')}<span>${t('qv_t')}</span></button>`;

@@ -14,7 +14,7 @@ export function listenKeys(g) {
     if (/TEXTAREA|INPUT|SELECT/.test(e.target.tagName) || !g.S() || g.playing()) return; const { ui, act } = g; const view = g.view(); const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if (k === 'Escape') { g.back(); return; } if (g.modal()) return; const go = (...a) => { e.preventDefault(); act(...a); };
     if ((e.ctrlKey || e.metaKey) && k === 'z') { go('undo'); return; } if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if (k === 'Enter') { if (e.target.matches('tr[data-a]')) go(e.target.dataset.a, e.target.dataset.v); else if (ui.place && !e.target.closest('button')) go('place'); else if (ui.road && !e.target.closest('button')) go('endroad'); return; }
+    if (k === 'Enter') { if (e.target.matches('tr[data-a]')) go(e.target.dataset.a, e.target.dataset.v); else if (ui.place && !e.target.closest('button')) go('place'); else if (ui.road && !e.target.closest('button')) go(ui.road.pick ? 'roadok' : 'endroad'); return; }
     if (e.code === 'Space') { if (e.target === document.body) go('speed', g.speed() ? 0 : 1); return; }
     const n = /^(?:Digit|Numpad)([1-4])$/.exec(e.code); if (n) { if (!ui.place && !ui.road) go('tab', TABS[n[1] - 1]); return; }
     const pan = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[k]; if (pan) { e.preventDefault(); view?.slide(pan[0], pan[1]); return; }

@@ -85,6 +85,9 @@ export const FOLK_NEXT = {
   rose: [{ from: 6, give: { vetements: 60, mobilier: 30 }, cr: 7 }, { from: 9, ok: (S) => (S.scores?.artifice?.[0] || 0) >= 2, game: 'artifice', cr: 12 }], enzo: [{ from: 7, ok: (S) => (S.scores?.penalty?.[0] || 0) >= 2, game: 'penalty', cr: 8 }, { from: 9, give: { vetements: 80, medicaments: 15 }, cr: 14 }],
   marin: [{ from: 6, give: { bois: 60, plastique: 30 }, cr: 7 }, { from: 8, ok: (S) => count(S, 'quai') > 0, build: 'quai', cr: 10 }], olga: [{ from: 9, give: { pieces: 30, terres: 20 }, pr: 10 }, { from: 11, ok: (S) => count(S, 'institut') >= 2, build: 'institut', pr: 14 }],
 };
+/** Une histoire ne force jamais un mini-jeu : la même demande peut se régler avec un cadeau. */
+export const INSTEAD = { soudure: { acier: 25 }, levage: { poutre: 20, outils: 15 }, artifice: { repas: 150, verre: 25 }, penalty: { vetements: 40, mobilier: 20 } };
+export const insteadOf = (S, k) => INSTEAD[wantOf(S, k).game] || null;
 export const FOLK_REST = 2400;
 /** Chapitre en cours d'un habitant (1 à 3) et ce qu'il demande. */
 export const chapterOf = (S, k) => S.folk?.[k]?.ch || 1; export const wantOf = (S, k) => (chapterOf(S, k) > 1 ? FOLK_NEXT[k][chapterOf(S, k) - 2] : FOLK[k]);
@@ -101,8 +104,8 @@ export function folkComes(S, rand) {
   if (old && (!k || (S.folkTurn = !S.folkTurn))) { const f = S.folk[old]; S.folk[old] = { at: S.time, home: f.home, ch: chapterOf(S, old) + 1, n: f.n || 1 }; return old; } if (!k) { S.nextFolk = S.time + 300; return null; }
   S.folk = { ...S.folk, [k]: { at: S.time, home: home.id } }; return k;
 }
-export function helpFolk(S, k, unit) {
-  if (folkState(S, k) !== 'pret') return no('type'); const d = wantOf(S, k); for (const [r, q] of Object.entries(d.give || {})) S.stock[r] -= q; const cr = Math.round((d.cr || 0) * unit); const pr = d.pr ? d.pr * (3 + 3 * S.stage) : 0; S.credits += cr; S.pr += pr; S.folk[k] = { ...S.folk[k], done: S.time, n: chapterOf(S, k) }; S.nextFolk = S.time + FOLK_EVERY; return { ok: true, cr, pr };
+export function helpFolk(S, k, unit, gift = false) {
+  const d = wantOf(S, k); const other = gift && !S.folk?.[k]?.done ? insteadOf(S, k) : null; if (other ? !S.folk?.[k] || !Object.entries(other).every(([r, q]) => S.stock[r] >= q) : folkState(S, k) !== 'pret') return no('type'); for (const [r, q] of Object.entries(other || d.give || {})) S.stock[r] -= q; const cr = Math.round((d.cr || 0) * unit); const pr = d.pr ? d.pr * (3 + 3 * S.stage) : 0; S.credits += cr; S.pr += pr; S.folk[k] = { ...S.folk[k], done: S.time, n: chapterOf(S, k) }; S.nextFolk = S.time + FOLK_EVERY; return { ok: true, cr, pr };
 }
 const folkPerks = (S) => { const n = S.folk ? FOLK_KEYS.reduce((a, k) => a + (S.folk[k]?.n || (S.folk[k]?.done ? 1 : 0)), 0) : 0; return n ? [{ joie: n * JOY }] : []; };
 export const gapPerks = (S) => (S.land ? [] : [...wayPerks(S), ...hoodPerks(S), ...folkPerks(S)]);

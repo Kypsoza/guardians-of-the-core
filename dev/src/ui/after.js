@@ -52,7 +52,7 @@ export function projectsPage(S) {
 export function missionLine(R, land) { if (R.stage < STAGES.length) return ''; const id = PROJECT_KEYS.find((k) => PROJECTS[k].land === land); const st = C.projectState(R, id); return `<p class="lockt">${ic(st === 'fini' ? 'check' : 'target')}${t(`x_${id}`)}${st === 'fini' ? ` · ${t('pj_done')}` : ''}</p>`; }
 
 // --- Fiche d'un bâtiment : recette, voisinage, responsable, monument
-const recipe = (d) => `${Object.entries(d.in).map(([r, q]) => `${ic(r)}${q}`).join(' ')} ${ic('chevron')} ${Object.entries(d.out).map(([r, q]) => `${ic(r)}${q}`).join(' ')}<br>${Object.entries(d.use || {}).map(([k, q]) => `${ic(k)}${q}`).join(' ')} ${Object.entries(d.jobs).map(([k, q]) => `${ic(k)}${q}`).join(' ')}`;
+const recipe = (d) => `${Object.entries(d.in || {}).map(([r, q]) => `${ic(r)}${q}`).join(' ')} ${ic('chevron')} ${Object.entries(d.out).map(([r, q]) => `${ic(r)}${q}`).join(' ')}<br>${Object.entries(d.use || {}).map(([k, q]) => `${ic(k)}${q}`).join(' ')} ${Object.entries(d.jobs).map(([k, q]) => `${ic(k)}${q}`).join(' ')}`;
 export function extras(S, b, ui) {
   const d = BUILDINGS[b.type]; let h = ''; if (d.monument) return `<div class="box"><b>${t('mon_perk')}</b>${gain(d.perk)}</div>`; if (d.perk) h = `<div class="box"><b>${t('mon_perk')}</b>${gain(d.perk)}</div>`;
   if (ALTS[b.type]) {

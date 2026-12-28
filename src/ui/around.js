@@ -1,4 +1,5 @@
 // Autour de la ville : transports, maires voisins, défi d'Hector, directeurs, choix de la carte et de l'avantage.
+import { rosalie } from './quarter.js';
 import { t, num } from '../core/i18n.js';
 import { ic } from './icons.js';
 import { btn, bar, fmtTime } from './panels.js';
@@ -43,7 +44,7 @@ function mayorCard(S, ui, k) {
     <h3>${t('tn')}</h3>${wait ? `<p class="hintt">${t('tn_wait', { x: span(wait) })}</p>` : `<div class="tones">${My.TONES.map((o) => btn('talk', t(`tn_${o}`), { v: k, w: o, cls: 'soft' })).join('')}</div>`}
     ${gw ? `<p class="hintt">${t('gi_wait', { x: span(gw) })}</p>` : btn('givegift', t('gi', { n: num(g.q), x: low(g.r) }), { v: k, cls: S.stock[g.r] >= g.q ? 'main wide' : 'soft wide', icon: g.r })}
     <h3>${t('op')}</h3>${O.length ? `<ul class="causes">${O.map(([id, v]) => `<li><span>${t(`op_${id}`)}</span><i class="mm"><u class="${v < 0 ? 'dn' : 'up'}" style="width:${Math.min(50, Math.abs(v) * 2.2)}%"></u></i><b class="${v < 0 ? 'neg' : 'pos'}">${v > 0 ? '+' : '−'}${num(Math.abs(v))}</b></li>`).join('')}</ul>` : `<p class="hintt">${t('op_none')}</p>`}
-    ${diplomacy(S, ui, k)}</div>`;
+    ${k === 'valclair' ? rosalie(S) : ''}${diplomacy(S, ui, k)}</div>`;
 }
 export const mayorsPage = (S, ui) => `<p class="hintt">${t('vo_d')}</p>${crisisBox(S)}${My.MAYOR_KEYS.map((k) => mayorCard(S, ui, k)).join('')}`;
 
@@ -62,9 +63,9 @@ function chiefCard(S, k) {
   const C = Ch.CHIEFS[k]; const st = Ch.chiefState(S, k); const [name, job] = t(`ch_${k}`).split(', '); const head = `<span class="cf">${chiefFace(k)}</span><div><b>${name}</b><small>${job.charAt(0).toUpperCase()}${job.slice(1)}</small>`;
   if (st === 'plus_tard') return `<div class="order crew">${head}<small>${t('crew_from', { n: C.from })}</small></div><div class="cb">${ic('cadenas')}</div></div>`;
   if (st === 'pret') return `<div class="order crew">${head}<small>${t('chf_team', { n: num(Ch.team(S, k).length) })}</small></div><div class="cb">${btn('chief', num(C.cost), { v: k, cls: S.credits >= C.cost ? 'main small' : 'soft small', icon: 'credits', off: S.credits < C.cost })}</div></div>`;
-  const c = S.chiefs[k]; const i = Ch.BUDGETS.indexOf(c.budget); const wait = Ch.chiefWait(S, k); const last = c.last ? t(c.last.k === 'up' ? 'chf_up' : 'chf_fix', { x: t(c.last.type), n: c.last.n }) : '';
+  const c = S.chiefs[k]; const nx = Ch.nextSpend(S, k); const i = Ch.BUDGETS.indexOf(c.budget); const wait = Ch.chiefWait(S, k); const last = c.last ? t(c.last.k === 'up' ? 'chf_up' : 'chf_fix', { x: t(c.last.type), n: c.last.n }) : '';
   const step = (d, s) => `<button type="button" class="round" data-a="budget" data-v="${k}" data-w="${Ch.BUDGETS[i + d] ?? ''}" ${Ch.BUDGETS[i + d] == null ? 'aria-disabled="true"' : ''} aria-label="${s}">${s}</button>`;
-  return `<div class="box chief"><div class="order crew">${head}<small>${t('chf_did', { a: num(c.ups), b: num(c.fixes) })}</small></div></div><div class="thr"><span><b>${t('chf_budget')}</b><small>${t('chf_purse', { n: num(c.purse) })}</small></span><span class="stepper">${step(-1, '−')}<b>${num(c.budget)}</b>${step(1, '+')}</span></div>${wait ? `<p class="hintt">${t(`chf_${wait}`)}</p>` : ''}${last ? `<small>${last}</small>` : ''}</div>`;
+  return `<div class="box chief"><div class="order crew">${head}<small>${t('chf_did', { a: num(c.ups), b: num(c.fixes) })}</small></div></div><div class="thr"><span><b>${t('chf_budget')}</b><small>${t('chf_purse', { n: num(c.purse) })}</small></span><span class="stepper">${step(-1, '−')}<b>${num(c.budget)}</b>${step(1, '+')}</span></div>${wait ? `<p class="hintt">${t(`chf_${wait}`)}</p>` : ''}${nx ? `<p class="hintt">${t('chf_next', { x: t(nx.type).toLowerCase(), n: nx.n, c: num(nx.cost) })}</p>` : ''}${last ? `<small>${last}</small>` : ''}</div>`;
 }
 export const chiefsBox = (S) => (S.land || S.stage < 3 ? '' : `<h3>${t('chf_t')}</h3><p class="hintt">${t('chf_d')}</p>${Ch.CHIEF_KEYS.map((k) => chiefCard(S, k)).join('')}<h3>${t('crew_heads')}</h3>`);
 
