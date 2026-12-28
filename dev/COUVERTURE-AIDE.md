@@ -24,6 +24,7 @@ Fichier produit par `node tools/couverture.mjs`. Ne pas le corriger à la main.
 | `mission` | Les missions | Gérer, Journal, Missions | à la première occasion | toutes les villes | règle | open defis | town, services, life |
 | `event` | Les évènements | Gérer, Journal, Missions | à la première occasion | toutes les villes | règle | open defis | town, services, life |
 | `ressources` | Trouver les matières | build ; Gérer, Économie, Stocks et flux | à la première occasion | toutes les villes | règle | layers | economy, boost, regions |
+| `massifs` | Les gisements et le signe + | build | à la première occasion | toutes les villes | règle | layers | economy, boost, regions |
 | `usine` | Lire une usine | building ; Gérer, Bâtiments, Tous les bâtiments ; res | à la première occasion | toutes les villes | exemple de la ville | open batiments | economy, boost, regions |
 | `solde` | Stock et solde par minute | res ; Gérer, Économie, Stocks et flux | dans l’aide | toutes les villes | exemple de la ville | res repas | economy, boost, regions |
 | `store` | Le surplus et l’entrepôt | Gérer, Économie, Stocks et flux | à la première occasion | toutes les villes | règle | open stocks | economy, boost, regions |
@@ -44,6 +45,7 @@ Fichier produit par `node tools/couverture.mjs`. Ne pas le corriger à la main.
 | `prix` | Le marché | Gérer, Économie, Acheter et vendre | à la première occasion | toutes les villes | règle | open commerce | market, economy |
 | `contrat` | Les contrats | Gérer, Économie, Commandes clients | à la première occasion | toutes les villes | règle | open contrats | market, economy |
 | `chantier` | Le chantier | Chantier, Étape en cours ; Chantier, Étapes d’ITER | à la première occasion | toutes les villes | règle | open etape | iter, watch, after |
+| `placement` | Relier ITER à la région | Chantier, Étape en cours | à la première occasion | toutes les villes | règle | open etape | iter, watch, after |
 | `recu` | Livré, arrivé, reçu | Chantier, Étape en cours | à la première occasion | toutes les villes | règle | open etape | iter, watch, after |
 | `pays` | Les pays partenaires | Chantier, Partenaires ; Monde, Partenaires | à la première occasion | toutes les villes | règle | open pays | iter, watch, after |
 | `fretligne` | Une ligne, deux sens | Monde, Fret ; line ; cargo ; Chantier, Partenaires ; Monde, Partenaires | dans l’aide | toutes les villes | règle | open fret | market, watch, nations |
@@ -113,7 +115,7 @@ Chaque fiche montre les nombres propres au bâtiment ; le « ? » ouvre les suje
 | Gérer, Journal, Mini-jeux | aucun : chaque jeu montre sa règle avant de commencer |
 | Gérer, Journal, Alertes | Les alertes |
 | Gérer, Journal, Nouveautés | aucun : l’écran est lui-même une explication |
-| Chantier, Étape en cours | Pas encore de chantier ; Le chantier ; Livré, arrivé, reçu |
+| Chantier, Étape en cours | Pas encore de chantier ; Le chantier ; Relier ITER à la région ; Livré, arrivé, reçu |
 | Chantier, Exploitation d’ITER | Les essais d’ITER ; Démonter ITER ; Former les équipes du chantier |
 | Chantier, Projets | Centrales des pays |
 | Chantier, Grands programmes | Partager entre les programmes ; L’autonomie de la base |

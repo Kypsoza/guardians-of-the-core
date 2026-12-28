@@ -42,8 +42,10 @@ const zero = () => Object.fromEntries(RES_KEYS.map((r) => [r, 0]));
 const uid = () => (globalThis.crypto?.randomUUID?.() || `g${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`);
 
 /** Une campagne commence sur un terrain vague : une route, de l'argent, ni matière ni chantier. `village` ajoute une petite ville, pour les pays, les essais et le bac à sable. */
+/** Graine complète d'une partie à carte ouverte, avec relief ; en Provence, le fer à cheval. L'aperçu et la partie passent tous deux par ici. */
+export const openSeed = (seed) => (seed < GEN ? seed + (mapOf(seed) === 'provence' ? SHOE : GEN) : seed);
 export function newGame({ village = false, mode = 'normal', map = 'provence', boon = '', seed = seedFor(map), slot = 'campagne', id = uid(), open = false } = {}) {
-  if (open && seed < GEN) seed += mapOf(seed) === 'provence' ? SHOE : GEN; // carte ouverte, avec relief ; en Provence, le fer à cheval
+  if (open) seed = openSeed(seed);
   const S = {
     v: 2, yard: 1, types: 1, regions: 1, smoke: 1, life: 1, gaps: 1, seven: 1, id, slot, seed, mode, time: 0, credits: MODES[mode].start + (village ? 0 : EMPTY.credits), pr: 0, advance: 0, redress: 0, stage: 0, site: {}, feedSite: true,
     stock: { ...zero(), pierre: village ? 20 : 0, bois: village ? 10 : 0, repas: village ? 40 : 0 }, reserve: Object.fromEntries(RES_KEYS.map((r) => [r, RES[r].reserve])), autosell: {},
@@ -104,7 +106,7 @@ const pay = (S, credits, mats = {}) => { S.credits -= credits; for (const [r, q]
 export function setAside(S, r, q) { S.aside ||= {}; if (q > 0) S.aside[r] = Math.max(S.aside[r] || 0, q); else delete S.aside[r]; S.flow = compute(S); return { ok: true }; }
 
 /** Ce qui manque pour lancer la suite de la préparation du chantier : { ok } ou la raison. */
-export function canPrep(S) { const p = PREP[S.prep]; if (!p || S.paid) return err('type'); const pop = S.flow?.pop || 0; return pop < (p.pop || 0) ? err('habitants', { lack: p.pop - pop }) : canPay(S, p.cost); }
+export function canPrep(S) { const p = PREP[S.prep]; if (!p || S.paid) return err('type'); if (S.prep && S.siteFar) return err('site_route'); const pop = S.flow?.pop || 0; return pop < (p.pop || 0) ? err('habitants', { lack: p.pop - pop }) : canPay(S, p.cost); }
 /** Achète le terrain, ou lance le travail suivant : ses matériaux sont ensuite livrés comme pour une étape. */
 export function startPrep(S) { const can = canPrep(S); if (can.error) return can; const { id, cost } = PREP[S.prep]; S.credits -= cost; S.site = {}; S.feedSite = true; if (S.prep === 1) lockSite(S); if (S.prep) S.paid = true; else S.prep = 1; S.flow = compute(S); return { ok: true, id }; }
 

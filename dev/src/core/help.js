@@ -56,6 +56,7 @@ export const TOPICS = {
   prix: { who: 'camille', in: 'argent', icon: 'echange', pages: ['commerce'], go: ['open', 'commerce'], words: 'cours marche cher' },
   contrat: { who: 'camille', in: 'argent', icon: 'contrat', pages: ['contrats'], go: ['open', 'contrats'], words: 'client commande livraison' },
   chantier: { who: 'marcel', in: 'iter', icon: 'site', pages: ['etape', 'plan'], go: ['open', 'etape'], words: 'etape livraison materiau' },
+  placement: { who: 'marcel', in: 'iter', icon: 'route', pages: ['etape'], go: ['open', 'etape'], words: 'iter inactif route requise raccordement relier emplacement terrain deplacer camion orange' },
   recu: { who: 'ines', in: 'iter', icon: 'check', pages: ['etape'], go: ['open', 'etape'], words: 'livre arrive ville recu quai route' },
   pays: { who: 'marcel', in: 'iter', icon: 'monde', pages: ['pays', 'carte'], go: ['open', 'pays'], words: 'accord partenaire signer usine' },
   fretligne: { who: 'marcel', in: 'monde', icon: 'convoi', pages: ['fret', 'line', 'cargo', 'pays', 'carte'], go: ['open', 'fret'], words: 'bateau ship empty convoy convoi vide retour aller chargement ligne' },

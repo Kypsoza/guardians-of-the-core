@@ -10,6 +10,7 @@ import { lawsOpen } from '../core/laws.js';
 import { ic } from './icons.js';
 import { FACES } from './faces.js';
 import { TOPICS, TOPIC_IDS, bodyOf } from '../core/help.js';
+import { ORES } from '../core/shoe.js';
 import { openMap } from '../core/ten.js';
 import { kindOpen, jobless } from '../core/town.js';
 import { civilOn } from '../core/civil.js';
@@ -32,6 +33,8 @@ export function createGuide({ get, box, tour }) {
   const panel = (k) => ui().panel?.k === k; const free = () => !ui().panel && !ui().place && !ui().road;
   // `when` : la mécanique vient d'apparaître. `spot` : l'endroit de l'écran dont on parle, simplement entouré.
   const WHEN = {
+    // Au moment de choisir une deuxième mine : à quoi sert le signe +. ITER posé loin de tout : il attend sa route.
+    massifs: { when: () => panel('build') && !S().land && S().buildings.some((b) => ORES.includes(BUILDINGS[b.type].terrain)) }, placement: { when: () => free() && !S().land && !!S().siteFar },
     // Vues dans les six objectifs. Elles se présentent aussi à qui joue librement, au moment où elles servent.
     habitants: { when: () => free() && S().flags.vide && !S().lots.length && S().time > 45 }, types: { when: () => free() && !S().land && kindOpen(S(), 2) }, ressources: { when: () => panel('build') && ui().cat === 'production' && ['pierre', 'fer', 'cuivre', 'charbon', 'sable'].includes(ui().prod) }, boucle: { when: () => panel('manage') && ui().page === 'habitants' },
     recu: { when: () => panel('site') && ui().site === 'etape' && S().prep == null && Object.values(S().site).some((q) => q > 0) },

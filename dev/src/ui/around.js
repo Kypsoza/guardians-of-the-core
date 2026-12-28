@@ -11,6 +11,7 @@ import { diplomacy, crisisBox } from './politics.js';
 import * as Ch from '../core/chiefs.js';
 import { BUILDINGS } from '../core/data.js';
 import { liveIn } from '../core/economy.js';
+import { mapArt } from './mapart.js';
 import { MAPS, MAP_KEYS, BOONS } from '../core/maps.js';
 
 const low = (r) => t(`r_${r}`).toLowerCase(); const span = (s) => fmtTime(Math.max(60, s));
@@ -70,13 +71,8 @@ function chiefCard(S, k) {
 export const chiefsBox = (S) => (S.land || S.stage < 3 ? '' : `<h3>${t('chf_t')}</h3><p class="hintt">${t('chf_d')}</p>${Ch.CHIEF_KEYS.map((k) => chiefCard(S, k)).join('')}`);
 
 // --- Nouvelle partie : où, et avec quoi
-const ART = {
-  provence: '<path d="M0 0h120v70H0z" fill="#bfe8f5"/><path d="M0 34q30-16 60-4t60-6v46H0z" fill="#9fcb5f"/><path d="M70 70q-6-22 14-40h12q-14 20-4 40z" fill="#3fb7e8"/><path d="M14 58l6-22 6 22zM34 62l5-18 5 18z" fill="#4d8a4a"/><path d="M50 58h14v-9l-7-6-7 6z" fill="#fff3d8"/><path d="M48 50l9-8 9 8z" fill="#d8663a"/>',
-  ile: '<path d="M0 0h120v70H0z" fill="#aee4f2"/><path d="M0 36h120v34H0z" fill="#2fa9c9"/><path d="M22 52q38-26 78 0-38 14-78 0z" fill="#f0dfae"/><path d="M32 49q28-18 58 0-28 8-58 0z" fill="#9fcb5f"/><path d="M58 46V22" stroke="#fff" stroke-width="3"/><path d="M58 22l12-6M58 22l2 13M58 22l-12-5" stroke="#fff" stroke-width="3.500" stroke-linecap="round"/><path d="M88 60h18l-4 5H92z" fill="#d8663a"/>',
-  montagne: '<path d="M0 0h120v70H0z" fill="#cfe6f4"/><path d="M-6 70l34-52 26 40 20-32 52 44z" fill="#8b95a5"/><path d="M28 18l-10 15 8-2 5 5 6-6zM74 26l-8 13 8-3 6 5 5-5z" fill="#fff"/><path d="M0 62h120v8H0z" fill="#8fbf62"/><path d="M46 62h26v-12H46z" fill="#d9cdb2"/><path d="M54 62v-8h10v8z" fill="#3fb7e8"/>',
-  desert: '<path d="M0 0h120v70H0z" fill="#ffe3b0"/><circle cx="92" cy="18" r="11" fill="#ffc21f"/><path d="M0 46q30-14 62 0t58-4v28H0z" fill="#eec27a"/><path d="M0 58q40-12 120 2v10H0z" fill="#e0a95c"/><path d="M28 56V34M28 46h-8v-6M28 42h8v-6" fill="none" stroke="#5a9a4c" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M62 58l20-8v8z" fill="#2456a8"/>',
-};
-export const mapModal = () => `<h2>${t('mp_t')}</h2><div class="maps">${MAP_KEYS.map((k) => `<button type="button" class="card map" data-a="map" data-v="${k}"><svg viewBox="0 0 120 70" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${ART[k]}</svg><b>${t(`mp_${k}`)}</b><small>${t(`mp_${k}_d`)}</small><span class="fxs">${effects(MAPS[k].perk)}</span></button>`).join('')}</div>`;
+/** `seeds` : la graine complète de chaque carte proposée. L'image est dessinée d'après elle. */
+export const mapModal = (seeds) => `<h2>${t('mp_t')}</h2><div class="maps">${MAP_KEYS.map((k) => `<button type="button" class="card map" data-a="map" data-v="${k}"><img src="${mapArt(seeds[k])}" alt=""><b>${t(`mp_${k}`)}</b><small>${t(`mp_${k}_d`)}</small><span class="fxs">${effects(MAPS[k].perk)}</span></button>`).join('')}</div><p class="hintt">${t('mp_same')}</p><div class="acts">${btn('mapdraw', t('mp_draw'), { cls: 'soft', icon: 'refresh' })}</div>`;
 export const boonModal = (list) => `<h2>${t('bn_t')}</h2><p>${t('bn_d')}</p><div class="picks">${list.map((k) => `<button type="button" class="choice" data-a="boon" data-v="${k}"><b>${t(`bn_${k}`)}</b><span class="fxs">${BOONS[k].cash ? `<span class="fx up">${ic('credits')}+${num(BOONS[k].cash)}</span>` : effects(BOONS[k].perk)}</span></button>`).join('')}</div>`;
 /** Réponse d'un maire : la phrase de son caractère, ou l'ennui s'il l'a déjà entendue. */
 export const answerOf = (k, tone, again) => { const who = My.MAYORS[k].who; const key = `y_${who}_${tone}_${again ? 2 : 1}`; const s = t(key); return s !== key ? s : t('tn_again'); };

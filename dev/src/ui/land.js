@@ -3,6 +3,9 @@ import { BUILDINGS, JOBS, N } from '../core/data.js';
 import * as C from '../core/commands.js';
 import * as E from '../core/economy.js';
 import { siteCheck, planCells, planClash } from '../core/site.js';
+import { lodesIn } from '../core/lodes.js';
+import { genOf } from '../core/relief.js';
+import { terrain } from '../core/world.js';
 import { groveView, hardOn, living, GROVE } from '../core/forest.js';
 import { HAUL, haulOf, haulView, haulGain, haulOn, hauls, lossAt, depotMap } from '../core/depots.js';
 import { ROADS } from '../core/roads.js';
@@ -14,11 +17,16 @@ import { btn, fmtTime, whyText, iconOf } from './panels.js';
 import { techNeed, laterText } from './after.js';
 
 const pct = (x) => num(Math.round(x * 1000) / 10);
+/** Ce que dit une idée d'emplacement, vérifié sur cette carte avant d'être affiché. */
+function spotText(S, o) {
+  if (genOf(S.seed) < 3) return t(`si_${o.id}_d`); const near = (kind) => lodesIn(terrain(S.seed)).some((l) => l.kind === kind && l.cells.some((k) => Math.max(Math.abs((k % N) - o.c - 3), Math.abs(Math.floor(k / N) - o.r - 3)) <= 17));
+  if (o.id === 'usines') return t(near('pierre') || near('fer') ? 'si_usines_s' : 'si_usines_d'); if (o.id === 'centre') return t(siteCheck(S, o.c, o.r).linked ? 'si_centre_s' : 'si_centre_d'); return t('si_rive_d');
+}
 /** Barre du choix de l'emplacement : les critères, tous visibles, puis trois idées. */
 export function siteBar(S, p) {
-  const x = p.check; const line = (o) => `<span class="${o.ok ? 'ok' : 'no'}">${ic(o.ok ? 'check' : 'close')}${o.k === 'acces' && o.ok ? t('si_acces_n', { n: num(o.n) }) : o.k === 'ressources' && !o.ok && o.lost?.length ? t('si_lost', { x: o.lost.map((k) => t(`z_${k}`)).join(', ') }) : t(`si_${o.k}`)}</span>`;
+  const x = p.check; const state = x.why ? 'bad' : x.linked ? 'linked' : 'road'; const line = (o) => `<span class="${o.ok ? 'ok' : o.soft ? 'wait' : 'no'}">${ic(o.ok ? 'check' : o.soft ? 'route' : 'close')}${o.k === 'acces' && o.soft && !x.why && o.n ? t('si_acces_n', { n: num(o.n) }) : o.k === 'ressources' && !o.ok && o.lost?.length ? t('si_lost', { x: o.lost.map((k) => t(`z_${k}`)).join(', ') }) : t(`si_${o.k}`)}</span>`;
   const covers = (x.covers || []).filter((o) => o.n > 3); const spots = p.spots.map((o) => `<button type="button" data-a="sitespot" data-v="${o.id}" aria-pressed="${o.c === p.c && o.r === p.r}"><span>${t(`si_${o.id}`)}</span></button>`).join(''); const here = p.spots.find((o) => o.c === p.c && o.r === p.r);
-  return `<div class="pinfo"><b>${t('si_t')}</b><p class="${x.why ? 'neg' : ''}">${x.why ? whyText(`site_${x.why}`) : here ? t(`si_${here.id}_d`) : t('si_free')}${!x.why && covers.length ? ` ${t('si_covers', { x: covers.map((o) => `${t(`z_${o.k}`)} (${num(o.n)})`).join(', ') })}` : ''}</p><p class="crit">${x.list.map(line).join('')}</p></div><div class="seg pens spots">${spots}</div><button type="button" class="btn soft" data-a="sitelater">${ic('close')}<span>${t(p.first ? 'si_later' : 'cancel')}</span></button><button type="button" class="btn main" data-a="siteok" ${x.why ? 'aria-disabled="true"' : ''}>${ic('check')}<span>${t('si_ok')}</span></button>`;
+  return `<div class="pinfo"><b>${t('si_t')}</b><p class="sstate ${state}" role="status">${ic({ bad: 'close', linked: 'check', road: 'route' }[state])}<b>${x.why ? whyText(`site_${x.why}`) : t(`si_st_${state}`)}</b></p><p>${state === 'road' ? t(x.path ? 'si_far_d' : 'si_far_hard') : state === 'bad' ? t('si_free') : here ? spotText(S, here) : t('si_free')}${!x.why && covers.length ? ` ${t('si_covers', { x: covers.map((o) => `${t(`z_${o.k}`)} (${num(o.n)})`).join(', ') })}` : ''}</p><p class="crit">${x.list.map(line).join('')}</p></div><div class="seg pens spots">${spots}</div><button type="button" class="btn soft" data-a="sitelater">${ic('close')}<span>${t(p.first ? 'si_later' : 'cancel')}</span></button><button type="button" class="btn main" data-a="siteok" ${x.why ? 'aria-disabled="true"' : ''}>${ic('check')}<span>${t('si_ok')}</span></button>`;
 }
 /** Ce que coûtera un plan le jour où on le bâtira. */
 export function planCost(S, p) {

@@ -5,6 +5,9 @@ import * as Start from './core/start.js';
 import * as Rg from './ui/evolve.js';
 import { passage, goBack, goForth, recordOf, record as markRegion, BACKUP, AFTER } from './core/passage.js';
 import { oldLand } from './core/region.js';
+import { ORES } from './core/shoe.js';
+import { createWatch, landed } from './core/maj.js';
+import { majBox, majNews } from './ui/maj.js';
 import { helpPanel, helpMark } from './ui/help.js';
 import { boosts } from './core/boost.js';
 import { NOVEL, readNovel } from './core/novel.js';
@@ -51,7 +54,7 @@ import * as Life from './ui/life.js';
 import { createDevice } from './ui/device.js';
 import * as Around from './ui/around.js';
 import * as My from './core/mayors.js';
-import { threeBoons } from './core/maps.js';
+import { threeBoons, seedFor, MAP_KEYS } from './core/maps.js';
 import { LINES } from './core/transit.js';
 import { openGame } from './ui/games/arcade.js';
 import { joyOf, moodOn } from './core/mood.js';
@@ -139,8 +142,9 @@ const fail = (r) => {
 
 // --- Sauvegarde ---------------------------------------------------------------------------------------------
 async function save() {
-  if (!R || frozen || holding || behind || crossing) return; dirty = false; const env = Store.pack(R, device, meta.seen); const r = await Store.write(keyOf(), env, meta.sum || null);
-  if (r.newer) { frozen = true; toast(t('newer_t'), 'bad'); } else if (r.conflict) { frozen = true; toast(t('tab_conflict'), 'bad'); } else if (r.error) ui.saveText = t('savefail'); else { meta = { seen: env.seen, sum: env.sum }; if (R.mode === 'expert' && R.slot === 'campagne' && R.credits > 400 && R.flow.net > 0 && !R.broke) Store.write(`${keyOf()}:sain`, env); ui.saveText = t('saved', { t: new Date(env.savedAt).toLocaleTimeString(getLang() === 'fr' ? 'fr-FR' : 'en-GB', { hour: '2-digit', minute: '2-digit' }) }); }
+  if (!R || frozen || holding || behind || crossing) return false; dirty = false; const env = Store.pack(R, device, meta.seen); let saved2 = false; const r = await Store.write(keyOf(), env, meta.sum || null);
+  if (r.newer) { frozen = true; toast(t('newer_t'), 'bad'); } else if (r.conflict) { frozen = true; toast(t('tab_conflict'), 'bad'); } else if (r.error) ui.saveText = t('savefail'); else { meta = { seen: env.seen, sum: env.sum }; saved2 = true; if (R.mode === 'expert' && R.slot === 'campagne' && R.credits > 400 && R.flow.net > 0 && !R.broke) Store.write(`${keyOf()}:sain`, env); ui.saveText = t('saved', { t: new Date(env.savedAt).toLocaleTimeString(getLang() === 'fr' ? 'fr-FR' : 'en-GB', { hour: '2-digit', minute: '2-digit' }) }); }
+  return saved2;
 }
 let chainSave = Promise.resolve(); const queueSave = () => (chainSave = chainSave.then(save, save));
 function use(state, m = {}) {
@@ -261,13 +265,16 @@ function hud(force = false) {
   $('sky').hidden = !skyOn(S); if (!$('sky').hidden) { put('sky', skyChip(S)); $('sky').setAttribute('aria-label', t('pg_courant')); }
   $('drop').hidden = !drop; if (drop) { $('drop').className = `d-${drop}`; put('drop', drop === 'res' ? P.resTable(S, known, lack) : drop === 'serv' ? P.servTable(load) : P.clockMenu(R)); }
   const G = goalOf(); $('goal').hidden = !G || !!ui.siting || !!ui.place || !!ui.road; if (G) put('goal', `${ic(G.icon)}<span>${G.text}${G.sub ? `<small>${G.sub}</small>` : ''}${G.part != null ? `<i class="gbar"><u style="width:${Math.min(100, G.part * 100).toFixed(0)}%"></u></i>` : ''}</span>`); drawSigns(); guide?.draw(); drawPlace();
-  if (checkMissions(R).length) { dirty = true; play('ok', 0.35); } drawBell();
+  linkNews(); if (checkMissions(R).length) { dirty = true; play('ok', 0.35); } drawBell();
   const dot = Object.keys(TECHS).some((k) => C.techState(R, k) === 'prete'); $('tabs').children[2].classList.toggle('dot', dot); $('tabs').children[1].classList.toggle('dot', C.challenges(R).some((c) => c.ready) || missions(R).some((m) => m.ready)); $('tabs').children[3].classList.toggle('dot', R.stage >= LANDS.inde.from && Object.keys(LANDS).some((k) => C.landState(R, k) === 'pret' && R.credits >= LANDS[k].fee));
   if (force) { for (const b of $('tabs').children) b.innerHTML = `${ic(b.dataset.v === 'world' ? 'monde' : b.dataset.v)}<span>${t(b.dataset.v === 'world' ? 'world_t' : b.dataset.v)}</span><kbd>${b.dataset.v === 'world' ? 'M' : [...$('tabs').children].indexOf(b) + 1}</kbd>`; for (const b of $('camera').querySelectorAll('[data-a=turn]')) b.setAttribute('aria-label', t(b.dataset.v === '1' ? 'turnR' : 'turnL')); }
 }
 
 /** Calque de la carte : sa barre se range quand un menu, une pose ou un tracé prend la place, la couleur reste sur le sol. */
 function showLayer() { const on = !!ui.layer && !ui.panel && !ui.place && !ui.road; $('layerbar').hidden = !on; document.body.classList.toggle('layering', on); document.body.classList.toggle('visiting', on && ui.rgv != null); if (on) { put('layerbar', ui.rgv != null ? Rg.visitBar(S, ui.rgv) : ui.layer === 'region' ? Rg.regionBar() : layerBar(S, ui.layer)); document.body.style.setProperty('--lb', `${$('layerbar').offsetHeight}px`); } view.setLayer(ui.rgv != null ? Rg.visitSteps(S)[ui.rgv]?.layer || '' : ui.layer || ''); }
+/** Le chantier vient d'être relié ou coupé : on le dit une fois, au moment où cela arrive. */
+let linkId = ''; let linkWas = null;
+function linkNews() { const now = !!R.siteFar; if (linkId !== R.id || R.prep === 0) { linkId = R.id; linkWas = now; return; } if (now === linkWas) return; linkWas = now; if (ui.siting) return; if (now) inform(t('it_cut'), 'bad', [t('road_go'), () => act('siteroad')]); else { toast(t('it_on'), 'good'); play('done', 0.4); } }
 /** But affiché en permanence : l'étape du chantier et son avancée. Toucher ouvre ses prérequis, rien d'autre. */
 function goalOf() {
   if (S.land) return Nat.nationGoal(S) || { icon: S.land, text: t('land_goal', { x: P.landName(S) }) }; if (S.slot === 'libre') return null; if (!whole(S)) return { icon: 'target', text: t(`t_${S.slot.slice(6)}_d`) };
@@ -331,7 +338,7 @@ const canPlan = () => !S.land && !tour.fresh && whole(R);
 function startSite(first = false) {
   if (!siteFreeToMove(S)) return; closePanel(); ui.place = null; ui.road = null; view.setGhost(null); view.setPen(false); const s = siteOf(S); const spots = siteSpots(S); ui.siting = { c: s.c, r: s.r, first, spots }; aimSite(s.c, s.r, false); view.overview(); hud(); inset();
 }
-function aimSite(c, r, go = true) { const p = ui.siting; if (!p) return; Object.assign(p, { c, r, check: Land.siteCheck(S, c, r) }); view.setSite({ c, r, ok: !p.check.why, path: p.check.path, spots: p.spots }); placeBar(); if (go) view.look((c + 3 - N / 2) * 2, (r + 3 - N / 2) * 2, Math.min(view.cam.td, 96)); }
+function aimSite(c, r, go = true) { const p = ui.siting; if (!p) return; Object.assign(p, { c, r, check: Land.siteCheck(S, c, r) }); view.setSite({ c, r, ok: !p.check.why, linked: p.check.linked, path: p.check.path, spots: p.spots }); placeBar(); if (go) view.look((c + 3 - N / 2) * 2, (r + 3 - N / 2) * 2, Math.min(view.cam.td, 96)); }
 function endSite() { const first = ui.siting?.first; ui.siting = null; view.setSite(null); placeBar(); hud(); inset(); if (first) { view.lookSite(innerWidth < innerHeight ? 78 : 60); intro(0); } }
 function startPlan(type) { const [c, r] = view.centerCell(); startPlace(type, 0, { c: Math.max(0, Math.min(N - 4, c)), r: Math.max(0, Math.min(N - 4, r)) }); }
 /** Un tracé prévu suit le même geste que le vrai, sans rien coûter. */
@@ -610,7 +617,7 @@ const after = (r, sound = 'ok') => { if (r.error) return fail(r); play(sound); d
 /** `el` : l'élément touché. Une action partie du contenu d'une fiche pourra y revenir. */
 function act(a, v, w, el) { if (!el) return run(a, v, w, el); const was = [origin, inside]; origin = ui.panel ? here() : null; inside = !!el.closest?.('#pbody'); try { return run(a, v, w, el); } finally { [origin, inside] = was; } }
 function run(a, v, w, el) {
-  if (behind || crossing) return; // le temps d'absence se calcule encore
+  if (behind || crossing || updating) return; // le temps d'absence se calcule encore
   if (!['tip', 'sign', 'guide-ok', 'guidego'].includes(a)) P.tip.on = ''; if (!CONFIRM.includes(a)) ui.sure = ''; if (ui.road && !['pen', 'roadplan', 'lotkind', 'roadkind', 'roadok', 'roadno', 'undo', 'endroad', 'roads', 'quarter', 'shopzone', 'drop', 'speed', 'turn', 'guide-ok', 'guidego', 'sign', 'tip', 'see'].includes(a)) endRoad();
   switch (a) {
     case 'tab': if (v === 'world') return act('world'); if (v === 'build' && zones.id) zones.close({ quick: true }); if (v === 'manage' && ui.panel?.k !== 'manage') ui.page = ''; ui.hint = ''; if (ui.panel?.k === v || (v === 'manage' && ui.panel?.k === 'manage')) { closePanel(); break; } if (v === 'site') ui.site = R.stage >= STAGES.length && !R.done.includes('releve') && (!R.project || PROJECTS[R.project].ch === 'demontage') && C.chapterLock(R, 'projets') ? 'iter' : 'etape'; openPanel({ k: v }); if (v === 'site') view.lookSite(44); play('click', 0.3); break;
@@ -640,8 +647,8 @@ function run(a, v, w, el) {
     case 'regionback': case 'regionforth': if (ui.sure !== a) { ui.sure = a; draw(true); break; } ui.sure = ''; turnBack(a === 'regionback' ? 'back' : 'forth'); break; case 'regiontry': tryRegion(); break; case 'sets': ui.set = v || 'reglages'; openPanel({ k: 'settings' }); break;
     case 'layers': if (zones.id) break; if (ui.rgv != null) ui.rgv = null; if (ui.layer === 'region') { ui.layer = ''; hud(); break; } if (ui.layer && !ui.panel) ui.layer = ''; else { closePanel(); ui.layer ||= 'mines'; } play('click', 0.3); hud(); break; case 'layer': ui.layer = v; play('click', 0.3); hud(); break;
     case 'world': if (['world', 'lieux'].includes(ui.panel?.k) && !inside) { closePanel(); break; } if (!whole(R)) { toast(t('nv_town')); break; } { const [land, good] = String(v || '').split(':'); ui.wtab = 'carte'; ui.world = land || null; ui.hint = ''; ui.mapf = good || ''; openPanel({ k: 'world' }); play('click', 0.3); break; } case 'wpick': ui.world = v === 'cadarache' ? '' : v; draw(true); play('click', 0.3); break; case 'mapf': ui.mapf = ui.mapf === v ? '' : v || ''; draw(true); play('click', 0.3); break;
-    case 'siteplace': startSite(); break; case 'sitespot': { const o = ui.siting?.spots.find((x) => x.id === v); if (o) { aimSite(o.c, o.r); play('click', 0.3); } break; } case 'sitelater': endSite(); break;
-    case 'siteok': { const p = ui.siting; if (!p) break; const r = C.moveSite(S, p.c, p.r); if (r.error) { fail(r); break; } C.relink(S); dirty = true; S.flow = E.compute(S); view.sync(true); play('done', 0.5); toast(t('si_done'), 'good'); endSite(); break; }
+    case 'siteplace': startSite(); break; case 'sitemove': { const p = ui.siting; if (p) aimSite(Math.max(1, Math.min(N - 8, p.c + +v)), Math.max(1, Math.min(N - 8, p.r + +w))); break; } case 'ghostmove': { const p = ui.place; if (p) { p.c = Math.max(0, Math.min(N - p.w, p.c + +v)); p.r = Math.max(0, Math.min(N - p.h, p.r + +w)); aim(); placeBar(); } break; } case 'sitespot': { const o = ui.siting?.spots.find((x) => x.id === v); if (o) { aimSite(o.c, o.r); play('click', 0.3); } break; } case 'sitelater': endSite(); break;
+    case 'siteok': { const p = ui.siting; if (!p) break; const r = C.moveSite(S, p.c, p.r); if (r.error) { fail(r); break; } C.relink(S); dirty = true; S.flow = E.compute(S); view.sync(true); play('done', 0.5); toast(t(S.siteFar ? 'si_done_far' : 'si_done'), S.siteFar ? '' : 'good', S.siteFar && S.prep ? [t('road_go'), () => act('siteroad')] : null); endSite(); break; } case 'siteroad': { if (S.land) visit(''); startRoad(); const s = siteOf(S); view.look((s.c + s.size / 2 - N / 2) * 2, (s.r + s.size / 2 - N / 2) * 2, Math.min(view.cam.td, 70)); play('click', 0.3); break; }
     case 'planplace': { const p = ui.place; if (!p) break; if (p.plan && p.plan !== 'new') C.dropPlan(S, p.plan); const r = C.planBuilding(S, p.type, p.c, p.r, p.turn ?? null, p.size); if (r.error) { fail(r); break; } endPlace(); dirty = true; view.sync(); play('click', 0.4); toast(t('pn_done'), 'good', [t('road_undo'), () => { C.dropPlan(S, r.p.id); view.sync(); }]); break; }
     case 'plan': startPlan(v); break; case 'planopen': openPanel({ k: 'plan', id: +v }); play('click', 0.3); break; case 'plandrop': C.dropPlan(S, +v); closePanel(); dirty = true; view.sync(); play('click', 0.3); break; case 'planmove': { const p = S.plans.find((x) => x.id === +v); if (p) startPlace(p.type, 0, p); break; } case 'roadplan': if (ui.road) { ui.road.plan = !ui.road.plan; clearPick(); setPen('draw'); play('click', 0.3); } break;
     case 'planbuild': buildPlan(+v); break; case 'cut': after(C.setCut(S, +v, !!w), 'click'); view.sync(true); break; case 'protect': startProtect(+v); break; case 'distances': if (v && ui.sure !== 'distances') { ui.sure = 'distances'; toast(t('origin_go2'), ''); break; } ui.sure = ''; after(C.setDistances(S, !!v), 'done'); break;
@@ -663,7 +670,7 @@ function run(a, v, w, el) {
     case 'build': closeModal(); if (v === 'residence') { startLots(); break; } startPlace(v); break; case 'move': startPlace(C.find(S, +v).type, +v); break; case 'noplace': endPlace(); break;
     case 'nextspot': { const p = ui.place; const l = p ? view.plus.filter((x) => x.spot).map((x) => x.spot) : []; if (!l.length) break; const at = (s) => Math.atan2(s.r - N / 2, s.c - N / 2); l.sort((a, b) => at(a) - at(b)); toSpot(l.find((s) => at(s) > at(p) + 1e-6) || l[0]); break; }
     case 'goodspot': { const p = ui.place; const at = p && suggest(S, p.type, p.c, p.r, 0, p.size); if (!at) { toast(t('place_none'), 'bad'); break; } Object.assign(p, at); aim(); view.look((p.c + p.w / 2 - N / 2) * 2, (p.r + p.h / 2 - N / 2) * 2, view.cam.td); placeBar(); play('click', 0.3); break; }
-    case 'place': { const p = ui.place; if (!p) break; const r = p.id ? C.move(S, p.id, p.c, p.r, p.turn) : C.build(S, p.type, p.c, p.r, p.turn, p.size); if (r.error) return fail(r); endPlace(); settle(); view.sync(); play('build', 0.35); dirty = true; hud(); const b = p.id ? C.find(S, p.id) : r.b; if (farms(b) && !b.plots.length) { startFields(b.id); break; } if (b.dry) { select(b.id); break; } if (b.far) { startRoad(b.id); break; } if (!p.id ) toast(t(p.type), 'good', [t('undo'), () => act('undo')]); break; }
+    case 'place': { const p = ui.place; if (!p) break; const r = p.id ? C.move(S, p.id, p.c, p.r, p.turn) : C.build(S, p.type, p.c, p.r, p.turn, p.size); if (r.error) return fail(r); endPlace(); settle(); view.sync(); play('build', 0.35); dirty = true; hud(); const b = p.id ? C.find(S, p.id) : r.b; if (!p.id && !S.land && !S.flags.mine1 && ORES.includes(BUILDINGS[b.type].terrain)) { S.flags.mine1 = true; toast(t('lo_first'), 'good'); } if (farms(b) && !b.plots.length) { startFields(b.id); break; } if (b.dry) { select(b.id); break; } if (b.far) { startRoad(b.id); break; } if (!p.id ) toast(t(p.type), 'good', [t('undo'), () => act('undo')]); break; }
     case 'sizeplace': { const p = ui.place; if (!p) break; const n = +v; const d = Math.round(((p.size || p.w) - n) / 2); p.size = n; p.c = Math.max(0, p.c + d); p.r = Math.max(0, p.r + d); aim(); placeBar(); hud(); play('click', 0.3); break; }
     case 'turnplace': { const p = ui.place; if (!p) break; const d = Math.trunc((p.w - p.h) / 2); p.turn = p.turn ? 0 : 1; p.hand = true; p.c = Math.max(0, p.c + d); p.r = Math.max(0, p.r - d); aim(); placeBar(); play('click', 0.3); break; }
     case 'fields': startFields(+v); break; case 'drillagain': { const r = C.drillAgain(S, +v); if (after(r, r.dry ? 'error' : 'done')) { if (r.dry) toast(t('drill_dry'), 'bad'); else view.pop(+v); } break; } case 'feedexpo': after(C.feedExpo(S, +v), 'build'); break;
@@ -716,7 +723,7 @@ function run(a, v, w, el) {
     case 'tour': closeModal(); steps('review'); break;
     case 'mode': after(C.setMode(R, v), 'click'); break; case 'lang': prefs.lang = v; setLang(v); Store.prefs.set('prefs', prefs); hud(true); draw(true); break;
     case 'pref': prefs[v] = !prefs[v]; savePrefs(); play('click'); break; case 'quality': prefs.quality = v; savePrefs(); play('click'); break; case 'resetprefs': Object.assign(prefs, DEFAULTS); savePrefs(); toast(t('resetprefs_ok'), 'good'); break;
-    case 'full': (document.fullscreenElement ? document.exitFullscreen() : root.requestFullscreen({ navigationUI: 'hide' })).catch(() => {}); break; case 'install': installer?.prompt(); installer = null; ui.can.install = false; draw(true); break; case 'update': update(); break;
+    case 'full': (document.fullscreenElement ? document.exitFullscreen() : root.requestFullscreen({ navigationUI: 'hide' })).catch(() => {}); break; case 'install': installer?.prompt(); installer = null; ui.can.install = false; draw(true); break; case 'update': case 'majgo': update(); break; case 'majlater': foldMaj(); play('click', 0.3); break; case 'majopen': if (offer2) { offer2 = { ...offer2, small: false, shown: true }; drawMaj(); play('click', 0.3); } break; case 'majnews': if (offer2) modal(majNews(offer2.m)); break;
     case 'savenow': dirty = true; queueSave().then(() => { draw(true); if (!frozen) toast(ui.saveText, 'good'); }); play('click'); break;
     case 'export': exportGame(); break; case 'import': ui.importing = true; draw(true); $('paste')?.focus(); break; case 'import-go': importGame($('paste')?.value || ''); break; case 'origin': if (ui.sure !== `origin${v || ''}`) { ui.sure = `origin${v || ''}`; draw(true); break; } ui.sure = ''; restore(v || 'origine'); break; case 'restore': if (ui.sure !== 'restore') { ui.sure = 'restore'; draw(true); break; } ui.sure = ''; restore(); break;
     case 'official': if (ui.sure !== 'official') { ui.sure = 'official'; draw(true); break; } ui.sure = ''; takeOfficial(); break;
@@ -758,7 +765,7 @@ function run(a, v, w, el) {
     case 'givegift': { const r = C.giveGift(S, v); if (after(r, 'coin')) toast(t('m_gift', { x: t(My.MAYORS[v].who) }), 'good'); break; } case 'pact': if (after(C.signPact(R, v), 'done')) toast(t('m_pact', { x: t(My.MAYORS[v].who) }), 'good'); break;
     case 'raceopen': if (R.mayors?.race && !R.mayors.race.end) { if (S.land) visit(''); modal(Around.raceModal(R)); play('click', 0.3); } else act('mayorsee', 'aurore'); break; case 'race': closeModal(); C.takeRace(R, v === '1'); dirty = true; play('click', 0.3); hud(); draw(true); break;
     case 'chief': if (after(C.hireChief(R, v), 'done')) toast(t('m_chief', { x: t(`ch_${v}`).split(',')[0] }), 'good'); break; case 'budget': after(C.setBudget(R, v, +w), 'click'); break;
-    case 'map': ui.fresh.map = v; ui.fresh.boons = threeBoons(); modal(Around.boonModal(ui.fresh.boons)); play('click', 0.3); break; case 'boon': begin({ ...ui.fresh, boon: v }); break;
+    case 'map': ui.fresh.map = v; ui.fresh.seed = ui.fresh.seeds[v]; ui.fresh.boons = threeBoons(); modal(Around.boonModal(ui.fresh.boons)); play('click', 0.3); break; case 'boon': begin({ ...ui.fresh, boon: v }); break;
     case 'more': ui.more = !ui.more; play('click', 0.3); draw(true); break;
     case 'bookclear': if (ui.sure !== 'book') { ui.sure = 'book'; draw(true); break; } ui.sure = ''; for (const k of Object.keys(answers)) delete answers[k]; Store.prefs.set('carnet', answers); draw(true); break;
     case 'town': change(async () => { try { use(await townOf(v)); ui.hasTest = true; dirty = true; play('done', 0.4); toast(`${t('test_load')} : ${t(`tw_${v}`)}`, 'good'); } catch { toast(t('test_bad'), 'bad'); } }); break; case 'testresume': change(async () => { const r = await openSlot('test'); if (r?.st) use(r.st, { seen: r.env.seen, sum: r.env.sum }); }); break;
@@ -766,7 +773,7 @@ function run(a, v, w, el) {
     case 'callnow': { const r = callNow(R, v); if (r.error) break; if (S.land) visit(''); dirty = true; closePanel(); play('coin', 0.3); hud(); toast(t('test_called', { x: t(`tc_${v}`) }), 'good'); break; }
     case 'libre': closeModal(); change(async () => { const r = await openSlot('libre'); if (r?.newer) return void tooNew(); use(r ? r.st : SANDBOX(), r ? { seen: r.env.seen, sum: r.env.sum } : {}); }); break;
     case 'trial': change(() => use(TRIALS[v].make())); break; case 'campaign': closeModal(); change(campaign); break;
-    case 'kohello': hello(); break; case 'newgame': if (ui.sure !== 'new') { ui.sure = 'new'; draw(true); break; } hello(); break; case 'begin': { const mode = el?.dataset.m || 'normal'; if (!Store.prefs.get('vet')) { begin({ mode }); break; } ui.fresh = { mode }; play('click', 0.3); modal(Around.mapModal()); break; } case 'gift': closeModal(); hud(); break; case 'seepower': closeModal(); act('open', 'courant'); break; case 'seenews': closeModal(); act('open', 'services'); break; case 'closemodal': nextPlace = 0; closeModal(); break;
+    case 'kohello': hello(); break; case 'newgame': if (ui.sure !== 'new') { ui.sure = 'new'; draw(true); break; } hello(); break; case 'begin': { const mode = el?.dataset.m || 'normal'; if (!Store.prefs.get('vet')) { begin({ mode }); break; } ui.fresh = { mode, seeds: drawSeeds() }; play('click', 0.3); modal(Around.mapModal(ui.fresh.seeds)); break; } case 'mapdraw': ui.fresh.seeds = drawSeeds(); play('click', 0.3); modal(Around.mapModal(ui.fresh.seeds)); break; case 'gift': closeModal(); hud(); break; case 'seepower': closeModal(); act('open', 'courant'); break; case 'seenews': closeModal(); act('open', 'services'); break; case 'closemodal': nextPlace = 0; closeModal(); break;
     case 'myplace': { const n = +v; if (R.slot === 'campagne' && n === place) break; play('click', 0.3); change(async () => { const r = await openSlot(placeKey(n)); if (r?.newer) { goPlace(n); tooNew(); } else if (r) { goPlace(n); closeModal(); use(r.st, { seen: r.env.seen, sum: r.env.sum }); if (R.flags.tuto !== 99) intro(0); } else { nextPlace = n; hello(); } }); break; }
     case 'g-in': cloud.connect().then((ok) => { if (ok) { warned = false; play('done', 0.4); const before = R; syncNow().then(() => { if (modalOpen && R === before && R.time < 60) toast(t('google_none')); }); } else if (cloud.state.err && ui.panel?.k !== 'settings') toast(t(`gx_${cloud.state.err}`), 'bad'); }); break; case 'g-sync': syncNow(); break; case 'g-out': if (ui.sure !== 'gout') { ui.sure = 'gout'; draw(true); break; } ui.sure = ''; cloud.disconnect(); toast(t('google_bye'), 'good'); break;
     case 'g-keep': { const ask = ui.ask; ui.ask = null; closeModal(); if (ask) cloud.resolve(ask, v).then(async (ok) => { if (ok && v === 'remote') await settleCloud([{ ...ask, did: 'pull' }]); else if (ok) meta.seen = { ...ask.remote.seen, ...meta.seen }; readPlaces(); }); break; } default:
@@ -775,7 +782,7 @@ function run(a, v, w, el) {
 document.addEventListener('click', (e) => { const el = e.target.closest('[data-a]'); if (!el) return; if (el.getAttribute('aria-disabled') === 'true') { if (el.dataset.a === 'upgrade') fail(C.canUpgrade(S, C.find(S, +el.dataset.v))); else if (el.dataset.a !== 'place') toast(el.dataset.why || t('off_gen'), 'bad'); return; } if (modalOpen && el.closest('#mbox .where, #mbox .where + .acts')) closeModal(); act(el.dataset.a, el.dataset.v, el.dataset.w, el); });
 $('ptabs').addEventListener('scroll', () => { const e = $('ptabs'); e.classList.toggle('more', e.scrollLeft + e.clientWidth < e.scrollWidth - 8); }, { passive: true });
 /** Échap et clic droit : ferme ce qui est au-dessus. Une fenêtre qui attend une réponse reste ouverte. */
-function back() { if (modalOpen) { if (!$('modal').hidden && $('mbox').querySelector('[data-a=closemodal]')) act('closemodal'); } else if (ui.siting) endSite(); else if (ui.place) endPlace(); else if (ui.road?.pick) act('roadno'); else if (ui.road) endRoad(); else if (ui.panel?.from) act('back'); else if (ui.panel) closePanel(); else if (zones?.id) { if (ui.spot) act('nospot'); else goPlace3('cadarache'); } else if (ui.layer) { ui.layer = ''; hud(); } }
+function back() { if (offer2 && !offer2.small && !$('maj').hidden && !modalOpen) return foldMaj(); if (modalOpen) { if (!$('modal').hidden && $('mbox').querySelector('[data-a=closemodal]')) act('closemodal'); } else if (ui.siting) endSite(); else if (ui.place) endPlace(); else if (ui.road?.pick) act('roadno'); else if (ui.road) endRoad(); else if (ui.panel?.from) act('back'); else if (ui.panel) closePanel(); else if (zones?.id) { if (ui.spot) act('nospot'); else goPlace3('cadarache'); } else if (ui.layer) { ui.layer = ''; hud(); } }
 listenKeys({ S: () => S, ui, act, view: eye, modal: () => modalOpen, playing: () => !$('arcade').hidden || !$('film').hidden, speed: () => R.speed, back });
 
 // --- Paramètres ----------------------------------------------------------------------------------------------------
@@ -792,21 +799,39 @@ const answers = Store.prefs.get('carnet') || {};
 document.addEventListener('input', (e) => { const n = e.target.dataset?.note; if (n) { answers[n] = e.target.value; Store.prefs.set('carnet', answers); } if (e.target.dataset?.name != null) { R.name = e.target.value.trim().slice(0, 24); dirty = true; } });
 document.addEventListener('change', (e) => { if (!e.target.dataset?.p) return; Store.prefs.set('prefs', prefs); if (e.target.dataset.p === 'sfx') play('coin'); });
 document.addEventListener('fullscreenchange', () => { ui.full = !!document.fullscreenElement; draw(true); });
-/** Regarde si une version plus récente est en ligne. `quiet` : au démarrage, on ne dit rien si tout est à jour. */
+/** Mises à jour : une surveillance discrète, une annonce qui attend un moment calme, et une relance seulement quand la partie est à l'abri. */
+const later2 = () => Store.prefs.get('majplus') || ''; let offer2 = null; let updating = false; // offer2 : ce que la carte montre
+const watch = createWatch({ mine: VERSION, load: Update.latest, sure: Update.complete, visible: () => !document.hidden, online: () => navigator.onLine !== false, onFind: (m) => { offer2 = { m, step: 'dit', small: later2() === m.version }; drawMaj(); } });
+/** Un moment sûr : le joueur ne pose, ne trace, ne lit et ne joue à rien. */
+const quietNow = () => !!S && !modalOpen && !ui.place && !ui.road && !ui.siting && !ui.panel && !ui.layer && !guide?.on && !tour?.busy && !show && !later && !crossing && !behind && !holding && $('loading') == null && $('arcade').hidden && !zones?.id;
+function drawMaj() { const x = offer2; const busy = x && (x.step === 'garde' || x.step === 'pose'); const on = !!x && (busy || x.shown || x.small || quietNow()); if (on && !x.small) x.shown = true; const hide = !on || (!busy && (!!ui.place || !!ui.road || !!ui.siting || modalOpen || !!ui.panel || !!ui.layer)); $('maj').hidden = hide; if (!hide) put('maj', majBox(x)); }
+function foldMaj() { if (!offer2 || updating) return; Store.prefs.set('majplus', offer2.m.version); offer2 = { ...offer2, step: 'dit', small: true, shown: false }; drawMaj(); }
 async function checkUpdate(quiet = false) {
-  if (!ui.can.update) { ui.update = { state: 'preview', found: '' }; return draw(); } if (ui.update.state === 'run') return; if (!quiet) ui.update = { state: 'look', found: '' };
-  try { const v = await Update.latest(); ui.update = { state: Update.isNew(v) ? 'new' : 'same', found: v }; } catch { ui.update = { state: 'offline', found: '' }; }
-  if (quiet && ui.update.state === 'new') inform(t('up_new', { x: ui.update.found }), 'good', [t('up_go'), () => update()]); draw();
+  if (!ui.can.update) { ui.update = { state: 'preview', found: '' }; return draw(); } if (updating) return; if (!quiet) { ui.update = { state: 'look', found: '' }; draw(); }
+  const r = await watch.check(!quiet); if (!r || updating) return; ui.update = { state: r.state, found: r.found?.version || '' }; if (r.state === 'new' && !offer2) { offer2 = { m: r.found, step: 'dit', small: true }; } drawMaj(); draw();
+}
+/** Enregistre la partie, la relit, et en garde une copie d'avant la mise à jour. Vrai seulement si tout a été vérifié. */
+async function secured() {
+  if (!R || frozen) return true; const done = await queueSave(); if (frozen || !done) return false; const slot = keyOf(); const env = await Store.read(slot); if (!env || env.sum !== meta.sum) return false; try { Store.open(env); } catch { return false; }
+  const key = `${slot}:maj`; const r = await Store.put(key, env); return !r.error && (await Store.read(key))?.sum === env.sum;
 }
 async function update() {
-  if (ui.update.state === 'run') return; ui.update = { state: 'run', found: '' }; draw(true); dirty = true; await queueSave();
-  try { await Update.refresh(); } catch { ui.update = { state: 'offline', found: '' }; toast(t('up_offline'), 'bad'); draw(true); }
+  if (updating || crossing) return; updating = true; const m = offer2?.m || { version: ui.update.found || VERSION, news: [] }; const to = m.version; const say = (step) => { offer2 = { m, step, small: false, shown: true }; ui.update = { state: { garde: 'run', pose: 'run', coupe: 'offline', attente: 'soon', echec: 'fail' }[step], found: to }; drawMaj(); draw(true); }; if (modalOpen && !frozen) closeModal();
+  const stop = (step) => { updating = false; prevT = performance.now(); say(step); }; say('garde'); while (holding || behind) await new Promise((ok) => { setTimeout(ok, 150); }); // une copie en ligne ou un calcul d'absence se termine d'abord
+  if (!(await secured().catch(() => false))) return stop('echec'); say('pose'); let r; try { r = await Update.fetchAll(to); } catch { return stop('coupe'); } if (r !== 'pret') return stop('attente');
+  Store.prefs.set('majdit', { from: VERSION, to, at: Date.now() }); Update.relaunch(); // la suite se vérifie au démarrage, voir afterUpdate
+}
+/** Au retour : la version attendue tourne-t-elle vraiment ? Dit une seule fois, et sans jamais relancer tout seul. */
+function afterUpdate() {
+  const u = new URL(location.href); if (u.searchParams.has('maj')) { u.searchParams.delete('maj'); history.replaceState(null, '', u); } const x = Store.prefs.get('majdit'); if (!x) return; Store.prefs.set('majdit', null); const r = landed(x, VERSION); if (r === 'fait') { Store.prefs.set('majplus', ''); toast(t('mj_done', { x: VERSION }), 'good'); inform(t('up_done', { x: VERSION }), 'good'); } else if (r) inform(t('mj_still', { a: VERSION, b: x.to }), 'bad');
 }
 
 // --- Parties ------------------------------------------------------------------------------------------------------
 async function change(fn) { if (S && !frozen) await queueSave(); await fn(); }
 /** Commence une partie neuve. La carte et l'avantage ne sont proposés qu'aux joueurs qui ont déjà avancé. */
-function begin(o) { closeModal(); if (nextPlace) goPlace(nextPlace); use(C.newGame({ mode: o.mode, map: o.map, boon: o.boon, open: true })); queueSave(); startSite(true); }
+/** Une graine complète par carte : l'image montrée au choix et la partie lancée ont le même terrain. */
+const drawSeeds = () => Object.fromEntries(MAP_KEYS.map((k) => [k, C.openSeed(seedFor(k))]));
+function begin(o) { closeModal(); if (nextPlace) goPlace(nextPlace); use(C.newGame({ mode: o.mode, map: o.map, boon: o.boon, open: true, ...(o.seed ? { seed: o.seed } : {}) })); queueSave(); startSite(true); }
 /** Une partie écrite par un jeu plus récent reste intacte : le jeu s'arrête d'écrire et le dit. */
 function tooNew() { if (!R) use(C.newGame({ seed: 7 })); S.speed = 0; frozen = true; modal(`<h2>${t('newer_t')}</h2><p>${t('newer_d')}</p><div class="acts">${ui.can.update ? P.btn('update', t('up_go'), { cls: 'main', icon: 'refresh' }) : ''}${KEYS.map((_, i) => i + 1).filter((n) => n !== place).map((n) => P.btn('myplace', t('place_n', { n }), { v: n, cls: 'soft' })).join('')}</div>`); return null; }
 async function campaign() {
@@ -852,9 +877,9 @@ const HOLD = 10; let held = 0; // secondes
 function loop(now) {
   requestAnimationFrame(loop); if (document.hidden || !S) return; probe.frame(now); if (prefs.saver && now - prevT < 31) return; const dt = Math.min(0.1, (now - prevT) / 1000 || 0); prevT = now; if (!$('arcade').hidden) return; // un mini-jeu couvre tout : la ville n'est plus dessinée
   held = holding ? held + dt : 0; if (held > HOLD) holding = false; // la copie en ligne ne retient jamais la ville plus longtemps
-  const live = R.speed > 0 && !modalOpen && !holding && !behind && !crossing;
+  const live = R.speed > 0 && !modalOpen && !holding && !behind && !crossing && !updating;
   if (live) { acc += dt * R.speed; let n = 0; while (acc >= 1 && n < 12) { acc -= 1; n += 1; focus(); const at = performance.now(); const ev = E.step(R, 1); probe.step(performance.now() - at); if (ev.length) tell(ev); } if (n) view.sync(); }
-  uiClock += dt; if (uiClock >= 0.5) { uiClock = 0; hud(); draw(); if (ui.place || ui.road) placeBar(); if (live) checkTrial(); checkMoment(); checkFinale(); checkWorld(); } saveClock += dt; if (saveClock > (dirty ? 3 : 15)) { saveClock = 0; queueSave(); }
+  uiClock += dt; if (uiClock >= 0.5) { uiClock = 0; hud(); draw(); drawMaj(); if (ui.place || ui.road) placeBar(); if (live) checkTrial(); checkMoment(); checkFinale(); checkWorld(); } saveClock += dt; if (saveClock > (dirty ? 3 : 15)) { saveClock = 0; queueSave(); }
   if (cloud.state.on && !cloud.state.paused && !cloud.state.busy && !modalOpen && now - cloudAt > 120000) { cloudAt = now; queueSave().then(() => sync([keyOf()].filter((k) => KEYS.includes(k)))).then(settleCloud); }
   if (show) show.tick(dt); if (zones.id) { zones.frame(dt, now, live); view.measure(dt); } else if (!show?.alone) view.frame(dt, now, live || !!show); guide.frame(); tour.frame(now);
 }
@@ -884,7 +909,7 @@ const hooks = {
   lotTag: () => (ui.wait ? { ...ui.wait, html: `${ic(JOBS[(ui.wait.kind || Town.lotKind(S, ui.wait.r * N + ui.wait.c)) - 1])}<b>${t(ui.wait.icon === 'route' ? 'lot_road' : 'lot_wait')}</b>${ic(ui.wait.icon)}` } : null),
   /** Prix affiché au milieu de chaque zone que l'on peut acheter. */
   /** Terrain d'ITER : son nom avant l'ouverture du chantier, un cadenas pendant une pose ou un tracé. */
-  iterTag(busy) { return busy ? { cls: 'iter no', html: `${ic('lock')}<b>${t('it_no')}</b>` } : R.prep != null ? { cls: 'iter', html: `${ic('site')}<b>${t('it_land')}</b>` } : null; },
+  iterTag(busy) { if (!busy && R.siteFar && R.prep !== 0) return { cls: 'iter far', html: `${ic('route')}<b>${t('it_off')}</b>` }; return busy ? { cls: 'iter no', html: `${ic('lock')}<b>${t('it_no')}</b>` } : R.prep != null ? { cls: 'iter', html: `${ic('site')}<b>${t('it_land')}</b>` } : null; },
   /** Nom de chaque gisement de la ville, avec l'icône de sa matière. Dans une zone à vendre, l'icône seule. */
   lodeTag(kind, own) { const r = kind === 'foret' ? 'bois' : kind; return { cls: `lode l_${kind}${own ? '' : ' out'}`, html: `${ic(r)}${own ? `<b>${t(`r_${r}`)}</b>` : ''}` }; },
   /** Pendant la pose d'une mine : un « + » là où elle tient, ou la raison là où elle ne tient plus. */
@@ -910,7 +935,7 @@ async function boot() {
     $('loading').classList.add('out'); setTimeout(() => $('loading').remove(), 500); prevT = performance.now(); requestAnimationFrame(loop); addEventListener('resize', inset); if (!modalOpen) settleCloud(found.filter((x) => x.did === 'ask')); if (cloud.state.paused && !warned) { warned = true; cloud.prepare(); inform(t('google_toast'), '', [t('google_back'), () => act('g-in')]); }
     if (location.search.includes('debug')) window.game = { report, checkMoment, zones, goPlace3, liftOff, get S() { return S; }, get R() { return R; }, visit, view, act, E, C, ui, hooks, use, loop, tell };
     if ('serviceWorker' in navigator && location.protocol === 'https:' && !/claude/.test(location.hostname)) navigator.serviceWorker.register('sw.js').catch(() => {});
-    if (location.search.includes('maj')) { history.replaceState(null, '', location.pathname); inform(t('up_done', { x: VERSION }), 'good'); } else setTimeout(() => checkUpdate(true), 4000);
+    afterUpdate(); setTimeout(() => checkUpdate(true), 4000); setInterval(() => { if (watch.due()) checkUpdate(true); }, 30000); addEventListener('online', () => checkUpdate(true)); addEventListener('focus', () => checkUpdate(true)); document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(true); });
   } catch (e) { console.error(e); $('loadt').textContent = t('err_load'); }
 }
 addEventListener('pointerup', () => { started = true; music.volume(prefs.mus); }, { once: true });
