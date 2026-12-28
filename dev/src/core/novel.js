@@ -2,7 +2,7 @@
 // Pour ajouter une nouveauté : voir dev/CLAUDE.md, « Faire vivre l'aide à chaque version ».
 // Quatre choses restent séparées : la conversion de la partie (core/renew.js), son annonce, la lecture de l'explication, et le geste du joueur.
 
-export const RELEASES = ['0.9.1', '0.10.0', '0.10.1', '0.10.2', '0.10.3', '0.10.4', '0.10.5'];
+export const RELEASES = ['0.9.1', '0.10.0', '0.10.1', '0.10.2', '0.10.3', '0.10.4', '0.10.5', '0.10.6'];
 export const KINDS = ['ajout', 'regle', 'equilibre', 'deplace', 'renomme', 'retrait', 'remplace', 'corrige', 'migration'];
 /**
  * id : sujet stable · rev : change seulement si la règle expliquée change, l'entrée revient alors aux joueurs · kind : voir KINDS · go : ce qu'ouvre « Voir ».

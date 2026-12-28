@@ -71,8 +71,8 @@ Test qui le prouve :
 ## Règles
 
 - `rev` ne change que si la règle expliquée change. Une faute corrigée dans un texte ne fait rien revenir.
-- Un correctif sans effet pour le joueur ne s'annonce pas. Un petit correctif visible est `corrige` : il reste au journal, sans résumé ni pastille.
-- Le résumé montre trois sujets au plus, une fois par version et par partie. Une ville neuve ne voit rien.
+- Un correctif sans effet pour le joueur ne s'annonce pas : la version entre dans `RELEASES`, sans entrée. Un petit correctif visible est `corrige` : il reste au journal, sans résumé ni pastille.
+- Le résumé montre trois sujets au plus, une fois par partie, seulement s'il y a du neuf depuis le précédent. Une ville neuve ne voit rien.
 - Lire n'accomplit rien. Aucun bouton d'annonce n'achète, ne signe, ne pose ni ne relance une conversion.
 - Une estimation affichée est essayée sur une copie de la ville (`core/boost.js`, `forecast`). Jamais un nombre écrit à la main.
 - Ne pas passer par une nouvelle fenêtre au démarrage : `core/calm.js` et `checkMoment` décident du tour.
