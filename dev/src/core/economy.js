@@ -33,6 +33,7 @@ import { natStage, natTrait, natPace, natCost, natCut, natHome, natPerks, natOf,
 import { startPerks, startupsTick, centreNeed } from './startups.js';
 import { wasteStep, wasteOk, haul, PARK_PERK, soilOk, robotsOn, ROBOTS } from './decom.js';
 import { gapPerks } from './gaps.js';
+import { groveTick } from './forest.js';
 import { paceNow, pilotGain, tradePerks } from './crews.js';
 
 const ALT = Object.fromEntries(Object.entries(ALTS).map(([k, a]) => [k, { ...BUILDINGS[k], ...a }]));
@@ -58,7 +59,7 @@ export function perksOf(S) {
 }
 export const perk = (S, k) => (S.root || S).perk?.[k] || 0;
 /** Coup de pouce propre à un bâtiment : voisins de la même chaîne et responsable. */
-export const localGain = (S, b) => (1 + (b.near || 0) * NEAR.gain) * (1 + (b.fret || 0)) * (1 + (b.who && S.crew?.[b.who] ? crewGain(S.crew[b.who].lvl) : 0));
+export const localGain = (S, b) => (1 - (b.haul || 0)) * (1 + (b.near || 0) * NEAR.gain) * (1 + (b.fret || 0)) * (1 + (b.who && S.crew?.[b.who] ? crewGain(S.crew[b.who].lvl) : 0));
 export const eventNow = (S) => (S.event && S.time >= S.event.at ? EVENTS[S.event.id] : null);
 /** Cadence d'un bâtiment par rapport au niveau 1. Les intrants suivent la même cadence. */
 /** Un impôt élevé sur les entreprises ralentit les usines, un impôt bas les encourage. */
@@ -195,7 +196,7 @@ export function compute(S, dt = 1, opts = {}) {
   const direct = {};
   const ask = (r, who, rate, land) => { if (rate > EPS) { (direct[r] ||= []).push([who, rate, land]); } };
   ask('repas', 'habitants', Math.max(0, folk - (S.camp > 0 ? CAMP.people : 0)) * PEOPLE.meals * (ev?.meals || 1) * (1 + perk(S, 'table'))); ask('vetements', 'habitants', (hab[2] + hab[3]) * PEOPLE.clothes); ask('electronique', 'habitants', hab[3] * PEOPLE.devices);
-  if (S.feedSite && stageOf(S)) for (const r of Object.keys(stageOf(S).need)) ask(r, 'chantier', Math.min(SITE_RATE * (ev?.site || 1) * Math.max(0.2, 1 + perk(S, 'chantier')) * Math.max(0.1, S.siteCut ?? 1) * natCut(S), stageLeft(S, r) / m));
+  if (S.feedSite && !S.siteFar && stageOf(S)) for (const r of Object.keys(stageOf(S).need)) ask(r, 'chantier', Math.min(SITE_RATE * (ev?.site || 1) * Math.max(0.2, 1 + perk(S, 'chantier')) * Math.max(0.1, S.siteCut ?? 1) * natCut(S), stageLeft(S, r) / m));
   F.ship = {}; if (!S.land && S.focus !== '') for (const [land, P] of Object.entries(S.partners || {})) if (P.mode === 'self') for (const [r, q] of Object.entries(shortOf(S.lands[land]))) ask(r, 'pays', Math.min(ORDER_RATE, q / m), land);
   for (const o of S.orders) if (o.on) ask(o.res, 'commande', Math.min(ORDER_RATE, (o.qty - o.got) / m));
   if (!S.land) for (const [r, q] of dealAsks(S, m, ORDER_RATE)) ask(r, 'contrat', q);
@@ -464,7 +465,7 @@ export function step(S, dt = 1, opts = {}) {
   const vital = Math.min(S.sat.repas, S.sat.eau); const { stay, leave } = MODES[S.mode]; const goal = vital >= NEEDS.ok ? 1 : stay + (1 - stay) * (vital / NEEDS.ok); const occ = S.occ + (goal - S.occ) * Math.min(1, dt / leave);
   S.occ = away ? Math.max(S.occ, occ) : occ; if (goal === 1 && S.occ > 0.995) S.occ = 1; if (S.occ >= 0.98) S.going = false; else if (!away && !S.going && S.mode === 'expert' && S.occ < 0.85) { S.going = true; push(ev, 'depart', { res: S.sat.repas < S.sat.eau ? 'repas' : 'eau' }); }
   if (!away) { leaving(S, F, dt, ev); recover(S, F, ev); }
-  wear(S, F, m, away);
+  wear(S, F, m, away); groveTick(S, m, (b) => (F.b.get(b.id)?.x || 0) * b.trees * 8);
   if (!away) { people(S, F, dt, ev); S.flow = F; if (!S.slot?.startsWith('essai')) growTown(S, dt, (type, data) => push(ev, type, data)); }
   if (!S.land) { S.flow ??= F; const rand = () => { S.dice = (S.dice || 0) + 1; return rng(S.seed + 7919 * S.dice)(); }; study(S, dt, rand, ev); if (away) { if (S.ask) S.ask.at += dt; if (S.play) S.play.end += dt; wait(S, dt); } else { S.flow = F; mood(S, F, dt, ev); if (!S.slot?.startsWith('essai')) moments(S, st?.need, rand, ev); mayors(S, dt, rand, ev); } chiefs(S, F, dt, ev); if (S.time - (S.moveAt ?? -99) >= 10) { S.moveAt = S.time; const v = S.buildings.some((b) => BUILDINGS[b.type].ride) || Object.keys(S.roadKinds || {}).length ? riders(S, liveIn, 1 + perk(S, 'trajets')).cov : 0; S.move = v; }
     if (!away) { seasons(S, F, ev); merchants(S, F, ev); } trade(S, F, dt, m, opts, ev); }

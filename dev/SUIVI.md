@@ -13,17 +13,17 @@
 | B02 | Avenue | Vérifié | roads.js, commands.js | tests/lot-b : routes, emprises, entrées, occupation, habitants et emplois identiques à temps gelé. |
 | B03 | Sélection | Vérifié | roads.js, main.js | tests/lot-b et essai dans le jeu (toucher, aperçu, confirmer, annuler). |
 | B04 | Transaction | Vérifié | commands.js | tests/lot-b : 180 crédits, refus sans conversion partielle, remboursement unique. |
-| B05 | Ouvrages | En cours | roads.js, transit.js | Pont, passages à niveau, trams vérifiés et rechargés. Ponts, tunnels et rampes du joueur arrivent au lot C. |
+| B05 | Ouvrages | Vérifié | roads.js, relief.js, view/relief.js | tests/lot-b et tests/lot-c : pont, passages à niveau, trams, ponts, tunnels et rampes du joueur, rechargés à l'identique. |
 | B06 | Piéton | Vérifié | roads.js | tests/lot-b : pont, train, accès unique d'une usine et du chantier refusés, cases montrées en rouge. |
 | B07 | Rendu | Vérifié | view/streets.js, view/scene.js | Captures dans les quatre rotations et de loin, avenue et boulevard lisibles. Rue piétonne à revoir avec les commerces (lot D). |
 | B08 | Bus | Vérifié | transit.js, roads.js, view/traffic.js | tests/lot-b : aucun passager compté deux fois, aucun réglage. |
-| C01 | Planification | À faire | — | — |
-| C02 | Foncier | À faire | — | — |
-| C03 | Site | À faire | — | — |
-| C04 | Relief | À faire | — | — |
-| C05 | Ressources | À faire | — | — |
-| C06 | Forêt | À faire | — | — |
-| C07 | Entrepôt | À faire | — | — |
+| C01 | Planification | Vérifié | site.js, main.js, ui/land.js | tests/lot-c (plans de bâtiments, voies et quartiers, aucun coût, conflits, rechargement) et essai dans le jeu. |
+| C02 | Foncier | Vérifié | ten.js, world.js, goals.js | tests/lot-c : toute la carte est constructible, le défi et la mission comptent les secteurs desservis, les anciennes zones restent à acheter dans les anciennes parties. |
+| C03 | Site | Vérifié | site.js, view/scene.js, ui/land.js | tests/lot-c et captures : trois propositions, position libre, accès, gisements protégés, verrou au terrassement. |
+| C04 | Relief | Vérifié | relief.js, roads.js, view/relief.js | tests/lot-c : quatre régions avec deux ponts, un tunnel et une pente au moins. Captures des quatre régions sans erreur. |
+| C05 | Ressources | Vérifié | world.js, maps.js | tests/lot-c : graines 1 à 100 en Provence et 18 graines ailleurs, aucune récolte mal placée. |
+| C06 | Forêt | Vérifié | forest.js, ui/land.js, view/scene.js | tests/lot-c : coupe durable, coupe intensive, repousse, protection, débit calculé à l'avance. |
+| C07 | Entrepôt | Vérifié | depots.js, ui/land.js, view/scene.js | tests/lot-c : seuils 12 et 32 cases, un seul coefficient, piéton exclu, activation volontaire. Rues colorées pendant la pose d'un entrepôt. |
 | D01 | Professions | À faire | — | — |
 | D02 | Hauteur | À faire | — | — |
 | D03 | Commerce | À faire | — | — |

@@ -1,11 +1,11 @@
 // Trois voies d'une seule case : la rue, l'avenue et la rue piétonne. Convertir ne démolit jamais rien :
 // seules les exceptions sont notées dans `roadKinds` (case → type) ; une case absente est une rue.
 import { BUILDINGS, N, SITE } from './data.js';
-import { key, inside, network, linked, around, wideOf, tallOf, occupancy, roadError, fixedRoad, siteOf, gapOf } from './world.js';
+import { key, inside, network, linked, around, wideOf, tallOf, occupancy, roadError, fixedRoad, siteOf, gapOf, mine, levels } from './world.js';
 
 export const KINDS = ['rue', 'avenue', 'pedestrian'];
-/** Réglages de départ : `price` par case vraiment améliorée, `near` façades servies, `bus` places par case d'avenue, `min` cases et `crowd` habitants avant le premier bus. */
-export const ROADS = { price: { rue: 0, avenue: 20, pedestrian: 0 }, near: 3, bus: 6, min: 6, crowd: 60 };
+/** Réglages de départ : `price` par case vraiment améliorée, `works` par case de pont ou de tunnel, `long` leur longueur au plus, `near` façades servies, `bus` places par case d'avenue, `min` cases et `crowd` habitants avant le premier bus. */
+export const ROADS = { price: { rue: 0, avenue: 20, pedestrian: 0 }, works: { pont: 60, tunnel: 90 }, long: 12, near: 3, bus: 6, min: 6, crowd: 60 };
 const NONE = {};
 export const kindsOf = (S) => S.roadKinds || NONE;
 export const roadKind = (S, k) => kindsOf(S)[k] || 'rue';
@@ -40,15 +40,27 @@ function shutBy(S, cells, kinds) {
 /** Aperçu d'un tracé dans ce type de voie, sans rien changer. `fresh` : cases de route à créer, `cells` : cases dont le type change. */
 export function planRoad(S, list, kind) {
   if (!KINDS.includes(kind)) return { error: 'type' }; const have = new Set(S.roads); const occ = occupancy(S); const at = [...new Set(list.map(([c, r]) => (inside(c, r) ? key(c, r) : -1)))]; const fresh = []; const cells = []; let why = null;
-  for (const k of at) {
+  const works = {}; for (const k of at) {
     if (k < 0) { why ||= 'hors'; continue; } if (have.has(k)) { if (roadKind(S, k) !== kind) cells.push(k); continue; }
-    const e = roadError(S, k % N, Math.floor(k / N), occ); if (e) { why ||= e; continue; } fresh.push(k); if (kind !== 'rue') cells.push(k);
+    const e = roadError(S, k % N, Math.floor(k / N), occ); if (e && WORK[e] && !S.land && mine(S, k % N, Math.floor(k / N)) && !occ.has(k)) works[k] = WORK[e]; else if (e) { why ||= e; continue; } fresh.push(k); if (kind !== 'rue') cells.push(k);
   }
   const kinds = { ...kindsOf(S) }; for (const k of cells) if (kind === 'rue') delete kinds[k]; else kinds[k] = kind;
-  const cost = cells.length * ROADS.price[kind]; const bad = kind === 'pedestrian' && cells.length ? shutBy({ ...S, roads: fresh.length ? [...S.roads, ...fresh] : S.roads, land: S.land }, cells, kinds) : null;
+  const span = spans(S, works, have, fresh); const cost = cells.length * ROADS.price[kind] + Object.values(works).reduce((n, w) => n + ROADS.works[w], 0); const bad = span.bad || (kind === 'pedestrian' && cells.length ? shutBy({ ...S, roads: fresh.length ? [...S.roads, ...fresh] : S.roads, land: S.land }, cells, kinds) : null);
   const all = at.filter((k) => k >= 0 && (have.has(k) || fresh.includes(k)));
-  return { ok: !bad, kind, all, cells, fresh, kinds, cost, blocked: bad, why, same: all.length - cells.length - (kind === 'rue' ? fresh.length : 0), poor: S.credits < cost, served: servedBy(S, all) };
+  return { ok: !bad, kind, all, cells, fresh, kinds, cost, blocked: bad, why, same: all.length - cells.length - (kind === 'rue' ? fresh.length : 0), poor: S.credits < cost, served: servedBy(S, all), works, spans: span.list, slopes: slopesOf(S, new Set([...have, ...fresh]), all) };
 }
+const WORK = { eau: 'pont', roc: 'tunnel' };
+/** Chaque ouvrage : droit, `long` cases au plus, et une route de chaque côté. { list: [{ kind, n, cells }], bad }. */
+function spans(S, works, have, fresh) {
+  const list = []; let bad = null; const old = S.structures || {}; const road = new Set([...have, ...fresh]); const seen = new Set(); const kindAt = (k) => works[k] || old[k];
+  for (const key0 of Object.keys(works)) {
+    const k0 = +key0; if (seen.has(k0)) continue; const kind = works[k0]; const l = [k0]; seen.add(k0); for (let i = 0; i < l.length; i += 1) for (const n of beside(l[i])) if (!seen.has(n) && kindAt(n) === kind) { seen.add(n); l.push(n); }
+    const cs = new Set(l.map((k) => k % N)); const rs = new Set(l.map((k) => Math.floor(k / N))); const straight = cs.size === 1 || rs.size === 1; const ends = l.flatMap((k) => beside(k).filter((n) => road.has(n) && !l.includes(n) && !kindAt(n))); const both = ends.some((n) => (cs.size === 1 && rs.size > 1 ? n < Math.min(...l) : n < l[0])) && ends.some((n) => n > Math.max(...l)) || (l.length === 1 && ends.length > 1);
+    list.push({ kind, n: l.length, cells: l }); if (!bad) { if (!straight) bad = { why: `${kind}_droit`, cells: l, ids: [] }; else if (l.length > ROADS.long) bad = { why: `${kind}_long`, cells: l, ids: [], n: ROADS.long }; else if (!both) bad = { why: `${kind}_bout`, cells: l, ids: [] }; }
+  } return { list, bad };
+}
+/** Pentes de ce tracé : passages d'un palier à l'autre. Gratuites, et toujours praticables. */
+function slopesOf(S, road, all) { const l = levels(S.seed); const mineOf = new Set(all); let n = 0; for (const k of all) for (const q of beside(k)) if (road.has(q) && l[q] > l[k]) n += 1; else if (road.has(q) && !mineOf.has(q) && l[q] < l[k]) n += 1; return n; }
 /** Bâtiments qui donnent sur ces cases : tous gardent leur entrée. */
 function servedBy(S, cells) { const net = new Set(cells); return S.buildings.filter((b) => touches(net, b)).length; }
 
@@ -78,5 +90,7 @@ export function boulevards(S) {
   for (const b of S.buildings) if (b.type === 'tour' || ((b.size || 1) >= 4 && b.type === 'residence') || isShop(b)) for (const [c, r] of around(b.c, b.r, wideOf(b), tallOf(b))) dense.add(key(c, r));
   for (const k of cells) if (dense.has(k)) for (const n of [k, ...beside(k)]) if (kinds[n] === 'avenue') out.add(n); return out;
 }
+/** Les ouvrages effacés quittent la partie avec leur route. */
+export const cleanWorks = (S) => { const w = S.structures; if (!w) return; const all = new Set(S.roads); if (Object.keys(w).some((k) => !all.has(+k))) S.structures = Object.fromEntries(Object.entries(w).filter(([k]) => all.has(+k))); };
 export const cleanKinds = (S) => { const kinds = S.roadKinds; if (!kinds) return; let gone = null; let all = null; for (const k in kinds) { all ||= new Set(S.roads); if (!all.has(+k)) (gone ||= []).push(k); } if (gone) { S.roadKinds = { ...kinds }; for (const k of gone) delete S.roadKinds[k]; } };
 export { SITE };

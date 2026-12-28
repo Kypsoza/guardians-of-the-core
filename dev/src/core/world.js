@@ -2,6 +2,7 @@
 import { N, SITE, SIZE, BUILDINGS, ZONE, OFF, RING, HOME_ZONES, FERTILE } from './data.js';
 import { mapOf } from './maps.js';
 import { openMap } from './ten.js';
+import { genOf, baseOf, sculpt } from './relief.js';
 
 export function rng(seed) { let s = (seed >>> 0) || 1; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 export const key = (c, r) => r * N + c;
@@ -22,7 +23,7 @@ export const siteOf = (S) => { const p = !S.land && S.sitePlacement; return p ? 
 export const zoneOpen = (S, z) => { if (z < 0 || z >= ZONES || owns(S, z) || deepSea(S.seed, z)) return false; const x = z % ACROSS; const y = (z - x) / ACROSS; return [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => x + a >= 0 && y + b >= 0 && x + a < ACROSS && y + b < ACROSS && owns(S, (y + b) * ACROSS + x + a)); };
 /** Cases de chaque gisement d'une zone. */
 export function zoneContent(seed, z) { const t = terrain(seed); const [c0, r0] = zoneBox(z); const n = {}; for (let r = r0; r < r0 + ZONE; r += 1) for (let c = c0; c < c0 + ZONE; c += 1) { const k = t[key(c, r)]; if (k !== 'herbe') n[k] = (n[k] || 0) + 1; } return n; }
-export const riverEdge = (seed, r) => OFF + 21 + Math.round(Math.sin((r - OFF) / 4 + (seed % 7)) * 0.6);
+export const riverEdge = (seed, r) => OFF + 21 + Math.round(Math.sin((r - OFF) / 4 + (baseOf(seed) % 7)) * 0.6);
 const RIVER = 5; // largeur de la Durance
 /** Une zone presque toute en mer ne s'achète pas : il n'y a rien à y bâtir. */
 const deepSea = (seed, z) => mapOf(seed) === 'ile' && (zoneContent(seed, z).eau || 0) > ZONE * ZONE * 0.8;
@@ -46,11 +47,15 @@ function planOf(seed) {
   plans.set(seed, plan); return plan;
 }
 /** Ce qu'une zone apporte à la ville, connu avant de l'acheter. */
-export const roleOf = (seed, z) => planOf(seed)[z].role;
-const cache = new Map();
+export const roleOf = (seed, z) => planOf(baseOf(seed))[z].role;
+const cache = new Map(); const heights = new Map(); const FLAT = new Uint8Array(N * N);
+/** Palier de chaque case, 0 au bord de l'eau. Une carte d'avant la 1.0 est plate. */
+export const levels = (seed) => { if (genOf(seed) === 1) return FLAT; terrain(seed); return heights.get(seed); };
+/** Ce rectangle tient-il sur un seul palier ? */
+export function flatAt(seed, c, r, w = SIZE, h = w) { const l = levels(seed); if (l === FLAT) return true; const v = l[key(c, r)]; for (let y = r; y < r + h; y += 1) for (let x = c; x < c + w; x += 1) if (l[key(x, y)] !== v) return false; return true; }
 /** Terrain calculé depuis la graine (jamais sauvegardé) : eau, roc, forêt, champ, un gisement ou de l'herbe. */
 export function terrain(seed) {
-  if (cache.has(seed)) return cache.get(seed);
+  if (cache.has(seed)) return cache.get(seed); if (genOf(seed) === 2) { const t = [...terrain(baseOf(seed))]; heights.set(seed, sculpt(seed, t, (z) => roleOf(seed, z), rng)); cache.set(seed, t); return t; }
   const R = rng(seed); const t = new Array(N * N).fill('herbe');
   for (let r = 0; r < N; r += 1) { // la Durance ondule sur le bord est
     const edge = riverEdge(seed, r); for (let c = edge; c < edge + RIVER; c += 1) t[key(c, r)] = 'eau';
@@ -238,6 +243,7 @@ function groundError(S, type, c, r, occ, [w, h] = areaOf(S, type), ignoreId = 0)
     if (occ.has(k)) return occ.get(k) === RAIL ? 'rail' : 'occupe';
     if (soil && !soil[k]) { dry += 1; if (dry > spare) return `sol:${d.field}`; } if (t[k] === kind) good += 1;
   }
+  if (!flatAt(S.seed, c, r, w, h)) return 'pente';
   if (hut) { if (treesAt(S, c, r, ignoreId, occ, roads) < WOOD.min) return 'sol:foret'; } else if (kind && good < (w === 1 ? 1 : 2)) return `terrain:${kind}`;
   if (wet) { if (!soaked(t, c, r, w, h, d.wet)) return 'moitie'; } else if (d.shore && !shoreOf(S.seed, c, r, w, h)) return 'rive'; if (d.source === 'riviere' && Math.min(Math.abs(c + w - riverEdge(S.seed, r)), Math.abs(c - riverEdge(S.seed, r) - RIVER)) > (wet ? 4 : 2)) return 'fleuve'; if (d.sea && mapOf(S.seed) !== 'ile') return 'mer';
   if (d.gap && S.buildings.some((b) => b.type === type && b.id !== ignoreId && Math.max(Math.abs(b.c - c), Math.abs(b.r - r)) < Math.max(w, wideOf(b)) + d.gap)) return `espace:${type}`;

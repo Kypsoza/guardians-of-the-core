@@ -9,7 +9,7 @@ const COUNT = 5; const PARTY = 9; const LINE = 2.3;
 /** `facts` : chiffres de la partie. `cues` : sons. `done` : appelé après la dernière image. */
 export function createFinale({ view, box, facts, cues, calm, done }) {
   const cam = view.cam; const yaw = cam.tyaw; const tall = innerWidth < innerHeight; const lines = [
-    ['fast', t('fin_time'), fmtTime(facts.time)], ['pop', t('fin_pop'), num(facts.pop), t('fin_from', { n: num(facts.start) })], ['build', t('fin_build'), num(facts.buildings), t('fin_zones', { n: facts.zones })], ['stock', t('fin_made'), num(facts.made)], ['monde', t('fin_lands'), `${facts.lands} / ${Object.keys(LANDS).length}`],
+    ['fast', t('fin_time'), fmtTime(facts.time)], ['pop', t('fin_pop'), num(facts.pop), t('fin_from', { n: num(facts.start) })], ['build', t('fin_build'), num(facts.buildings), t(facts.open ? 'fin_sect' : 'fin_zones', { n: facts.zones })], ['stock', t('fin_made'), num(facts.made)], ['monde', t('fin_lands'), `${facts.lands} / ${Object.keys(LANDS).length}`],
   ].map(([icon, name, v, more]) => `<li>${ic(icon)}<span>${name}${more ? `<small>${more}</small>` : ''}</span><b>${v}</b></li>`);
   let scene = -1; let at = 0; let shown = -1; const film = { heat: 0, night: 0, tilt: null, crowd: false, fire: false };
   const say = (html) => { box.innerHTML = `${html}<button type="button" class="btn soft" data-a="filmskip">${ic('skip')}${t('fin_skip')}</button>`; };

@@ -1,6 +1,7 @@
 // Missions facultatives : des idées avec une récompense, dans l'ordre que l'on veut. Aucune n'est nécessaire pour finir ITER.
 // `from` : étape finie à partir de laquelle la mission apparaît. `pay` : crédits, points de recherche.
 import { BUILDINGS, JOBS, NEEDS } from './data.js';
+import { sectors } from './goals.js';
 
 const count = (S, f) => S.buildings.filter((b) => !b.far && f(b)).length;
 const type = (S, k) => count(S, (b) => b.type === k);
@@ -19,7 +20,7 @@ export const MISSIONS = {
   vente: { from: 3, icon: 'credits', v: (S) => Object.values(S.autosell).filter(Boolean).length, n: 2, pay: [400, 5] },
   niveau: { from: 3, icon: 'up', v: (S) => count(S, (b) => BUILDINGS[b.type].out && b.lvl >= 3), n: 2, pay: [500, 10] },
   equipe: { from: 3, icon: 'pop', v: (S) => Object.keys(S.crew || {}).length, n: 1, pay: [400, 10] },
-  carte: { from: 4, icon: 'map', v: (S) => S.zones.length, n: 1, pay: [500, 10] },
+  carte: { from: 4, icon: 'map', v: (S) => sectors(S), n: 1, pay: [500, 10] },
   sante: { from: 4, icon: 'sante', v: (S) => (type(S, 'clinique') && S.sat.sante >= NEEDS.ok ? 1 : 0), n: 1, pay: [600, 10] },
   habits: { from: 4, icon: 'vetements', v: (S) => S.made.vetements || 0, n: 60, pay: [600, 10] },
   emploi: { from: 4, icon: 'o', v: (S) => (S.flow && S.flow.pop >= 150 && JOBS.every((k) => S.flow.jobs[k].need <= S.flow.jobs[k].have + 0.05) ? 1 : 0), n: 1, pay: [700, 15] },

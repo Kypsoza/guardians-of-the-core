@@ -2,7 +2,7 @@
 // et changent de métier quand les biens et les services suivent. Aucun rendu ici.
 import { joyWait } from './mood.js';
 import { NEEDS, SIZE, N, TAX, LEAVE, JOBS, PEOPLE, CAMP, homeMats } from './data.js';
-import { terrain, wild, RAIL, key, landOf, inside, mine, network, linked, occupancy, placeError, roadError, footprint } from './world.js';
+import { flatAt, terrain, wild, RAIL, key, landOf, inside, mine, network, linked, occupancy, placeError, roadError, footprint } from './world.js';
 import { compute, fork, homesOf, keepOf, reserveOf, jobBlock } from './economy.js';
 
 export const GROW = { every: 18, pioneers: CAMP.people, soon: 6 }; // secondes entre deux maisons 
@@ -49,7 +49,7 @@ export function access(S, lots = S.lots, kindAt = (k) => lotKind(S, k)) {
   const near = new Set(); const far = new Set(); if (!lots.length) return { n: 0, near, far }; const set = new Set(lots); const occ = occupancy(S); const net = network(S.roads); const roads = new Set(S.roads); const t = terrain(S.seed); const used = new Set(); let n = 0;
   const free = (c, r) => { const k = key(c, r); return inside(c, r) && set.has(k) && !occ.has(k) && !roads.has(k) && mine(S, c, r) && !wild(t[k]); };
   for (const k of [...set].sort((a, b) => a - b)) {
-    const c = k % N; const r = (k - c) / N; const cells = footprint(c, r); if (!cells.every(([x, y]) => free(x, y) && kindAt(key(x, y)) === kindAt(k))) continue; const ok = linked(net, c, r); const ks = cells.map(([x, y]) => key(x, y)); for (const x of ks) (ok ? near : far).add(x);
+    const c = k % N; const r = (k - c) / N; const cells = footprint(c, r); if (!cells.every(([x, y]) => free(x, y) && kindAt(key(x, y)) === kindAt(k)) || !flatAt(S.seed, c, r)) continue; const ok = linked(net, c, r); const ks = cells.map(([x, y]) => key(x, y)); for (const x of ks) (ok ? near : far).add(x);
     if (ok && !ks.some((x) => used.has(x))) { for (const x of ks) used.add(x); n += 1; }
   }
   for (const k of near) far.delete(k); return { n, near, far };
@@ -73,7 +73,7 @@ export function nextLot(S, kind = 0) {
   const lots = new Set(S.lots); if (!lots.size) return null; const occ = occupancy(S); const net = network(S.roads); const roads = new Set(S.roads); const t = terrain(S.seed); let best = null;
   const free = (c, r) => inside(c, r) && lots.has(key(c, r)) && !occ.has(key(c, r)) && !roads.has(key(c, r));
   for (const k of S.lots) {
-    const own = lotKind(S, k); if (kind && own !== kind) continue; const c = k % N; const r = (k - c) / N; const cells = footprint(c, r); if (!cells.every(([x, y]) => free(x, y) && lotKind(S, key(x, y)) === own && mine(S, x, y) && !wild(t[key(x, y)])) || !linked(net, c, r)) continue;
+    const own = lotKind(S, k); if (kind && own !== kind) continue; const c = k % N; const r = (k - c) / N; const cells = footprint(c, r); if (!cells.every(([x, y]) => free(x, y) && lotKind(S, key(x, y)) === own && mine(S, x, y) && !wild(t[key(x, y)])) || !linked(net, c, r) || !flatAt(S.seed, c, r)) continue;
     let snug = 0; for (let i = 0; i < SIZE; i += 1) for (const [x, y] of [[c + i, r - 1], [c + i, r + SIZE], [c - 1, r + i], [c + SIZE, r + i]]) if (!free(x, y)) snug += 1;
     const v = snug * 4 - Math.hypot(c - N / 2, r - N / 2) * 0.35; if (!best || v > best.v) best = { v, c, r, kind: own };
   }

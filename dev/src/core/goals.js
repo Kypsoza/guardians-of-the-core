@@ -1,10 +1,16 @@
 // Prérequis du chantier, alertes et maillons faibles. Aucun texte ici : l'interface les raconte (ui/advice.js).
-import { BUILDINGS, NEEDS, SERVICES, SERVICE_KEYS, JOBS, PARTS, LANDS, SCIENTISTS, N, RES, RES_KEYS } from './data.js';
+import { BUILDINGS, NEEDS, SERVICES, SERVICE_KEYS, JOBS, PARTS, LANDS, HOME_ZONES, SCIENTISTS, N, RES, RES_KEYS } from './data.js';
 import { terrain, mine, zoneOpen, zoneContent, zoneBox, ZONES } from './world.js';
 import { PROJECTS, SITE_KEYS, MISSIONS_FOR_CITIES, CITIES_FOR_END } from './chapters.js';
 import { siteFree } from './decom.js';
+import { openMap } from './ten.js';
+import { network, linked, zoneAt, wideOf, tallOf } from './world.js';
 import { capFor, safeCap, running, def, reserveOf, steady } from './economy.js';
 
+/** Secteurs où la ville s'est étendue : carrés achetés autrefois ; sur une carte ouverte, carrés hors du départ où un bâtiment est relié. */
+export function sectors(S) {
+  if (S.land || !openMap(S)) return S.zones.length; const n = new Set(); const net = network(S.roads); for (const b of S.buildings) if (!b.far && b.c != null && linked(net, b.c, b.r, wideOf(b), tallOf(b))) { const z = zoneAt(b.c, b.r); if (!HOME_ZONES.includes(z)) n.add(z); } return n.size;
+}
 const SOON = 12; // minutes de repas restantes avant de prévenir
 const count = (S, type) => S.buildings.filter((b) => b.type === type && !b.far).length;
 const built = (type, n = 1) => ({ id: `b_${type}`, build: type, done: (S) => count(S, type) >= n });
@@ -21,7 +27,7 @@ export const GOALS = [
   { id: 'j3', open: 'chantier', done: (S) => S.stage >= 3 }, built('mine_fer'), built('tri'), built('maintenance'), built('acierie'),
   { id: 'equipe', open: 'habitants', done: (S) => S.buildings.some((b) => b.type === 'acierie') && S.flow?.jobs.t.have >= 8 },
   built('atelier'), stage(4),
-  { id: 'niveau', see: 'acierie', up: true, done: (S) => S.stage >= 5 || S.buildings.some((b) => b.lvl >= 3 && b.type !== 'residence') }, { id: 'zone', zone: true, done: (S) => S.zones.length >= 1 },
+  { id: 'niveau', see: 'acierie', up: true, done: (S) => S.stage >= 5 || S.buildings.some((b) => b.lvl >= 3 && b.type !== 'residence') }, { id: 'zone', zone: true, done: (S) => sectors(S) >= 1 },
   { id: 'vente', open: 'commerce', done: (S) => Object.keys(S.autosell).length > 0 || S.stage >= 5 },
   built('outillage'), built('ferme_fibres'), built('textile'), built('clinique'), stage(5), { id: 'navire', open: 'commerce', done: (S) => S.ships.length > 0 || S.stage >= 6 || Object.keys(S.partners).length > 0 },
   built('mecanique'), folk('inge', 3), signed('inde'), { id: 'cuivre', zone: 'cuivre', done: (S) => hasLand(S, 'cuivre') }, built('mine_cuivre'), { id: 'charbon', zone: 'charbon', done: (S) => hasLand(S, 'charbon') }, built('mine_charbon'), built('fonderie'), signed('russie'), stage(6),

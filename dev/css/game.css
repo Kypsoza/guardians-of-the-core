@@ -337,5 +337,13 @@ kbd { font: 800 13px/1 Nunito, system-ui, sans-serif; display: inline-block; min
 .order.here { box-shadow: 0 0 0 3px var(--amber); }
 @media (orientation: landscape) and (max-height: 480px) { #bell { right: calc(68px + var(--sar)); } #toasts { right: calc(126px + var(--sar)); } }
 /* 1.0 : le type de voie, dessiné à la largeur de sa chaussée */
-.way { display: block; width: 26px; height: 20px; border-radius: 5px; background: linear-gradient(90deg, #e6d8bb 24%, #505d75 24% 46%, #fff4d6 46% 54%, #505d75 54% 76%, #e6d8bb 76%); } .way.avenue { background: linear-gradient(90deg, #5cae5c 11%, #39445c 11% 45%, #fff 45% 48%, #39445c 48% 52%, #fff 52% 55%, #39445c 55% 89%, #5cae5c 89%); } .way.pedestrian { background: repeating-linear-gradient(0deg, #e9cfa6 0 5px, #c99a66 5px 6px); }
-.ways button { min-height: 44px; } @media (max-width: 379px) { .ways button { font-size: 13px; gap: 4px; } .way { width: 18px; } }
+i.way { display: block; width: 26px; height: 20px; border-radius: 5px; background: linear-gradient(90deg, #e6d8bb 24%, #505d75 24% 46%, #fff4d6 46% 54%, #505d75 54% 76%, #e6d8bb 76%); } i.way.avenue { background: linear-gradient(90deg, #5cae5c 11%, #39445c 11% 45%, #fff 45% 48%, #39445c 48% 52%, #fff 52% 55%, #39445c 55% 89%, #5cae5c 89%); } i.way.pedestrian { background: repeating-linear-gradient(0deg, #e9cfa6 0 5px, #c99a66 5px 6px); }
+.ways button { min-height: 44px; } @media (max-width: 379px) { .ways button { font-size: 13px; gap: 4px; } i.way { width: 18px; } }
+
+/* 1.0 : place d'ITER, plans, forêts */
+.crit { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; font-weight: 700; } .crit span { display: inline-flex; align-items: center; gap: 4px; } .crit .ic { width: 16px; height: 16px; } .crit .ok { color: var(--green, #1d8a4e); } .crit .no { color: #d6362b; }
+#placebar .planbtn { grid-column: 1 / -1; min-height: 44px; } #placebar .planbtn[aria-pressed=true] { background: #d6ecff; box-shadow: inset 0 0 0 2px #2f7dea; } #placebar .spots { grid-column: 1 / -1; } #placebar .spots button { min-height: 44px; }
+.profile { width: 100%; height: 34px; margin-top: 4px; } .profile polyline { fill: none; stroke: #24324c; stroke-width: 2; vector-effect: non-scaling-stroke; } .profile .pont { fill: #57a8ff; } .profile .tunnel { fill: #a7a19a; }
+.grove { display: flex; height: 12px; border-radius: 6px; overflow: hidden; gap: 2px; } .gr.mature { background: #2f8f4a; } .gr.jeune { background: #a5d66b; } .gr.coupe { background: #b98a5a; }
+.box .seg button small, #placebar .seg button small { display: block; font-weight: 600; }
+.tag.plan { background: #d6ecff; color: #1d4f91; } .rows.soon li { padding: 6px 0; } .rows.soon li > span { flex: 1 1 40%; min-width: 0; } .rows.soon li > small { flex: 0 1 38%; min-width: 0; white-space: normal; text-align: right; } .rows.soon .btn { margin-left: 0; min-height: 40px; }

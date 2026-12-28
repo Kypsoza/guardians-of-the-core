@@ -13,6 +13,8 @@ import { BUILDINGS, BUY_FACTOR, RES, RES_KEYS, MODES, MONEY, newTax, SHIP, TECHS
 import { rng, startRoads, placeError, connection, suggest, network, linked, fixedRoad, roadError, occupancy, footprint, key, zoneOpen, sizeOf, deepOf, wideOf, tallOf, areaOf, fitTurn, gapOf, farms, plotError, shuts, bestPlots, treesAt, woodRich, PLOTS } from './world.js';
 import { levelCost, choices, worthOf, GROUP, SPEC_AT } from './levels.js';
 import { newGrid, linePrice, LINE, GROUPS } from './power.js';
+import { GEN } from './relief.js';
+import { sectors } from './goals.js';
 import { mapOf, byThePort, seedFor, BOONS } from './maps.js';
 import * as T from './transit.js';
 import * as My from './mayors.js';
@@ -25,6 +27,11 @@ import { newDecom, sendConvoy, siteFree, parkLeft, STEP_COST, PARK_COST, cleanSo
 import * as G from './gaps.js';
 import { ten, ROOT_ONLY } from './ten.js';
 import * as R from './roads.js';
+import { lockSite, tidyPlans } from './site.js';
+import { living, settleGroves } from './forest.js';
+import { settleHaul } from './depots.js';
+export { moveSite, planBuilding, planCellsOf, movePlan, dropPlan, erasePlan } from './site.js';
+export { protect } from './forest.js';
 import { prepDone, startPrep as getReady, drill, train as teach, paceFor } from './crews.js';
 
 const err = (error, data) => ({ error, ...data });
@@ -33,6 +40,7 @@ const uid = () => (globalThis.crypto?.randomUUID?.() || `g${Date.now().toString(
 
 /** Une campagne commence sur un terrain vague : une route, de l'argent, ni matière ni chantier. `village` ajoute une petite ville, pour les pays, les essais et le bac à sable. */
 export function newGame({ village = false, mode = 'normal', map = 'provence', boon = '', seed = seedFor(map), slot = 'campagne', id = uid(), open = false } = {}) {
+  if (open && seed < GEN) seed += GEN; // carte ouverte, avec relief
   const S = {
     v: 2, yard: 1, types: 1, regions: 1, smoke: 1, life: 1, gaps: 1, seven: 1, id, slot, seed, mode, time: 0, credits: MODES[mode].start + (village ? 0 : EMPTY.credits), pr: 0, advance: 0, redress: 0, stage: 0, site: {}, feedSite: true,
     stock: { ...zero(), pierre: village ? 20 : 0, bois: village ? 10 : 0, repas: village ? 40 : 0 }, reserve: Object.fromEntries(RES_KEYS.map((r) => [r, RES[r].reserve])), autosell: {},
@@ -56,7 +64,7 @@ export const scaleOf = (type, size = 0) => BUILDINGS[type].sizes?.[size || sizeO
 export const priceOf = (type, size = 0) => { const d = BUILDINGS[type]; const k = scaleOf(type, size); return k === 1 ? { cost: d.cost, mats: d.mats } : { cost: Math.round((d.cost * k) / 5) * 5, mats: Object.fromEntries(Object.entries(d.mats || {}).map(([r, q]) => [r, Math.max(1, Math.round(q * k))])) }; };
 export function make(S, type, c, r, turn = null, size = 0) { const b = { id: S.nextId++, type, c, r, lvl: 1 }; const [w, h] = areaOf(S, type, 0, turn, size); if (w !== SIZE || h !== SIZE) b.w = w; if (h !== w) b.h = h; const k = scaleOf(type, size); if (k !== 1) b.k = k; if (BUILDINGS[type].plots) b.plots = []; if (type === 'scierie') b.trees = 0; if (BUILDINGS[type].homes) b.act = 1; return b; }
 /** Met à jour l'accès de chaque bâtiment : sans route reliée au chantier, il attend. */
-export function relink(S) { const net = network(S.roads); R.cleanKinds(S); for (const b of S.buildings) if (linked(R.heavy(b) ? R.freightNet(S) : net, b.c, b.r, wideOf(b), tallOf(b))) delete b.far; else b.far = true; settleNear(S); settleWood(S); T.trimTrams(S); T.settleLines(S); }
+export function relink(S) { const net = network(S.roads); R.cleanKinds(S); R.cleanWorks(S); for (const b of S.buildings) if (linked(R.heavy(b) ? R.freightNet(S) : net, b.c, b.r, wideOf(b), tallOf(b))) delete b.far; else b.far = true; if (!S.land && S.sitePlacement) { if (R.siteLinked(S)) delete S.siteFar; else S.siteFar = true; } settleNear(S); settleWood(S); settleHaul(S); tidyPlans(S); T.trimTrams(S); T.settleLines(S); }
 /** Voisins utiles d'une usine : même chaîne (l'un fournit l'autre), assez près, deux au plus. */
 export function nearBy(S, b) {
   const d = def(b); if (!d.out || d.partner) return []; const mine = Object.keys(d.out); const wants = Object.keys(d.in || {});
@@ -64,7 +72,7 @@ export function nearBy(S, b) {
 }
 export function settleNear(S) { for (const b of S.buildings) { const n = def(b).out ? Math.min(NEAR.max, nearBy(S, b).length) : 0; if (n) b.near = n; else delete b.near; } }
 /** Bois à portée de chaque cabane, recompté quand la carte change. */
-function settleWood(S) { let occ = null; for (const b of S.buildings) if (b.trees != null) b.trees = Math.round(woodRich(treesAt(S, b.c, b.r, b.id, occ ??= occupancy(S))) * 100) / 100; }
+function settleWood(S) { if (living(S)) return settleGroves(S); let occ = null; for (const b of S.buildings) if (b.trees != null) b.trees = Math.round(woodRich(treesAt(S, b.c, b.r, b.id, occ ??= occupancy(S))) * 100) / 100; }
 export const find = (S, id) => S.buildings.find((b) => b.id === id);
 
 export function canPay(S, credits, mats = {}) {
@@ -93,7 +101,7 @@ export function setAside(S, r, q) { S.aside ||= {}; if (q > 0) S.aside[r] = Math
 /** Ce qui manque pour lancer la suite de la préparation du chantier : { ok } ou la raison. */
 export function canPrep(S) { const p = PREP[S.prep]; if (!p || S.paid) return err('type'); const pop = S.flow?.pop || 0; return pop < (p.pop || 0) ? err('habitants', { lack: p.pop - pop }) : canPay(S, p.cost); }
 /** Achète le terrain, ou lance le travail suivant : ses matériaux sont ensuite livrés comme pour une étape. */
-export function startPrep(S) { const can = canPrep(S); if (can.error) return can; const { id, cost } = PREP[S.prep]; S.credits -= cost; S.site = {}; S.feedSite = true; if (S.prep) S.paid = true; else S.prep = 1; S.flow = compute(S); return { ok: true, id }; }
+export function startPrep(S) { const can = canPrep(S); if (can.error) return can; const { id, cost } = PREP[S.prep]; S.credits -= cost; S.site = {}; S.feedSite = true; if (S.prep === 1) lockSite(S); if (S.prep) S.paid = true; else S.prep = 1; S.flow = compute(S); return { ok: true, id }; }
 
 export function build(S, type, c, r, turn = null, size = 0) {
   const d = BUILDINGS[type]; if (!d || d.fixed || (d.land && d.land !== S.land)) return err('type'); if (!available(S, type)) return err('plus_tard'); if (d.unique && S.buildings.some((b) => b.type === type)) return err('unique'); if (d.max && S.buildings.filter((b) => b.type === type).length >= d.max) return err('plein_type', { n: d.max });
@@ -107,7 +115,7 @@ export function build(S, type, c, r, turn = null, size = 0) {
 /** Annule la dernière pose : remboursement intégral, tant qu'aucune autre action ne l'a suivie. */
 export function undo(S) {
   if (S.undo?.line) { const u = S.undo; S.rails = u.rails; S.trams = u.trams; S.credits = Math.max(0, S.credits + u.cash); S.undo = null; relink(S); S.flow = compute(S); return { ok: true }; }
-  const u = S.undo; if (u?.lots) { S.lots = u.lots; if (u.tos) { S.kinds = u.kinds; for (const [id, to] of u.tos) { const b = find(S, id); if (b) { if (to && to !== b.lvl) b.to = to; else delete b.to; } } } if (u.roads) { S.roads = u.roads; relink(S); S.flow = compute(S); } S.undo = null; return { ok: true }; } if (u?.roads) { S.roads = u.roads; if (u.roadKinds) S.roadKinds = u.roadKinds; S.credits += u.paid || 0; S.undo = null; relink(S); S.flow = compute(S); return { ok: true }; }
+  const u = S.undo; if (u?.lots) { S.lots = u.lots; if (u.tos) { S.kinds = u.kinds; for (const [id, to] of u.tos) { const b = find(S, id); if (b) { if (to && to !== b.lvl) b.to = to; else delete b.to; } } } if (u.roads) { S.roads = u.roads; relink(S); S.flow = compute(S); } S.undo = null; return { ok: true }; } if (u?.roads) { S.roads = u.roads; if (u.roadKinds) S.roadKinds = u.roadKinds; if (u.structures) S.structures = u.structures; S.credits += u.paid || 0; S.undo = null; relink(S); S.flow = compute(S); return { ok: true }; }
   if (u?.plots) { const f = find(S, u.farm); if (f) { f.plots = u.plots; relink(S); S.flow = compute(S); } S.undo = null; return { ok: !!f }; }
   const b = u && find(S, u.id); if (!b || b.lvl > 1) return err('rien');
   const d = priceOf(b.type, BUILDINGS[b.type].sizes ? wideOf(b) : 0); S.credits += d.cost; for (const [r, q] of Object.entries(d.mats || {})) S.stock[r] += q;
@@ -124,12 +132,12 @@ export function editRoads(S, cells, on = true, keepUndo = false) {
     set.delete(k); n += 1;
   }
   if (!n) return why ? err('place', { why }) : { ok: true, n: 0 };
-  S.roads = [...set]; if (!keepUndo) S.undo = { roads: before, roadKinds: kinds }; relink(S); S.flow = compute(S); return { ok: true, n };
+  S.roads = [...set]; if (!keepUndo) S.undo = { roads: before, roadKinds: kinds, structures: S.structures }; relink(S); S.flow = compute(S); return { ok: true, n };
 }
 /** Donne un type de voie à tout un tracé d'un seul coup : tout passe, ou rien ne change. Les cases libres deviennent des rues de ce type. */
 export function setRoadKind(S, cells, kind) {
   const p = R.planRoad(S, cells, kind); if (p.error) return p; if (p.blocked) return err('place', { why: p.blocked.why, cells: p.blocked.cells, ids: p.blocked.ids }); if (!p.cells.length && !p.fresh.length) return p.why ? err('place', { why: p.why }) : { ok: true, n: 0, cost: 0 };
-  if (p.poor) return err('credits', { lack: Math.ceil(p.cost - S.credits) }); S.undo = { roads: S.roads, roadKinds: R.kindsOf(S), paid: p.cost }; S.credits -= p.cost; if (p.fresh.length) S.roads = [...S.roads, ...p.fresh]; S.roadKinds = p.kinds; relink(S); S.flow = compute(S);
+  if (p.poor) return err('credits', { lack: Math.ceil(p.cost - S.credits) }); S.undo = { roads: S.roads, roadKinds: R.kindsOf(S), structures: S.structures, paid: p.cost }; S.credits -= p.cost; if (p.fresh.length) S.roads = [...S.roads, ...p.fresh]; S.roadKinds = p.kinds; if (Object.keys(p.works).length) S.structures = { ...S.structures, ...p.works }; relink(S); S.flow = compute(S);
   return { ok: true, n: p.cells.length, fresh: p.fresh.length, cost: p.cost };
 }
 /** Trace (on) ou enlève une voie de train ou de tram. `keepUndo` : suite du même geste. */
@@ -217,7 +225,7 @@ export const OLD_FUELS = { centrale: 'charbon', biomasse: 'bois', gaz: 'gaz' };
 export function chooseFuel(S, id, type) { const b = find(S, id); const r = OLD_FUELS[type]; if (!b?.old || !r) return err('type'); b.type = type; delete b.old; delete b.free; delete b.spec; S.stock[r] += Math.max(0, Math.min(60, roomFor(S, r))); S.undo = null; relink(S); S.flow = compute(S); return { ok: true, b }; }
 export const REPAIR = { cost: 1500, mats: { pieces: 5 } };
 export function repair(S, id) { const b = find(S, id); if (!b?.trip) return err('type'); const can = canPay(S, REPAIR.cost, REPAIR.mats); if (can.error) return can; pay(S, REPAIR.cost, REPAIR.mats); delete b.trip; b.hp = 1; S.flow = compute(S); return { ok: true, b }; }
-export function setPaused(S, id, on) { const b = find(S, id); b.paused = !!on; if (!on) b.susp = false; T.settleLines(S); S.flow = compute(S); return { ok: true }; }
+export function setPaused(S, id, on) { const b = find(S, id); b.paused = !!on; if (!on) b.susp = false; settleHaul(S); if (b.trees != null && living(S)) settleGroves(S); T.settleLines(S); S.flow = compute(S); return { ok: true }; }
 /** Agrandir une maison à la main : on dépense les matériaux tout de suite. */
 export function canEnlarge(S, b) { const mats = homeMats(S, (b.size || 1) + 1); return !mats || b.type !== 'residence' ? err('max') : canPay(S, 0, mats); }
 export function enlarge(S, id) { const b = find(S, id); const can = canEnlarge(S, b); if (can.error) return can; b.size = (b.size || 1) + 1; delete b.room; pay(S, 0, homeMats(S, b.size)); S.flow = compute(S); return { ok: true, b }; }
@@ -285,6 +293,10 @@ export function forecast(S, change) {
 }
 export const forecastBuild = (S, type, size = 0) => forecast(S, (T) => { const b = make(T, type, 0, 0, null, size); b.id = 'x'; T.buildings.push(b); for (const i of Object.keys(BUILDINGS[type].in || {})) T.stock[i] = Math.max(T.stock[i], 5); return b.id; });
 export const forecastUpgrade = (S, id) => forecast(S, (T) => { raise(find(T, id)); return id; });
+/** Mode d'une cabane : 'dur' coupe plus vite et abîme la prochaine récolte, sinon la forêt suit. */
+export function setCut(S, id, hard) { const b = find(S, id); if (b?.trees == null || !living(S)) return err('type'); if (hard) b.cut = 'dur'; else delete b.cut; settleGroves(S); S.flow = compute(S); return { ok: true }; }
+/** Une ancienne ville adopte les distances aux entrepôts, après avoir vu le diagnostic. */
+export function setDistances(S, on = true) { S.flags.distances = !!on; settleHaul(S); S.flow = compute(S); return { ok: true }; }
 export const forecastPause = (S, id) => forecast(S, (T) => { const b = find(T, id); const on = running(b); b.paused = on; b.susp = false; return id; });
 
 // --- Agrandir la carte
@@ -317,7 +329,7 @@ function makeLand(S, id) {
 }
 
 // --- Défis permanents
-export function challenge(S, k) { const d = CHALLENGES[k]; const at = S.chal[k] || 0; const v = d.v(S); return { k, at, v, all: d.n.length, goal: d.n[at] ?? null, pay: CHALLENGE_PAY[at], ready: at < d.n.length && v >= d.n[at] - 1e-6 }; }
+export function challenge(S, k) { const d = CHALLENGES[k]; const at = S.chal[k] || 0; const v = k === 'zones' ? sectors(S) : d.v(S); return { k, at, v, all: d.n.length, goal: d.n[at] ?? null, pay: CHALLENGE_PAY[at], ready: at < d.n.length && v >= d.n[at] - 1e-6 }; }
 export const challenges = (S) => (S.land ? [] : Object.keys(CHALLENGES).map((k) => challenge(S, k)));
 export function claim(S, k) { const c = challenge(S, k); if (!c.ready) return err('type'); S.chal[k] = c.at + 1; S.credits += c.pay[0]; S.pr += c.pay[1]; return { ok: true, credits: c.pay[0], pr: c.pay[1] }; }
 
