@@ -3,6 +3,7 @@
 import { TEXTS } from './i18n.js';
 import { access } from './town.js';
 import { openMap } from './ten.js';
+import { shelf } from './nav.js';
 import { jobsView, civilOn, COZY } from './civil.js';
 import { HAUL, haulOn, haulView } from './depots.js';
 import { GROVE, living, groveView } from './forest.js';
@@ -76,7 +77,12 @@ export const TOPICS = {
   lunaire: { who: 'ines', in: 'loin', icon: 'lune', pages: ['grands', 'grand'], go: ['open', 'grands'], words: 'lune base module vol autonomie', args: { n: MOON.cap }, when: (S) => !!S.programs?.moon?.on, fact: (S) => ['hf_lunaire', { a: S.programs?.moon ? Math.round(imports(S.programs.moon)) : 0, b: MOON.free }] },
 };
 export const TOPIC_IDS = Object.keys(TOPICS); export const titleOf = (k) => `lt_${k}`; export const bodyOf = (S, k) => (k === 'carte' && !openMap(S) ? 'le_carte0' : `le_${k}`);
-/** Sujets proposés par le « ? » d'un écran. */
-export const topicsFor = (page) => TOPIC_IDS.filter((k) => TOPICS[k].pages.includes(page));
+/** Sujets qui expliquent chaque famille de bâtiments (core/nav.js, SUBS). Un bâtiment nouveau hérite de sa famille ; une famille nouvelle doit avoir une ligne ici. */
+export const FAMILY = {
+  maisons: ['habitants', 'confort', 'immeubles'], vivres: ['usine', 'ressources'], extraction: ['ressources', 'usine', 'fumee'], industrie: ['usine', 'distance', 'fumee'], artisanat: ['confort', 'usine'], courant: ['courant', 'vent', 'soir'], reserve: ['courant', 'eau'], eau: ['eau'], dechets: ['dechets'], entretien: ['entretien'],
+  public: ['habitants', 'bonheur'], stockage: ['store', 'distance'], voyageurs: ['transport', 'ligne'], fret: ['fretligne', 'prix'], recherche: ['labo', 'arbre'], installations: ['programmes', 'demonter'], loisirs: ['bonheur'], monuments: ['bonheur', 'air'], expos: ['contrat', 'bonheur'], objets: ['contrat'], pays: ['pays', 'fretligne'],
+};
+/** Sujets proposés par le « ? » d'un écran. Pour un bâtiment, ceux de sa famille d'abord. */
+export const topicsFor = (page, type = '') => [...new Set([...((type && FAMILY[shelf(type)?.sub]) || []), ...TOPIC_IDS.filter((k) => TOPICS[k].pages.includes(page))])];
 /** Fiches d'aide pour la recherche du jeu. */
 export const helpEntries = () => TOPIC_IDS.map((k) => ({ id: `help:${k}`, kind: 'help', key: k, name: titleOf(k), icon: TOPICS[k].icon, words: TOPICS[k].words, near: (TEXTS[`le_${k}`] || []).join(' '), sub: `hc_${TOPICS[k].in}`, go: ['helpon', k] }));

@@ -24,6 +24,7 @@ import { desk, keyList } from './keys.js';
 import * as A from './after.js';
 import { powerPage, PLANT_ICON, fuelText } from './power.js';
 import { specBox, listPage } from './levels.js';
+import { whereBox, novelPage } from './novel.js';
 import { runBox, shortBox, boostBox, chainList, healthLine, costPair, fold } from './flows.js';
 import { storageOf } from '../core/power.js';
 import { choices } from '../core/levels.js';
@@ -40,7 +41,8 @@ import { grandsPage } from './grand.js';
 import { grandsOpen, workOf, WORKS, WORK_KEYS } from '../core/grand.js';
 import { placeOpen } from '../core/places.js';
 import { horizonSeg, tips, nextBox, cityBox, matFacts, etaText } from './horizon.js';
-import { siteView, dealBox } from './watch.js';
+import { siteView, dealBox, actBtn } from './watch.js';
+import { gesture } from '../core/watch.js';
 import { matInfo } from '../core/horizon.js';
 import { nationCard, nationPage, startsPage, gridLines, nameOf, flagOf } from './nations.js';
 import { nationsOpen, nationState, natOf } from '../core/nations.js';
@@ -195,6 +197,7 @@ export const PAGES = {
     const cap = E.storeCap(S);
     return `<div class="storage"><span>${t('storage', { b: num(cap) })}</span></div>${E.storeCap(S) > BASE_STORE * (S.land ? 3 : 1) ? '' : `<p class="hintt">${t('store_no')}</p>`}<table class="grid"><thead><tr><th>${t('h_res')}</th><th>${t('h_stock')}</th><th>${t('h_gain')}</th></tr></thead><tbody>${knownRes(S).map((r) => { const g = gainOf(S, r); return `<tr data-a="res" data-v="${r}" tabindex="0"><td>${ic(r)}<b>${t(`r_${r}`)}</b></td><td>${num(Math.floor(S.stock[r]))}${RES[r].part ? '' : `${E.capFor(S, r) === cap ? '' : ` / ${num(E.capFor(S, r))}`}${bar(S.stock[r] / Math.max(1, E.capFor(S, r)), S.stock[r] >= E.capFor(S, r) - 0.5 ? 'warn' : '')}`}</td><td class="${g.cls}">${g.text}</td></tr>`; }).join('')}</tbody></table>${Land.haulPage(S)}`;
   },
+  nouveautes: (S, ui) => `<h3>${t('wh_t')}</h3>${whereBox(S, ui.goal)}${novelPage(S)}`,
   equipe: (S) => chiefsBox(S), responsables: (S) => A.crewPage(S), alertes: (S) => alertPage(S), transports: (S) => linesPage(S), courant: (S) => powerPage(S), batiments: (S, ui) => listPage(S, ui),
   defis(S) {
     const list = C.challenges(S).sort((a, b) => b.ready - a.ready || (a.at >= a.all) - (b.at >= b.all)); const M = missions(S); const rank = (m) => (m.ready ? 0 : 1); const end = M.filter((m) => m.done);

@@ -20,10 +20,10 @@ Demande de Bastien du 28/12/2026. Références : `PROMPT-CLAUDE-CLARTE-CHANTIER.
 | 2 | Diagnostic du chantier, accords, fret, carte du monde | Vérifié | 0.10.1 | voir journal |
 | 3 | Didacticiel en six missions, aide permanente | Vérifié | 0.10.2 | PR 60 |
 | 4 | Fiches des bâtiments, des ressources et de l'argent, mécaniques avancées | Vérifié | 0.10.3 | voir journal |
-| 5 | Registre des nouveautés, reprise, règles durables | À faire | | |
+| 5 | Registre des nouveautés, reprise, règles durables | Vérifié | 0.10.4 | voir journal |
 | 6 | Validation finale | À faire | | |
 
-**Prochaine action :** lot 5, registre des nouveautés, reprise, règles durables.
+**Prochaine action :** lot 6, validation finale.
 
 ## Décisions
 
@@ -79,7 +79,7 @@ Problèmes constatés en lisant le code et en exécutant les fonctions, au-delà
 | S10 | Aucun bouton sans effet, aucune rubrique inaccessible, aucune aide périmée | 6 | À faire |  |
 | S11 | Suggestions d'amélioration avec conséquence estimée | 4 | Vérifié | `core/boost.js`, `ui/flows.js` ; tests/boost.test.mjs : l’estimation égale l’effet de l’action réelle |
 | S12 | Aucun doublon de menu ou de calcul | 6 | À faire |  |
-| S13 | Règles durables écrites dans dev/CLAUDE.md | 5 | À faire |  |
+| S13 | Règles durables écrites dans dev/CLAUDE.md | 5 | Vérifié | dev/CLAUDE.md, « Faire vivre l’aide à chaque version » |
 | S14 | Racine strictement inchangée pendant la refonte | 6 | À faire |  |
 | S15 | Rapport final en dix points avec captures | 6 | À faire |  |
 
@@ -172,7 +172,7 @@ Problèmes constatés en lisant le code et en exécutant les fonctions, au-delà
 | H06 | Recherche d'aide avec symptômes, aucun résultat expliqué | 3 | Vérifié | « Trouver une aide » ; test des questions de joueur |
 | H07 | Les 39 leçons classées et toujours consultables, anciens liens valides | 3 | Vérifié | `core/help.js` : 42 sujets, une seule table |
 | H08 | Lisible hors ligne | 6 | À faire |  |
-| H09 | Table des familles : identifiant, décision, signal, public, explication, preuve, aide, test | 3 | À faire | avec dev/CLAUDE.md, lot 5 |
+| H09 | Table des familles : identifiant, décision, signal, public, explication, preuve, aide, test | 3 | Vérifié | COUVERTURE-AIDE.md, produit par `tools/couverture.mjs` et contrôlé par tests/news.test.mjs |
 
 ### P. Parcours des mécaniques (A5)
 
@@ -220,7 +220,7 @@ Problèmes constatés en lisant le code et en exécutant les fonctions, au-delà
 | B16 | Comparaison sur une copie, « Aucun temps gagné » si rien ne bouge | 2 | Vérifié | tests/watch.test.mjs recettes 5 et 6 |
 | B17 | Diagnostic partagé en lecture seule dans core, sans calcul à chaque image | 2 | Vérifié | recette 8 ; calcul après l’affichage, gardé en mémoire |
 | B18 | Trois moments du premier accord | 2 | Vérifié | tests/watch.test.mjs, trois moments dans l’ordre |
-| B19 | Retour après absence : ce qui a changé, ce qui attend | 5 | À faire |  |
+| B19 | Retour après absence : ce qui a changé, ce qui attend | 5 | Vérifié | `whereBox`, au retour et dans Gérer, Journal, Nouveautés |
 | B20 | Recette 1 : accord signé, fermeture, reprise | 2 | Vérifié | tests/watch.test.mjs |
 | B21 | Recette 2 : partie convertie | 2 | Vérifié | tests/watch.test.mjs |
 | B22 | Recette 3 : trois prêtes, deux en voyage | 2 | Vérifié | tests/watch.test.mjs |
@@ -234,19 +234,19 @@ Problèmes constatés en lisant le code et en exécutant les fonctions, au-delà
 
 | Id | Exigence | Lot | État | Preuve |
 |---|---|---|---|---|
-| C01 | Registre structuré des nouveautés | 5 | À faire |  |
-| C02 | Bilan de conversion gardé avant d'effacer le drapeau | 5 | À faire |  |
-| C03 | Résumé de trois sujets au plus : À vérifier, Déjà adapté, À découvrir, le reste au journal | 5 | À faire |  |
-| C04 | Versions sautées, sujets fusionnés, remplacements résolus | 5 | À faire |  |
-| C05 | Me montrer, Plus tard, Marquer comme lu, Revoir ; aucune action déclenchée | 5 | À faire |  |
-| C06 | Nouveauté verrouillée différée avec son prérequis | 5 | À faire |  |
-| C07 | Menu déplacé : ancien nom, nouveau chemin | 5 | À faire |  |
-| C08 | « Où en étais-je ? » après une absence | 5 | À faire |  |
-| C09 | Progression propre à chaque partie, anciens indices convertis | 5 | À faire |  |
-| C10 | Import, restauration, copie en ligne, hors ligne, changement de langue, plusieurs emplacements | 5 | À faire |  |
-| C11 | Modèle de fiche « changement visible » et liste de vérification | 5 | À faire |  |
-| C12 | Tests : doublons, traductions, liens, cycles, couverture des catalogues | 5 | À faire |  |
-| C13 | Exemple d'ajout sans fausse annonce | 5 | À faire |  |
+| C01 | Registre structuré des nouveautés | 5 | Vérifié | `core/novel.js`, `core/news.js` ; tests/news.test.mjs |
+| C02 | Bilan de conversion gardé avant d'effacer le drapeau | 5 | Vérifié | `keepRecap`, relu depuis le journal ; tests/news.test.mjs |
+| C03 | Résumé de trois sujets au plus : À vérifier, Déjà adapté, À découvrir, le reste au journal | 5 | Vérifié | `novelModal` ; vu à 360, 390 et 844 ; tests/news.test.mjs |
+| C04 | Versions sautées, sujets fusionnés, remplacements résolus | 5 | Vérifié | `live`, `finalOf` ; tests/news.test.mjs |
+| C05 | Me montrer, Plus tard, Marquer comme lu, Revoir ; aucune action déclenchée | 5 | Vérifié | « Voir », « Plus tard », « Compris », « Tout marquer comme lu » ; tests/news.test.mjs |
+| C06 | Nouveauté verrouillée différée avec son prérequis | 5 | Vérifié | état « Plus tard » avec la condition de l’écran ; tests/news.test.mjs |
+| C07 | Menu déplacé : ancien nom, nouveau chemin | 5 | Vérifié | « Avant… Maintenant… » ; tests/news.test.mjs |
+| C08 | « Où en étais-je ? » après une absence | 5 | Vérifié | `whereBox`, au retour et dans Gérer, Journal, Nouveautés |
+| C09 | Progression propre à chaque partie, anciens indices convertis | 5 | Vérifié | lecture gardée dans chaque partie ; guide recalculé depuis la ville (lot 3) |
+| C10 | Import, restauration, copie en ligne, hors ligne, changement de langue, plusieurs emplacements | 5 | Vérifié | import, restauration, langue : tests/news.test.mjs ; copie en ligne : tests/cloud (l’état voyage dans la partie) |
+| C11 | Modèle de fiche « changement visible » et liste de vérification | 5 | Vérifié | dev/CLAUDE.md, « Faire vivre l’aide à chaque version » |
+| C12 | Tests : doublons, traductions, liens, cycles, couverture des catalogues | 5 | Vérifié | tests/news.test.mjs |
+| C13 | Exemple d'ajout sans fausse annonce | 5 | Vérifié | dev/CLAUDE.md, « Faire vivre l’aide à chaque version » |
 | C14 | Onze scénarios de la recette C5 | 6 | À faire |  |
 | C15 | Protocole d'observation avec de vrais joueurs, écrit et non réalisé | 6 | À faire |  |
 
@@ -284,3 +284,11 @@ Problèmes constatés en lisant le code et en exécutant les fonctions, au-delà
 - Page Stocks : le tableau vient d'abord, la distance aux entrepôts se déplie ensuite.
 - Corrigé en chemin : la prévision comparait à un débit déjà lissé, pas à sa propre base ; la durée d'un stock oublie les convois provisoires d'une ancienne partie ; la fiche d'une matière sans atelier pouvait échouer.
 - Reste : contrôle sur un vrai téléphone.
+
+### Lot 5, version 0.10.4 (28/12)
+
+- Nouveaux : `core/news.js` (quoi montrer à cette ville), `core/texts34.js`, `tools/couverture.mjs`, `COUVERTURE-AIDE.md`, `tests/news.test.mjs`. Réécrits : `core/novel.js`, `ui/novel.js`.
+- Page « Nouveautés » dans Gérer, Journal : « Où en étais-je ? », ce qui n'a pas été vu, chaque version.
+- Le « ? » d'un bâtiment montre d'abord les sujets de sa famille.
+- X11 : les annonces d'avant la 0.9 gardent leur déclenchement, mais se relisent toutes au journal.
+- Décision : le résumé ne s'affiche qu'une fois par version et par partie ; ensuite, une pastille.

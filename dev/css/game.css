@@ -475,3 +475,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, [tabindex]:focus-vis
 .why > p > b:first-child, .why.time b { display: block; } .fold > summary { gap: 9px; } .fold > summary .ic { width: 24px; height: 24px; } .fold > summary em { font-style: normal; font-size: 13.5px; color: var(--mute); margin-left: auto; } .fold > summary em + * , .fold > summary:has(em)::after { margin-left: 4px; }
 .hauls li { cursor: pointer; } .hauls li > .ic { flex: none; } .hauls li > span { flex: 1; min-width: 0; } .hauls small { display: block; color: var(--mute); } .hauls li > b { flex: none; white-space: nowrap; }
 @media (max-width: 375px) { #panel h2 { font-size: 18px; } }
+
+/* 0.10.4 : nouveautés et reprise */
+.novel .nst { display: inline-flex; align-items: center; gap: 5px; font-style: normal; font-size: 12.5px; font-weight: 800; color: var(--teal); } .novel .nst .ic { width: 15px !important; height: 15px !important; } .novel .nst.verifier { color: #a8480c; } .novel .nst.attente { color: var(--mute); } .novel .nvi .ic { flex: none; } .fold .novel { margin: 0; } .fold .novel li { padding: 8px 0; background: none; } .plain { padding-left: 18px; list-style: disc; } .plain li { margin: 3px 0; } #mbox .where { text-align: left; } #mbox .novel .btn { flex: none; }
+.rows li[data-a] { min-height: 46px; } .btn.small { min-height: 44px; }

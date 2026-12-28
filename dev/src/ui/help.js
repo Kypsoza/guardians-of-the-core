@@ -2,7 +2,7 @@
 import { t, num } from '../core/i18n.js';
 import { TOPICS, TOPIC_IDS, THEMES, titleOf, bodyOf, topicsFor } from '../core/help.js';
 import { TROUBLES } from '../core/find.js';
-import { NOVEL, RELEASES, copyOf } from '../core/novel.js';
+import { novelPage } from './novel.js';
 import * as M from '../core/start.js';
 import { alerts } from '../core/goals.js';
 import { FACES } from './faces.js';
@@ -25,15 +25,15 @@ const HUB = {
   guide: (S) => guideBox(S),
   souci(S) { const n = alerts(S).length; return `${n ? btn('open', 'alertes', t('hp_alerts', { n }), 'soft wide', 'alert') : ''}<ul class="rows tap">${Object.entries(TROUBLES).map(([k, x]) => `<li><button type="button" data-a="${x.go[0]}" data-v="${x.go[1]}">${ic(x.icon)}<span><b>${t(`fz_${k}`)}</b><small>${t(`fzd_${k}`)}</small></span>${ic('chevron')}</button></li>`).join('')}</ul>`; },
   regles: (S, ui) => Object.entries(THEMES).map(([g, i]) => { const l = TOPIC_IDS.filter((k) => TOPICS[k].in === g); return l.length ? `<h3 class="hcat">${ic(i)}${t(`hc_${g}`)}</h3>${l.map((k) => row(S, k, ui.help === k)).join('')}` : ''; }).join(''),
-  neuf: () => [...RELEASES].reverse().map((r) => { const l = NOVEL.filter((n) => n.release === r); return l.length ? `<h3>${t('version_n', { x: r })}</h3><ul class="novel">${l.map((n) => `<li><span class="nvi">${ic(n.icon)}</span><span><b>${t(copyOf(n))}</b><small>${t(`${copyOf(n)}_d`)}</small></span>${n.go ? `<button type="button" class="btn soft small" data-a="novelgo" data-v="${n.id}">${t('nw_show')}</button>` : ''}</li>`).join('')}</ul>` : ''; }).join(''),
+  neuf: (S) => novelPage(S),
 };
 export const HELP_TABS = ['regles', 'souci', 'neuf'];
 /** Le corps de l'aide, dans les paramètres comme dans son propre panneau. */
 export const helpBody = (S, ui) => { const tab = HELP_TABS.includes(ui.helptab) ? ui.helptab : 'regles'; return `${btn('findhelp', '', t('hp_find'), 'soft wide', 'loupe')}${guideBox(S)}<div class="seg three">${HELP_TABS.map((k) => `<button type="button" data-a="helptab" data-v="${k}" aria-pressed="${tab === k}">${t(`hp_${k}`)}</button>`).join('')}</div>${HUB[tab](S, ui)}`; };
 /** Panneau ouvert par un « ? » ou par la recherche : d'abord les sujets de cet écran, puis toute l'aide. */
 export function helpPanel(S, ui, id) {
-  if (!id) return { title: t('set_guide'), icon: 'livre', body: helpBody(S, ui) }; const l = TOPICS[id] ? [id] : topicsFor(id.replace('@', ''));
+  if (!id) return { title: t('set_guide'), icon: 'livre', body: helpBody(S, ui) }; const l = TOPICS[id] ? [id] : topicsFor(...id.replace('@', '').split('/'));
   return { title: TOPICS[id] ? t(titleOf(id)) : t('hp_here'), icon: TOPICS[id]?.icon || 'livre', body: `${l.map((k) => (l.length > 1 ? row(S, k, k === l[0]) : `<div class="tbody one"><div class="face">${FACES[TOPICS[k].who]}</div><div>${topicBody(S, k)}</div></div>`)).join('')}${btn('helpall', '', t('hp_all2'), 'soft wide', 'livre')}` };
 }
 /** Le « ? » de l'écran ouvert, ou une chaîne vide s'il n'a pas de sujet. */
-export function helpMark(ui) { const p = ui.panel; const id = p?.k === 'manage' ? ui.page || '' : p?.k === 'site' ? ui.site : p?.k === 'world' ? (ui.wtab === 'carte' ? 'carte' : ui.wtab) : p?.k; return id && !['aide', 'settings', 'find'].includes(p.k) && topicsFor(id).length ? `@${id}` : ''; } // @ : un écran, car un sujet peut porter le même nom
+export function helpMark(ui, S) { const p = ui.panel; const type = p?.k === 'type' ? p.id : p?.k === 'building' ? S?.buildings.find((b) => b.id === p.id)?.type : ''; const id = p?.k === 'manage' ? ui.page || '' : p?.k === 'site' ? ui.site : p?.k === 'world' ? (ui.wtab === 'carte' ? 'carte' : ui.wtab) : p?.k; return id && !['aide', 'settings', 'find'].includes(p.k) && topicsFor(id, type).length ? `@${id}${type ? `/${type}` : ''}` : ''; } // @ : un écran, car un sujet peut porter le même nom

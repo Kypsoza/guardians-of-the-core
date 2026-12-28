@@ -1,6 +1,5 @@
 // Fiches parlantes : ce qui reste d'un stock, pourquoi il en manque, et ce que donnerait chaque amélioration. Les nombres viennent de core/boost.js.
 import * as E from '../core/economy.js';
-import * as C from '../core/commands.js';
 import { RES, BUILDINGS } from '../core/data.js';
 import { runway, health, boosts, weak } from '../core/boost.js';
 import { makerOf } from '../core/goals.js';
