@@ -96,3 +96,7 @@ Série complète de la version livrée : 348 tests, 348 réussis, en 3 min 40.
 ## 0.9.1 : parties en cours (demande de Bastien, 28/12)
 
 Le GDD laissait aux parties d'avant leur carte et leurs échanges. Bastien demande l'inverse : toute la 0.9 s'applique dans une partie en cours, ce qui ne sert plus est remboursé, et le joueur a du temps pour rééquilibrer. Codé dans `core/renew.js`, vérifié par `tests/renew.test.mjs` sur les quatre parties 0.8.8 : mêmes bâtiments, mêmes routes, mêmes habitants, revenus stables pendant et après le délai. Les anciens tests ne sont pas modifiés : ils contrôlent le format de sauvegarde, que la conversion suit.
+
+## 0.9.2 : refonte graphique
+
+Demande de Bastien du 28 décembre, d'après `PROMPT-GRAPHISMES-CLAUDE.md`. Le détail, les preuves et les mesures sont dans `SUIVI-GRAPHISMES.md`. Aucune règle du jeu ne change : les lieux lisent la partie et n'y écrivent rien (`tests/lieux.test.mjs`). La refonte s'applique dans toutes les parties en cours.

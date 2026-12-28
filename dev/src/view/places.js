@@ -21,7 +21,7 @@ export function createPlaces(o) {
   async function make(id, alive = () => true) { const [kind, land] = id.split(':'); const mod = await BUILD[kind](); const ctx = { low: o.low(), calm: o.calm(), land, load, breathe, alive, glLimits: gl.capabilities }; const sc = await mod.build(ctx, o.state()); sc.id = id; sc.sync(o.state()); return sc; }
   const trash = (sc) => { sc?.end?.(); sc?.stage.dispose(); };
   // --- Caméra
-  function home(sc = cur, now = false) { const h = { q: UPRIGHT, ...sc.home(o.state()) }; aimAt(h, now); rig.lim = sc.limits; rig.follow = ''; }
+  function home(sc = cur, now = false) { const h = { q: UPRIGHT, ...sc.home(o.state()) }; if (size.w < size.h * 0.75 && h.tall) Object.assign(h, h.tall); aimAt(h, now); rig.lim = sc.limits; rig.follow = ''; }
   function aimAt(h, now = false) { if (h.t) rig.gt.set(...(h.t.isVector3 ? h.t.toArray() : h.t)); if (h.yaw != null) { const turn = Math.round((rig.yaw - h.yaw) / (Math.PI * 2)) * Math.PI * 2; rig.gyaw = h.yaw + turn; } if (h.pitch != null) rig.gpitch = h.pitch; if (h.d) rig.gd = h.d; if (h.q) rig.gq.copy(h.q); if (now) snap(); }
   const snap = () => { rig.t.copy(rig.gt); rig.yaw = rig.gyaw; rig.pitch = rig.gpitch; rig.d = rig.gd; rig.q.copy(rig.gq); rig.vx = rig.vy = 0; };
   const A = V(); const B = V();

@@ -450,13 +450,17 @@ function keepZones() { if (!R || !/^(campagne|test)/.test(R.slot)) return; const
 function rememberZone(id) { ui.spots.last = id; keepZones(); }
 function goPlace3(id, spot = '') {
   if (id === 'monde') { ui.world = null; openPanel({ k: 'world' }); return; } if (id === 'cadarache') { closePanel(); if (zones.id) zones.close(); else if (S.land) visit(''); return; } if (!placeOpen(R, id) || modalOpen) return; if (zones.id === id && !zones.busy) { closePanel(); if (spot) pickSpot(spot); return; }
-  if (ui.place) endPlace(); if (ui.road) endRoad(); if (ui.siting) return; closePanel(); if (S.land) visit(''); ui.layer = ''; if (!zones.id) keepZones(); ui.spot = spot; ui.zone = id; rememberZone(id); play('click', 0.4); zones.open(id, { spot, saved: spot ? null : ui.spots.at[id] }).then((ok) => { if (ok) { hud(true); inset(); } });
+  if (ui.place) endPlace(); if (ui.road) endRoad(); if (ui.siting) return; closePanel(); if (S.land) visit(''); ui.layer = ''; if (!zones.id) keepZones(); ui.spot = spot; ui.zone = id; rememberZone(id); play('click', 0.4); zones.open(id, { spot, saved: spot ? null : ui.spots.at[id] }).then((ok) => { if (ok) { hud(true); inset(); feast(id); } });
 }
 function pickSpot(id, go = true) { const s = zones.spot(id); if (!s) return; ui.spot = id; if (go) zones.go(id); play('click', 0.3); drawPlace(); inset(); }
 function drawPlace() { const el = $('lieubar'); const on = !!zones?.id && !zones.film; el.hidden = !on || (!!ui.panel && !wide()); if (!on) return; const s = ui.spot && zones.spot(ui.spot); if (ui.spot && !s) ui.spot = ''; put('lieubar', Lx.placeBar(R, zones, ui, s)); }
 const HOMING = new Set(['look', 'lookAt', 'lookZone', 'lookSite', 'overview', 'setState', 'setGhost', 'setPen', 'film']); const eye = () => (zones?.id ? zones : view);
 /** Une commande qui montre la ville y ramène d'abord le joueur. Une simple nouvelle, elle, ne l'arrache jamais à sa visite. */
 function cityFirst(v) { const own = {}; for (const k of HOMING) if (typeof v[k] === 'function') { const f = v[k].bind(v); own[k] = (...a) => { if (zones?.id && k !== 'setState' && telling) return undefined; if (zones?.id && !((k === 'setGhost' || k === 'setPen') && !a[0])) zones.close({ quick: true }); return f(...a); }; } return Object.assign(v, own); }
+/** Première centrale raccordée, puis trois, puis l'anneau : une fête à chaque palier, une seule fois, sans rien changer à la partie. */
+function feast(id) {
+  if (id !== 'fusion' || !prefs.scenes || !zones.scene?.party) return; const n = Gd.plantsOf(R).length; const k = Gd.isDone(R, 'n_anneau') ? 3 : n >= 3 ? 2 : n ? 1 : 0; if (k <= (ui.spots.feast || 0)) return; ui.spots.feast = k; keepZones(); zones.scene.party(); toast(t(`fu_fete${k}`), 'good'); play('done', 0.8);
+}
 function createZones() {
   return createPlaces({ gl: view.gl, host: $('stage'), state: () => R, low: () => prefs.quality === 'fluide' || view.quality.low, calm: () => prefs.calm, selected: () => ui.spot, tag: (s) => Lx.tagIcon(s), name: (s) => Lx.spotName(s),
     onTap(s) { if (!s) { if (ui.spot) { ui.spot = ''; drawPlace(); inset(); } return; } if (ui.panel && !wide()) closePanel(); pickSpot(s.id); }, onChange() { if (zones?.id && !zones.film) { if (!zones.busy && !ui.spots.seen.includes(zones.id)) { ui.spots.seen = [...ui.spots.seen, zones.id]; keepZones(); } drawPlace(); } },
