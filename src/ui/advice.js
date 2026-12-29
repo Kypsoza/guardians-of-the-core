@@ -16,7 +16,7 @@ const pace = (n) => `${num(Math.max(1, Math.round(n)))} ${t('permin')}`;
 
 /** Conseil écrit, à partir du remède calculé par le jeu. */
 export function hint(S, f) {
-  if (!f) return ''; if (f.text) return t(f.text); if (f.roads) return t('h_roads'); if (f.quarter || f.build === 'residence') return t('h_quarter');
+  if (!f) return ''; if (f.text) return t(f.text); if (f.roads) return t('h_roads'); if (f.site) return t('h_site'); if (f.quarter || f.build === 'residence') return t('h_quarter');
   if (f.build) { const s = shelf(f.build); const x = t(f.build); if (f.build !== 'parc' && S.buildings.some((b) => b.type === f.build)) return t('h_more', { x, p: t(s.product ? `r_${s.product}` : `cx_${s.cat}`) }); return s.product ? t('h_product', { x, p: t(`r_${s.product}`) }) : t('h_build', { x, p: t(`cx_${s.cat}`) }); }
   if (f.zone) return t('h_zone', { x: t(`z_${f.zone}`) }); if (f.idle) return t('h_idle', { x: t(S.buildings.find((b) => b.id === f.idle)?.type || 'x_open') });
   if (f.open === 'pays') return t('h_pays', { x: t(f.land) }); return t(`h_${f.open}`);
@@ -47,7 +47,7 @@ function whyJob(S, k) {
   const head = t('y_evolve', { b: low(`jobs_${k}`), x: list(LISTS[i]) }); if (!kindOpen(S, i + 1)) return `${head} ${t('y_nobody', { a: low(`jobs_${JOBS[i - 1]}`) })}`;
   const miss = new Set([...LISTS.slice(0, i).flat().filter((n) => S.sat[n] < NEEDS.ok), ...LISTS[i].filter((n) => !ready(S, n))]); return `${head} ${miss.size ? t('y_lacks', { x: list([...miss]) }) : ''}`.trim();
 }
-const WORDS = new Set(['route', 'commerce', 'sante', 'savoirs', 'eau', 'courant', 'dechets', 'entretien', 'air', 'solde', 'veille', 'stock', 'coffre', 'reacteur']);
+const WORDS = new Set(['route', 'commerce', 'sante', 'savoirs', 'eau', 'courant', 'dechets', 'entretien', 'air', 'solde', 'veille', 'stock', 'coffre', 'reacteur', 'chantier_route']);
 /** Ces travailleurs arrivent déjà : une maison se bâtit ou s'agrandit pour eux, le joueur n'a rien à faire. */
 function comes(S, k) { const i = JOBS.indexOf(k) + 1; if (S.tax.o >= TAX.stop || !kindOpen(S, i)) return false; const x = helpFor(S, i); return x.ok || justShort(S, x); }
 /** Tous les problèmes du moment, chacun avec son icône, son titre, sa cause et le remède gardé pour le conseil. */
@@ -70,7 +70,7 @@ export function signals(S) {
   for (const x of shortages(S)) if (!A.some((a) => a.id === x.res)) A.push({ id: x.id, icon: x.res, title: t('y_res', { x: low(`r_${x.res}`) }), why: `${t('y_wait', { x: t(x.type) })} ${whyRes(S, x.res)}`, fix: x.fix, at: x.at });
   return A.sort((a, b) => !!b.big - !!a.big);
 }
-const ICONS = { commerce: 'shop', solde: 'credits', veille: 'zzz', reacteur: 'atome', choix_centrale: 'courant' };
+const ICONS = { commerce: 'shop', solde: 'credits', veille: 'zzz', reacteur: 'atome', choix_centrale: 'courant', chantier_route: 'site' };
 const sick = (S) => { const m = E.airOf(S); return S.buildings.filter((b) => b.type === 'residence').sort((a, b) => E.airAt(m, b) - E.airAt(m, a))[0]?.id || 0; };
 /** Remède d'un besoin des habitants. */
 export function cure(S, n) { if (n === 'impots') return { text: 'h_impots' }; const a = alerts(S).find((x) => x.id === n); if (a) return a.fix; if (RES[n]) return bottleneck(S, n); const type = { sante: 'clinique', savoirs: 'ecole', commerce: 'marche' }[n] || SERVICES[n]?.maker; return type ? { build: type } : null; }

@@ -2,7 +2,7 @@
 // Pour ajouter une nouveauté : voir dev/CLAUDE.md, « Faire vivre l'aide à chaque version ».
 // Quatre choses restent séparées : la conversion de la partie (core/renew.js), son annonce, la lecture de l'explication, et le geste du joueur.
 
-export const RELEASES = ['0.9.1', '0.10.0', '0.10.1', '0.10.2', '0.10.3', '0.10.4', '0.10.5', '0.10.6'];
+export const RELEASES = ['0.9.1', '0.10.0', '0.10.1', '0.10.2', '0.10.3', '0.10.4', '0.10.5', '0.10.6', '0.11.0'];
 export const KINDS = ['ajout', 'regle', 'equilibre', 'deplace', 'renomme', 'retrait', 'remplace', 'corrige', 'migration'];
 /**
  * id : sujet stable · rev : change seulement si la règle expliquée change, l'entrée revient alors aux joueurs · kind : voir KINDS · go : ce qu'ouvre « Voir ».
@@ -24,6 +24,12 @@ export const NOVEL = [
   { id: 'fiches.temps', rev: 1, release: '0.10.3', kind: 'ajout', icon: 'horloge', go: ['res', 'repas'] },
   { id: 'fiches.etat', rev: 1, release: '0.10.3', kind: 'ajout', icon: 'usine', go: ['open', 'batiments'] },
   { id: 'journal.nouveautes', rev: 1, release: '0.10.4', kind: 'ajout', icon: 'journal', go: ['open', 'nouveautes'], page: 'nouveautes' },
+  { id: 'carte.region', rev: 1, release: '0.11.0', kind: 'migration', icon: 'map', go: ['regionlist', ''], topic: 'massifs', only: (S) => !!S.region && !S.region.fresh },
+  { id: 'carte.fer', rev: 1, release: '0.11.0', kind: 'ajout', icon: 'map', go: ['sets', 'partie'], topic: 'massifs', only: (S) => !S.region || !!S.region.fresh },
+  { id: 'mines.places', rev: 1, release: '0.11.0', kind: 'ajout', icon: 'pierre', go: ['tab', 'build'], topic: 'massifs' },
+  { id: 'chantier.libre', rev: 1, release: '0.11.0', kind: 'regle', icon: 'site', go: ['open', 'etape'], topic: 'placement' },
+  { id: 'jeu.annonce', rev: 1, release: '0.11.0', kind: 'ajout', icon: 'refresh', go: ['sets', 'reglages'] },
+  { id: 'fret.dernier', rev: 1, release: '0.11.0', kind: 'corrige', icon: 'convoi', go: ['open', 'fret'] },
   { id: 'scenes.attente', rev: 1, release: '0.10.5', kind: 'corrige', icon: 'eye' },
 ];
 export const copyOf = (n) => `nw_${n.id.replace('.', '_')}`;

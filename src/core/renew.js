@@ -3,6 +3,7 @@
 import { BUILDINGS, LANDS, PARTS, RES, RES_KEYS, zonePrice } from './data.js';
 import { GEN, baseOf } from './relief.js';
 import { keepFlat } from './world.js';
+import { settle } from './region.js';
 import { compute } from './economy.js';
 import { relink } from './commands.js';
 import { lockSite } from './site.js';
@@ -47,4 +48,4 @@ export function renew(S) {
   relink(S); S.flow = compute(S); return out;
 }
 /** À rappeler à chaque ouverture : le sol d'une ancienne ville dépend des zones qu'elle avait. */
-export const ground = (S) => { if (S.flat) keepFlat(S.seed, S.flat); };
+export const ground = (S) => { settle(S); if (S.flat) keepFlat(S.seed, S.flat); };

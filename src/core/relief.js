@@ -4,10 +4,16 @@ import { N, ZONE, OFF, HOME_ZONES, SITE_ROAD } from './data.js';
 import { mapOf } from './maps.js';
 
 export const GEN = 1e10;
-/** Façon de dessiner cette carte : 1 avant la 1.0, 2 avec relief. */
-export const genOf = (seed) => (seed >= GEN ? 2 : 1);
+/** Provence en fer à cheval : les nouvelles cartes de Provence, depuis la 0.11. */
+export const SHOE = 3 * GEN;
+/** Au-dessus de cette tranche, la région a été dessinée sur mesure pour une ville déjà bâtie : son sol est écrit dans la partie (core/region.js). */
+export const OWN = 2 ** 36;
+/** Façon de dessiner cette carte : 1 avant la 1.0, 2 avec relief, 3 en fer à cheval, 4 sur mesure. */
+export const genOf = (seed) => (seed >= OWN ? 4 : seed >= SHOE ? 3 : seed >= GEN ? 2 : 1);
+/** La graine d'avant la mise à jour de la région. Tout ce qui se tire au sort (noms, marché, météo) continue ainsi la même suite. */
+export const oldOf = (seed) => (seed || 0) % OWN;
 /** La même graine sans son numéro de générateur. */
-export const baseOf = (seed) => (seed || 0) % GEN;
+export const baseOf = (seed) => oldOf(seed) % GEN;
 const at = (c, r) => r * N + c; const within = (c, r) => c >= 0 && r >= 0 && c < N && r < N; const ACROSS = N / ZONE;
 const wave = (p, c, r) => (Math.sin(c * 0.31 + p) + Math.sin(r * 0.27 - p * 1.3) + Math.sin((c + r) * 0.19 + p * 0.7)) / 3;
 /** Paliers voulus selon la vocation : le minerai est en hauteur, les champs et la ville en bas. */

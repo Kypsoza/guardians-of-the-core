@@ -49,6 +49,8 @@ function townhall() {
 const fir = () => new Shape().cyl(0, 0, 0, 0.09, 0.07, 0.35, wood, 6).cyl(0, 0.25, 0, 0.62, 0.16, 0.75, 0x2c6650, 8).cyl(0, 0.75, 0, 0.5, 0.1, 0.7, 0x347358, 8).cyl(0, 1.2, 0, 0.36, 0, 0.75, 0x3f8263, 8).cyl(0, 1.66, 0, 0.15, 0, 0.32, 0xf4f8fa, 8);
 const cypress = () => new Shape().cyl(0, 0, 0, 0.07, 0.06, 0.25, wood, 6).cyl(0, 0.18, 0, 0.2, 0.3, 0.45, 0x2f6b3c, 8, false).cyl(0, 0.63, 0, 0.3, 0, 1.75, 0x37784a, 8);
 const plane = () => new Shape().cyl(0, 0, 0, 0.13, 0.09, 1.1, 0xb99b78, 7).ball(0, 1.6, 0, 0.72, 0x86b944, 0.52).ball(0.4, 1.4, 0.24, 0.46, 0x78ab3a, 0.36).ball(-0.36, 1.45, -0.22, 0.48, 0x92c553, 0.38);
+/** Pin parasol : un tronc nu et une ombrelle, sur les pentes des massifs. */
+const pine = () => new Shape().cyl(0, 0, 0, 0.12, 0.07, 1.25, 0x9c7656, 6).ball(0, 1.5, 0, 0.72, 0x5f8f4a, 0.3, 8).ball(0.36, 1.38, 0.2, 0.42, 0x537f42, 0.2, 7).ball(-0.34, 1.42, -0.16, 0.44, 0x6b9b53, 0.22, 7);
 const olive = () => new Shape().cyl(0, 0, 0, 0.09, 0.06, 0.55, 0x8d7355, 6).ball(0, 0.85, 0, 0.45, 0x8fa66a, 0.34, 8).ball(0.22, 0.72, 0.15, 0.28, 0x7e9759, 0.22, 7);
 function lavender() { const g = new Shape(); for (let i = 0; i < 4; i += 1) { g.box(0, 0, -0.62 + i * 0.41, 1.7, 0.13, 0.22, 0x6f9a55, 0.05); for (let k = 0; k < 6; k += 1) g.ball(-0.7 + k * 0.28, 0.2, -0.62 + i * 0.41, 0.15, k % 2 ? 0x9a78d6 : 0x8863c8, 0.13, 5); } return g; }
 function wheat() { const g = new Shape(); g.box(0, 0, 0, 1.9, 0.05, 3.3, 0xb98d4a); for (let i = 0; i < 7; i += 1) g.box(-0.78 + i * 0.26, 0.05, 0, 0.17, 0.3, 3.1, i % 2 ? 0xf1c545 : 0xe6b437, 0.05); return g; }
@@ -230,7 +232,7 @@ export const CUSTOM = {
   'p/cactus': () => new Shape().cyl(0, 0, 0, 0.16, 0.14, 1.25, 0x5b9a53, 8).box(0.28, 0.5, 0, 0.34, 0.14, 0.14, 0x5b9a53).box(0.4, 0.5, 0, 0.14, 0.45, 0.14, 0x68a95f).box(-0.26, 0.72, 0, 0.3, 0.13, 0.13, 0x5b9a53).box(-0.36, 0.72, 0, 0.13, 0.36, 0.13, 0x68a95f), 'p/cherry': () => new Shape().cyl(0, 0, 0, 0.11, 0.08, 0.9, 0x7a5442, 7).ball(0, 1.35, 0, 0.62, 0xf7a8c4, 0.46, 8).ball(0.36, 1.2, 0.2, 0.4, 0xfcc4d6, 0.32, 7).ball(-0.32, 1.22, -0.18, 0.42, 0xf28fb2, 0.32, 7),
   ...Object.fromEntries([1, 2, 3, 4].flatMap((k) => [[`p/flats${k}`, () => flats(k + 1)], [`p/condo${k}`, () => condo(k + 1)], [`p/tower${k}`, () => tower(1 + k * 2)], ...[0, 1, 2, 3].map((v) => [`p/house${v}_${k}`, () => house(v, k)])])),
    ...LEISURE, 'p/clinic': clinic, 'p/school': school, 'p/fibre': fibre, 'p/sand': () => pileShape(0xefd89a, 0xf6e6b8), 'p/belt': belt, 'p/clean': cleanroom, 'p/dome': bigDome,
-  ...Object.fromEntries(Object.keys(BUILDINGS).filter((k) => k.startsWith('u_')).map((k) => [`p/s_${k.slice(2)}`, () => sample(k.slice(2))])), 'p/hall': townhall, 'p/cypress': cypress, 'p/fir': fir, 'p/plane': plane, 'p/olive': olive,
+  ...Object.fromEntries(Object.keys(BUILDINGS).filter((k) => k.startsWith('u_')).map((k) => [`p/s_${k.slice(2)}`, () => sample(k.slice(2))])), 'p/hall': townhall, 'p/cypress': cypress, 'p/fir': fir, 'p/pine': pine, 'p/plane': plane, 'p/olive': olive,
   'p/lavender': lavender, 'p/wheat': wheat, 'p/silo': silo, 'p/barn': barn, 'p/kitchen': kitchen, 'p/pit': quarryPit, 'p/mine': mineShaft, 'p/headframe': headframe, 'p/lab': lab, 'p/depot': depot, 'p/pump': pump, 'p/solarrow': solarRow, 'p/person': () => person(0x2678dc), 'p/person2': () => person(0xe8823a), 'p/person3': () => person(0x4b9c8e), 'p/solar': solar,
 };
 

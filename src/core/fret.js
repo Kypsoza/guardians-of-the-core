@@ -98,11 +98,16 @@ function arrive(S, x, ev) {
     if (!S.flags.fret1) { S.flags.fret1 = 1; ev.push({ type: 'fret_premier', at: x.to }); } const back = l ? backLoad(S, l) : {}; const half = MODES[x.mode].every / 2; x.leg = 'retour'; x.goods = back; x.at = x.end; x.end += half; const r0 = Object.keys(back).find((r) => PARTS[r]); if (r0 && !S.flags.fret3) { S.flags.fret3 = 1; if ((S.site?.[r0] || 0) + (S.stock[r0] || 0) < 1) ev.push({ type: 'fret_retour', at: x.to, goods: { ...back } }); } return; }
   unload(S, x, x.from); S.manifests = S.manifests.filter((y) => y !== x);
 }
+/** Ce qui est à quai suffit-il à finir tout ce que ce pays doit encore fabriquer ? Ce dernier chargement part même s'il est minuscule, sinon ITER attendrait sa dernière pièce pour toujours. */
+function lastLoad(S, l) {
+  if (l.from !== HOME || l.goods || !onFret(S, l.to) || pactOn(S, l.to) || S.partners[l.to].after || sum(l.load) <= 1e-6) return false; const K = stockOf(S, l.to); const need = {}; for (const r of LANDS[l.to].lines) if (left(S, r) > EPS) for (const i in PARTS[r].in) plus(need, i, left(S, r) * per(r, i) * (1 - localOf(S, l.to, i)));
+  return Object.entries(need).every(([i, q]) => (K[i] || 0) + trips(S, l.id).reduce((n, x) => n + (x.leg === 'retour' ? 0 : x.goods[i] || 0), 0) + (l.load[i] || 0) >= q - 1e-6);
+}
 function depart(S, l, ev) {
   const m = MODES[l.mode]; const used = trips(S, l.id).length; const n = vehicles(S, l); const step = m.every / n; if (!l.on || modeState(S, l.mode, l.from, l.to) !== 'ok') { l.next = Math.max(l.next, S.time) + (l.on ? 30 : 0); if (!l.on) l.next = Infinity; return; }
   if (used >= n) { l.next = Math.min(...trips(S, l.id).map((x) => x.end)) + 1e-3; if (l.next <= S.time) l.next = S.time + 30; return; }
   if (l.from !== HOME) { const K = stockOf(S, l.from); const w = wanted(S, l); l.load = {}; for (const [r, q] of Object.entries(w)) { const x = Math.min(q, Math.max(0, (K[r] || 0) - (l.min?.[r] || 0))); if (x > EPS) { l.load[r] = x; K[r] -= x; } } }
-  const K = onFret(S, l.to) && l.from === HOME && !S.partners[l.to].after ? LANDS[l.to].lines.reduce((a, r) => { const q = stockOf(S, l.to)[r] || 0; return a + (left(S, r) > 1e-6 ? Math.floor(q + 1e-6) : q > 1e-6 ? 1 : 0); }, 0) : 0; /* plus rien à fabriquer : la dernière fraction de pièce rentre aussi, sinon l'étape resterait à 15,19 sur 16 */ if (sum(l.load) < 0.5 && !K) { if (sum(l.load) > 0 && l.from !== HOME) { const back = stockOf(S, l.from); for (const [r, q] of Object.entries(l.load)) back[r] = (back[r] || 0) + q; l.load = {}; } l.next += 30; return; }
+  const K = onFret(S, l.to) && l.from === HOME && !S.partners[l.to].after ? LANDS[l.to].lines.reduce((a, r) => { const q = stockOf(S, l.to)[r] || 0; return a + (left(S, r) > 1e-6 ? Math.floor(q + 1e-6) : q > 1e-6 ? 1 : 0); }, 0) : 0; /* plus rien à fabriquer : la dernière fraction de pièce rentre aussi, sinon l'étape resterait à 15,19 sur 16 */ if (sum(l.load) < 0.5 && !K && !lastLoad(S, l)) { if (sum(l.load) > 0 && l.from !== HOME) { const back = stockOf(S, l.from); for (const [r, q] of Object.entries(l.load)) back[r] = (back[r] || 0) + q; l.load = {}; } l.next += 30; return; }
   if (!S.flags.fret0) { S.flags.fret0 = 1; if (!S.flags.fret1 && l.from === HOME && sum(l.load) >= 0.5) ev.push({ type: 'fret_depart', at: l.to }); }
   S.fretSeq = (S.fretSeq || 0) + 1; S.manifests.push({ id: S.fretSeq, line: l.id, mode: l.mode, from: l.from, to: l.to, goods: l.load, leg: 'aller', at: l.next, end: l.next + m.every / 2 }); l.load = {}; l.next += step; l.runs = (l.runs || 0) + 1;
 }
