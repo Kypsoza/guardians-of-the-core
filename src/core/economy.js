@@ -413,7 +413,7 @@ function current(S, F, list, folk, load, staff, serv, pass, must, m, free) {
   // Une mine qui nourrit une centrale est servie avant tout le monde : sinon la panne s'entretient toute seule.
   const chain = feeding(Object.keys(fuels)); let first = 0; const feeds = new Set(users.filter((b) => Object.keys(def(b).out || {}).some((r) => chain.has(r)))); for (const b of feeds) first += useOf(S, b, 'courant') * load(b);
   for (const b of users) { if (feeds.has(b)) continue; const g = asks[groupOf(def(b))]; const u = useOf(S, b, 'courant'); g[0] += u * sure(b); g[1] += u * (load(b) - sure(b)); }
-  if (!S.land && S.prep == null && S.feedSite && S.stage >= 3 && stageOf(S) && Object.keys(stageOf(S).need).some((r) => stageLeft(S, r) > 0.01)) asks.chantier[0] = SITE_POWER * Math.min(S.stage, 12);
+  if (!S.land && S.prep == null && S.feedSite && !S.siteFar && S.stage >= 3 && stageOf(S) && Object.keys(stageOf(S).need).some((r) => stageLeft(S, r) > 0.01)) asks.chantier[0] = SITE_POWER * Math.min(S.stage, 12);
   const cap = d.base + sunny + plants.reduce((n, p) => n + p.q, 0); const rest = GROUPS.reduce((n, g) => n + asks[g][0] + asks[g][1], first); const giant = wantCharge(S, cap - rest); asks.chantier[1] += giant; // batteries géantes d'ITER
   const P = dispatch(S, { plants, asks, first, soft: extra.reduce((n, b) => n + useOf(S, b, 'courant') * load(b), 0), base: d.base + sunny, m, cells });
   if (giant > EPS) { P.giant = P.got.chantier[1]; P.short = Math.max(0, P.short - (giant - P.giant)); } P.fuel = {}; for (const [r, f] of Object.entries(fuels)) { const q = f.list.reduce((n, p) => n + p.u.q * (dry[r]?.v ?? 1) * (P.load.get(p.b.id) || 0), 0); if (q > EPS) P.fuel[r] = q; }
@@ -478,7 +478,7 @@ export function step(S, dt = 1, opts = {}) {
   const st = stageOf(S);
   if (S.land) nationTick(S, dt, ev, away);
   else if (st?.ch) { // projet : la condition doit être tenue pendant un certain temps ; diriger soi-même le pays va deux fois plus vite
-    if ((S.hold || 0) < st.hold) { S.flow = F; if (meets(S, st).every((c) => c.ok)) { const quick = st.ch === 'demontage' ? (robotsOn(S) ? ROBOTS.speed : 1) * pilotGain(S) * paceNow(S) : 1; S.hold = Math.min(st.hold, (S.hold || 0) + dt * quick * (placeOf(S, st) === S ? 1 : 2)); if (st.ch === 'demontage') wasteStep(S, st.id, dt * quick, (r) => capFor(S, r) - S.stock[r]); } }
+    if ((S.hold || 0) < st.hold && !(st.ch === 'demontage' && S.siteFar)) { S.flow = F; if (meets(S, st).every((c) => c.ok)) { const quick = st.ch === 'demontage' ? (robotsOn(S) ? ROBOTS.speed : 1) * pilotGain(S) * paceNow(S) : 1; S.hold = Math.min(st.hold, (S.hold || 0) + dt * quick * (placeOf(S, st) === S ? 1 : 2)); if (st.ch === 'demontage') wasteStep(S, st.id, dt * quick, (r) => capFor(S, r) - S.stock[r]); } }
     if (S.hold >= st.hold && Object.keys(st.need).every((r) => stageLeft(S, r) < 1e-6)) { S.done.push(st.id); S.project = null; S.site = {}; S.hold = 0; S.credits += st.credits; S.pr += st.pr; S.perk = perksOf(S); push(ev, 'projet', { id: st.id, credits: st.credits, pr: st.pr }); note(S, 'projet', st.id); }
   } else if (S.prep != null) {
     if (st && Object.keys(st.need).every((r) => stageLeft(S, r) < 1e-6)) { S.site = {}; S.paid = false; if (S.prep + 1 < PREP.length) S.prep += 1; else { delete S.prep; delete S.paid; } push(ev, 'travaux', { id: st.id }); }

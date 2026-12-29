@@ -22,11 +22,12 @@ export function depotMap(S, extra = null) {
 }
 /** Distance d'un bâtiment, ou null si aucun dépôt n'est accessible. */
 export function haulOf(S, b, map = depotMap(S)) { let best = null; for (const [c, r] of around(b.c, b.r, wideOf(b), tallOf(b))) { const v = map.get(key(c, r)); if (v != null && (best == null || v < best)) best = v; } return best; }
+/** `was.haul` : perte d'une mine avant que la région ne change. Son relais de route la garde à ce niveau, tant que le joueur ne la déplace pas. */
 export function settleHaul(S) {
   if (!haulOn(S)) { for (const b of S.buildings) if (b.haul) delete b.haul; return; } const l = S.buildings.filter(hauls); if (!l.length) return; const map = depotMap(S);
-  for (const b of l) { const v = b.far ? 0 : lossAt(haulOf(S, b, map)); if (v) b.haul = v; else delete b.haul; }
+  for (const b of l) { const v = b.far ? 0 : Math.min(lossAt(haulOf(S, b, map)), b.was?.haul ?? 1); if (v) b.haul = v; else delete b.haul; }
 }
 /** Diagnostic d'une ville : ateliers trop loin, perte moyenne, et ceux que rien ne dessert. */
-export function haulView(S, extra = null) { const map = depotMap(S, extra); const l = S.buildings.filter((b) => hauls(b) && !b.far).map((b) => { const d = haulOf(S, b, map); return { b, d, v: lossAt(d) }; }); const slow = l.filter((x) => x.v > 0).sort((a, z) => z.v - a.v); return { all: l.length, slow, none: l.filter((x) => x.d == null).length, mean: l.length ? l.reduce((n, x) => n + x.v, 0) / l.length : 0, map }; }
+export function haulView(S, extra = null) { const map = depotMap(S, extra); const l = S.buildings.filter((b) => hauls(b) && !b.far).map((b) => { const d = haulOf(S, b, map); return { b, d, v: Math.min(lossAt(d), b.was?.haul ?? 1) }; }); const slow = l.filter((x) => x.v > 0).sort((a, z) => z.v - a.v); return { all: l.length, slow, none: l.filter((x) => x.d == null).length, mean: l.length ? l.reduce((n, x) => n + x.v, 0) / l.length : 0, map }; }
 /** Ateliers qui gagneraient à cet entrepôt : [{ b, gain }]. */
-export function haulGain(S, extra) { const was = depotMap(S); const now = depotMap(S, extra); return S.buildings.filter((b) => hauls(b) && !b.far).map((b) => ({ b, gain: lossAt(haulOf(S, b, was)) - lossAt(haulOf(S, b, now)) })).filter((x) => x.gain > 0.0005).sort((a, z) => z.gain - a.gain); }
+export function haulGain(S, extra) { const was = depotMap(S); const now = depotMap(S, extra); return S.buildings.filter((b) => hauls(b) && !b.far).map((b) => ({ b, gain: Math.min(lossAt(haulOf(S, b, was)), b.was?.haul ?? 1) - Math.min(lossAt(haulOf(S, b, now)), b.was?.haul ?? 1) })).filter((x) => x.gain > 0.0005).sort((a, z) => z.gain - a.gain); }

@@ -9,9 +9,10 @@ import { COZY_KEYS, cozyParts } from './own3.js';
 import { CELL_MAX } from '../core/shots.js';
 import * as THREE from 'three';
 import { N, AIR, SITE as HOME_SITE, SITE_ROAD, FERTILE, BUILDINGS, STAGES, stageAt, PREP, OFF, ZONE, LANDS } from '../core/data.js';
-import { inSite, stripOf, siteOf, footprint, terrain, field, soilOf, key, inside, placeError, occupancy, around, roadError, railError, railKinds, mine, owns, zoneAt, zoneBox, zoneOpen, riverEdge, ZONES, wideOf, tallOf, areaOf, sideOf, network, PLOTS } from '../core/world.js';
+import { inSite, stripOf, siteOf, footprint, terrain, field, soilOf, key, inside, placeError, occupancy, around, roadError, railError, railKinds, mine, owns, zoneAt, zoneBox, zoneOpen, riverEdge, riverWide, ZONES, wideOf, tallOf, areaOf, sideOf, network, PLOTS } from '../core/world.js';
 import { access, cellsOf, lotKind, wantOf } from '../core/town.js';
 import { layerCells, trailCells } from '../core/layers.js';
+import { freeLodes, plusSpots, digger, townKey } from '../core/lodes.js';
 import { airOf, awaited } from '../core/economy.js';
 import { SEASONS, seasonOf } from '../core/chapters.js';
 import { Shape, unpack, lights } from './geo.js';
@@ -28,6 +29,8 @@ import { createUpgrades, homeUps, homeShape } from './upgrades.js';
 import { smokeKept } from '../core/marks.js';
 import { natPart } from '../core/nations.js';
 import { createRelief, STEP } from './relief.js';
+import { createMassif } from './massif.js';
+import { genOf } from '../core/relief.js';
 import { createFinish, finish, riverMat, shoreMap } from './finish.js';
 import { depotMap, lossAt, haulOn } from '../core/depots.js';
 import { treeState, living } from '../core/forest.js';
@@ -127,23 +130,28 @@ export function createScene(host, models, hooks = {}) {
   // --- Terrain ---------------------------------------------------------------------------------------
   const relief = createRelief(); const drape = (g) => relief.drape(g); const lift = (x, z) => relief.at(x, z); const liftOf = (b) => relief.level(b.c, b.r) * STEP;
   let S = null; let landMesh = null; const landGroup = new THREE.Group(); scene.add(landGroup);
-  const edgeOf = (r) => riverEdge(S.seed, r);
-  const kindAt = (c, r) => (inside(c, r) ? terrain(S.seed)[key(c, r)] : place0() === 'ile' ? 'eau' : c >= edgeOf(r) && c < edgeOf(r) + 5 ? 'eau' : 'herbe');
+  /** Une région en fer à cheval : ses massifs ont leur propre dessin, et la Durance coule derrière eux, à l'est. */
+  const shoe = () => !S.land && genOf(S.seed) >= 3; const massif = createMassif(noise); const GORGE = N + 5; const durance = (r) => GORGE + Math.round(Math.sin(r / 5) * 0.6);
+  const edgeOf = (r) => (shoe() ? durance(r) : riverEdge(S.seed, r)); /** L'eau hors de la carte : le fleuve, et la petite rivière qui sort par le sud. */
+  const outWet = (c, r) => { if (c >= durance(r) && c < durance(r) + 5) return true; if (r < N) return false; const e = riverEdge(S.seed, N - 1); return c >= e && c < e + riverWide(S.seed, N - 1); };
+  const kindAt = (c, r) => (inside(c, r) ? terrain(S.seed)[key(c, r)] : place0() === 'ile' ? 'eau' : shoe() ? (outWet(c, r) ? 'eau' : 'herbe') : c >= edgeOf(r) && c < edgeOf(r) + 5 ? 'eau' : 'herbe');
   const GRASS = { inde: 0xc9c25a, russie: 0xe3ecf2, coree: 0x9fce74, japon: 0xb4d780, usa: 0xe0b878, chine: 0xb9cd6b, allemagne: 0x93c65a, provence: 0xc0cb60, ile: 0xa4dc74, montagne: 0x86ba7c, desert: 0xe8c78a }; const WOOD = { russie: 0xb7cfc4, usa: 0xb9a562, montagne: 0x55896a, desert: 0xb7b46c }; // chaque pays a sa terre
   const TINT = { herbe: 0xa9d160, foret: 0x7db64c, eau: 0xe9dcbc, roc: 0x98a1ad }; // un gisement ne se voit qu'à son rocher, ou en plaçant un bâtiment qui en a besoin
   const tintOf = (k) => (k === 'herbe' && GRASS[place0()]) || (k === 'foret' && WOOD[place0()]) || TINT[k];
   /** Hauteur des sommets rocheux à chaque coin de case : plus on est loin du bord, plus c'est haut. */
   let peaks = null; let peakKey = -1;
   function peak(c, r) {
+    if (shoe()) return massif.peak(c, r);
     if ((place0() !== 'montagne' && !relief.on) || c < 1 || r < 1 || c >= N || r >= N) return 0;
     if (peakKey !== S.seed) { peakKey = S.seed; const t = terrain(S.seed); peaks = new Uint8Array((N + 1) * (N + 1)); const roc = (x, y) => x > 0 && y > 0 && x < N && y < N && t[key(x, y)] === 'roc' && t[key(x - 1, y)] === 'roc' && t[key(x, y - 1)] === 'roc' && t[key(x - 1, y - 1)] === 'roc'; for (let k = 1; k < 6; k += 1) for (let y = 1; y < N; y += 1) for (let x = 1; x < N; x += 1) if (k === 1 ? roc(x, y) : peaks[y * (N + 1) + x] === k - 1 && [[1, 0], [-1, 0], [0, 1], [0, -1]].every(([a, b]) => peaks[(y + b) * (N + 1) + x + a] >= k - 1)) peaks[y * (N + 1) + x] = k; }
     const k = peaks[r * (N + 1) + c]; return k ? k * (place0() === 'montagne' ? 2.5 : 1.75) + noise(c * 1.3, r * 1.3, S.seed) * 1.3 : 0;
   }
   const RISE = { ile: 0, desert: 0.55, montagne: 1.75 };
-  function hill(c, r) { const d = Math.max(-c, -r, r - N, c - N, 0); return d <= 0 ? peak(c, r) : (smooth(0, 9, d) * (1.5 + noise(c / 5, r / 5, S.seed) * 7.5) + noise(c / 2, r / 2, S.seed) * Math.min(0.5, d * 0.2)) * (RISE[place0()] ?? 1); }
+  function hill(c, r) { const d = Math.max(-c, -r, r - N, c - N, 0); if (shoe()) return (Number.isInteger(c) ? [[c, r], [c - 1, r], [c, r - 1], [c - 1, r - 1]].some(([x, y]) => massif.at(x, y)) : massif.at(Math.floor(c), Math.floor(r))) ? 0 : smooth(2, 12, d) * noise(c / 6, r / 6, S.seed) * 1.6; return d <= 0 ? peak(c, r) : (smooth(0, 9, d) * (1.5 + noise(c / 5, r / 5, S.seed) * 7.5) + noise(c / 2, r / 2, S.seed) * Math.min(0.5, d * 0.2)) * (RISE[place0()] ?? 1); }
   /** Limite du terrain constructible : muret de pierre sur la terre, bouées sur la Durance. Elle suit les zones achetées. */
   function limits() {
-    const g = new Shape(); const o = -HALF;
+    const g = new Shape(); if (shoe()) return g; // les montagnes bornent la région, pas un muret
+    const o = -HALF;
     for (let z = 0; z < ZONES; z += 1) {
       if (!owns(S, z)) continue; const [c0, r0] = zoneBox(z);
       for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
@@ -171,7 +179,7 @@ export function createScene(host, models, hooks = {}) {
   const coast = (c, r) => { for (let d = 1; d < 4; d += 1) for (let i = -d; i < d; i += 1) if ([[c + i, r - d], [c + i, r + d - 1], [c - d, r + i], [c + d - 1, r + i]].some(([x, y]) => kindAt(x, y) === 'eau')) return d; return 4; };
   function drawLand() {
     for (const o of [...landGroup.children]) { landGroup.remove(o); o.geometry.dispose(); } const sn = SEASON[seasonNow()]; leaf.color.setRGB(...sn.leaf); const hue = {}; const turf = new THREE.Color(sn.ground); for (const k of Object.keys(TINT)) { hue[k] = new THREE.Color(tintOf(k)); if (k === 'herbe' || k === 'foret') if (place0() !== 'desert') hue[k].lerp(turf, k !== 'foret' ? sn.k : sn.k * 0.7); }
-    const rocky = place0() === 'montagne'; water.scale.x = place0() === 'ile' ? 17 : 1; water.position.x = place0() === 'ile' ? 0 : wx(OFF + 24.5); const pad = 18; const a = -pad; const b = N + pad; const w = b - a + 1; const pos = []; const col = []; const idx = []; const cc = new THREE.Color(); const c2 = new THREE.Color();
+    const rocky = place0() === 'montagne'; const wide = place0() === 'ile' || shoe(); water.scale.x = wide ? 17 : 1; water.position.x = wide ? 0 : wx(OFF + 24.5); if (shoe()) massif.update(`${S.seed}`, terrain(S.seed), relief.level, (c, r) => kindAt(c, r) === 'eau'); const pad = 18; const a = -pad; const b = N + pad; const w = b - a + 1; const pos = []; const col = []; const idx = []; const cc = new THREE.Color(); const c2 = new THREE.Color();
     for (let r = a; r <= b; r += 1) for (let c = a; c <= b; c += 1) {
       const near = [[c, r], [c - 1, r], [c, r - 1], [c - 1, r - 1]].map(([x, y]) => kindAt(x, y)); const wet = near.filter((k) => k === 'eau').length; const jx = !inside(c, r) || wet ? hash(c, r, 3) * 0.7 - 0.35 : 0;
       const h = wet === 4 ? -1.5 : wet ? -0.12 : hill(c, r) + (relief.on ? (relief.level(c, r) + relief.level(c - 1, r) + relief.level(c, r - 1) + relief.level(c - 1, r - 1)) * STEP / 4 : 0); pos.push(wx(c) + jx * T * 0.5, h, wx(r) + jx * 0.6);
@@ -182,6 +190,7 @@ export function createScene(host, models, hooks = {}) {
     }
     for (let r = a; r < b; r += 1) for (let c = a; c < b; c += 1) {
       if (!vague() && c >= SITE.c && r >= SITE.r && c < SITE.c + SITE.size && r < SITE.r + SITE.size) continue;
+      if (shoe() && massif.at(c, r)) continue; // la roche a sa propre forme
       const i = (r - a) * w + (c - a); if (relief.mixed(c, r)) { // case au bord d'un palier : son propre sol, puis ses talus
         const n0 = pos.length / 3; [[0, 0], [1, 0], [0, 1], [1, 1]].forEach(([u, v]) => { const j = (i + u + v * w) * 3; pos.push(wx(c + u), relief.inCell(c, r, u, v) + peak(c + u, r + v), wx(r + v)); col.push(col[j], col[j + 1], col[j + 2]); }); idx.push(n0, n0 + 2, n0 + 1, n0 + 1, n0 + 2, n0 + 3);
         for (const [[p, q], dx, dy] of relief.banks(c, r)) (BANKS[place0()] || BANKS.base).forEach((hex, n, all) => { const m = pos.length / 3; const rim = !inside(c + dx, r + dy); const top = (e) => (rim ? Math.max(e[2], pos[((Math.round((e[1] + HALF) / T) - a) * w + Math.round((e[0] + HALF) / T) - a) * 3 + 1]) : e[2]); const low = (e, i) => top(e) + (e[3] - top(e)) * (i / all.length); // au bord de la carte, le talus rejoint le sol du dehors
@@ -189,7 +198,7 @@ export function createScene(host, models, hooks = {}) {
       if ((c + r) % 2) idx.push(i, i + w, i + 1, i + 1, i + w, i + w + 1); else idx.push(i, i + w, i + w + 1, i, i + w + 1, i + 1);
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
-    { const U = water.material.uniforms; U.shore.value = shoreMap(a, w, (c, r) => kindAt(c, r) === 'eau', U.shore.value); U.box.value.set(wx(a), wx(a), w * T, w * T); } landMesh = new THREE.Mesh(g, soil); landMesh.receiveShadow = true; landGroup.add(landMesh); const w2 = new THREE.Mesh(limits().geometry(), solid); w2.castShadow = true; w2.receiveShadow = true; landGroup.add(w2);
+    { const U = water.material.uniforms; U.shore.value = shoreMap(a, w, (c, r) => kindAt(c, r) === 'eau', U.shore.value); U.box.value.set(wx(a), wx(a), w * T, w * T); } landMesh = new THREE.Mesh(g, soil); landMesh.receiveShadow = true; landGroup.add(landMesh); if (shoe()) { const m = new THREE.Mesh(massif.build(seasonNow(), (c, r) => inside(c, r)).clone(), soil); m.receiveShadow = true; m.castShadow = true; landGroup.add(m); } const w2 = new THREE.Mesh(limits().geometry(), solid); w2.castShadow = true; w2.receiveShadow = true; landGroup.add(w2);
   }
   const water = new THREE.Mesh(new THREE.PlaneGeometry(24, 260).rotateX(-Math.PI / 2), riverMat(SKY)); water.position.set(wx(OFF + 24.5), -0.42, 0); scene.add(water);
 
@@ -231,6 +240,8 @@ export function createScene(host, models, hooks = {}) {
       if (dry) { if (k === 'foret') { put(h < 0.5 ? 'p/palm' : 'p/olive', c, r, { s: 0.9 + h * 0.5 }); if (h > 0.7) put('nat/Bush_1_A_Color1', c, r, { w: 0.6 }, 0.9); } else if (h < 0.045) put('p/cactus', c, r, { s: 0.8 + h * 6 }); else if (h < 0.07) put('p/palm', c, r, { s: 1.1 }); else if (h < 0.12) put('nat/Rock_1_A_Color1', c, r, { w: 0.6 }); } else if (k === 'foret') { if (alp && h > 0.2) put('p/fir', c, r, { s: 0.85 + h * 0.5 }); else put(`nat/Tree_${1 + Math.floor(h * 3.99)}_A_Color1`, c, r, { h: 1.7 + h * 0.9 }); if (h > 0.6) put('nat/Bush_1_A_Color1', c, r, { w: 0.6, y: 0 }, 0.9); } else { if (sun0 && k !== 'champ' && r % 2 && noise(c / 4.5, r / 4.5, S.seed + 3) > 0.7) { put('p/lavender', c, r, { s: 1, rot: 0 }, 0.02); continue; } if (h < 0.05) put(alp ? 'nat/Rock_1_J_Color1' : 'p/olive', c, r, alp ? { w: 0.9 } : { s: 1 }); else if (h < 0.09) put(TALL, c, r, { s: 0.85 }); else if (h < 0.115) put('p/plane', c, r, { s: 0.95 }); else if (h < 0.19) put('nat/Bush_3_A_Color1', c, r, { w: 0.5 }); else if (h < 0.215) put('nat/Rock_1_A_Color1', c, r, { w: 0.5 }); }
     }
     for (let r = -9; r < N + 9; r += 1) for (let c = -9; c < N + 9; c += 1) { if (inside(c, r) || kindAt(c, r) === 'eau' || kindAt(c - 1, r) === 'eau' || Math.abs(r - BRIDGE) < 2 || beyond(c, r)) continue; const h = hash(c, r, S.seed + 9); if (h > 0.16) continue; put(h < 0.08 ? TALL : h < 0.13 && !dry ? 'p/plane' : dry ? 'p/palm' : 'p/olive', c, r, { s: 0.9 + h * 2, y: hill(c + 0.5, r + 0.5) - 0.15 }); }
+    if (shoe()) for (let r = -9; r < N + 9; r += 1) for (let c = -9; c < N + 9; c += 1) { // garrigue, pins et blocs sur les pentes
+      if (!massif.at(c, r)) continue; const h = hash(c, r, S.seed + 31); if (h > 0.34) continue; const x = c + 0.25 + hash(c, r, 1) * 0.5; const z = r + 0.25 + hash(c, r, 2) * 0.5; const y = massif.top(x, z); if (y == null) continue; list.push([h < 0.1 ? 'nat/Bush_1_A_Color1' : h < 0.2 ? 'p/pine' : h < 0.24 ? 'p/cypress' : h < 0.29 ? 'nat/Bush_3_A_Color1' : 'nat/Rock_1_A_Color1', wx(x), wx(z), { rot: h * 40, y: y - 0.12, ...(h < 0.1 || h >= 0.24 ? { w: 0.6 + h * 1.6 } : { s: 0.75 + h }) }]); }
     findLodes(); for (const l of lodes) if (l.kind !== 'foret') list.push([`p/lode_${l.kind}`, l.x, l.z, { rot: 0.6, s: 1.45, y: lift(l.x, l.z) }]);
     entities.set('decor', { x: 0, z: 0, list, flat: true });
   }
@@ -395,9 +406,9 @@ export function createScene(host, models, hooks = {}) {
   /** La barge remonte la Durance, s'arrête sous le pont, et un camion emporte la pièce jusqu'au chantier. */
   function sail(dt, now, live) {
     const dock = wx(BRIDGE + 1) + 5.5; const end = HALF + 34; if (live && hooks.decor?.() !== false) {
-      if (!boat.dir) { boat.rest -= dt; if (boat.rest <= 0) { boat.dir = -1; boat.z = end; boat.load = cargo(); } } else if (boat.dir < 0) { const left = boat.z - dock; boat.z -= dt * Math.min(3.4, 0.35 + left * 0.45); if (left < 0.06) { boat.dir = 2; boat.rest = 3; } } else if (boat.dir === 2) { boat.rest -= dt; if (boat.rest <= 0) { if (boat.load && !S.land) { const p = path(key(riverEdge(S.seed, BRIDGE) - 1, BRIDGE), gate()); if (p) trips.push({ p, t: 0, m: 'car/truck-flat', v: 1.5, rot: null, cargo: `p/s_${boat.load}`, big: 1.35 }); boat.load = '-'; } boat.dir = 1; } } else { boat.z += dt * Math.min(3.4, 0.4 + (boat.z - dock) * 0.5); if (boat.z > end) { boat.dir = 0; boat.rest = 25 + Math.random() * 30; } }
+      if (!boat.dir) { boat.rest -= dt; if (boat.rest <= 0) { boat.dir = -1; boat.z = end; boat.load = cargo(); } } else if (boat.dir < 0) { const left = boat.z - dock; boat.z -= dt * Math.min(3.4, 0.35 + left * 0.45); if (left < 0.06) { boat.dir = 2; boat.rest = 3; } } else if (boat.dir === 2) { boat.rest -= dt; if (boat.rest <= 0) { if (boat.load && !S.land) { const p = path(key(Math.min(N, edgeOf(BRIDGE)) - 1, BRIDGE), gate()); if (p) trips.push({ p, t: 0, m: 'car/truck-flat', v: 1.5, rot: null, cargo: `p/s_${boat.load}`, big: 1.35 }); boat.load = '-'; } boat.dir = 1; } } else { boat.z += dt * Math.min(3.4, 0.4 + (boat.z - dock) * 0.5); if (boat.z > end) { boat.dir = 0; boat.rest = 25 + Math.random() * 30; } }
     }
-    if (!boat.dir) return; const x = wx(riverEdge(S.seed, Math.max(0, Math.min(N - 1, Math.floor((boat.z + HALF) / T)))) + 2.5); boat.x = boat.x == null ? x : boat.x + (x - boat.x) * Math.min(1, dt); const y = -0.62 + Math.sin(now * 0.0016) * 0.05; const rot = 0; putMover('p/barge', boat.x, y, boat.z, rot, 0.95, 2);
+    if (!boat.dir) return; const x = wx(edgeOf(Math.max(0, Math.min(N - 1, Math.floor((boat.z + HALF) / T)))) + 2.5); boat.x = boat.x == null ? x : boat.x + (x - boat.x) * Math.min(1, dt); const y = -0.62 + Math.sin(now * 0.0016) * 0.05; const rot = 0; putMover('p/barge', boat.x, y, boat.z, rot, 0.95, 2);
     if (boat.load !== '-') putMover(boat.load ? `p/s_${boat.load}` : 'p/crates', boat.x, y + 0.58, boat.z - 0.9, rot, boat.load ? 1.05 : 0.85, 4);
   }
   // Météo décorative : quelques particules autour du regard, jamais un effet sur le jeu.
@@ -514,7 +525,7 @@ export function createScene(host, models, hooks = {}) {
   function haulCells() { const d = depotMap(S, ghost.why ? null : { id: -1, type: ghost.type, c: ghost.c, r: ghost.r, w: ghost.w, h: ghost.h }); return S.roads.map((k) => { const v = d.has(k) ? lossAt(d.get(k)) : 0.1; return [k, v <= 0 ? 0x35c46a : v < 0.05 ? 0xffe14d : v < 0.1 ? 0xff9a2c : 0xe5372f]; }); }
   function drawTint() {
     const b = selected && S.buildings.find((x) => x.id === selected); const own = b && BUILDINGS[b.type].poll && layer !== 'air'; const list = ghost && BUILDINGS[ghost.type].store && haulOn(S) ? haulCells() : ghost || pen ? [] : own ? trailCells(S, b) : layer ? layerCells(S, layer) : []; const key2 = list.length ? `${layer}|${list.join('|')}` : ''; if (key2 === tintKey) return; tintKey = key2;
-    if (tintMesh) { scene.remove(tintMesh); tintMesh.geometry.dispose(); tintMesh = null; } if (!list.length) return; const s = new Shape(); const over = !own && ['air', 'maisons', 'routes'].includes(layer); // en ville dense, le sol disparaît sous les bâtiments
+    if (tintMesh) { scene.remove(tintMesh); tintMesh.geometry.dispose(); tintMesh = null; } if (!list.length) return; const s = new Shape(); const over = !own && ['air', 'maisons', 'routes', 'region'].includes(layer); // en ville dense, le sol disparaît sous les bâtiments
     for (const [k, hex] of list) { const x = wx(k % N) + 0.05; const z = wx(Math.floor(k / N)) + 0.05; const w = T - 0.1; s.quad([x, 0.145, z + w], [x + w, 0.145, z + w], [x + w, 0.145, z], [x, 0.145, z], hex); }
     tintMesh = new THREE.Mesh(drape(s.geometry()), over ? overMat : tintMat); tintMesh.renderOrder = over ? 5 : 0; scene.add(tintMesh);
   }
@@ -581,7 +592,7 @@ export function createScene(host, models, hooks = {}) {
         field(S.seed, kind).forEach((v, i) => { const c = i % N; const r = (i - c) / N; if (!v || !mine(S, c, r)) return; const x = (v - FERTILE.low) / (FERTILE.high - FERTILE.low); if (x < 0.5) q.lerpColors(from, mid, x * 2); else q.lerpColors(mid, to, x * 2 - 1); const cx = wx(c); const cz = wx(r); s.quad([cx + m, 0.13, cz + T - m], [cx + T - m, 0.13, cz + T - m], [cx + T - m, 0.13, cz + m], [cx + m, 0.13, cz + m], q.getHex()); });
         zoneMesh = new THREE.Mesh(drape(s.geometry()), airMat); scene.add(zoneMesh); }
     }
-    drawAir(g); drawTint(); sync(true); return ghost?.why ?? null;
+    findPlus(); drawAir(g); drawTint(); sync(true); return ghost?.why ?? null;
   }
   // --- Choix de l'emplacement d'ITER : le tokamak fini en transparence, sa surface et sa route d'accès ---------------
   const ghostMat = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.72 }); let siteGhost = null; let siteTile = null; let siting = null;
@@ -589,7 +600,7 @@ export function createScene(host, models, hooks = {}) {
     siting = o; if (siteTile) { scene.remove(siteTile); siteTile.geometry.dispose(); siteTile = null; } if (!o) { if (siteGhost) siteGhost.visible = false; return; }
     if (!siteGhost) { siteGhost = new THREE.Mesh(lights(siteShape(12, 0).geometry()), ghostMat); siteGhost.renderOrder = 4; scene.add(siteGhost); } const y = relief.level(Math.max(0, Math.min(N - 1, o.c + 2)), Math.max(0, Math.min(N - 1, o.r + 2))) * STEP; siteGhost.visible = true; siteGhost.position.set(wx(o.c + SITE.size / 2), y + 0.1, wx(o.r + SITE.size / 2));
     const s = new Shape(); const cell = (c, r, hex, m = 0.06) => { if (!inside(c, r)) return; const x = wx(c) + m; const z = wx(r) + m; const w = T - 2 * m; s.quad([x, 0.17, z + w], [x + w, 0.17, z + w], [x + w, 0.17, z], [x, 0.17, z], hex); }; for (const p of o.spots || []) for (let y = p.r; y <= p.r + SITE.size; y += 1) for (let x = p.c - 1; x <= p.c + SITE.size; x += 1) cell(x, y, 0x2f7dea, 0.3);
-    for (let y = o.r; y <= o.r + SITE.size; y += 1) for (let x = o.c - 1; x <= o.c + SITE.size; x += 1) cell(x, y, o.ok ? 0x35c46a : 0xe5372f); for (const [c, r] of o.path || []) cell(c, r, 0xffc93c, 0.45); siteTile = new THREE.Mesh(drape(s.geometry()), pickMat); siteTile.renderOrder = 3; scene.add(siteTile);
+    for (let y = o.r; y <= o.r + SITE.size; y += 1) for (let x = o.c - 1; x <= o.c + SITE.size; x += 1) cell(x, y, !o.ok ? 0xe5372f : o.linked ? 0x35c46a : 0xff9a2e); for (const [c, r] of o.path || []) cell(c, r, 0xffc93c, 0.45); siteTile = new THREE.Mesh(drape(s.geometry()), pickMat); siteTile.renderOrder = 3; scene.add(siteTile);
   }
   // --- Plans fantômes : dessinés en bleu transparent, sans jamais occuper le sol -------------------------------------
   const planMat = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.5, depthWrite: false, color: 0x9fd0ff }); const planGroup = new THREE.Group(); scene.add(planGroup); let planKey = ''; let planTile = null; const PLAN_HEX = { road: 0x57a8ff, lots: 0x7fe0c0, train: 0xb48be0, tram: 0x35b08d };
@@ -601,16 +612,20 @@ export function createScene(host, models, hooks = {}) {
     }
     planTile = new THREE.Mesh(drape(s.geometry()), tintMat); planTile.renderOrder = 3; scene.add(planTile);
   }
-  /** Un point par gisement : la case libre la plus proche de son milieu. Recalculé quand la carte ou la ville change. */
+  /** Un rocher et un nom par filon encore vierge. Recalculé quand la carte ou la ville change, jamais pendant un simple mouvement. */
   let lodes = []; let lodeKey = '';
-  function findLodes() {
-    const id = `${S.seed}|${S.zones.length}|${S.buildings.length}|${S.roads.length}|${S.land || ''}`; if (id === lodeKey) return; lodeKey = id; lodes = []; const t = terrain(S.seed); const occ = occupancy(S); const roads = new Set(S.roads); const seen = new Set();
-    for (let i = 0; i < t.length; i += 1) {
-      if (seen.has(i) || /herbe|eau|champ|roc/.test(t[i])) continue; const q = [i]; seen.add(i); const open = []; const near = (c, r) => mine(S, c, r) || zoneOpen(S, zoneAt(c, r));
-      for (let j = 0; j < q.length; j += 1) { const c = q[j] % N; const r = (q[j] - c) / N; if (near(c, r) && !occ.has(q[j]) && !roads.has(q[j])) open.push([c, r]); for (const [x, y] of [[c + 1, r], [c - 1, r], [c, r + 1], [c, r - 1]]) { const k = key(x, y); if (inside(x, y) && !seen.has(k) && t[k] === t[i]) { seen.add(k); q.push(k); } } }
-      if (open.length < 4) continue; const mc = open.reduce((n, [c]) => n + c, 0) / open.length; const mr = open.reduce((n, [, r]) => n + r, 0) / open.length; const [c, r] = open.sort((a, b) => (a[0] - mc) ** 2 + (a[1] - mr) ** 2 - (b[0] - mc) ** 2 - (b[1] - mr) ** 2)[0]; lodes.push({ kind: t[i], id: `g${key(c, r)}`, own: mine(S, c, r), x: wx(c) + T / 2, z: wx(r) + T / 2 });
-    }
+  function findLodes() { const id = `${townKey(S)}|${S.flags?.vide ? 1 : 0}`; if (id === lodeKey) return; lodeKey = id; lodes = freeLodes(S).map((l) => ({ ...l, id: `g${l.id}`, x: wx(l.c) + T / 2, z: wx(l.r) + T / 2 })); }
+  // Pendant la pose d'une mine : un « + » et sa parcelle sur chaque filon de sa matière qui a vraiment une place, la raison sur les autres.
+  let plus = []; let plusKey = ''; let plusMesh = null; const plusMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6, depthWrite: false });
+  function findPlus() {
+    const g = ghost && digger(ghost.type) ? ghost : null; const id = g ? [townKey(S), g.type, g.id || 0, g.size || 0, g.hand ? g.turn : ''].join('|') : ''; if (id === plusKey) return; plusKey = id; plus = g ? plusSpots(S, g.type, { id: g.id || 0, size: g.size || 0, turn: g.hand ? g.turn : null }) : [];
+    if (plusMesh) { scene.remove(plusMesh); plusMesh.geometry.dispose(); plusMesh = null; } if (!plus.length) return; const s = new Shape(); const e = 0.14;
+    for (const { spot } of plus) if (spot) { const [x0, z0, x1, z1] = [wx(spot.c) + 0.1, wx(spot.r) + 0.1, wx(spot.c + spot.w) - 0.1, wx(spot.r + spot.h) - 0.1]; for (const [a, b, c, d] of [[x0, z0, x1, z0 + e], [x0, z1 - e, x1, z1], [x0, z0, x0 + e, z1], [x1 - e, z0, x1, z1]]) s.quad([a, 0.17, d], [c, 0.17, d], [c, 0.17, b], [a, 0.17, b], 0xffffff); }
+    plusMesh = new THREE.Mesh(drape(s.geometry()), plusMat); plusMesh.renderOrder = 4; scene.add(plusMesh);
   }
+  const taken = (s) => ghost && ghost.c < s.c + s.w && s.c < ghost.c + ghost.w && ghost.r < s.r + s.h && s.r < ghost.r + ghost.h; const heartOf = ({ spot: s, c, r }) => (s ? [wx(s.c) + s.w, wx(s.r) + s.h] : [wx(c) + T / 2, wx(r) + T / 2]);
+  /** Le « + » sous le doigt, sur une surface d'au moins 44 pixels. */
+  function plusAt(px, py) { let best = null; let near = 26; for (const p of plus) { if (!p.spot || taken(p.spot)) continue; const [x, z] = heartOf(p); screen.set(x, 1.6 + lift(x, z), z).project(camera); const d = Math.hypot((screen.x * 0.5 + 0.5) * size.w - px, (0.5 - screen.y * 0.5) * size.h - 22 - py); if (d < near) { near = d; best = p; } } return best; }
   const pool = []; const tags = new Map();
   function tag(id, cls, html) { let t = tags.get(id); if (!t) { const el = document.createElement('div'); labels.appendChild(el); t = { el, cls: '', html: '' }; tags.set(id, t); } if (t.cls !== cls) { t.el.className = `tag ${cls}`; t.cls = cls; } if (t.html !== html) { t.el.innerHTML = html; t.html = html; } t.on = true; return t; }
   const screen = new THREE.Vector3();
@@ -622,6 +637,7 @@ export function createScene(host, models, hooks = {}) {
     if (!ghost && hooks.tagOf) for (const b of S.buildings) { const h = hooks.tagOf(b); if (h) { const [x, z] = center(b); const t = tag(b.id, h.cls, h.html); place(t.el, x, BUILDINGS[b.type].monument ? 5.2 : wideOf(b) > 2 ? 4.2 : wideOf(b) < 2 ? 2.1 : 2.9, z); } }
     const bx = (bounds[0] + bounds[2]) / 2; const bz = (bounds[1] + bounds[3]) / 2; if (!ghost && !lay && hooks.zoneTag) for (let z = 0; z < ZONES; z += 1) if (zoneOpen(S, z)) { const h = hooks.zoneTag(z); if (!h) break; const [c, r] = zoneBox(z); const t = tag(`z${z}`, h.cls, h.html); const k = 0.76; /* étiquette rapprochée de la ville, pour rester à l'écran */ place(t.el, bx + (wx(c + ZONE / 2) - bx) * k, 1, bz + (wx(r + ZONE / 2) - bz) * k); }
     if (!ghost && !lay && (!layer || layer === 'mines') && hooks.lodeTag) for (const l of lodes) { const h = hooks.lodeTag(l.kind, l.own); if (h) place(tag(l.id, h.cls, h.html).el, l.x, 2.9, l.z); }
+    if (hooks.plusTag) for (const p of plus) { if (p.spot && taken(p.spot)) continue; const h = hooks.plusTag(p, cam.d > 74); if (!h) continue; const [x, z] = heartOf(p); place(tag(`+${p.id}`, h.cls, h.html).el, x, 1.6, z); }
     const land = !siting && !S.land && hooks.iterTag?.(!!(ghost || lay)); if (land) place(tag('iter', land.cls, land.html).el, siteAt[0], ghost || lay ? 1.5 : 2.6, siteAt[1]);
     const wait = !ghost && !lay && hooks.lotTag?.(); if (wait) { const t = tag('lots', 'lots', wait.html); place(t.el, wx(wait.c) + T, 1.2, wx(wait.r) + T); }
     for (const [id, t] of tags) if (!t.on) { t.el.remove(); tags.delete(id); }
@@ -660,9 +676,9 @@ export function createScene(host, models, hooks = {}) {
     if (sig) for (const b of S.buildings) { const o = entities.get(b.id); if (!o) pop(b.id, 'new'); else if (o.look !== lookKey(b)) pop(b.id); }
     sig = s; for (const [id, e] of [...entities]) if (e.id && !S.buildings.some((b) => b.id === id)) entities.delete(id);
     for (const b of S.buildings) { const [x, z] = center(b); entities.set(b.id, { id: b.id, x, z, look: lookKey(b), off: entities.get(b.id)?.off, lift: liftOf(b), list: ghost?.id === b.id ? [] : full(b), scale: entities.get(b.id)?.scale }); }
-    drawDecor(); layout(); drawAccess(); drawLots(); drawTint(); drawPlans();
+    findPlus(); drawDecor(); layout(); drawAccess(); drawLots(); drawTint(); drawPlans();
   }
-  function setState(next) { S = next; setSite(null); planKey = ''; sig = ''; roadKey = ''; trackKey = ''; siteKey = ''; entities.clear(); trips.length = 0; people.length = 0; boat.dir = 0; boat.rest = 6; boat.x = null; farKey = '-'; ghost = null; pen = false; lay = false; tile.visible = false; selected = 0; roadSet = new Set(S.roads); landKey = ''; sync(true); sig ||= '-'; drawNo(); }
+  function setState(next) { S = next; lodeKey = ''; setSite(null); planKey = ''; sig = ''; roadKey = ''; trackKey = ''; siteKey = ''; entities.clear(); trips.length = 0; people.length = 0; boat.dir = 0; boat.rest = 6; boat.x = null; farKey = '-'; ghost = null; pen = false; lay = false; tile.visible = false; selected = 0; roadSet = new Set(S.roads); landKey = ''; sync(true); sig ||= '-'; drawNo(); }
 
   // --- Caméra -----------------------------------------------------------------------------------------
   const cam = { x: 0, z: 9, d: 50, yaw: Math.PI / 4, tx: 0, tz: 9, td: 50, tyaw: Math.PI / 4, vx: 0, vz: 0, ox: 0, oy: 0, tox: 0, toy: 0, tilt: 0 }; const size = { w: 1, h: 1 }; const LIM = { min: 20, max: 175 };
@@ -706,7 +722,7 @@ export function createScene(host, models, hooks = {}) {
     while (x !== c || y !== r) { if (Math.abs(c - x) >= Math.abs(r - y)) x += Math.sign(c - x); else y += Math.sign(r - y); cells.push([x, y]); }
     drag.stroke = [c, r]; if (cells.length) hooks.onRoad?.(cells, first);
   }
-  const up = (e) => { if (!drag.pts.delete(e.pointerId)) return; if (drag.pts.size) { const [p] = drag.pts.values(); drag.last = ground(p.x, p.y); return; } drag.on = false; if (performance.now() - drag.t > 90) { cam.vx = 0; cam.vz = 0; } const drew = drag.stroke; drag.stroke = null; if (pen && !drag.multi) { if (drag.moved < 8 && e.type === 'pointerup') hooks.onRoad?.([cellAt(e.clientX, e.clientY, 0)], true, true); else if (drew) hooks.onRoad?.([], false, true); return; } if (drag.moved < 8 && !drag.multi && e.type === 'pointerup') { cam.vx = 0; cam.vz = 0; if (siting) { const [c, r] = cellAt(e.clientX, e.clientY, 0); hooks.onSite?.(c - 3, r - 3); } else if (ghost) { const [c, r] = cellAt(e.clientX, e.clientY, 0); aside(c, r); } else hooks.onTap?.(pick(e.clientX, e.clientY)); } };
+  const up = (e) => { if (!drag.pts.delete(e.pointerId)) return; if (drag.pts.size) { const [p] = drag.pts.values(); drag.last = ground(p.x, p.y); return; } drag.on = false; if (performance.now() - drag.t > 90) { cam.vx = 0; cam.vz = 0; } const drew = drag.stroke; drag.stroke = null; if (pen && !drag.multi) { if (drag.moved < 8 && e.type === 'pointerup') hooks.onRoad?.([cellAt(e.clientX, e.clientY, 0)], true, true); else if (drew) hooks.onRoad?.([], false, true); return; } if (drag.moved < 8 && !drag.multi && e.type === 'pointerup') { cam.vx = 0; cam.vz = 0; if (siting) { const [c, r] = cellAt(e.clientX, e.clientY, 0); hooks.onSite?.(c - 3, r - 3); } else if (ghost) { const p = plusAt(e.clientX, e.clientY); if (p) { hooks.onPlus?.(p.spot); return; } const [c, r] = cellAt(e.clientX, e.clientY, 0); aside(c, r); } else hooks.onTap?.(pick(e.clientX, e.clientY)); } };
   el.addEventListener('pointerup', up); el.addEventListener('touchend', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false }); /* sinon le téléphone rejoue un clic sur le bouton arrivé sous le doigt */ el.addEventListener('pointercancel', up);
   el.addEventListener('wheel', (e) => { e.preventDefault(); cam.td = Math.max(LIM.min, Math.min(LIM.max, cam.td * Math.exp(e.deltaY * 0.0011))); }, { passive: false });
   let lost = false; el.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; }); el.addEventListener('webglcontextrestored', () => { lost = false; gl.shadowMap.needsUpdate = true; });
@@ -735,7 +751,7 @@ export function createScene(host, models, hooks = {}) {
   return { gl, trips: () => trips,
     /** auto : s'adapte à la vitesse mesurée ; belle : netteté maximale ; fluide : plus légère, sans fumée. */
     setQuality(mode) { quality.auto = mode === 'auto'; quality.i = mode === 'fluide' ? quality.steps.length - 1 : 0; quality.low = mode === 'fluide'; quality.bad = quality.good = quality.ups = 0; resize(); }, measure,
-    setState, setSite, drawPlans, stray, sync, frame, setGhost, setPen, setRoadPick, drawLots, float, pop, quality, resize, cam, ground,
+    get plus() { return plus; }, setState, setSite, drawPlans, stray, sync, frame, setGhost, setPen, setRoadPick, drawLots, float, pop, quality, resize, cam, ground,
     get ghost() { return ghost; },
     select(id) { selected = id || 0; if (id) pop(id); drawTint(); },
     /** Calque affiché ('' : aucun). À rappeler quand la ville change : rien n'est refait si rien n'a bougé. */
@@ -745,6 +761,7 @@ export function createScene(host, models, hooks = {}) {
     shows(why) { upgrades.update(S); const l = upgrades.holders(S, why); if (!l.length) return null; return l.map((b) => { const [x, z] = center(b); return [Math.hypot(x - cam.tx, z - cam.tz), b]; }).sort((a, b) => a[0] - b[0])[0][1]; }, upgrades,
     lookAt(b, d) { const [x, z] = center(b); this.look(x, z, d ?? Math.min(cam.td, 40)); },
     lookZone(z, d = 60) { const [c, r] = zoneBox(z); this.look(wx(c + ZONE / 2), wx(r + ZONE / 2), d); }, overview() { this.look((bounds[0] + bounds[2]) / 2, (bounds[1] + bounds[3]) / 2, size.w < size.h ? 168 : 112); },
+    lookCell(c, r, d) { this.look(wx(c), wx(r), d); },
     lookSite(d = 40) { this.look(siteAt[0], siteAt[1], d); },
     /** Glisse d'un pas à l'écran : `dx` vers la droite, `dy` vers le bas. */
     slide(dx, dy) { const b = el.getBoundingClientRect(); const x = b.left + b.width / 2; const y = b.top + b.height / 2; const p = ground(x, y); const q = ground(x + dx * 90, y + dy * 90); cam.tx += q[0] - p[0]; cam.tz += q[1] - p[1]; cam.vx = 0; cam.vz = 0; },

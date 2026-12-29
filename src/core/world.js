@@ -2,7 +2,8 @@
 import { N, SITE, SIZE, BUILDINGS, ZONE, OFF, RING, HOME_ZONES, FERTILE } from './data.js';
 import { mapOf } from './maps.js';
 import { openMap } from './ten.js';
-import { genOf, baseOf, sculpt } from './relief.js';
+import { genOf, baseOf, oldOf, sculpt } from './relief.js';
+import { draw } from './shoe.js';
 
 export function rng(seed) { let s = (seed >>> 0) || 1; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 export const key = (c, r) => r * N + c;
@@ -23,7 +24,10 @@ export const siteOf = (S) => { const p = !S.land && S.sitePlacement; return p ? 
 export const zoneOpen = (S, z) => { if (z < 0 || z >= ZONES || owns(S, z) || deepSea(S.seed, z)) return false; const x = z % ACROSS; const y = (z - x) / ACROSS; return [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => x + a >= 0 && y + b >= 0 && x + a < ACROSS && y + b < ACROSS && owns(S, (y + b) * ACROSS + x + a)); };
 /** Cases de chaque gisement d'une zone. */
 export function zoneContent(seed, z) { const t = terrain(seed); const [c0, r0] = zoneBox(z); const n = {}; for (let r = r0; r < r0 + ZONE; r += 1) for (let c = c0; c < c0 + ZONE; c += 1) { const k = t[key(c, r)]; if (k !== 'herbe') n[k] = (n[k] || 0) + 1; } return n; }
-export const riverEdge = (seed, r) => OFF + 21 + Math.round(Math.sin((r - OFF) / 4 + (baseOf(seed) % 7)) * 0.6);
+/** Bord ouest de la rivière sur cette rangée. Loin de toute carte (999) là où elle ne coule pas. */
+export const riverEdge = (seed, r) => { const g = genOf(seed); if (g < 3) return oldEdge(seed, r); terrain(seed); const e = rivers.get(seed); return e ? e[r]?.[0] ?? 999 : oldEdge(seed, r); };
+export const riverWide = (seed, r) => { if (genOf(seed) < 3) return RIVER; terrain(seed); const e = rivers.get(seed); return e ? e[r]?.[1] || 0 : RIVER; };
+const rivers = new Map(); const oldEdge = (seed, r) => OFF + 21 + Math.round(Math.sin((r - OFF) / 4 + (baseOf(seed) % 7)) * 0.6);
 const RIVER = 5; // largeur de la Durance
 /** Une zone presque toute en mer ne s'achète pas : il n'y a rien à y bâtir. */
 const deepSea = (seed, z) => mapOf(seed) === 'ile' && (zoneContent(seed, z).eau || 0) > ZONE * ZONE * 0.8;
@@ -47,17 +51,25 @@ function planOf(seed) {
   plans.set(seed, plan); return plan;
 }
 /** Ce qu'une zone apporte à la ville, connu avant de l'acheter. */
-export const roleOf = (seed, z) => planOf(baseOf(seed))[z].role;
+export const roleOf = (seed, z) => { if (genOf(seed) < 3) return planOf(baseOf(seed))[z].role; let p = plans.get(seed); if (!p) plans.set(seed, p = Array.from({ length: ZONES }, (_, i) => { if (HOME_ZONES.includes(i)) return 'depart'; const n = zoneContent(seed, i); const crop = (n.champ || 0) + (n.foret || 0); const ore = Object.entries(n).reduce((a, [k, q]) => a + (/champ|foret|eau|roc/.test(k) ? 0 : q), 0); return ore > 24 ? 'mines' : crop > 34 ? 'champs' : 'plaine'; })); return p[z]; };
 const cache = new Map(); const heights = new Map(); const FLAT = new Uint8Array(N * N); const flats = new Map();
 /** Zones d'une partie d'avant la 0.9, dont le sol ne bouge pas quand la région s'ouvre. À appeler avant de lire son terrain. */
 export function keepFlat(seed, zones) { const was = flats.get(seed); if (was && was.join() === zones.join()) return; flats.set(seed, [...zones]); cache.delete(seed); heights.delete(seed); }
 /** Palier de chaque case, 0 au bord de l'eau. Une carte d'avant la 1.0 est plate. */
-export const levels = (seed) => { if (genOf(seed) === 1) return FLAT; terrain(seed); return heights.get(seed); };
+export const levels = (seed) => { if (genOf(seed) === 1) return FLAT; terrain(seed); return heights.get(seed) || FLAT; };
+/** Région sur mesure : son sol vient de la partie, jamais de la graine. À appeler avant de lire son terrain. */
+export function plant(seed, t, l, edges, soil = null) { if (cache.get(seed) === t) return; soils.set(seed, soil); cache.set(seed, t); heights.set(seed, l); rivers.set(seed, edges); plans.delete(seed); for (const id of [...fields.keys()]) if (id.startsWith(`${seed}|`)) fields.delete(id); }
+const soils = new Map(); // richesse gardée au point près là où une ville exploitait déjà la terre
+export const planted = (seed) => cache.has(seed);
+/** Une carte en fer à cheval : { t, l, edges, D (son plan : gisements, massifs, rivière), tries }. Sert au décor et aux emplacements conseillés. */
+export const shoeOf = (seed) => { const id = baseOf(seed); if (!shoes.has(id)) { if (shoes.size > 12) shoes.clear(); shoes.set(id, draw(id, rng)); } return shoes.get(id); }; const shoes = new Map();
 /** Ce rectangle tient-il sur un seul palier ? */
 export function flatAt(seed, c, r, w = SIZE, h = w) { const l = levels(seed); if (l === FLAT) return true; const v = l[key(c, r)]; for (let y = r; y < r + h; y += 1) for (let x = c; x < c + w; x += 1) if (l[key(x, y)] !== v) return false; return true; }
 /** Terrain calculé depuis la graine (jamais sauvegardé) : eau, roc, forêt, champ, un gisement ou de l'herbe. */
 export function terrain(seed) {
-  if (cache.has(seed)) return cache.get(seed); if (genOf(seed) === 2) { const t = [...terrain(baseOf(seed))]; heights.set(seed, sculpt(seed, t, (z) => roleOf(seed, z), rng, flats.get(seed))); cache.set(seed, t); return t; }
+  if (cache.has(seed)) return cache.get(seed); if (genOf(seed) === 4) return terrain(oldOf(seed)); // région sur mesure pas encore lue dans sa partie
+  if (genOf(seed) === 3) { const x = shoeOf(seed); heights.set(seed, x.l); rivers.set(seed, x.edges); cache.set(seed, x.t); return x.t; }
+  if (genOf(seed) === 2) { const t = [...terrain(baseOf(seed))]; heights.set(seed, sculpt(seed, t, (z) => roleOf(seed, z), rng, flats.get(seed))); cache.set(seed, t); return t; }
   const R = rng(seed); const t = new Array(N * N).fill('herbe');
   for (let r = 0; r < N; r += 1) { // la Durance ondule sur le bord est
     const edge = riverEdge(seed, r); for (let c = edge; c < edge + RIVER; c += 1) t[key(c, r)] = 'eau';
@@ -116,7 +128,7 @@ const fields = new Map();
 export function field(seed, kind) {
   const id = `${seed}|${kind}`; if (fields.has(id)) return fields.get(id); const t = terrain(seed); const out = new Float32Array(N * N); const span = FERTILE.high - FERTILE.low; const far = (from) => { // distance de chaque case à celles de départ
     const d = new Float32Array(N * N).fill(99); let edge = []; t.forEach((k, i) => { if (from(k)) { d[i] = 0; edge.push(i); } }); while (edge.length) { const next = []; for (const i of edge) { const c = i % N; const r = (i - c) / N; for (const [x, y] of [[c + 1, r], [c - 1, r], [c, r + 1], [c, r - 1]]) if (inside(x, y) && d[key(x, y)] > d[i] + 1) { d[key(x, y)] = d[i] + 1; next.push(key(x, y)); } } edge = next; } return d; };
-  const p = (seed % 97) * 0.7 + (kind === 'nappe' ? 2.1 : 0); const wave = (x, y) => { const c = x - RING; const r = y - RING; return (Math.sin(c * 0.55 + p) + Math.cos(r * 0.48 - p) + Math.sin((c + r) * 0.31 + p * 2)) / 3; }; // -1 à 1, compté depuis l'ancienne carte
+  const p = (oldOf(seed) % 97) * 0.7 + (kind === 'nappe' ? 2.1 : 0); const wave = (x, y) => { const c = x - RING; const r = y - RING; return (Math.sin(c * 0.55 + p) + Math.cos(r * 0.48 - p) + Math.sin((c + r) * 0.31 + p * 2)) / 3; }; // -1 à 1, compté depuis l'ancienne carte
   const dry = mapOf(seed) === 'desert'; const d = kind === 'champ' ? far((k) => k === 'champ') : kind === 'nappe' ? far((k) => k === 'eau') : far((k) => k !== kind);
   t.forEach((k, i) => {
     const c = i % N; const r = (i - c) / N; const w = wave(c, r); let v = 0; if (wild(k)) return;
@@ -125,6 +137,7 @@ export function field(seed, kind) {
     else { if (k !== kind) return; v = 0.45 + Math.min(3, d[i]) * 0.17 + w * 0.12; }
     const x = (Math.min(1, v) - FERTILE.min) / (1 - FERTILE.min); if (x > 0) out[i] = FERTILE.low + span * x;
   });
+  const own = soils.get(seed)?.[kind]; if (own) for (const k in own) out[k] = own[k];
   fields.set(id, out); return out;
 }
 /** Sol dont dépend un bâtiment, ou '' s'il se pose partout de la même façon. */
@@ -234,7 +247,7 @@ export function plotError(S, b, c, r, occ = occupancy(S), set = new Set(b.plots 
   if (!field(S.seed, 'champ')[k]) return 'sol:champ'; if (gapOf(b, c, r, 1, 1) >= PLOTS.reach) return 'champ_loin'; if (gapOf(b, c, r, 1, 1) > 0 && !beside(k).some((n) => set.has(n))) return 'champ_seul'; if (gapOf(b, c, r, 1, 1) === 0 && !around(b.c, b.r, wideOf(b), tallOf(b)).some(([x, y]) => x === c && y === r) && !beside(k).some((n) => set.has(n))) return 'champ_seul'; return null;
 }
 /** La parcelle est-elle libre et sur le bon terrain ? Ne vérifie pas l'accès. */
-function groundError(S, type, c, r, occ, [w, h] = areaOf(S, type), ignoreId = 0) {
+export function landError(S, type, c, r, occ, [w, h] = areaOf(S, type), ignoreId = 0) {
   const d = BUILDINGS[type]; const t = terrain(S.seed); const roads = roadCells(S.roads); const wet = d.wet && w === d.size && h !== w; const kind = d.terrain; const full = w === sizeOf(type) || h === sizeOf(type); const hut = type === 'scierie' && full; let good = 0; let dry = 0;
   const soil = d.field ? field(S.seed, d.field) : null; const spare = w * h > 4 ? Math.floor(w * h * 0.6) : 0; // la maison et la cour d'une grande ferme se passent de bonne terre
   for (let y = r; y < r + h; y += 1) for (let x = c; x < c + w; x += 1) {
@@ -247,14 +260,14 @@ function groundError(S, type, c, r, occ, [w, h] = areaOf(S, type), ignoreId = 0)
   }
   if (!flatAt(S.seed, c, r, w, h)) return 'pente';
   if (hut) { if (treesAt(S, c, r, ignoreId, occ, roads) < WOOD.min) return 'sol:foret'; } else if (kind && good < (w === 1 ? 1 : 2)) return `terrain:${kind}`;
-  if (wet) { if (!soaked(t, c, r, w, h, d.wet)) return 'moitie'; } else if (d.shore && !shoreOf(S.seed, c, r, w, h)) return 'rive'; if (d.source === 'riviere' && Math.min(Math.abs(c + w - riverEdge(S.seed, r)), Math.abs(c - riverEdge(S.seed, r) - RIVER)) > (wet ? 4 : 2)) return 'fleuve'; if (d.sea && mapOf(S.seed) !== 'ile') return 'mer';
+  if (wet) { if (!soaked(t, c, r, w, h, d.wet)) return 'moitie'; } else if (d.shore && !shoreOf(S.seed, c, r, w, h)) return 'rive'; if (d.source === 'riviere' && Math.min(Math.abs(c + w - riverEdge(S.seed, r)), Math.abs(c - riverEdge(S.seed, r) - riverWide(S.seed, r))) > (wet ? 4 : 2)) return 'fleuve'; if (d.sea && mapOf(S.seed) !== 'ile') return 'mer';
   if (d.gap && S.buildings.some((b) => b.type === type && b.id !== ignoreId && Math.max(Math.abs(b.c - c), Math.abs(b.r - r)) < Math.max(w, wideOf(b)) + d.gap)) return `espace:${type}`;
   if (d.beside && !S.buildings.some((b) => d.beside.includes(b.type) && b.id !== ignoreId && gapOf(b, c, r, w, h) <= 2)) return `contre:${d.beside[0]}`;
   for (const b of S.buildings) if (b.id !== ignoreId && (d.clear && w === 1 && b.type !== type ? gapOf(b, c, r, w, h) < 1 : BUILDINGS[b.type].clear && b.w === 1 && gapOf(b, c, r, w, h) < 1)) return 'cercle'; // les pales ont besoin d'un cercle libre
   return null;
 }
 /** Renvoie null si l'emplacement convient, sinon la raison ('hors', 'eau', 'route', 'occupe', 'chantier', ou 'terrain:xxx'). */
-export const placeError = (S, type, c, r, ignoreId = 0, occ = occupancy(S, ignoreId), box = areaOf(S, type, ignoreId)) => groundError(S, type, c, r, occ, box, ignoreId) || (connection(S, c, r, occ, ...box) ? null : 'acces');
+export const placeError = (S, type, c, r, ignoreId = 0, occ = occupancy(S, ignoreId), box = areaOf(S, type, ignoreId)) => landError(S, type, c, r, occ, box, ignoreId) || (connection(S, c, r, occ, ...box) ? null : 'acces');
 /** Côté de la parcelle à poser : celui du bâtiment déplacé, sinon celui du modèle. */
 export const spanOf = (S, type, id = 0) => areaOf(S, type, id)[0];
 /** Sens dans lequel le modèle tient à cet endroit : celui demandé, sinon le premier qui convient. */
@@ -284,7 +297,7 @@ export function connection(S, c, r, occ = occupancy(S), w = SIZE, h = w) {
 }
 
 /** Distance de chaque case libre à la route la plus proche, calculée d'un seul coup pour toute la carte. */
-function reach(S, occ) {
+export function reach(S, occ) {
   const d = new Int16Array(N * N).fill(-1); const t = terrain(S.seed); let edge = [...network(S.roads)]; for (const k of edge) d[k] = 0;
   while (edge.length) { const next = []; for (const k of edge) { const x = k % N; const y = (k - x) / N; for (const [dx, dy] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) { const nx = x + dx; const ny = y + dy; const nk = key(nx, ny); if (!inside(nx, ny) || d[nk] >= 0 || occ.has(nk) || wild(t[nk]) || inSite(S, nx, ny) || !mine(S, nx, ny)) continue; d[nk] = d[k] + 1; next.push(nk); } } edge = next; }
   return d;
@@ -294,7 +307,7 @@ export function suggest(S, type, c0 = OFF + 11, r0 = OFF + 17, ignoreId = 0, siz
   const occ = occupancy(S, ignoreId); const far = reach(S, occ); const list = []; const t = terrain(S.seed); const d = BUILDINGS[type]; const kind = d.terrain; const rich = soilOf(type); const old = ignoreId && S.buildings.find((x) => x.id === ignoreId); const hut = type === 'scierie' && areaOf(S, type, ignoreId)[0] === d.size; const roads = roadCells(S.roads);
   for (const turn of old && wideOf(old) === tallOf(old) ? [0] : turnsOf(type)) { const box = areaOf(S, type, ignoreId, turn, size); const [w, h] = box;
     for (let r = 0; r < N; r += 1) for (let c = 0; c < N; c += 1) {
-      if (groundError(S, type, c, r, occ, box, ignoreId)) continue; let way = Infinity; for (const [x, y] of around(c, r, w, h)) { const q = far[key(x, y)]; if (q >= 0 && q < way) way = q; } if (way === Infinity) continue;
+      if (landError(S, type, c, r, occ, box, ignoreId)) continue; let way = Infinity; for (const [x, y] of around(c, r, w, h)) { const q = far[key(x, y)]; if (q >= 0 && q < way) way = q; } if (way === Infinity) continue;
       let waste = 0; for (const [x, y] of footprint(c, r, w, h)) { const k = t[key(x, y)]; if (k !== 'herbe' && k !== 'eau' && k !== kind && d.field !== 'champ') waste += 1; } // ne recouvre pas un gisement utile sans raison
       if (hut) waste += (FERTILE.high - woodRich(treesAt(S, c, r, ignoreId, occ, roads))) * 8; else if (d.plots && !old) waste += roomy(S, c, r, w, h, occ, roads); else if (rich) waste += (FERTILE.high - richAt(S.seed, type, c, r, w, h)) * 4;
       list.push([(c - c0) ** 2 + (r - r0) ** 2 + way * 6 + waste * 60 + turn, c, r, turn, box]);
@@ -319,7 +332,7 @@ export function bestPlots(S, b) {
 /** La place existe, mais des bâtiments ferment le passage. Renvoie ceux qu'il faut bouger pour poser ce modèle, ou null si aucune place n'existe. */
 export function walled(S, type) {
   const occ = occupancy(S); const t = terrain(S.seed); const box = areaOf(S, type); const spots = new Map(); const kept = new Set(S.buildings.filter((b) => BUILDINGS[b.type].fixed || BUILDINGS[b.type].monument).map((b) => b.id)); kept.add(RAIL);
-  for (let r = 0; r < N; r += 1) for (let c = 0; c < N; c += 1) if (!groundError(S, type, c, r, occ, box)) for (const [x, y] of around(c, r, ...box)) if (inside(x, y)) spots.set(key(x, y), [c, r]);
+  for (let r = 0; r < N; r += 1) for (let c = 0; c < N; c += 1) if (!landError(S, type, c, r, occ, box)) for (const [x, y] of around(c, r, ...box)) if (inside(x, y)) spots.set(key(x, y), [c, r]);
   if (!spots.size) return null; const roads = network(S.roads); const best = new Map([...roads].map((k) => [k, 0])); const from = new Map(); const queue = [[...roads], []]; // un bâtiment à traverser compte pour 1, le terrain libre pour 0
   for (let n = 0; n < queue.length && n < 12; n += 1) for (const k of queue[n]) { if (best.get(k) !== n) continue;
     if (spots.has(k)) { const ids = new Set(); for (let p = k; p !== undefined; p = from.get(p)) if (occ.has(p) && !roads.has(p)) ids.add(occ.get(p)); const [c, r] = spots.get(k); return { c, r, ids: [...ids] }; }

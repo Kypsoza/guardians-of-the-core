@@ -8,7 +8,7 @@ export const MAPS = {
 };
 export const MAP_KEYS = Object.keys(MAPS);
 const SLICE = 1e9;
-export const mapOf = (seed) => MAP_KEYS[Math.floor(((seed || 0) % 1e10) / SLICE)] || 'provence'; // la tranche de dix milliards porte le numéro du générateur (core/relief.js)
+export const mapOf = (seed) => MAP_KEYS[Math.floor((((seed || 0) % 2 ** 36) % 1e10) / SLICE)] || 'provence'; // la tranche de dix milliards porte le numéro du générateur (core/relief.js)
 /** Graine d'une nouvelle partie sur cette carte. */
 export const seedFor = (map, n = Math.floor(Math.random() * SLICE)) => Math.max(0, MAP_KEYS.indexOf(map)) * SLICE + (n % SLICE);
 /** Sur une île, tout passe par la mer : le port remplace le comptoir. */

@@ -14,7 +14,7 @@ import { BUILDINGS, BUY_FACTOR, RES, RES_KEYS, MODES, MONEY, newTax, SHIP, TECHS
 import { rng, startRoads, placeError, connection, suggest, network, linked, fixedRoad, roadError, occupancy, footprint, key, zoneOpen, sizeOf, deepOf, wideOf, tallOf, areaOf, fitTurn, gapOf, farms, plotError, shuts, bestPlots, treesAt, woodRich, PLOTS } from './world.js';
 import { levelCost, choices, worthOf, GROUP, SPEC_AT } from './levels.js';
 import { newGrid, linePrice, LINE, GROUPS } from './power.js';
-import { GEN } from './relief.js';
+import { GEN, SHOE } from './relief.js';
 import { sectors } from './goals.js';
 import { mapOf, byThePort, seedFor, BOONS } from './maps.js';
 import * as T from './transit.js';
@@ -42,8 +42,10 @@ const zero = () => Object.fromEntries(RES_KEYS.map((r) => [r, 0]));
 const uid = () => (globalThis.crypto?.randomUUID?.() || `g${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`);
 
 /** Une campagne commence sur un terrain vague : une route, de l'argent, ni matière ni chantier. `village` ajoute une petite ville, pour les pays, les essais et le bac à sable. */
+/** Graine complète d'une partie à carte ouverte, avec relief ; en Provence, le fer à cheval. L'aperçu et la partie passent tous deux par ici. */
+export const openSeed = (seed) => (seed < GEN ? seed + (mapOf(seed) === 'provence' ? SHOE : GEN) : seed);
 export function newGame({ village = false, mode = 'normal', map = 'provence', boon = '', seed = seedFor(map), slot = 'campagne', id = uid(), open = false } = {}) {
-  if (open && seed < GEN) seed += GEN; // carte ouverte, avec relief
+  if (open) seed = openSeed(seed);
   const S = {
     v: 2, yard: 1, types: 1, regions: 1, smoke: 1, life: 1, gaps: 1, seven: 1, id, slot, seed, mode, time: 0, credits: MODES[mode].start + (village ? 0 : EMPTY.credits), pr: 0, advance: 0, redress: 0, stage: 0, site: {}, feedSite: true,
     stock: { ...zero(), pierre: village ? 20 : 0, bois: village ? 10 : 0, repas: village ? 40 : 0 }, reserve: Object.fromEntries(RES_KEYS.map((r) => [r, RES[r].reserve])), autosell: {},
@@ -52,7 +54,7 @@ export function newGame({ village = false, mode = 'normal', map = 'provence', bo
   };
   readNovel(S); // une ville neuve apprend les règles d'aujourd'hui : rien à rattraper
 
-  ten(S, { terrain: open ? 2 : 1, trade: open ? 2 : 1 });
+  ten(S, { terrain: open ? (S.seed >= SHOE ? 3 : 2) : 1, trade: open ? 2 : 1 });
   if (BOONS[boon]) { S.boon = boon; S.credits += BOONS[boon].cash || 0; }
   if (!village) { S.flags.vide = true; S.prep = 0; refreshOrders(S); S.flow = compute(S); return S; }
   const put = (type, c, r) => { const b = make(S, type, c, r); S.buildings.push(b); return b; };
@@ -73,7 +75,7 @@ export function relink(S) { const net = network(S.roads); R.cleanKinds(S); R.cle
 /** Voisins utiles d'une usine : même chaîne (l'un fournit l'autre), assez près, deux au plus. */
 export function nearBy(S, b) {
   const d = def(b); if (!d.out || d.partner) return []; const mine = Object.keys(d.out); const wants = Object.keys(d.in || {});
-  return S.buildings.filter((x) => { if (x === b || x.id === b.id || x.far) return false; const e = def(x); if (!e.out) return false; const gap = gapOf(x, b.c, b.r, wideOf(b), tallOf(b)); return gap <= NEAR.reach && (Object.keys(e.in || {}).some((r) => mine.includes(r)) || Object.keys(e.out).some((r) => wants.includes(r))); });
+  return S.buildings.filter((x) => { if (x === b || x.id === b.id || x.far) return false; const e = def(x); if (!e.out) return false; if (b.was?.near?.includes(x.id) || x.was?.near?.includes(b.id)) return true; const gap = gapOf(x, b.c, b.r, wideOf(b), tallOf(b)); return gap <= NEAR.reach && (Object.keys(e.in || {}).some((r) => mine.includes(r)) || Object.keys(e.out).some((r) => wants.includes(r))); });
 }
 export function settleNear(S) { for (const b of S.buildings) { const n = def(b).out ? Math.min(NEAR.max, nearBy(S, b).length) : 0; if (n) b.near = n; else delete b.near; } }
 /** Bois à portée de chaque cabane, recompté quand la carte change. */
@@ -104,7 +106,7 @@ const pay = (S, credits, mats = {}) => { S.credits -= credits; for (const [r, q]
 export function setAside(S, r, q) { S.aside ||= {}; if (q > 0) S.aside[r] = Math.max(S.aside[r] || 0, q); else delete S.aside[r]; S.flow = compute(S); return { ok: true }; }
 
 /** Ce qui manque pour lancer la suite de la préparation du chantier : { ok } ou la raison. */
-export function canPrep(S) { const p = PREP[S.prep]; if (!p || S.paid) return err('type'); const pop = S.flow?.pop || 0; return pop < (p.pop || 0) ? err('habitants', { lack: p.pop - pop }) : canPay(S, p.cost); }
+export function canPrep(S) { const p = PREP[S.prep]; if (!p || S.paid) return err('type'); if (S.prep && S.siteFar) return err('site_route'); const pop = S.flow?.pop || 0; return pop < (p.pop || 0) ? err('habitants', { lack: p.pop - pop }) : canPay(S, p.cost); }
 /** Achète le terrain, ou lance le travail suivant : ses matériaux sont ensuite livrés comme pour une étape. */
 export function startPrep(S) { const can = canPrep(S); if (can.error) return can; const { id, cost } = PREP[S.prep]; S.credits -= cost; S.site = {}; S.feedSite = true; if (S.prep === 1) lockSite(S); if (S.prep) S.paid = true; else S.prep = 1; S.flow = compute(S); return { ok: true, id }; }
 
@@ -178,7 +180,7 @@ export function editPlots(S, id, cells, on = true, keepUndo = false) {
 export function move(S, id, c, r, turn = null) {
   const b = find(S, id); if (!b || def(b).fixed) return err('type'); const plots = b.plots; delete b.plots; const side = turn ?? (tallOf(b) > wideOf(b) ? 1 : 0); const box = areaOf(S, b.type, id, side);
   const p = placeError(S, b.type, c, r, id, undefined, box); if (p) { if (plots) b.plots = plots; return err('place', { why: p }); }
-  unlot(S, b, [c, r]); const dc = c - b.c; const dr = r - b.r; b.c = c; b.r = r; if (box[0] !== box[1]) { [b.w, b.h] = box; } delete b.ground;
+  unlot(S, b, [c, r]); const dc = c - b.c; const dr = r - b.r; b.c = c; b.r = r; if (box[0] !== box[1]) { [b.w, b.h] = box; } delete b.ground; delete b.was;
   if (plots) { b.plots = []; const occ = occupancy(S); const set = new Set(); let left = plots.map((k) => [(k % N) + dc, Math.floor(k / N) + dr]); for (let more = true; more;) { more = false; left = left.filter(([x, y]) => { if (plotError(S, b, x, y, occ, set)) return true; set.add(key(x, y)); more = true; return false; }); } b.plots = [...set]; } // les champs suivent la ferme, là où le sol le permet
   relink(S); S.undo = null; S.flow = compute(S);
   return { ok: true, b };
