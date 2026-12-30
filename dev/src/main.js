@@ -90,6 +90,7 @@ import { siteOf, levels, footprint } from './core/world.js';
 import { sectors } from './core/goals.js';
 import { KINDS, ROADS, planRoad, segmentAt, roadKind, avenueBus } from './core/roads.js';
 import { createBell } from './ui/bell.js';
+import { createPc } from './ui/pc/index.js';
 import { music } from './ui/music.js';
 import * as Update from './update.js';
 import { createCloud } from './cloud.js';
@@ -268,6 +269,7 @@ function hud(force = false) {
   linkNews(); if (checkMissions(R).length) { dirty = true; play('ok', 0.35); } drawBell();
   const dot = Object.keys(TECHS).some((k) => C.techState(R, k) === 'prete'); $('tabs').children[2].classList.toggle('dot', dot); $('tabs').children[1].classList.toggle('dot', C.challenges(R).some((c) => c.ready) || missions(R).some((m) => m.ready)); $('tabs').children[3].classList.toggle('dot', R.stage >= LANDS.inde.from && Object.keys(LANDS).some((k) => C.landState(R, k) === 'pret' && R.credits >= LANDS[k].fee));
   if (force) { for (const b of $('tabs').children) b.innerHTML = `${ic(b.dataset.v === 'world' ? 'monde' : b.dataset.v)}<span>${t(b.dataset.v === 'world' ? 'world_t' : b.dataset.v)}</span><kbd>${b.dataset.v === 'world' ? 'M' : [...$('tabs').children].indexOf(b) + 1}</kbd>`; for (const b of $('camera').querySelectorAll('[data-a=turn]')) b.setAttribute('aria-label', t(b.dataset.v === '1' ? 'turnR' : 'turnL')); }
+  pc.draw();
 }
 
 /** Calque de la carte : sa barre se range quand un menu, une pose ou un tracé prend la place, la couleur reste sur le sol. */
@@ -617,9 +619,10 @@ function select(id) { const b = C.find(S, id); if (!b) return; const from = ui.p
 
 const after = (r, sound = 'ok') => { if (r.error) return fail(r); play(sound); dirty = true; settle(); view.sync(); prepare(); hud(); draw(true); return true; };
 /** `el` : l'élément touché. Une action partie du contenu d'une fiche pourra y revenir. */
-function act(a, v, w, el) { if (!el) return run(a, v, w, el); const was = [origin, inside]; origin = ui.panel ? here() : null; inside = !!el.closest?.('#pbody'); try { return run(a, v, w, el); } finally { [origin, inside] = was; } }
+function act(a, v, w, el) { if (!el) return run(a, v, w, el); const was = [origin, inside]; origin = ui.panel ? here() : null; inside = !!el.closest?.('#pbody'); try { return run(a, v, w, el); } finally { [origin, inside] = was; pc.draw(); } }
 function run(a, v, w, el) {
   if (behind || crossing || updating) return; // le temps d'absence se calcule encore
+  if (a.startsWith('pc-')) return pc.act(a.slice(3), v, w, el);
   if (!['tip', 'sign', 'guide-ok', 'guidego'].includes(a)) P.tip.on = ''; if (!CONFIRM.includes(a)) ui.sure = ''; if (ui.road && !['pen', 'roadplan', 'lotkind', 'roadkind', 'roadok', 'roadno', 'undo', 'endroad', 'roads', 'quarter', 'shopzone', 'drop', 'speed', 'turn', 'guide-ok', 'guidego', 'sign', 'tip', 'see'].includes(a)) endRoad();
   switch (a) {
     case 'tab': if (v === 'world') return act('world'); if (v === 'build' && zones.id) zones.close({ quick: true }); if (v === 'manage' && ui.panel?.k !== 'manage') ui.page = ''; ui.hint = ''; if (ui.panel?.k === v || (v === 'manage' && ui.panel?.k === 'manage')) { closePanel(); break; } if (v === 'site') ui.site = R.stage >= STAGES.length && !R.done.includes('releve') && (!R.project || PROJECTS[R.project].ch === 'demontage') && C.chapterLock(R, 'projets') ? 'iter' : 'etape'; openPanel({ k: v }); if (v === 'site') view.lookSite(44); play('click', 0.3); break;
@@ -785,7 +788,10 @@ document.addEventListener('click', (e) => { const el = e.target.closest('[data-a
 $('ptabs').addEventListener('scroll', () => { const e = $('ptabs'); e.classList.toggle('more', e.scrollLeft + e.clientWidth < e.scrollWidth - 8); }, { passive: true });
 /** Échap et clic droit : ferme ce qui est au-dessus. Une fenêtre qui attend une réponse reste ouverte. */
 function back() { if (offer2 && !offer2.small && !$('maj').hidden && !modalOpen) return foldMaj(); if (modalOpen) { if (!$('modal').hidden && $('mbox').querySelector('[data-a=closemodal]')) act('closemodal'); } else if (ui.siting) endSite(); else if (ui.place) endPlace(); else if (ui.road?.pick) act('roadno'); else if (ui.road) endRoad(); else if (ui.panel?.from) act('back'); else if (ui.panel) closePanel(); else if (zones?.id) { if (ui.spot) act('nospot'); else goPlace3('cadarache'); } else if (ui.layer) { ui.layer = ''; hud(); } }
-listenKeys({ S: () => S, ui, act, view: eye, modal: () => modalOpen, playing: () => !$('arcade').hidden || !$('film').hidden, speed: () => R.speed, back });
+/** L'interface du PC (souris et clavier). Sur téléphone et tablette, elle ne fait rien. */
+const pc = createPc({ S: () => S, R: () => R, ui, act, back, view: () => eye(), thumb: (k) => thumb(k), goal: () => goalOf(), modal, closeModal, modalOpen: () => modalOpen, bell, cloud, prefs: Store.prefs,
+  techs: () => TECHS, ready: (x) => C.challenges(x).some((c) => c.ready) || missions(x).some((m) => m.ready) });
+listenKeys({ S: () => S, ui, act, view: eye, modal: () => modalOpen, playing: () => !$('arcade').hidden || !$('film').hidden, speed: () => R.speed, back, escape: pc.escape, backOne: () => pc.backOne?.() });
 
 // --- Paramètres ----------------------------------------------------------------------------------------------------
 let installer = null; addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installer = e; ui.can.install = true; draw(); });
@@ -906,7 +912,7 @@ async function report(seconds) {
 
 const hooks = {
   onRoad: drawRoad,
-  onTap(hit) { if (ui.road) return toast(t('pen_first'), ''); if (hit.cat) { const r = C.findCat(R); if (r.ok) { dirty = true; play('done', 0.6); view.sync(); hud(); toast(t('cat_found', { n: num(r.cr) }), 'good'); } return; } if (hit.cargo) { if (R.manifests.some((x) => x.id === hit.cargo)) act('cargo', String(hit.cargo)); return; } if (hit.shop) { openPanel({ k: 'shops', at: hit.at }); play('click', 0.3); return; } if (hit.lot) { openPanel({ k: 'lots', at: hit.at }); play('click', 0.3); return; } if (hit.plan) return act('planopen', hit.plan); if (hit.id) select(hit.id); else if (hit.site) { if (ui.panel?.k !== 'site') act('tab', 'site'); } else if (hit.zone >= 0 && R.stage >= 1 && ui.panel?.k !== 'building') act('zone', hit.zone); /* fiche ouverte : ce toucher la ferme seulement */ else { closePanel(); if (hit.land) tellLand(hit.land); } },
+  onTap(hit) { if (pc.tap(hit)) return; if (ui.road) return toast(t('pen_first'), ''); if (hit.cat) { const r = C.findCat(R); if (r.ok) { dirty = true; play('done', 0.6); view.sync(); hud(); toast(t('cat_found', { n: num(r.cr) }), 'good'); } return; } if (hit.cargo) { if (R.manifests.some((x) => x.id === hit.cargo)) act('cargo', String(hit.cargo)); return; } if (hit.shop) { openPanel({ k: 'shops', at: hit.at }); play('click', 0.3); return; } if (hit.lot) { openPanel({ k: 'lots', at: hit.at }); play('click', 0.3); return; } if (hit.plan) return act('planopen', hit.plan); if (hit.id) select(hit.id); else if (hit.site) { if (ui.panel?.k !== 'site') act('tab', 'site'); } else if (hit.zone >= 0 && R.stage >= 1 && ui.panel?.k !== 'building') act('zone', hit.zone); /* fiche ouverte : ce toucher la ferme seulement */ else { closePanel(); if (hit.land) tellLand(hit.land); } },
   /** Sur un quartier où rien ne se construit : ce que les habitants attendent. */
   heldTag: () => (ui.place ? { cls: view.ghost?.why ? 'held no' : 'held', html: `${ic(view.ghost?.why ? 'close' : 'check')}<b>${t(ui.place.type)}</b>` } : null),
   lotTag: () => (ui.wait ? { ...ui.wait, html: `${ic(JOBS[(ui.wait.kind || Town.lotKind(S, ui.wait.r * N + ui.wait.c)) - 1])}<b>${t(ui.wait.icon === 'route' ? 'lot_road' : 'lot_wait')}</b>${ic(ui.wait.icon)}` } : null),

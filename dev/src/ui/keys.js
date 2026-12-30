@@ -12,7 +12,7 @@ export const keyList = () => `<h3>${t('k_t')}</h3><ul class="rows keys">${KEYS.m
 export function listenKeys(g) {
   document.addEventListener('keydown', (e) => {
     if (/TEXTAREA|INPUT|SELECT/.test(e.target.tagName) || !g.S() || g.playing()) return; const { ui, act } = g; const view = g.view(); const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-    if (k === 'Escape') { g.back(); return; } if (g.modal()) return; const go = (...a) => { e.preventDefault(); act(...a); };
+    if (k === 'Escape') { (g.escape || g.back)(); return; } if (g.modal()) return; const go = (...a) => { e.preventDefault(); act(...a); };
     if ((e.ctrlKey || e.metaKey) && k === 'z') { go('undo'); return; } if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (k === 'Enter') { if (e.target.matches('tr[data-a]')) go(e.target.dataset.a, e.target.dataset.v); else if (ui.siting && !e.target.closest('button')) go('siteok'); else if (ui.place && !e.target.closest('button')) go('place'); else if (ui.road && !e.target.closest('button')) go(ui.road.pick ? 'roadok' : 'endroad'); return; }
     if (e.code === 'Space') { if (e.target === document.body) go('speed', g.speed() ? 0 : 1); return; }
@@ -21,5 +21,5 @@ export function listenKeys(g) {
     if (k === 'r') { if (ui.road) go('endroad'); else if (!ui.place) go('roads'); } else if (k === 'm') { if (!ui.place && !ui.road) go('world'); } else if (k === 'c') { if (!ui.place && !ui.road) go('layers'); } else if (k === 'f' || k === '/') { if (!ui.place && !ui.road) go('find'); } else if (k === 't') { if (ui.place) go('turnplace'); } else if (k === '+' || k === '=') { if (k === '+' && ui.place && view?.plus.length) go('nextspot'); else view?.zoom(0.85); } else if (k === '-') view?.zoom(1.18); else if (k === 'q' || k === 'a') view?.turn(-1); else if (k === 'e') view?.turn(1);
   });
   // Le clic droit annule la pose ou le tracé, ou ferme le panneau, comme Échap.
-  document.addEventListener('contextmenu', (e) => { if (!desk() || !e.target.closest('#stage')) return; e.preventDefault(); if (!g.playing() && !g.modal()) g.back(); });
+  document.addEventListener('contextmenu', (e) => { if (!desk() || !e.target.closest('#stage')) return; e.preventDefault(); if (!g.playing() && !g.modal() && !g.backOne?.()) g.back(); });
 }
