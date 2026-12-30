@@ -37,15 +37,18 @@ export function planCost(S, p) {
 }
 export const planName = (p) => (p.k === 'b' ? t(p.type) : p.k === 'road' ? t(`rk_${p.kind || 'rue'}`) : p.k === 'lots' ? t('quarter_t') : t(`line_${p.k}`));
 export const planIcon = (p) => (p.k === 'b' ? iconOf({ type: p.type, act: 1, lvl: 1 }) : p.k === 'road' ? 'route' : p.k === 'lots' ? 'home' : LINES[p.k]?.stop || 'route');
+/** Tout ce qui manque pour payer un bâtiment, une phrase par manque : l'argent, puis chaque matière. */
+export const lacks = (S, { cost, mats = {} }) => [C.canPay(S, cost), ...Object.entries(mats).map(([r, q]) => C.canPay(S, 0, { [r]: q }))].filter((x) => x.error).map(failText);
 /** Fiche d'un plan : emprise, conflit, coût futur, emplois, services et condition de déblocage. */
 export function planPanel(S, id, ui) {
-  const p = (S.plans || []).find((x) => x.id === id); if (!p) return null; const cost = planCost(S, p); const clash = planClash(S, p); const d = p.k === 'b' && BUILDINGS[p.type]; const locked = d && !C.available(S, p.type); const n = planCells(S, p).length; const fact = (a, b) => `<div class="fact"><small>${a}</small><b>${b}</b></div>`;
-  let h = `<p class="hintt">${t('pn_note')}</p><div class="facts">${fact(t('pn_size'), p.k === 'b' ? t('size_cells', { a: p.w, b: p.h }) : t('pn_cells', { n: num(n) }))}${fact(t('pn_cost'), cost.cost ? num(cost.cost) : t('free'))}${d ? fact(t('pn_jobs'), num(Object.values(d.jobs || {}).reduce((a, b) => a + b, 0))) : ''}</div>`;
+  const p = (S.plans || []).find((x) => x.id === id); if (!p) return null; const cost = planCost(S, p); const clash = planClash(S, p); const d = p.k === 'b' && BUILDINGS[p.type]; const locked = d && !C.available(S, p.type); const n = planCells(S, p).length; const fact = (a, b) => `<div class="fact"><small>${a}</small><b>${b}</b></div>`; const miss = d && !locked ? lacks(S, cost) : [];
+  let h = miss.length ? `<div class="why warn" role="status"><p><b>${miss.join('<br>')}</b></p></div>` : ''; // ce qui manque se lit avant de toucher « Construire »
+  h += `<p class="hintt">${t('pn_note')}</p><div class="facts">${fact(t('pn_size'), p.k === 'b' ? t('size_cells', { a: p.w, b: p.h }) : t('pn_cells', { n: num(n) }))}${fact(t('pn_cost'), cost.cost ? num(cost.cost) : t('free'))}${d ? fact(t('pn_jobs'), num(Object.values(d.jobs || {}).reduce((a, b) => a + b, 0))) : ''}</div>`;
   if (Object.keys(cost.mats || {}).length) h += `<p class="meta mats">${Object.entries(cost.mats).map(([r, q]) => `<span>${ic(r)}${num(q)}</span>`).join('')}</p>`;
   if (d) { const l = [...JOBS.filter((k) => d.jobs?.[k]).map((k) => `${num(d.jobs[k])} ${t(`jobs_${k}`).toLowerCase()}`), ...Object.entries(d.serv || {}).map(([k, q]) => `${t(`v_${k}`)} +${num(q)}`), ...Object.keys(d.service || {}).map((k) => `${t(`n_${k}`)} +${num(d.service[k])}`), ...Object.keys(d.out || {}).map((k) => t(`r_${k}`))]; if (l.length) h += `<ul class="rows">${l.map((x) => `<li><span>${x}</span></li>`).join('')}</ul>`; }
   if (locked) h += `<div class="why"><p>${t('pn_lock', { x: laterText(S, p.type) })}</p>${techNeed(S, p.type) ? btn('tech', t('show'), { v: techNeed(S, p.type), cls: 'soft small' }) : ''}</div>`;
   h += clash ? `<div class="why warn"><p>${t('pn_clash', { x: whyText(clash) })}</p></div>` : `<div class="why good"><p>${t('pn_free')}</p></div>`;
-  h += `<div class="acts">${btn('planbuild', p.k === 'b' && cost.cost ? `${t('build')} · ${num(cost.cost)}` : t(p.k === 'b' ? 'build' : 'pn_draw'), { v: id, cls: locked || clash ? 'soft' : 'main', icon: 'check', off: locked || !!clash })}${p.k === 'b' ? btn('planmove', t('move'), { v: id, cls: 'soft', icon: 'move' }) : ''}${btn('plandrop', t('pn_drop'), { v: id, cls: 'danger', icon: 'trash' })}</div>`;
+  h += `<div class="acts">${btn('planbuild', p.k === 'b' && cost.cost ? `${t('build')} · ${num(cost.cost)}` : t(p.k === 'b' ? 'build' : 'pn_draw'), { v: id, cls: locked || clash || miss.length ? 'soft' : 'main', icon: 'check', off: locked || !!clash || miss.join(' ') })}${p.k === 'b' ? btn('planmove', t('move'), { v: id, cls: 'soft', icon: 'move' }) : ''}${btn('plandrop', t('pn_drop'), { v: id, cls: 'danger', icon: 'trash' })}</div>`;
   return { title: planName(p), icon: planIcon(p), sub: t('pn_sub'), body: h };
 }
 /** Forêt d'une cabane : parcelles par état, bois durable, prochain retour, et façon de couper. */
