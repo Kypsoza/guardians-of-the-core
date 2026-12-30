@@ -17,6 +17,9 @@ export const THEMES = { debut: 'livre', ville: 'home', production: 'usine', rese
 const f = (S, r) => S.flow.r[r]; const n1 = (v) => Math.round(v * 10) / 10;
 /** who : qui parle · in : rubrique · icon · pages : écrans où le « ? » propose ce sujet · go : bouton « Voir » · args : nombres de la règle · when : la ville a-t-elle de quoi donner un exemple ? · fact : exemple pris dans la ville, clé puis valeurs · words : autres mots cherchés. */
 export const TOPICS = {
+  pcecran: { who: 'camille', in: 'debut', icon: 'map', pages: ['build'], go: ['pc-visit', ''], words: 'ordinateur interface barre souris epingler favoris calque deux fenetres' },
+  pccopie: { who: 'marcel', in: 'debut', icon: 'build', pages: ['build'], go: ['pc-tool', 'copy'], words: 'copier bloc dupliquer rectangle quartier ordinateur' },
+  pctouches: { who: 'marcel', in: 'debut', icon: 't', pages: ['build'], go: ['sets', 'reglages'], words: 'raccourci clavier touche azerty qwerty echap maj' },
   habitants: { who: 'camille', in: 'debut', icon: 'pop', pages: ['habitants'], go: ['quarter', ''], words: 'famille maison parcelle population', fact: (S) => ['hf_habitants', { n: access(S).n, p: S.flow.pop }] },
   terrain: { who: 'marcel', in: 'debut', icon: 'map', pages: ['etape'], go: ['open', 'etape'], words: 'acheter terrain iter debut' },
   construire: { who: 'marcel', in: 'debut', icon: 'build', pages: ['build'], go: ['tab', 'build'], words: 'chaine batiment poser' },

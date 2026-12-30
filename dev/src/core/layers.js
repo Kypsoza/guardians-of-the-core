@@ -24,6 +24,14 @@ export const homeState = (S, b, m = airOf(S)) => (b.far ? 'bad' : LISTS.slice(0,
 export function trailCells(S, b) { const out = []; trailOf(S, b).forEach((a, k) => { if (Math.abs(a) >= AIR.seen) out.push([k, a > 0 ? smog(a) : 0x1fae4b]); }); return out; }
 /** Maisons que ce bâtiment touche, en mal ou en bien. */
 export const touched = (S, b) => { const m = trailOf(S, b).map(Math.abs); return S.buildings.filter((x) => x.type === 'residence' && airAt(m, x) > 0.04).length; };
+/** Calques de fonctionnement des bâtiments : 'good', 'warn', 'bad', ou rien si le bâtiment n'est pas concerné. */
+const serviceTone = (k) => (S, b) => { const f = S.flow.b.get(b.id); if (!f || b.type === 'residence') return ''; const c = f.causes.find((x) => x.k === k); return c ? (c.v < 0.5 ? 'bad' : 'warn') : 'good'; };
+const WORK = {
+  courant: serviceTone('courant'), eau: serviceTone('eau'),
+  emplois: (S, b) => { const f = S.flow.b.get(b.id); const need = Object.values(f?.jobs || {}).reduce((n, x) => n + x, 0); if (!need) return ''; const got = Object.values(f.staff || {}).reduce((n, x) => n + x, 0); return got >= need - 0.5 ? 'good' : got >= need / 2 ? 'warn' : 'bad'; },
+  rendement: (S, b) => { const f = S.flow.b.get(b.id); if (!f || !f.cap) return ''; const x = f.rate / f.cap; return x >= 0.9 ? 'good' : x >= 0.4 ? 'warn' : 'bad'; },
+};
+export const WORK_LAYERS = Object.keys(WORK);
 /** Cases colorées d'un calque : [[case, couleur]]. */
 export function layerCells(S, id) {
   const out = [];
@@ -34,5 +42,6 @@ export function layerCells(S, id) {
   else if (id === 'maisons') { const m = airOf(S); for (const b of S.buildings) if (b.type === 'residence') { const st = homeState(S, b, m); for (const k of cellsOfB(b)) out.push([k, TONE[st]]); } } else if (id === 'routes') {
     const net = network(S.roads); const kinds = kindsOf(S); for (const k of S.roads) out.push([k, net.has(k) ? { avenue: TONE.avenue, pedestrian: TONE.walk }[kinds[k]] || TONE.road : TONE.bad]); for (const b of S.buildings) if (b.far) for (const k of cellsOfB(b)) out.push([k, TONE.bad]); for (const k of access(S).far) out.push([k, TONE.warn]);
   }
+  else if (WORK[id]) for (const b of S.buildings) { const tone = WORK[id](S, b); if (tone) for (const k of cellsOfB(b)) out.push([k, TONE[tone]]); }
   return out;
 }

@@ -1,4 +1,5 @@
 // Ordres du joueur. Chacun vérifie, applique puis renvoie { ok } ou { error }. Aucun ne dépend du rendu.
+import { unpaste } from './blocks.js';
 import { readNovel } from './novel.js';
 import * as X from './exports.js';
 import * as Ch from './choices.js';
@@ -127,6 +128,7 @@ export function build(S, type, c, r, turn = null, size = 0) {
 }
 /** Annule la dernière pose : remboursement intégral, tant qu'aucune autre action ne l'a suivie. */
 export function undo(S) {
+  if (S.undo?.block) return unpaste(S);
   if (S.undo?.line) { const u = S.undo; S.rails = u.rails; S.trams = u.trams; S.credits = Math.max(0, S.credits + u.cash); S.undo = null; relink(S); S.flow = compute(S); return { ok: true }; }
   if (S.undo?.shops) { const u = S.undo; S.commercialLots = u.shops; S.lots = u.homes; S.kinds = u.kinds; S.undo = null; return { ok: true }; }
   const u = S.undo; if (u?.lots) { S.lots = u.lots; if (u.tos) { S.kinds = u.kinds; for (const [id, to] of u.tos) { const b = find(S, id); if (b) { if (to && to !== b.lvl) b.to = to; else delete b.to; } } } if (u.roads) { S.roads = u.roads; relink(S); S.flow = compute(S); } S.undo = null; return { ok: true }; } if (u?.roads) { S.roads = u.roads; if (u.roadKinds) S.roadKinds = u.roadKinds; if (u.structures) S.structures = u.structures; S.credits += u.paid || 0; S.undo = null; relink(S); S.flow = compute(S); return { ok: true }; }

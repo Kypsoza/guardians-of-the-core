@@ -1,4 +1,5 @@
 // Ordres du joueur. Chacun vérifie, applique puis renvoie { ok } ou { error }. Aucun ne dépend du rendu.
+import { unpaste } from './blocks.js';
 import { readNovel } from './novel.js';
 import * as X from './exports.js';
 import * as Ch from './choices.js';
@@ -28,7 +29,8 @@ import { newDecom, sendConvoy, siteFree, parkLeft, STEP_COST, PARK_COST, cleanSo
 import * as G from './gaps.js';
 import { ten, ROOT_ONLY } from './ten.js';
 import * as R from './roads.js';
-import { lockSite, tidyPlans } from './site.js';
+import { lockSite, tidyPlans, moveSite, sitePrice } from './site.js';
+import { siteOf } from './world.js';
 import { living, settleGroves } from './forest.js';
 import { settleHaul } from './depots.js';
 import * as Civ from './civil.js';
@@ -105,6 +107,11 @@ const pay = (S, credits, mats = {}) => { S.credits -= credits; for (const [r, q]
 /** Garde une matière pour une amélioration : le chantier, les usines et les ventes n'y touchent plus tant qu'elle n'est pas dépensée. */
 export function setAside(S, r, q) { S.aside ||= {}; if (q > 0) S.aside[r] = Math.max(S.aside[r] || 0, q); else delete S.aside[r]; S.flow = compute(S); return { ok: true }; }
 
+/** Déplace ITER après le terrassement : tout ce qui est bâti et livré suit, contre de l'argent et des matériaux. Rien n'est pris si la place ne convient pas. */
+export function relocateSite(S, c, r) {
+  const price = sitePrice(S); if (!price) return err('site_fixe'); const o = siteOf(S); if (o.c === c && o.r === r) return err('site_ici'); const can = canPay(S, price.cost, price.mats); if (can.error) return can;
+  const done = moveSite(S, c, r, true); if (done.error) return done; pay(S, price.cost, price.mats); relink(S); S.flow = compute(S); return { ok: true, price };
+}
 /** Ce qui manque pour lancer la suite de la préparation du chantier : { ok } ou la raison. */
 export function canPrep(S) { const p = PREP[S.prep]; if (!p || S.paid) return err('type'); if (S.prep && S.siteFar) return err('site_route'); const pop = S.flow?.pop || 0; return pop < (p.pop || 0) ? err('habitants', { lack: p.pop - pop }) : canPay(S, p.cost); }
 /** Achète le terrain, ou lance le travail suivant : ses matériaux sont ensuite livrés comme pour une étape. */
@@ -121,6 +128,7 @@ export function build(S, type, c, r, turn = null, size = 0) {
 }
 /** Annule la dernière pose : remboursement intégral, tant qu'aucune autre action ne l'a suivie. */
 export function undo(S) {
+  if (S.undo?.block) return unpaste(S);
   if (S.undo?.line) { const u = S.undo; S.rails = u.rails; S.trams = u.trams; S.credits = Math.max(0, S.credits + u.cash); S.undo = null; relink(S); S.flow = compute(S); return { ok: true }; }
   if (S.undo?.shops) { const u = S.undo; S.commercialLots = u.shops; S.lots = u.homes; S.kinds = u.kinds; S.undo = null; return { ok: true }; }
   const u = S.undo; if (u?.lots) { S.lots = u.lots; if (u.tos) { S.kinds = u.kinds; for (const [id, to] of u.tos) { const b = find(S, id); if (b) { if (to && to !== b.lvl) b.to = to; else delete b.to; } } } if (u.roads) { S.roads = u.roads; relink(S); S.flow = compute(S); } S.undo = null; return { ok: true }; } if (u?.roads) { S.roads = u.roads; if (u.roadKinds) S.roadKinds = u.roadKinds; if (u.structures) S.structures = u.structures; S.credits += u.paid || 0; S.undo = null; relink(S); S.flow = compute(S); return { ok: true }; }

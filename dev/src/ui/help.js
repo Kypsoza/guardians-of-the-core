@@ -13,13 +13,14 @@ const btn = (a, v, text, cls = 'soft', icon = '') => `<button type="button" clas
 const vals = (o) => Object.fromEntries(Object.entries(o).map(([a, b]) => [a, num(b, Number.isInteger(b) ? 0 : 1)]));
 /** Un sujet : la règle, ce qu'elle donne dans cette ville, et le bon écran. */
 export function topicBody(S, k) {
-  const T = TOPICS[k]; const x = T.fact && (!T.when || T.when(S)) && T.fact(S); return `<p>${hands(t(bodyOf(S, k), vals(T.args || {})))}</p>${x ? `<p class="gfact">${ic('home')}${t(x[0], vals(x[1]))}</p>` : ''}${T.go ? btn(T.go[0], T.go[1], t('hp_go'), 'soft small') : ''}`;
+  const T = TOPICS[k]; const x = T.fact && (!T.when || T.when(S)) && T.fact(S); return `<p>${hands(t(bodyOf(S, k), vals(T.args || {})))}</p>${x ? `<p class="gfact">${ic('home')}${t(x[0], vals(x[1]))}</p>` : ''}${T.go && (!T.go[0].startsWith('pc-') || globalThis.document?.body.classList.contains('pc')) ? btn(T.go[0], T.go[1], t('hp_go'), 'soft small') : ''}`;
 }
 const row = (S, k, open) => `<details class="topic" data-f="t_${k}" ${open ? 'open' : ''}><summary>${ic(TOPICS[k].icon)}<span>${t(titleOf(k))}</span></summary><div class="tbody"><div class="face">${FACES[TOPICS[k].who]}</div><div>${topicBody(S, k)}</div></div></details>`;
 function guideBox(S) {
-  if (S.land) return ''; const G = S.guide; const n = M.doneCount(S); const all = M.allMet(S) || (!G && (S.flags.tour === 99 || S.prep == null)); /* une ville d'avant n'a rien à refaire */ const c = !all && M.current({ ...S, guide: structuredClone(S.guide || { read: {}, skip: {}, seen: {} }) });
-  if (all) return btn('guidego', 'review', t('hp_review'), 'soft wide', 'livre');
-  return `<div class="box"><h3 class="noh">${t('hp_guide')}</h3><p>${t('hp_n', { a: n, b: 6 })}</p>${c ? `<p class="gfact">${ic('livre')}${t(`guk_${c.k}`)}</p>` : ''}<div class="acts">${G?.on ? btn('guidego', 'big', t('hp_see'), 'main') : btn('guidego', 'resume', t('hp_resume'), 'main', 'play')}${btn('guidego', 'review', t('hp_review'), 'soft', 'livre')}</div></div>`;
+  const visit = globalThis.document?.body.classList.contains('pc') ? btn('pc-visit', '', t('pc_v_go'), 'soft wide', 'map') : '';
+  if (S.land) return visit; const G = S.guide; const n = M.doneCount(S); const all = M.allMet(S) || (!G && (S.flags.tour === 99 || S.prep == null)); /* une ville d'avant n'a rien à refaire */ const c = !all && M.current({ ...S, guide: structuredClone(S.guide || { read: {}, skip: {}, seen: {} }) });
+  if (all) return `${btn('guidego', 'review', t('hp_review'), 'soft wide', 'livre')}${visit}`;
+  return `${visit}<div class="box"><h3 class="noh">${t('hp_guide')}</h3><p>${t('hp_n', { a: n, b: 6 })}</p>${c ? `<p class="gfact">${ic('livre')}${t(`guk_${c.k}`)}</p>` : ''}<div class="acts">${G?.on ? btn('guidego', 'big', t('hp_see'), 'main') : btn('guidego', 'resume', t('hp_resume'), 'main', 'play')}${btn('guidego', 'review', t('hp_review'), 'soft', 'livre')}</div></div>`;
 }
 const HUB = {
   guide: (S) => guideBox(S),

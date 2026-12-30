@@ -34,7 +34,7 @@ export const GOODS = { bp_goods: ['repas', 'mobilier', 'vetements', 'electroniqu
 /** Autres façons de fabriquer le même produit. */
 const others = (S, r, l) => Object.keys(BUILDINGS).filter((k) => { const d = BUILDINGS[k]; return d.out?.[r] && !l.includes(k) && !d.partner && (!d.land || d.land === S.land) && !d.nation && (C.available(S, k) || (d.from && !d.start && !S.land)); });
 /** Ce type peut-il se montrer dans un rayon, ouvert ou à venir ? */
-const shown = (S, k) => { const d = BUILDINGS[k]; return k !== 'residence' && !d.auto && !d.fixed && !d.partner && !(d.item && !C.available(S, k)) && !(d.sea && mapOf(S.seed) !== 'ile') && (!(d.start || d.decom) || C.available(S, k)) && (!d.land || d.land === S.land) && (d.nation ? !!natOf(S) || own(S, k).length > 0 : d.cat !== 'pays' || !natOf(S)); };
+export const shown = (S, k) => { const d = BUILDINGS[k]; return k !== 'residence' && !d.auto && !d.fixed && !d.partner && !(d.item && !C.available(S, k)) && !(d.sea && mapOf(S.seed) !== 'ile') && (!(d.start || d.decom) || C.available(S, k)) && (!d.land || d.land === S.land) && (d.nation ? !!natOf(S) || own(S, k).length > 0 : d.cat !== 'pays' || !natOf(S)); };
 /** Bâtiments d'un rayon, ou de la chaîne du produit choisi. */
 export function buildTypes(S, ui) {
   const cat = catOf(ui.cat); if (cat === 'production' && ui.prod) { const l = chainOf(S, ui.prod).map((x) => x.type).filter((k) => !BUILDINGS[k].partner); return [...l, ...others(S, ui.prod, l)]; }

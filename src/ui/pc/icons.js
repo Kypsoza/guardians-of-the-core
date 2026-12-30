@@ -1,0 +1,32 @@
+// Icônes de l’interface PC : mêmes traits que celles du jeu.
+const L = 'fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"';
+const X = {
+  c_route: `<path ${L} d="M9 29 13 3M23 29 19 3M16 6v4M16 15v4M16 24v3"/>`, c_habitat: `<path ${L} d="M4 15 16 5l12 10M7 13v14h18V13M13 27v-8h6v8"/>`,
+  c_commerce: `<path ${L} d="M5 12 7 5h18l2 7M5 12c0 4 7 4 7 0 0 4 8 4 8 0 0 4 7 4 7 0M7 16v11h18V16M13 27v-6h6v6"/>`,
+  c_agri: `<path ${L} d="M16 29V9M16 9c-4-1-5-4-5-6 3 0 5 3 5 6zm0 0c4-1 5-4 5-6-3 0-5 3-5 6zM16 17c-5 0-7-3-7-6 4 0 7 2 7 6zm0 0c5 0 7-3 7-6-4 0-7 2-7 6zM16 25c-5 0-7-3-7-6 4 0 7 2 7 6zm0 0c5 0 7-3 7-6-4 0-7 2-7 6z"/>`,
+  c_extraction: `<path ${L} d="M6 27 20 13M13 6c6-2 11 1 13 8M13 6c4 1 9 5 13 8"/>`, c_industrie: `<path ${L} d="M4 28V13l7 5v-5l7 5V5h7l2 23zM9 23h2M16 23h2"/>`,
+  c_energie: `<path ${L} d="M18 3 7 18h8l-2 11 12-16h-8z"/>`, c_services: `<path ${L} d="M16 4 27 8v7c0 7-5 12-11 14C10 27 5 22 5 15V8zM16 10v12M10 16h12"/>`,
+  c_recherche: `<path ${L} d="M3 12 16 6l13 6-13 6zM9 15v7c4 4 10 4 14 0v-7M29 12v8"/>`, c_culture: `<path ${L} d="m16 4 3.5 8 8.5 1-6.5 6 2 9-7.5-4.6L8.500 28l2-9L4 13l8.500-1z"/>`,
+  c_amenagement: `<path ${L} d="M11 20a7 7 0 1 1 3-13 6 6 0 0 1 10 3 5 5 0 0 1-2 10zM16 20v9M7 29h18"/>`, c_transport: `<path ${L} d="M3 8h17v15H3zM20 13h5l4 5v5h-9"/><circle ${L} cx="9" cy="24" r="3"/><circle ${L} cx="24" cy="24" r="3"/>`,
+  c_iter: `<ellipse ${L} cx="16" cy="16" rx="13" ry="7"/><ellipse ${L} cx="16" cy="16" rx="5" ry="2.200"/><path ${L} d="M3 16v5c0 4 6 7 13 7s13-3 13-7v-5M16 3v6"/>`,
+  t_route: `<path ${L} d="M6 28C6 16 26 18 26 4M6 28h0M22 4h8M2 28h8"/>`, t_demolir: `<path ${L} d="m19 5 8 8-5 5-8-8zM18 14 5 27M22 28h7M24 22l4 2"/>`,
+  t_deplacer: `<path ${L} d="M16 3v26M3 16h26M12 7l4-4 4 4M12 25l4 4 4-4M7 12l-4 4 4 4M25 12l4 4-4 4"/>`,
+  t_copier: `<path ${L} d="M11 11h17v17H11zM21 11V4H4v17h7M16 19.500h7M19.500 16v7"/>`, t_ameliorer: `<path ${L} d="M16 27V7M7 16l9-9 9 9M9 29h14"/>`,
+  t_annuler: `<path ${L} d="M8 12h13a7 7 0 0 1 0 14h-7M13 6l-6 6 6 6"/>`, t_calques: `<path ${L} d="M16 4 29 11 16 18 3 11zM5 16.500 16 23l11-6.500M5 22l11 6 11-6"/>`,
+  loupe: `<circle ${L} cx="14" cy="14" r="9"/><path ${L} d="m21 21 7 7"/>`, etoile: `<path fill="currentColor" d="m16 3 4 9 10 1-7.500 6.500L25 29l-9-5.500L7 29l2.500-9.500L2 13l10-1z"/>`,
+  g_monde: `<circle ${L} cx="16" cy="16" r="12"/><path ${L} d="M4 16h24M16 4c-8 8-8 16 0 24M16 4c8 8 8 16 0 24"/>`, g_admin: `<path ${L} d="M4 12 16 4l12 8zM7 15v10M13 15v10M19 15v10M25 15v10M4 28h24"/>`,
+  g_recherche: `<path ${L} d="M12 4h8M13 4v9L6 26a2 2 0 0 0 2 3h16a2 2 0 0 0 2-3l-7-13V4M10 20h12"/>`, g_stats: `<path ${L} d="M5 28V17M13 28V8M21 28v-13M29 28V4"/>`,
+  g_grands: `<path ${L} d="M16 3c6 5 8 12 5 18h-10c-3-6-1-13 5-18zM11 17l-6 6v4l7-3M21 17l6 6v4l-7-3M16 26v4"/><circle ${L} cx="16" cy="12" r="2.500"/>`,
+  g_batiments: `<path ${L} d="M5 28V6h13v22M18 13h9v15M9 11h5M9 16h5M9 21h5M22 18h1M22 23h1M3 28h26"/>`, g_journal: `<path ${L} d="M6 4h18v24H6zM11 10h8M11 16h8M11 22h5M24 8h4v18a2 2 0 0 1-4 0"/>`,
+  gear: `<circle ${L} cx="16" cy="16" r="5"/><path ${L} d="M16 3v4M16 25v4M3 16h4M25 16h4M7 7l3 3M22 22l3 3M25 7l-3 3M10 22l-3 3"/>`,
+  bell: `<path ${L} d="M8 23V14a8 8 0 0 1 16 0v9l3 2H5zM13 28a3 3 0 0 0 6 0"/>`, cloudok: `<path ${L} d="M9 25a6 6 0 0 1-1-12 8 8 0 0 1 16-1 6.500 6.500 0 0 1 0 13zM12 18l3 3 6-6"/>`,
+  pause: `<path fill="currentColor" d="M9 7h5v18H9zM18 7h5v18h-5z"/>`, play: `<path fill="currentColor" d="M10 6v20l16-10z"/>`, fast: `<path fill="currentColor" d="M4 7v18l12-9zM16 7v18l12-9z"/>`, skip: `<path fill="currentColor" d="M5 7v18l12-9zM19 7h5v18h-5z"/>`,
+  cash: `<circle ${L} cx="16" cy="16" r="12"/><path ${L} d="M20 11.500a6 6 0 1 0 0 9M8 14h9M8 18h8"/>`, pop: `<circle ${L} cx="12" cy="10" r="5"/><path ${L} d="M3 28c0-7 4-10 9-10s9 3 9 10M21 6a5 5 0 0 1 0 9M24 18c4 1 6 5 6 9"/>`,
+  work: `<path ${L} d="M5 11h22v16H5zM12 11V6h8v5M5 18h22"/>`, joy: `<circle ${L} cx="16" cy="16" r="12"/><path ${L} d="M10 19c3 5 9 5 12 0M11.500 12v1M20.500 12v1"/>`,
+  bolt: `<path fill="currentColor" d="M18 3 6 19h8l-2 10 13-17h-9z"/>`, drop: `<path ${L} d="M16 4c5 7 9 11 9 16a9 9 0 0 1-18 0c0-5 4-9 9-16z"/>`, smoke: `<path ${L} d="M9 25a6 6 0 0 1-1-12 8 8 0 0 1 16-1 6.500 6.500 0 0 1 0 13z"/>`,
+  atom: `<circle cx="16" cy="16" r="3" fill="currentColor"/><ellipse ${L} stroke-width="2" cx="16" cy="16" rx="13" ry="5"/><ellipse ${L} stroke-width="2" cx="16" cy="16" rx="13" ry="5" transform="rotate(60 16 16)"/><ellipse ${L} stroke-width="2" cx="16" cy="16" rx="13" ry="5" transform="rotate(-60 16 16)"/>`,
+  clock: `<circle ${L} cx="16" cy="16" r="12"/><path ${L} d="M16 9v7l5 3"/>`, chev: `<path ${L} d="m12 7 9 9-9 9"/>`, chevd: `<path ${L} d="m7 12 9 9 9-9"/>`, chevl: `<path ${L} d="m20 7-9 9 9 9"/>`, x: `<path ${L} d="M7 7l18 18M25 7 7 25"/>`,
+  pin: `<path ${L} d="M12 4h8l-1 10 4 4v3H9v-3l4-4zM16 21v8"/>`, check: `<path ${L} stroke-width="3.400" d="m6 17 7 7 13-15"/>`, warn: `<path ${L} d="M16 4 30 28H2zM16 13v7M16 24v.500"/>`, stop: `<circle ${L} cx="16" cy="16" r="12"/><path ${L} d="M11 11l10 10M21 11 11 21"/>`, info: `<circle ${L} cx="16" cy="16" r="12"/><path ${L} d="M16 15v8M16 9.500v.500"/>`,
+  lock: `<path ${L} d="M7 15h18v13H7zM11 15v-4a5 5 0 0 1 10 0v4"/>`, rotl: `<path ${L} d="M8 12a10 10 0 1 1-1 8M8 4v8h8"/>`, rotr: `<path ${L} d="M24 12a10 10 0 1 0 1 8M24 4v8h-8"/>`, scissors: `<circle ${L} cx="8" cy="9" r="4"/><circle ${L} cx="8" cy="23" r="4"/><path ${L} d="M11 12l17 12M11 20 28 8"/>`, filter: `<path ${L} d="M4 6h24l-9 11v9l-6 3V17z"/>`, cols: `<path ${L} d="M4 6h24v20H4zM16 6v20"/>`,
+};
+export const pi = (n) => `<svg class="ic" viewBox="0 0 32 32" aria-hidden="true">${X[n] || ''}</svg>`;
