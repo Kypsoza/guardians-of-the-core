@@ -7,7 +7,7 @@ import { NATIONS, NATION_KEYS } from './atlas.js';
 import { OBJECTS, EXPOS } from './objects.js';
 import { CIVIL_RES, CIVIL } from './goods.js';
 
-export const VERSION = '0.11.0';
+export const VERSION = '0.11.1';
 // La carte fait 6 × 6 zones de 12 cases. Les quatre du centre sont offertes, les autres s'achètent de proche en proche.
 export const N = 72; export const ZONE = 12; export const OFF = 24; // OFF : décalage de l'ancienne carte de 24 cases
 export const RING = 12; // largeur de la couronne ajoutée autour de la carte de 48 cases (0.6.6)
@@ -267,6 +267,13 @@ export const CAMP = { people: 40, time: 900 };
 
 // Avant la première étape, il n'y a pas de chantier : ITER attend une ville de `pop` habitants, le joueur achète le terrain,
 // puis lance quatre travaux. Chacun se paie, puis reçoit ses matériaux. `S.prep` : rang en cours, absent quand le chantier est ouvert.
+/** Déplacer ITER après le premier terrassement : argent et matériaux, de plus en plus chers à mesure que le chantier avance. `from` : étapes finies. */
+export const SITE_MOVES = [
+  { from: 0, cost: 3000, mats: { pierre: 60, bois: 30 } },
+  { from: 3, cost: 8000, mats: { beton: 80, acier: 40 } },
+  { from: 5, cost: 20000, mats: { beton: 150, acier: 100 } },
+  { from: 8, cost: 40000, mats: { beton: 200, acier: 150, poutre: 50 } },
+];
 export const PREP = [
   { id: 'achat', pop: 100, cost: 1500, need: {} },
   { id: 'degager', cost: 150, need: { pierre: 20 } },

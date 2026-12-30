@@ -25,10 +25,10 @@ export function finish(m, F, { ground = false, leaf = false, cut = false } = {})
 
 /** L'eau de la carte. `shore` dit, pour chaque case, à combien de cases se trouve la rive : l'eau pâlit au bord et l'écume y respire. */
 export function riverMat(fog) {
-  return new THREE.ShaderMaterial({ uniforms: { t: { value: 0 }, dim: { value: 1 }, rich: { value: 1 }, near: { value: 70 }, far: { value: 150 }, fogc: { value: new THREE.Color(fog) }, shore: { value: null }, box: { value: new THREE.Vector4(0, 0, 1, 1) } },
+  return new THREE.ShaderMaterial({ uniforms: { t: { value: 0 }, dim: { value: 1 }, rich: { value: 1 }, near: { value: 70 }, far: { value: 150 }, fogc: { value: new THREE.Color(fog) }, shore: { value: null }, box: { value: new THREE.Vector4(0, 0, 1, 1) }, pit: { value: new THREE.Vector3(0, 0, 0) } },
     vertexShader: 'varying vec3 w; varying float d; void main(){ vec4 p = modelMatrix * vec4(position, 1.); w = p.xyz; vec4 v = viewMatrix * p; d = -v.z; gl_Position = projectionMatrix * v; }',
-    fragmentShader: `uniform float t; uniform float dim; uniform float rich; uniform vec3 fogc; uniform float near; uniform float far; uniform sampler2D shore; uniform vec4 box; varying vec3 w; varying float d; ${NOISE}
-      void main(){ float s = texture2D(shore, clamp((w.xz - box.xy) / box.zw, 0., 1.)).r * 6.; float bend = fn(w.xz * 0.5 + t * 0.06) * 0.6; float k = s + bend - 0.3;
+    fragmentShader: `uniform float t; uniform float dim; uniform float rich; uniform vec3 fogc; uniform float near; uniform float far; uniform sampler2D shore; uniform vec4 box; uniform vec3 pit; varying vec3 w; varying float d; ${NOISE}
+      void main(){ if (abs(w.x - pit.x) < pit.z && abs(w.z - pit.y) < pit.z) discard; float s = texture2D(shore, clamp((w.xz - box.xy) / box.zw, 0., 1.)).r * 6.; float bend = fn(w.xz * 0.5 + t * 0.06) * 0.6; float k = s + bend - 0.3;
       vec2 q = w.xz * .55; float a = sin(q.x * 1.7 + sin(q.y * 1.1 + t * .7) * 1.6) * sin(q.y * 1.3 - t * .55 + sin(q.x * .9) * 1.4);
       vec3 c = mix(vec3(.13, .74, .72), vec3(.022, .47, .60), smoothstep(0.2, 1.7, k)); c = mix(c, vec3(.008, .25, .47), smoothstep(1.5, 5., k)); c += a * 0.018;
       if (rich > .5) { float n1 = fn(w.xz * 1.15 + vec2(t * .22, -t * .13)); float n2 = fn(w.xz * 1.6 - vec2(t * .17, t * .2)); c += vec3(.55, .8, .75) * smoothstep(.045, .0, abs(n1 - n2)) * .22 * smoothstep(.45, .7, fn(w.xz * .16 - t * .02)); vec2 g = w.xz * 1.9; vec2 gi = floor(g); float gh = fh(gi + floor(t * .8 + fh(gi) * 7.)); float gd = length(fract(g) - .5); c += vec3(1., .97, .85) * step(.955, gh) * smoothstep(.17, .05, gd) * .5; }
