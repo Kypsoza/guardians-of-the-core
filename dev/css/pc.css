@@ -191,3 +191,21 @@ body.pc #panel :is(.paper, .gains span, .fx.up, .fx.dn, .fx.risk, .dv, .odds, .h
 .pcalerts { display: grid; gap: 6px; } .pcalerts details { border: 1px solid var(--line); border-radius: 12px; background: #fff; --tone: #b84a00; } .pcalerts details.bad { --tone: #c8321f; } .pcalerts details.info { --tone: #1c5fa8; }
 .pcalerts summary { display: flex; align-items: center; gap: 10px; padding: 8px 10px; list-style: none; cursor: pointer; } .pcalerts summary span { display: grid; flex: 1; } .pcalerts small { color: var(--tone); font-weight: 800; font-size: 11.5px; } .pcalerts em { font-style: normal; font-weight: 900; font-size: 18px; } .pcalerts summary .ic { width: 20px; height: 20px; }
 .pcalerts details[open] summary > .ic:last-child { transform: rotate(180deg); } .pcalerts ul { list-style: none; margin: 0; padding: 0 10px 8px 40px; } .pcalerts li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 3px 0; }
+
+/* Mini-carte et destination, en bas à gauche */
+#pcmap { position: absolute; left: var(--m); bottom: var(--m); width: 232px; display: grid; gap: 4px; }
+#pcmap .dest select { width: 100%; height: 32px; padding: 0 10px; border-radius: 9px; border: 1px solid var(--pln); background: var(--pbg); color: var(--ptx); font: 800 13px Nunito, system-ui, sans-serif; cursor: pointer; }
+#pcmap .mapc { border: 1px solid var(--pln); border-radius: 10px; overflow: hidden; box-shadow: 0 6px 20px #050c1c6b; height: 160px; cursor: crosshair; }
+#pcmap canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+@media (max-height: 900px) { #pcmap { width: 188px; } #pcmap .mapc { height: 128px; } #pcdock, #pcthumbs { left: calc(var(--m) + 196px) !important; max-width: calc(100% - 212px - var(--right)) !important; } body.pc #placebar, body.pc #lieubar { left: calc(var(--m) + 196px); } }
+.away #pcmap .mapc, .away #pcdock, .away #pcthumbs, .away #pctools, .away #pcobj, .away #pcres, .away #pccol { display: none !important; }
+.away #pc { display: block !important; } .away #pcmap { bottom: calc(var(--lh, 84px) + 16px); }
+#pclayers { position: absolute; right: var(--m); bottom: calc(var(--m) + var(--dock) + 8px); width: var(--right); max-height: calc(100% - var(--top) - var(--dock) - 30px); overflow: auto; padding: 10px; display: grid; gap: 6px; background: var(--pbg); border: 1px solid var(--pln); border-radius: 12px; z-index: 2; }
+#pclayers header { display: flex; justify-content: space-between; align-items: center; } #pclayers h4 { margin: 4px 0 0; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--pmu); }
+#pclayers .chips { display: flex; flex-wrap: wrap; gap: 5px; } #pc #pclayers .chips button { display: flex; align-items: center; gap: 5px; padding: 5px 10px; border-radius: 8px; background: var(--pbg3); font-size: 13px; }
+#pc #pclayers .chips button[aria-pressed="true"] { background: var(--pam); color: #1c1200; } #pc #pclayers .chips button.check[aria-pressed="false"] { opacity: .5; } #pc #pclayers .ic { width: 15px; height: 15px; } #pclayers .none { font-size: 12px; color: var(--pmu); }
+#pc #pcfiltered { position: absolute; left: 50%; transform: translateX(-50%); top: var(--top); display: flex; align-items: center; gap: 8px; padding: 5px 12px; border-radius: 16px; background: var(--pam); color: #2c1c00; font-size: 13px; } #pc #pcfiltered .ic { width: 15px; height: 15px; }
+#pc #pclayers .chips button { flex: none; white-space: nowrap; }
+body.pc #layerbar { --paper: #0d1a30; --card: #172c4c; --ink: #eef4fc; --mute: #9fb4d3; --line: #2e4b78; --soft: #213a62; color: var(--ink); border: 1px solid var(--line); }
+body.pc #layerbar .lchips { display: none; }
+body.pc #layerbar .btn, body.pc #layerbar .round { background: #213a62; color: #eef4fc; }

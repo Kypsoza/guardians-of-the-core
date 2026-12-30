@@ -613,7 +613,25 @@ function closeModal() { modalOpen = false; $('modal').hidden = true; }
 let waiting = 0; // bâtiments qui attendent un choix : au-delà de quatre, la liste des bâtiments suffit
 /** Produits en trop, calculés une fois par seconde de jeu : les étiquettes les demandent pour chaque bâtiment, à chaque image. */
 let fullFor = null; let fullSet = new Set(); const fullNow = () => { if (fullFor !== S.flow) { fullFor = S.flow; fullSet = new Set(fullOf(S)); } return fullSet; };
-function trouble(b) { if (b.dry) return { cls: 'bad', html: ic('alert') }; if (farms(b) && !b.plots.length) return { cls: 'bad', html: ic('ble') }; if (b.raw) return b.work ? { cls: 'calm', html: ic('entretien') } : { cls: 'warn', html: ic('site') }; if (b.hurt) return { cls: 'bad', html: ic('entretien') }; if (b.to && !b.far) return homeLack(S, b) ? { cls: 'warn', html: ic(needIcon(homeLack(S, b))) } : { cls: 'calm', html: ic(JOBS[b.to - 1]) }; if (b.far) return { cls: 'bad', html: ic('route') }; if (b.trip) return { cls: 'bad', html: ic('entretien') }; if (b.old) return { cls: 'warn', html: ic('courant') }; if (b.susp) return { cls: 'bad', html: ic('zzz') }; if (b.paused) return { cls: 'calm', html: ic('pause') }; const need = homeLack(S, b); if (need) return { cls: 'warn', html: ic(needIcon(need)) }; const f = S.flow?.b.get(b.id); if (f?.causes.some((x) => x.k === 'coffre')) return { cls: 'warn', html: ic('coffre') }; const c = f?.causes[0]; if ((!c || c.k === 'demande' || c.k === 'place') && waiting <= 4 && pending(b).length) return { cls: 'calm', html: ic('etoile') }; if (!c || c.k === 'demande' || c.k === 'surplus') return null; if (c.k === 'reprise') return { cls: 'warn', html: ic('courant') }; if (c.k === 'fuel') return { cls: 'warn', html: ic(c.res) }; if (c.k === 'place') return fullNow().has(f.res) ? { cls: 'calm', html: ic('stock') } : null; if (SERVICES[c.k] && c.v < 0.95) return { cls: 'warn', html: ic(c.k) }; if (c.k === 'travail' && c.v < 0.95) return { cls: 'warn', html: ic(Object.keys(f.jobs)[0]) }; if (c.k === 'intrant' && c.v < 0.6 && f.want > 0.5) return { cls: 'warn', html: ic(c.res) }; return null; }
+/** `no(sorte)` : sur PC, le joueur peut masquer des sortes de problèmes ; l'icône montre alors le suivant. */
+function trouble(b) {
+  const no = (k) => pc.hides(k);
+  if (b.dry && !no('stop')) return { cls: 'bad', html: ic('alert') }; if (farms(b) && !b.plots.length && !no('need')) return { cls: 'bad', html: ic('ble') };
+  if (b.raw && !no('stop')) return b.work ? { cls: 'calm', html: ic('entretien') } : { cls: 'warn', html: ic('site') }; if (b.hurt && !no('stop')) return { cls: 'bad', html: ic('entretien') };
+  if (b.to && !b.far && !no('need')) return homeLack(S, b) ? { cls: 'warn', html: ic(needIcon(homeLack(S, b))) } : { cls: 'calm', html: ic(JOBS[b.to - 1]) };
+  if (b.far && !no('road')) return { cls: 'bad', html: ic('route') }; if (b.trip && !no('stop')) return { cls: 'bad', html: ic('entretien') }; if (b.old && !no('serv')) return { cls: 'warn', html: ic('courant') };
+  if (b.susp && !no('stop')) return { cls: 'bad', html: ic('zzz') }; if (b.paused && !no('info')) return { cls: 'calm', html: ic('pause') };
+  const need = homeLack(S, b); if (need && !no('need')) return { cls: 'warn', html: ic(needIcon(need)) };
+  const f = S.flow?.b.get(b.id); if (f?.causes.some((x) => x.k === 'coffre') && !no('input')) return { cls: 'warn', html: ic('coffre') };
+  const c = f?.causes[0]; if ((!c || c.k === 'demande' || c.k === 'place') && waiting <= 4 && !no('info') && pending(b).length) return { cls: 'calm', html: ic('etoile') };
+  if (!c || c.k === 'demande' || c.k === 'surplus') return null;
+  if (c.k === 'reprise') return no('serv') ? null : { cls: 'warn', html: ic('courant') }; if (c.k === 'fuel') return no('input') ? null : { cls: 'warn', html: ic(c.res) };
+  if (c.k === 'place') return fullNow().has(f.res) && !no('info') ? { cls: 'calm', html: ic('stock') } : null;
+  if (SERVICES[c.k] && c.v < 0.95) return no('serv') ? null : { cls: 'warn', html: ic(c.k) };
+  if (c.k === 'travail' && c.v < 0.95) return no('staff') ? null : { cls: 'warn', html: ic(Object.keys(f.jobs)[0]) };
+  if (c.k === 'intrant' && c.v < 0.6 && f.want > 0.5) return no('input') ? null : { cls: 'warn', html: ic(c.res) };
+  return null;
+}
 function settle() { const ev = E.settle(S); if (ev.length) tell([{ ...ev[0], land: S.land }]); }
 function select(id) { const b = C.find(S, id); if (!b) return; const from = ui.panel && ui.panel.k !== 'building' ? ui.panel : null; openPanel({ k: 'building', id, from }); view.select(id); view.lookAt(b, BUILDINGS[b.type].poll ? 58 : undefined); play('click', 0.3); hud(); }
 

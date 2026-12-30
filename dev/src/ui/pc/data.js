@@ -46,4 +46,8 @@ export function moveIn(list, key, step) {
   const l = [...list]; const i = l.indexOf(key); const j = i + step; if (i < 0 || j < 0 || j >= l.length) return l;
   [l[i], l[j]] = [l[j], l[i]]; return l;
 }
+/** Les calques par sujet. Une rubrique vide dit que le jeu n'a pas cette donnée. */
+export const LAYER_GROUPS = [['pc_lg_net', ['courant', 'eau']], ['pc_lg_folk', ['maisons', 'emplois']], ['pc_lg_move', ['routes']], ['pc_lg_res', ['mines', 'champ', 'nappe']], ['pc_lg_env', ['air']], ['pc_lg_eco', ['rendement']]];
+/** Les sortes de problèmes signalés sur la carte, que l'on peut masquer. */
+export const PROBLEMS = ['road', 'stop', 'need', 'staff', 'input', 'serv', 'info'];
 export const toggleIn = (list, key) => (list.includes(key) ? list.filter((x) => x !== key) : [...list, key]);
