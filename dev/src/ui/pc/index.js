@@ -14,12 +14,14 @@ import { ic } from '../icons.js';
 import { pi } from './icons.js';
 import { desk } from '../keys.js';
 import { shown } from '../catalogue.js';
-import { knownRes } from '../panels.js';
 import * as A from '../after.js';
 import * as D from './data.js';
 import * as Side from './side.js';
 import { createMap } from './map.js';
 import { createCopy } from './copy.js';
+import * as K from './keys.js';
+import * as P from '../panels.js';
+import { PAGES, isOpen } from '../../core/nav.js';
 import { PLACES, ABROAD, placeOpen } from '../../core/places.js';
 import { placeName } from '../places.js';
 import { PROBLEMS, LAYER_GROUPS } from './data.js';
@@ -35,12 +37,12 @@ const big = (n) => (Math.abs(n) >= 1e8 ? short(n) : num(Math.floor(n)));
  * bell, cloud, prefs: { get, set } }
  */
 export function createPc(g) {
-  const on = desk(); const state = { cat: 0, find: false, q: '', pick: false, hold: null, sys: false, tool: '', mark: '', obj: '', objpick: false, card: 0, layers: false };
-  const api = { on, state, draw() {}, act() {}, tap: () => false, escape: null, dress: (v) => v, bellPage: (v) => v, hides: () => false };
+  const on = desk(); const state = { cat: 0, find: false, q: '', pick: false, hold: null, sys: false, tool: '', mark: '', obj: '', objpick: false, card: 0, layers: false, listen: '', second: '' };
+  const api = { on, state, draw() {}, act() {}, tap: () => false, escape: null, dress: (v) => v, bellPage: (v) => v, hides: () => false, shift: () => false, key: null };
   if (!on) return api;
   document.body.classList.add('pc');
   const root = document.createElement('div'); root.id = 'pc';
-  root.innerHTML = '<header id="pctop"></header><div id="pcres"></div><nav id="pccol"></nav><div id="pcthumbs" hidden></div><nav id="pcdock"></nav><nav id="pctools"></nav><aside id="pcobj" aria-label="" hidden></aside><div id="pccard" hidden></div><div id="pcmap"><div class="dest"></div><div class="mapc"><canvas></canvas></div></div><div id="pclayers" hidden></div><button type="button" id="pcfiltered" data-a="pc-layers" hidden></button><div id="pcpop" hidden></div><div id="pchint" hidden></div><div id="pctip" role="tooltip" hidden></div>';
+  root.innerHTML = '<header id="pctop"></header><div id="pcres"></div><nav id="pccol"></nav><div id="pcthumbs" hidden></div><nav id="pcdock"></nav><nav id="pctools"></nav><aside id="pcobj" aria-label="" hidden></aside><div id="pccard" hidden></div><div id="pcsecond" hidden></div><div id="pcmap"><div class="dest"></div><div class="mapc"><canvas></canvas></div></div><div id="pclayers" hidden></div><button type="button" id="pcfiltered" data-a="pc-layers" hidden></button><div id="pcpop" hidden></div><div id="pchint" hidden></div><div id="pctip" role="tooltip" hidden></div>';
   document.getElementById('modal').before(root);
   const $ = (id) => document.getElementById(id);
   const memo = {};
@@ -83,7 +85,7 @@ export function createPc(g) {
   }
 
   // --- Deuxième ligne : les ressources épinglées
-  const known = (S) => knownRes(S);
+  const known = (S) => P.knownRes(S);
   const shortage = (S, r) => S.stock[r] < 1 && S.flow.r[r].demand > S.flow.r[r].made + 0.05;
   function resource(S, r) {
     const f = S.flow.r[r]; const d = f.made - f.used; const low = shortage(S, r); const cap = E.capFor(S, r);
@@ -164,6 +166,62 @@ export function createPc(g) {
     return `<header><b>${t('ly_t')}</b><button type="button" class="pcic" data-a="pc-layers" aria-label="${t('close')}">${pi('x')}</button></header>${LAYER_GROUPS.map(([g_, list]) => `<h4>${t(g_)}</h4><div class="chips">${list.length ? list.map((k) => `<button type="button" data-a="layer" data-v="${g.ui.layer === k ? '' : k}" aria-pressed="${g.ui.layer === k}">${t(`ly_${k}`)}</button>`).join('') : `<span class="none">${t('pc_nodata')}</span>`}</div>`).join('')}<h4>${t('pc_problems')}</h4><div class="chips">${PROBLEMS.map((k) => `<button type="button" class="check" data-a="pc-problem" data-v="${k}" aria-pressed="${!off.has(k)}">${off.has(k) ? '' : ic('check')}${t(`pc_p_${k}`)}</button>`).join('')}</div>`;
   }
 
+  // --- Clavier
+  let shift = false; api.shift = () => shift;
+  for (const type of ['keydown', 'keyup', 'pointerdown', 'pointerup']) addEventListener(type, (e) => { shift = e.shiftKey; }, true);
+  const binds = () => K.bindings(g.prefs.get('pckeys'), g.lang());
+  const tool = (v) => { if (g.ui.place || g.ui.road) g.back(); if (g.ui.panel) g.back(); state.tool = state.tool === v ? '' : v; api.draw(); };
+  const RUN = {
+    up: () => pan(0, -1), down: () => pan(0, 1), left: () => pan(-1, 0), right: () => pan(1, 0),
+    turnl: () => g.act('turn', -1), turnr: () => g.act('turn', 1), zoomin: () => g.view().zoom(0.85), zoomout: () => g.view().zoom(1.18),
+    turnb: () => { if (g.ui.place) g.act('turnplace'); }, pause: () => g.act('speed', g.R().speed ? 0 : 1), slow: () => g.act('speed', 1), fast: () => g.act('speed', 3),
+    road: () => g.act(g.ui.road ? 'endroad' : 'roads'), demolish: () => tool('demolish'), move: () => tool('move'), copy: () => tool('copy'), upgrade: () => tool('upgrade'),
+    layers: () => api.act('layers'), find: () => api.act('find'), favs: () => api.act('cat', -1), world: () => g.act('world'), manage: () => g.act('tab', 'manage'), research: () => g.act('tab', 'research'),
+    stats: () => g.act('open', 'bilan'), buildings: () => g.act('open', 'batiments'), site: () => g.act('tab', 'site'), journal: () => g.act('open', 'defis'),
+  };
+  function pan(x, y) { const view = g.view(); view.slide?.(-x * 90, -y * 90); }
+  /** Vrai si la touche est à nous. Les anciennes lettres ne font plus rien sur PC : tout passe par ce tableau. */
+  api.key = (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return false;
+    if (e.code === 'Space' && e.target !== document.body) return false;
+    const k = K.keyOf(e); if (k.length !== 1 || (g.ui.place && '+-='.includes(k))) return false;
+    const map = binds(); const a = K.ACTIONS.find((x) => map[x] === k || (x === 'zoomin' && k === '=' && map[x] === '+')); e.preventDefault(); if (a) RUN[a](); return true;
+  };
+  // Réaffectation : la touche suivante est prise, avant toute autre écoute.
+  addEventListener('keydown', (e) => {
+    if (!state.listen) return; e.preventDefault(); e.stopImmediatePropagation();
+    if (e.key !== 'Escape') { if (!K.bindable(e)) return; const saved = g.prefs.get('pckeys') || {}; g.prefs.set('pckeys', { profile: saved.profile, map: { ...saved.map, [state.listen]: K.keyOf(e) } }); }
+    state.listen = ''; g.redraw();
+  }, true);
+  function keyEditor() {
+    const map = binds(); const bad = K.conflicts(map); const profile = g.prefs.get('pckeys')?.profile || (g.lang() === 'fr' ? 'azerty' : 'qwerty');
+    const name = (k) => (k === ' ' ? t('k_space') : k.toUpperCase());
+    return `<div class="pckeys"><h3>${t('k_t')}</h3><div class="seg">${['azerty', 'qwerty'].map((p) => `<button type="button" data-a="pc-profile" data-v="${p}" aria-pressed="${profile === p}">${p.toUpperCase()}</button>`).join('')}</div>${bad.size ? `<p class="bad">${t('pc_k_conflict')}</p>` : ''}<ul>${K.ACTIONS.map((a) => `<li class="${bad.has(a) ? 'bad' : ''}"><span>${t(`pc_k_${a}`)}</span><button type="button" data-a="pc-bind" data-v="${a}" aria-pressed="${state.listen === a}">${state.listen === a ? t('pc_k_press') : name(map[a] || '')}</button></li>`).join('')}</ul><p>${t('pc_k_fixed')}</p><button type="button" class="btn soft wide" data-a="pc-profile" data-v="${profile}">${t('pc_k_reset')}</button></div>`;
+  }
+
+  // --- Deux fenêtres de gestion côte à côte
+  const SECOND = () => Object.keys(PAGES).filter((k) => PAGES[k].in[0] === 'manage' && isOpen(g.S(), k));
+  function second(S) {
+    const on = !!state.second && g.ui.panel?.k === 'manage'; $('pcsecond').hidden = !on; document.body.classList.toggle('pctwo', on); if (!on) return;
+    if (!SECOND().includes(state.second)) state.second = SECOND()[0];
+    const box = $('pcsecond'); if (box.contains(document.activeElement) && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
+    const v = P.managePanel(S, { ...g.ui, page: state.second, last: {} });
+    put('pcsecond', `<header><select aria-label="${t('pc_second')}">${SECOND().map((k) => `<option value="${k}" ${k === state.second ? 'selected' : ''}>${t(`pg_${k}`)}</option>`).join('')}</select><button type="button" class="pcic" data-a="pc-two" aria-label="${t('close')}">${pi('x')}</button></header><div class="scroll2">${v.body}</div>`);
+  }
+
+  // --- Reprise : la fenêtre de gestion ouverte la dernière fois, jamais un achat ni une pose.
+  let restored = false;
+  function restore() {
+    if (restored || g.modalOpen() || !g.ready0()) return; restored = true; const w = g.prefs.get('pcwin'); if (!w) return;
+    if (w.cat) state.cat = w.cat; state.second = w.second || '';
+    if (w.k === 'manage' && w.page && PAGES[w.page]) g.act('open', w.page); else if (w.k === 'research' || w.k === 'site') g.act('tab', w.k);
+  }
+  let kept = '';
+  function keep() {
+    const p = g.ui.panel; const w = JSON.stringify({ k: p && ['manage', 'research', 'site'].includes(p.k) ? p.k : '', page: p?.k === 'manage' ? g.ui.page : '', second: state.second, cat: state.cat });
+    if (restored && w !== kept) { kept = w; g.prefs.set('pcwin', JSON.parse(w)); }
+  }
+
   // --- Affichage
   api.draw = () => {
     const S = g.S(); const R = g.R(); if (!S || !S.flow) return;
@@ -173,7 +231,7 @@ export function createPc(g) {
     if (state.tool && (g.ui.place || g.ui.road) && state.tool !== 'copy') state.tool = '';
     put('pctop', top(S, R)); put('pcres', resources(S)); put('pccol', column(S, R)); put('pcdock', dock()); put('pctools', tools(S)); side(S, R);
     if (!dest.contains(document.activeElement)) { const html = places(R); if (memo.dest !== html) { memo.dest = html; dest.innerHTML = html; } }
-    map.draw();
+    map.draw(); second(S); restore(); keep();
     $('pclayers').hidden = !state.layers; if (state.layers) put('pclayers', layers());
     const n = hidden().size; $('pcfiltered').hidden = !n; if (n) put('pcfiltered', `${pi('filter')}${t('pc_filtered', { n: num(n) })}`);
     const open = !!state.cat || state.find; $('pcthumbs').hidden = !open; document.body.classList.toggle('pcrow', open);
@@ -196,6 +254,8 @@ export function createPc(g) {
   api.dress = (v, p) => {
     const S = g.S(); if (!v) return v;
     if (p.k === 'building') { const b = C.find(S, p.id); if (!b || BUILDINGS[b.type].homes) return v; const top = Side.buildingTop(S, b, state.card); return { ...v, body: `${top.html}<div class="pcb ${top.chain ? 'haschain' : ''}">${v.body}</div>` }; }
+    if (p.k === 'settings' && g.ui.set === 'reglages') return { ...v, body: `${v.body}${keyEditor()}` };
+    if (p.k === 'manage' && g.ui.page) return { ...v, body: `<button type="button" class="pctwob" data-a="pc-two" aria-pressed="${!!state.second}">${pi('cols')}${t('pc_two')}</button>${v.body}` };
     if (p.k === 'res') return { ...v, body: `${v.body}<div class="pcb">${Side.resourceExtra(S, p.r)}</div>` };
     return v;
   };
@@ -252,9 +312,12 @@ export function createPc(g) {
     else if (a === 'problem') { g.prefs.set('pchide', D.toggleIn([...hidden()], v)); api.draw(); }
     else if (a === 'copy') {
       if (v === 'stop') state.tool = '';
-      else if (copy.act(v) === 'paste') { const r = copy.paste(); g.done(r); }
+      else if (copy.act(v) === 'paste') { const r = copy.paste(); if (!r.error && !shift) state.tool = ''; g.done(r); }
       api.draw();
     }
+    else if (a === 'two') { state.second = state.second ? '' : SECOND().find((k) => k !== g.ui.page) || ''; g.redraw(); api.draw(); }
+    else if (a === 'profile') { g.prefs.set('pckeys', { profile: v, map: {} }); state.listen = ''; g.redraw(); }
+    else if (a === 'bind') { state.listen = state.listen === v ? '' : v; g.redraw(); }
     else if (a === 'goto') { const b = C.find(S, Number(v)); if (b) { g.closeModal(); g.act('select', String(b.id)); } }
     else if (a === 'locate') { const b = C.find(S, Number(v)); if (b) { g.view().select(b.id); g.view().lookAt(b); } }
     else if (a === 'air') { if (g.ui.panel) g.back(); g.act('layer', g.ui.layer === 'air' ? '' : 'air'); }
@@ -292,6 +355,7 @@ export function createPc(g) {
   document.addEventListener('focusout', () => showTip(null));
   document.addEventListener('pointerdown', () => showTip(null), true);
   // La molette fait défiler les rangées à l'horizontale.
+  root.addEventListener('change', (e) => { if (e.target.closest('#pcsecond') && e.target.tagName === 'SELECT') { state.second = e.target.value; e.target.blur(); memo.pcsecond = null; api.draw(); } });
   root.addEventListener('wheel', (e) => { const box = e.target.closest('.scroll'); if (box && box.scrollWidth > box.clientWidth && !e.deltaX) { box.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
   return api;
 }

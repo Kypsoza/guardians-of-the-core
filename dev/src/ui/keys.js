@@ -12,7 +12,7 @@ export const keyList = () => `<h3>${t('k_t')}</h3><ul class="rows keys">${KEYS.m
 export function listenKeys(g) {
   document.addEventListener('keydown', (e) => {
     if (/TEXTAREA|INPUT|SELECT/.test(e.target.tagName) || !g.S() || g.playing()) return; const { ui, act } = g; const view = g.view(); const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-    if (k === 'Escape') { (g.escape || g.back)(); return; } if (g.modal()) return; const go = (...a) => { e.preventDefault(); act(...a); };
+    if (k === 'Escape') { (g.escape || g.back)(); return; } if (g.modal()) return; if (g.custom?.(e)) return; const go = (...a) => { e.preventDefault(); act(...a); };
     if ((e.ctrlKey || e.metaKey) && k === 'z') { go('undo'); return; } if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (k === 'Enter') { if (e.target.matches('tr[data-a]')) go(e.target.dataset.a, e.target.dataset.v); else if (ui.siting && !e.target.closest('button')) go('siteok'); else if (ui.place && !e.target.closest('button')) go('place'); else if (ui.road && !e.target.closest('button')) go(ui.road.pick ? 'roadok' : 'endroad'); return; }
     if (e.code === 'Space') { if (e.target === document.body) go('speed', g.speed() ? 0 : 1); return; }

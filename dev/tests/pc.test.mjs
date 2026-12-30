@@ -61,3 +61,12 @@ test('un bâtiment unique n’est jamais dupliqué', () => {
   const block = B.capture(S, [u.c, u.r, u.c + wideOf(u) - 1, u.r + tallOf(u) - 1]);
   assert.ok(!block.buildings.some((x) => x.type === u.type)); assert.ok(block.omitted.some((x) => x.type === u.type));
 });
+
+test('raccourcis : deux profils sans conflit, réaffectation et conflit signalé, aucun chiffre pour bâtir', async () => {
+  const K = await import('../src/ui/pc/keys.js');
+  for (const p of Object.values(K.PROFILES)) { assert.equal(K.conflicts(p).size, 0); assert.deepEqual(Object.keys(p).sort(), [...K.ACTIONS].sort()); }
+  assert.equal(K.bindings(null, 'fr').up, 'z'); assert.equal(K.bindings(null, 'en').up, 'w');
+  const map = K.bindings({ profile: 'qwerty', map: { road: 'x', inconnu: 'y' } }); assert.equal(map.road, 'x'); assert.ok(!('inconnu' in map));
+  assert.deepEqual([...K.conflicts(map)].sort(), ['demolish', 'road']);
+  assert.ok(!K.bindable({ key: 'w', ctrlKey: true }) && !K.bindable({ key: 'Tab' }) && K.bindable({ key: 'w' }));
+});
