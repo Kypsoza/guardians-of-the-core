@@ -35,7 +35,7 @@ import { VERSION, JOBS, BUILDINGS, RES, TECHS, SERVICES, SERVICE_KEYS, STAGES, P
 import { PAGES, landing, catOf } from './core/nav.js';
 import * as C from './core/commands.js';
 import * as E from './core/economy.js';
-import { suggest, walled, terrain, wild, network, linked, areaOf, fitTurn, farms, roleOf } from './core/world.js';
+import { sizeOf, suggest, walled, terrain, wild, network, linked, areaOf, fitTurn, farms, roleOf } from './core/world.js';
 import { t, setLang, getLang, num, short, signed } from './core/i18n.js';
 import { alerts, fullOf, zoneFor, hasLand, groundOf, prereqs } from './core/goals.js';
 import { checkMissions, missions, takeMission } from './core/missions.js';
@@ -217,7 +217,7 @@ function came(p) {
 }
 function openPanel(p) { if (!p.ctx) p.from = came(p); ui.panel = p; P.tip.on = ''; ui.sign = ''; document.body.classList.toggle('atlas', p.k === 'world' && ui.wtab === 'carte'); ui.sure = ''; ui.importing = false; ui.fore = null; ui.upg = null; if (p.k !== 'building') view.select(0); prepare(); $('panel').hidden = false; document.body.classList.add('open'); draw(true); $('pbody').scrollTop = p.ctx?.scroll || 0; inset(); if (ui.hint) $('pbody').querySelector('.hint')?.scrollIntoView({ block: 'nearest' }); }
 function closePanel() { ui.panel = null; ui.hint = ''; $('panel').hidden = true; document.body.classList.remove('open', 'atlas', 'tall'); view?.select(0); inset(); tabs(); }
-function inset() { requestAnimationFrame(() => { if (!view) return; if (zones?.id) { const b = $('panel').getBoundingClientRect(); const h = $('lieubar').offsetHeight; if ($('panel').hidden) zones.inset(0, wide() ? 0 : h * 0.7); else if (wide()) zones.inset(b.width, 0); else zones.inset(0, b.height); return; } if ($('panel').hidden) { if (ui.siting) { const k = $('placebar').getBoundingClientRect(); return innerHeight < 480 && wide() ? view.inset(-k.width - 60, 0) : view.inset(0, k.height); } if (!ui.place && !ui.road) return view.inset(0, 0); return wide() ? view.inset(innerHeight < 480 ? -innerWidth * 0.36 : 0, 70) : view.inset(0, 60); } const b = $('panel').getBoundingClientRect(); if (wide()) view.inset(b.width, 0); else view.inset(0, b.height + 60); }); }
+function inset() { requestAnimationFrame(() => { if (!view) return; if (zones?.id) { const b = $('panel').getBoundingClientRect(); const h = $('lieubar').offsetHeight; if ($('panel').hidden) zones.inset(0, wide() ? 0 : h * 0.7); else if (wide()) zones.inset(b.width, 0); else zones.inset(0, b.height); return; } if ($('panel').hidden) { if (ui.siting) { const k = $('placebar').getBoundingClientRect(); return innerHeight < 480 && wide() ? view.inset(-k.width - 60, 0) : view.inset(0, k.height); } if (ui.place) { const k = $('placebar').getBoundingClientRect(); const top = wide() ? 0 : Math.max(0, $('hud').getBoundingClientRect().bottom); return k.right < innerWidth * 0.6 ? view.inset(-k.right, 0) : view.inset(0, Math.max(0, innerHeight - k.top - top)); } if (!ui.road) return view.inset(0, 0); return wide() ? view.inset(innerHeight < 480 ? -innerWidth * 0.36 : 0, 70) : view.inset(0, 60); } const b = $('panel').getBoundingClientRect(); if (wide()) view.inset(b.width, 0); else view.inset(0, b.height + 60); }); }
 function prepare() { // prévisions, calculées à l'ouverture seulement
   const p = ui.panel; if (!p) return;
   if (p.k === 'build') { ui.cat = catOf(ui.cat); if (ui.cat === 'pays' && !S.land) ui.cat = 'production'; ui.fore = {}; for (const k of P.buildTypes(S, ui)) if (C.available(S, k) && !BUILDINGS[k].item && !BUILDINGS[k].expo) ui.fore[k] = C.forecastBuild(S, k).net; }
@@ -309,9 +309,11 @@ function point() {
 }
 
 // --- Pose d'un bâtiment --------------------------------------------------------------------------------------
+/** Coin haut gauche d'un bâtiment de ce type posé au milieu de la vue : la proposition part de là, pas d'un point fixe de la ville. */
+function nearView(type) { const [c, r] = view.centerCell(); const half = Math.floor(sizeOf(type) / 2); return [Math.max(0, Math.min(N - 1, c - half)), Math.max(0, Math.min(N - 1, r - half))]; }
 function startPlace(type, id = 0, plan = null) {
   if (plan) { closePanel(); ui.place = { type, id: 0, size: 0, plan: plan.id || 'new', c: plan.c, r: plan.r, ...(plan.turn != null ? { turn: plan.turn, hand: true } : {}), ...(plan.size ? { size: plan.size } : {}) }; aim(); view.look((plan.c + ui.place.w / 2 - N / 2) * 2, (plan.r + ui.place.h / 2 - N / 2) * 2, Math.min(view.cam.td, 60)); placeBar(); hud(); inset(); return undefined; }
-  const sick = type === 'parc' && S.buildings.filter((b) => E.def(b).homes).sort((a, b) => E.airAt(E.airOf(S), b) - E.airAt(E.airOf(S), a))[0]; const [c0, r0] = id ? [C.find(S, id).c, C.find(S, id).r] : sick ? [sick.c, sick.r] : tour.near(type) || [OFF + 11, OFF + 17]; const kind = groundOf(type); if (!id && kind && !hasLand(S, kind)) return act('zones', kind); const at = id ? { c: c0, r: r0 } : suggest(S, type, c0, r0); const shut = at ? null : walled(S, type); if (shut?.ids.length) return toast(t('way_shut', { x: t(C.find(S, shut.ids[0])?.type || type) }), 'bad', [t('show'), () => act('select', shut.ids[0])]); if (!at) return toast(t('zone_grow'), 'bad', [t('zones'), () => act('zones', kind || '')]);
+  const sick = type === 'parc' && S.buildings.filter((b) => E.def(b).homes).sort((a, b) => E.airAt(E.airOf(S), b) - E.airAt(E.airOf(S), a))[0]; const [c0, r0] = id ? [C.find(S, id).c, C.find(S, id).r] : sick ? [sick.c, sick.r] : tour.near(type) || nearView(type); const kind = groundOf(type); if (!id && kind && !hasLand(S, kind)) return act('zones', kind); const at = id ? { c: c0, r: r0 } : suggest(S, type, c0, r0); const shut = at ? null : walled(S, type); if (shut?.ids.length) return toast(t('way_shut', { x: t(C.find(S, shut.ids[0])?.type || type) }), 'bad', [t('show'), () => act('select', shut.ids[0])]); if (!at) return toast(t('zone_grow'), 'bad', [t('zones'), () => act('zones', kind || '')]);
   closePanel(); ui.place = { type, id, size: 0, ...at }; if (id) { const [w, h] = areaOf(S, type, id); ui.place.turn = h > w ? 1 : 0; ui.place.hand = true; } aim(); const { w, h } = ui.place; view.look((at.c + w / 2 - N / 2) * 2, (at.r + h / 2 - N / 2) * 2, Math.min(view.cam.td, 46 + (Math.max(w, h) / 2 - 1) * 14)); placeBar(); hud(); inset();
 }
 /** Met à jour le bâtiment que l'on tient : tant que le joueur ne l'a pas tourné lui-même, il se met dans le sens qui convient au terrain. */
@@ -363,7 +365,7 @@ function drawLine(cells, first, last) {
   if (last && ui.road.bad && (!ui.road.did || ui.road.bad.error === 'credits')) fail(ui.road.bad); placeBar(); hud();
 }
 /** Dessin d'un quartier : même geste que les routes, avec un pinceau de deux cases. */
-function startLots(kind = 0) { ui.place = null; view.setGhost(null); closePanel(); const want = kind || ui.lotKind || 1; ui.road = { lots: true, kind: Town.kindOpen(S, want) ? want : 1 }; setPen('move'); const b = (tour.spot && middle(tour.spot)) || suggest(S, 'residence', OFF + 9, OFF + 18) || S.buildings.find((x) => x.type === 'residence'); if (b) view.lookAt(b, tour.spot ? 74 * (innerWidth < innerHeight ? Math.max(1, 844 / innerHeight) : 1) : Math.max(46, Math.min(view.cam.td, 60))); placeBar(); hud(); inset(); }
+function startLots(kind = 0) { ui.place = null; view.setGhost(null); closePanel(); const want = kind || ui.lotKind || 1; ui.road = { lots: true, kind: Town.kindOpen(S, want) ? want : 1 }; setPen('move'); const b = tour.spot && middle(tour.spot); if (b) view.lookAt(b, 74 * (innerWidth < innerHeight ? Math.max(1, 844 / innerHeight) : 1)); else view.look(view.cam.tx, view.cam.tz, Math.max(46, Math.min(view.cam.td, 60))); placeBar(); hud(); inset(); }
 /** Du coin touché au doigt : toute la zone, avec au moins la place d'une maison. */
 const boxOf = ([[a, b], [c, r]]) => [Math.min(a, c), Math.min(b, r), Math.max(a, c, Math.min(a, c) + 1), Math.max(b, r, Math.min(b, r) + 1)];
 /** Zone des boutiques : même geste qu'un quartier, sans choix de métier. */
@@ -906,6 +908,7 @@ const hooks = {
   onRoad: drawRoad,
   onTap(hit) { if (ui.road) return toast(t('pen_first'), ''); if (hit.cat) { const r = C.findCat(R); if (r.ok) { dirty = true; play('done', 0.6); view.sync(); hud(); toast(t('cat_found', { n: num(r.cr) }), 'good'); } return; } if (hit.cargo) { if (R.manifests.some((x) => x.id === hit.cargo)) act('cargo', String(hit.cargo)); return; } if (hit.shop) { openPanel({ k: 'shops', at: hit.at }); play('click', 0.3); return; } if (hit.lot) { openPanel({ k: 'lots', at: hit.at }); play('click', 0.3); return; } if (hit.plan) return act('planopen', hit.plan); if (hit.id) select(hit.id); else if (hit.site) { if (ui.panel?.k !== 'site') act('tab', 'site'); } else if (hit.zone >= 0 && R.stage >= 1) act('zone', hit.zone); else { closePanel(); if (hit.land) tellLand(hit.land); } },
   /** Sur un quartier où rien ne se construit : ce que les habitants attendent. */
+  heldTag: () => (ui.place ? { cls: view.ghost?.why ? 'held no' : 'held', html: `${ic(view.ghost?.why ? 'close' : 'check')}<b>${t(ui.place.type)}</b>` } : null),
   lotTag: () => (ui.wait ? { ...ui.wait, html: `${ic(JOBS[(ui.wait.kind || Town.lotKind(S, ui.wait.r * N + ui.wait.c)) - 1])}<b>${t(ui.wait.icon === 'route' ? 'lot_road' : 'lot_wait')}</b>${ic(ui.wait.icon)}` } : null),
   /** Prix affiché au milieu de chaque zone que l'on peut acheter. */
   /** Terrain d'ITER : son nom avant l'ouverture du chantier, un cadenas pendant une pose ou un tracé. */
