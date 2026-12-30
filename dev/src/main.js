@@ -89,7 +89,7 @@ import { openMap } from './core/ten.js';
 import { siteOf, levels, footprint } from './core/world.js';
 import { sectors } from './core/goals.js';
 import { KINDS, ROADS, planRoad, segmentAt, roadKind, avenueBus } from './core/roads.js';
-import { createBell } from './ui/bell.js';
+import { createBell, rewards } from './ui/bell.js';
 import { createPc } from './ui/pc/index.js';
 import { music } from './ui/music.js';
 import * as Update from './update.js';
@@ -234,7 +234,7 @@ const put = (id, html) => {
 };
 let pressing = false; let pressAt = 0; addEventListener('pointerdown', () => { pressing = true; pressAt = performance.now(); }, true); for (const e of ['pointerup', 'pointercancel']) addEventListener(e, () => setTimeout(() => { pressing = false; }, 60), true);
 function draw(force = false) {
-  if (!ui.panel || (pressing && !force && performance.now() - pressAt < 8000) || (ui.importing && !force) || (!force && document.activeElement?.closest('#pbody') && /TEXTAREA|INPUT/.test(document.activeElement.tagName) && document.activeElement.type !== 'range')) return; const v = panelNow(); if (!v) return closePanel(); document.body.classList.toggle('tall', !!v.tall);
+  if (!ui.panel || (pressing && !force && performance.now() - pressAt < 8000) || (ui.importing && !force) || (!force && document.activeElement?.closest('#pbody') && /TEXTAREA|INPUT/.test(document.activeElement.tagName) && document.activeElement.type !== 'range')) return; const v = pc.dress(panelNow(), ui.panel); if (!v) return closePanel(); document.body.classList.toggle('tall', !!v.tall);
   const head = `${v.icon ? ic(v.icon) : ''}<span>${v.title}</span>`; const crumb = v.crumb && !ui.panel.from ? `<button type="button" class="crumb" data-a="${v.crumb[0]}"><small>${ic('back')}${v.crumb[1]}</small><h2>${head}</h2></button>` : `<h2>${head}${v.crumb ? `<small>${v.crumb[1]}</small>` : v.sub ? `<small>${v.sub}</small>` : ''}</h2>`;
   put('phead', `${ui.panel.from ? `<button type="button" class="round" data-a="back" aria-label="${t('back')}">${ic('back')}</button>` : ''}${crumb}${helpMark(ui, S) ? `<button type="button" class="round ask" data-a="helpon" data-v="${helpMark(ui, S)}" aria-label="${t('hp_q')}">?</button>` : ''}${wide() ? '' : `<button type="button" class="round grow" data-a="grow" aria-expanded="${!!ui.tall}" aria-label="${t(ui.tall ? 'nv_small' : 'nv_grow')}">${ic(ui.tall ? 'reduire' : 'agrandir')}</button>`}<button type="button" class="round" data-a="close" aria-label="${t('close')}">${ic('close')}</button>`);
   // Les rubriques sont toutes visibles, en grille : rien ne se cache derrière un défilement.
@@ -667,7 +667,7 @@ function run(a, v, w, el) {
     case 'convert': { if (ui.sure !== `conv${v}`) { ui.sure = `conv${v}`; draw(true); break; } ui.sure = ''; if (S.land) visit(''); keepBefore().then(() => { const r = convert(R, v); if (after(r, 'done')) toast(t('cf_ok', { x: t(v) }), 'good'); }); break; } case 'raise': after(C.raiseDirector(R, v)); break; case 'rest': after(C.restPartner(R, v, !R.partners[v].off), 'click'); break;
     case 'take': { const r = C.takeLand(R, v); if (r.error) { fail(r); break; } dirty = true; visit(v); if (!S.buildings.some((b) => E.def(b).land)) toast(t('take_ok', { x: t(v) }), 'good'); break; } case 'leave': if (S.land === v && ui.sure !== 'leave') { ui.sure = 'leave'; draw(true); break; } ui.sure = ''; if (S.land === v) visit(''); after(C.leaveLand(R, v)); toast(t('leave_ok'), 'good'); break;
     case 'film': closeModal(); finale(); break; case 'filmskip': show?.skip(); play('click', 0.3); break;
-    case 'bell': if (!R) break; { const page = bell.page(R, performance.now() / 1000); bell.read(); modal(page); play('click', 0.3); hud(); break; } case 'bellgo': { const go = bell.action(+v); closeModal(); go?.(); hud(); break; } case 'bellprize': seePrize(v, w); play('click', 0.3); break; case 'bellclear': bell.clear(); closeModal(); play('click', 0.3); hud(); break;
+    case 'bell': if (!R) break; { const page = pc.bellPage(bell.page(R, performance.now() / 1000)); bell.read(); modal(page); play('click', 0.3); hud(); break; } case 'bellgo': { const go = bell.action(+v); closeModal(); go?.(); hud(); break; } case 'bellprize': seePrize(v, w); play('click', 0.3); break; case 'bellclear': bell.clear(); closeModal(); play('click', 0.3); hud(); break;
     case 'zones': { closePanel(); const z = zoneFor(S, v || true); if (z < 0) { toast(t('zones_all')); break; } if (v) { view.lookZone(z, 80); toast(t('zone_need', { x: t(`z_${v}`) }), '', [t('x_open'), () => act('zone', z)]); } else { view.overview(); toast(t('zones_hint')); } play('click', 0.3); break; } case 'zone': openPanel({ k: 'zone', z: +v }); view.lookZone(+v, 62); play('click', 0.3); break;
     case 'buyzone': { const r = C.buyZone(S, +v); if (r.error) { fail(r); break; } closePanel(); dirty = true; view.sync(); view.lookZone(+v, 60); play('done', 0.4); toast(t('zone_ok'), 'good'); hud(); break; }
     case 'program': after(C.advanceProgram(R, v), 'done'); break; case 'claim': { const r = C.claim(R, v); if (after(r, 'coin')) toast(t('m_claim', { n: num(r.credits), m: r.pr }), 'good'); break; }
@@ -790,7 +790,7 @@ $('ptabs').addEventListener('scroll', () => { const e = $('ptabs'); e.classList.
 function back() { if (offer2 && !offer2.small && !$('maj').hidden && !modalOpen) return foldMaj(); if (modalOpen) { if (!$('modal').hidden && $('mbox').querySelector('[data-a=closemodal]')) act('closemodal'); } else if (ui.siting) endSite(); else if (ui.place) endPlace(); else if (ui.road?.pick) act('roadno'); else if (ui.road) endRoad(); else if (ui.panel?.from) act('back'); else if (ui.panel) closePanel(); else if (zones?.id) { if (ui.spot) act('nospot'); else goPlace3('cadarache'); } else if (ui.layer) { ui.layer = ''; hud(); } }
 /** L'interface du PC (souris et clavier). Sur téléphone et tablette, elle ne fait rien. */
 const pc = createPc({ S: () => S, R: () => R, ui, act, back, view: () => eye(), thumb: (k) => thumb(k), goal: () => goalOf(), modal, closeModal, modalOpen: () => modalOpen, bell, cloud, prefs: Store.prefs,
-  techs: () => TECHS, ready: (x) => C.challenges(x).some((c) => c.ready) || missions(x).some((m) => m.ready) });
+  signs: () => signList, rewards: (x) => rewards(x), redraw: () => draw(true), techs: () => TECHS, ready: (x) => C.challenges(x).some((c) => c.ready) || missions(x).some((m) => m.ready) });
 listenKeys({ S: () => S, ui, act, view: eye, modal: () => modalOpen, playing: () => !$('arcade').hidden || !$('film').hidden, speed: () => R.speed, back, escape: pc.escape, backOne: () => pc.backOne?.() });
 
 // --- Paramètres ----------------------------------------------------------------------------------------------------

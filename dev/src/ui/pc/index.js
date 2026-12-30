@@ -17,6 +17,7 @@ import { shown } from '../catalogue.js';
 import { knownRes } from '../panels.js';
 import * as A from '../after.js';
 import * as D from './data.js';
+import * as Side from './side.js';
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 /** Infobulle : un titre, puis des lignes. */
@@ -29,12 +30,12 @@ const big = (n) => (Math.abs(n) >= 1e8 ? short(n) : num(Math.floor(n)));
  * bell, cloud, prefs: { get, set } }
  */
 export function createPc(g) {
-  const on = desk(); const state = { cat: 0, find: false, q: '', pick: false, hold: null, sys: false, tool: '', mark: '' };
-  const api = { on, state, draw() {}, act() {}, tap: () => false, escape: null };
+  const on = desk(); const state = { cat: 0, find: false, q: '', pick: false, hold: null, sys: false, tool: '', mark: '', obj: '', objpick: false, card: 0 };
+  const api = { on, state, draw() {}, act() {}, tap: () => false, escape: null, dress: (v) => v, bellPage: (v) => v };
   if (!on) return api;
   document.body.classList.add('pc');
   const root = document.createElement('div'); root.id = 'pc';
-  root.innerHTML = '<header id="pctop"></header><div id="pcres"></div><nav id="pccol"></nav><div id="pcthumbs" hidden></div><nav id="pcdock"></nav><nav id="pctools"></nav><div id="pcpop" hidden></div><div id="pchint" hidden></div><div id="pctip" role="tooltip" hidden></div>';
+  root.innerHTML = '<header id="pctop"></header><div id="pcres"></div><nav id="pccol"></nav><div id="pcthumbs" hidden></div><nav id="pcdock"></nav><nav id="pctools"></nav><aside id="pcobj" aria-label="" hidden></aside><div id="pccard" hidden></div><div id="pcpop" hidden></div><div id="pchint" hidden></div><div id="pctip" role="tooltip" hidden></div>';
   document.getElementById('modal').before(root);
   const $ = (id) => document.getElementById(id);
   const memo = {};
@@ -146,12 +147,32 @@ export function createPc(g) {
     // La pause du menu système : l'allure d'avant revient quand le menu et ses réglages sont refermés.
     if (state.hold != null && !g.modalOpen() && g.ui.panel?.k !== 'settings') { const v = state.hold; state.hold = null; state.sys = false; if (R.speed === 0 && v) g.act('speed', String(v)); }
     if (state.tool && (g.ui.place || g.ui.road) && state.tool !== 'copy') state.tool = '';
-    put('pctop', top(S, R)); put('pcres', resources(S)); put('pccol', column(S, R)); put('pcdock', dock()); put('pctools', tools(S));
+    put('pctop', top(S, R)); put('pcres', resources(S)); put('pccol', column(S, R)); put('pcdock', dock()); put('pctools', tools(S)); side(S, R);
     const open = !!state.cat || state.find; $('pcthumbs').hidden = !open; document.body.classList.toggle('pcrow', open);
     if (open && !(state.find && document.activeElement?.id === 'pcq')) put('pcthumbs', thumbs(S));
     $('pcpop').hidden = !state.pick; if (state.pick) put('pcpop', picker(S));
     const hint = state.tool ? t(`pc_hint_${state.tool}`) : ''; $('pchint').hidden = !hint || !!g.ui.place; if (hint) put('pchint', `<b>${hint}</b><button type="button" data-a="pc-tool" data-v="">${t('close')}</button>`);
   };
+    /** Objectifs à droite quand aucune fiche n'est ouverte et qu'on ne pose rien ; petite carte épinglée à gauche. */
+  function side(S, R) {
+    const show = !g.ui.panel && !g.ui.place && !g.ui.road && !g.ui.siting && !state.pick && S.slot !== 'libre'; $('pcobj').hidden = !show;
+    if (show) {
+      const list = Side.actions(S, R, { signs: g.signs(), rewards: S.land ? [] : g.rewards(R), research: !S.land && Object.keys(g.techs()).some((k) => C.techState(R, k) === 'prete') });
+      $('pcobj').setAttribute('aria-label', t('pc_goals'));
+      put('pcobj', Side.objectives(S, { goal: g.goal(), list, open: state.obj, picking: state.objpick, pins: get('pcobj', []), iter: get('pciter', true), fold: get('pcfold', false) }));
+    }
+    const b = state.card ? C.find(S, state.card) : null; const on = !!b && g.ui.panel?.id !== b.id && !g.ui.layer && !g.ui.place; $('pccard').hidden = !on;
+    if (on) { const h = Side.health(S, b); put('pccard', `<button type="button" class="go" data-a="select" data-v="${b.id}">${ic(h.icon)}<span><b>${t(b.type)}</b><small class="${h.cls}">${h.label}${h.part !== null ? ` · ${num(Math.round(h.part * 100))} %` : ''}</small></span></button><button type="button" class="ib" data-a="pc-card" data-v="${b.id}" aria-label="${t('close')}">${pi('x')}</button>`); }
+  }
+  /** Ce que la version PC ajoute aux fiches du jeu. */
+  api.dress = (v, p) => {
+    const S = g.S(); if (!v) return v;
+    if (p.k === 'building') { const b = C.find(S, p.id); if (!b || BUILDINGS[b.type].homes) return v; const top = Side.buildingTop(S, b, state.card); return { ...v, body: `${top.html}<div class="pcb ${top.chain ? 'haschain' : ''}">${v.body}</div>` }; }
+    if (p.k === 'res') return { ...v, body: `${v.body}<div class="pcb">${Side.resourceExtra(S, p.r)}</div>` };
+    return v;
+  };
+  /** La cloche : les alertes en cours, groupées, avant les nouvelles. */
+  api.bellPage = (html) => { const top = Side.bellTop(g.S()); if (!top) return html; const at = html.indexOf('<h3>'); return at < 0 ? `${html}${top}` : `${html.slice(0, at)}${top}${html.slice(at)}`; };
   const redrawRow = () => { memo.pcthumbs = null; api.draw(); };
   document.addEventListener('input', (e) => {
     if (e.target.id !== 'pcq') return; state.q = e.target.value; const box = $('pcthumbs').querySelector('.scroll'); const html = thumbs(g.S()); const x = document.createElement('div'); x.innerHTML = html; box.innerHTML = x.querySelector('.scroll').innerHTML; memo.pcthumbs = null;
@@ -193,6 +214,14 @@ export function createPc(g) {
     else if (a === 'respin') { set('pcres', D.toggleIn(D.pinned(get('pcres'), known(S)), v)); api.draw(); }
     else if (a === 'resmove') { set('pcres', D.moveIn(D.pinned(get('pcres'), known(S)), v, Number(w))); api.draw(); }
     else if (a === 'iter') g.view().lookSite(44);
+    else if (a === 'obj') { state.obj = state.obj === v ? '' : v; api.draw(); }
+    else if (a === 'fold') { set('pcfold', !get('pcfold', false)); api.draw(); }
+    else if (a === 'objpick') { state.objpick = !state.objpick; api.draw(); }
+    else if (a === 'objpin') { set('pcobj', D.toggleIn(get('pcobj', []), v)); api.draw(); }
+    else if (a === 'iterpin') { set('pciter', !get('pciter', true)); api.draw(); }
+    else if (a === 'card') { state.card = state.card === Number(v) ? 0 : Number(v); g.redraw(); api.draw(); }
+    else if (a === 'goto') { const b = C.find(S, Number(v)); if (b) { g.closeModal(); g.act('select', String(b.id)); } }
+    else if (a === 'locate') { const b = C.find(S, Number(v)); if (b) { g.view().select(b.id); g.view().lookAt(b); } }
     else if (a === 'air') { if (g.ui.panel) g.back(); g.act('layer', g.ui.layer === 'air' ? '' : 'air'); }
     else if (a === 'tool') { if (g.ui.place || g.ui.road) g.back(); if (g.ui.panel) g.back(); state.tool = state.tool === v ? '' : v; api.draw(); }
     else if (a === 'sys') {

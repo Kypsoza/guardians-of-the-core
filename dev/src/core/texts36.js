@@ -23,4 +23,13 @@ export const MORE36 = {
   pc_copy: ['Copier un bloc', 'Copy a block'], pc_tool_copy: ['Recopier un ensemble de bâtiments et de routes', 'Duplicate a group of buildings and roads'], pc_tool_upgrade: ['Clique un bâtiment pour monter son niveau', 'Click a building to raise its level'],
   pc_undo: ['Annuler', 'Undo'], pc_tool_undo: ['Annule la dernière pose ou le dernier tracé', 'Undoes the last placement or road'], pc_tool_noundo: ['Rien à annuler pour le moment', 'Nothing to undo yet'], pc_tool_layers: ['Voir la ville par sujet : air, eau, routes…', 'See the town by topic: air, water, roads…'],
   pc_hint_demolish: ['Démolir : clique un bâtiment', 'Demolish: click a building'], pc_hint_move: ['Déplacer : clique un bâtiment', 'Move: click a building'], pc_hint_copy: ['Copier un bloc', 'Copy a block'], pc_hint_upgrade: ['Améliorer : clique un bâtiment', 'Upgrade: click a building'],
+  pc_h_ok: ['En marche', 'Running'], pc_h_slow: ['Au ralenti', 'Slowed'], pc_h_stop: ['À l’arrêt', 'Stopped'], pc_h_pause: ['En pause', 'Paused'], pc_h_road: ['Sans route', 'No road'],
+  pc_card: ['Garder une petite carte à l’écran', 'Keep a small card on screen'], pc_miss: ['il manque', 'missing'], pc_yield: ['Rendement', 'Yield'], pc_makers: ['Producteurs', 'Producers'], pc_users: ['Consommateurs', 'Consumers'], pc_others: ['et {n} autres', 'and {n} more'],
+  pc_goals: ['Objectifs', 'Goals'], pc_foldup: ['Réduire', 'Collapse'], pc_unfold: ['Déplier', 'Expand'], pc_next_actions: ['Prochaines actions', 'Next actions'], pc_wait: ['Rien à faire : il suffit d’attendre.', 'Nothing to do: just wait.'],
+  pc_pinmore: ['Épingler un autre objectif', 'Pin another goal'], pc_iterpin: ['Montrer ITER', 'Show ITER'], pc_rewards: ['{n} récompenses à prendre', '{n} rewards to claim'], pc_reward: ['{n} récompense à prendre', '{n} reward to claim'],
+  pc_research: ['Une recherche est prête', 'A research is ready'], pc_research_d: ['Choisis la prochaine découverte', 'Choose the next discovery'],
+  pc_t_bad: ['Critique', 'Critical'], pc_t_warn: ['Avertissement', 'Warning'], pc_t_info: ['Information', 'Information'], pc_t_good: ['Réussite', 'Success'],
+  pc_now: ['En ce moment', 'Right now'], pc_locate: ['Voir', 'Show'],
+  pc_c_road: ['Bâtiments sans route', 'Buildings without a road'], pc_c_stop: ['Bâtiments arrêtés', 'Stopped buildings'], pc_c_staff: ['Il manque des travailleurs', 'Short of workers'], pc_c_input: ['Il manque une matière', 'Short of an input'],
+  pc_c_power: ['Il manque du courant', 'Short of power'], pc_c_water: ['Il manque de l’eau', 'Short of water'], pc_c_wear: ['Entretien insuffisant', 'Not enough maintenance'], pc_c_fuel: ['Il manque du combustible', 'Short of fuel'], pc_c_full: ['Ralentis : stocks pleins', 'Slowed: storage full'],
 };

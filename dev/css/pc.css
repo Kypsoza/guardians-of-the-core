@@ -129,3 +129,65 @@ body.pc #lieubar { left: calc(var(--m) + 240px); right: auto; bottom: calc(var(-
 body.pc #placebar:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 body.pc #placebar .pinfo, body.pc #placebar .pens { flex: 1 1 100%; }
 body.pc #placebar > button { flex: 1 1 auto; width: auto; }
+
+/* Les alertes passent dans le panneau des objectifs et dans la cloche. */
+body.pc #side { display: none !important; }
+
+/* Objectifs, à droite */
+#pcobj { position: absolute; right: var(--m); top: var(--top); width: 320px; max-height: calc(100% - var(--top) - var(--dock) - 24px); display: flex; flex-direction: column; background: var(--pbg); border: 1px solid var(--pln); border-radius: 10px; box-shadow: 0 6px 20px #050c1c6b; }
+@media (max-height: 900px) { #pcobj { width: 290px; } }
+#pcobj header { display: flex; align-items: center; justify-content: space-between; padding: 8px 8px 8px 12px; font-size: 16px; }
+#pcobj .body { display: grid; gap: 8px; padding: 0 8px 8px; overflow: auto; }
+#pc .pcic { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 7px; flex: none; } #pc .pcic:hover { background: var(--pbg3); }
+#pc .pccard { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 6px 8px; padding: 9px 10px; border: 1px solid var(--pam); border-radius: 9px; background: #172c4c; text-align: start; }
+#pc .pccard.other { border-color: var(--pln); }
+#pc .pccard .pcbar { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; }
+.pcbar u { flex: 1; height: 7px; border-radius: 4px; background: #ffffff24; overflow: hidden; text-decoration: none; } .pcbar s { display: block; height: 100%; background: var(--pam); text-decoration: none; } .pcbar em { font-style: normal; font-weight: 900; }
+#pcobj h4 { margin: 2px 2px 0; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--pmu); }
+#pcobj ul { list-style: none; margin: 0; padding: 0; }
+#pcobj li { border-top: 1px solid var(--pln); --tone: var(--pwa); } #pcobj li.bad { --tone: var(--pba); } #pcobj li.info { --tone: #62bdff; } #pcobj li.good { --tone: var(--pok); }
+#pcobj li > button { display: flex; align-items: center; gap: 9px; width: 100%; padding: 7px 2px; text-align: start; }
+#pcobj li > button span { display: grid; flex: 1; } #pcobj li small { font-size: 11px; color: var(--tone); } #pcobj li b { font-size: 13px; }
+#pcobj li .more { display: grid; gap: 6px; padding: 0 4px 9px 31px; font-size: 13px; color: var(--pmu); } #pcobj li .more p { margin: 0; } #pcobj li .tipx { color: var(--ptx); }
+#pc .pcgo { justify-self: start; padding: 4px 12px; border-radius: 7px; background: var(--pam); color: #2c1c00; font-weight: 900; }
+.pcwait { margin: 0; padding: 4px 2px; color: var(--pmu); font-size: 13px; }
+#pc .pcadd { display: flex; align-items: center; gap: 8px; padding: 6px 2px 2px; border-top: 1px solid var(--pln); font-size: 12.5px; }
+#pc .pcadd .ic, #pc .pccard > .ic { width: 16px; height: 16px; }
+.pcpick { display: grid; gap: 4px; } .pcpick label { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+#pc .pcpick button { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-radius: 7px; font-size: 13px; text-align: start; } #pc .pcpick button:hover { background: var(--pbg3); }
+#pc .pcpick label button { width: 24px; height: 24px; justify-content: center; border: 1px solid var(--pln); }
+
+/* Petite carte épinglée */
+#pccard { position: absolute; left: calc(var(--m) + var(--col) + 8px); top: var(--top); display: flex; align-items: center; gap: 4px; padding: 4px; background: var(--pbg); border: 1px solid var(--pln); border-radius: 10px; }
+#pc #pccard .go { display: flex; align-items: center; gap: 9px; padding: 3px 8px; text-align: start; } #pccard .go span { display: grid; } #pccard small.ok { color: var(--pok); } #pccard small.warn { color: var(--pwa); } #pccard small.bad { color: var(--pba); }
+#pc #pccard .ib { width: 28px; height: 28px; }
+
+/* Panneau de droite : acier bleu nuit, comme les barres. */
+body.pc #panel { --paper: #101f39; --card: #172c4c; --ink: #eef4fc; --mute: #9fb4d3; --line: #2e4b78; --soft: #213a62; --teal: #62dba9; --red: #ff7566; border: 1px solid var(--line); color: var(--ink); }
+.pchead { display: flex; align-items: center; gap: 8px; }
+.pcstate { display: flex; align-items: center; gap: 6px; font-weight: 900; margin-right: auto; } .pcstate.ok { color: #62dba9; } .pcstate.warn { color: #ffa247; } .pcstate.bad { color: #ff7566; } .pcstate.off { color: #9fb4d3; }
+.pcstate .ic { width: 18px; height: 18px; }
+.pcnav { display: flex; align-items: center; gap: 4px; }
+body.pc .pcnav button, body.pc .pcpinb { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; background: var(--soft); }
+body.pc .pcpinb[aria-pressed="true"] { background: #ffb61b; color: #1c1200; }
+.pchead .ic, .pcnav .ic, .pcchain .ic { width: 18px; height: 18px; }
+.pcfacts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; } .pcfacts div { display: grid; padding: 7px 8px; border-radius: 9px; background: var(--card); } .pcfacts small { font-size: 11px; color: var(--mute); } .pcfacts b { font-size: 18px; } .pcfacts i { font-style: normal; font-size: 11px; color: var(--mute); } .pcfacts b.ok { color: #62dba9; } .pcfacts b.warn { color: #ffa247; } .pcfacts b.bad { color: #ff7566; }
+.pcchain { display: grid; gap: 5px; }
+body.pc .pcflow { display: flex; align-items: center; gap: 9px; padding: 7px 8px; border-radius: 9px; background: var(--card); border: 1px solid var(--line); text-align: start; } body.pc .pcflow:hover { border-color: #6f93c8; }
+.pcflow span { display: grid; flex: 1; } .pcflow small { font-size: 11.5px; color: var(--mute); } .pcflow em { font-style: normal; font-weight: 900; white-space: nowrap; }
+body.pc .pcflow.miss { border-color: #ff7566; } .pcflow.miss small { color: #ff7566; }
+.pcarrow { display: grid; place-items: center; color: var(--mute); margin: -2px 0; }
+.pcb { display: contents; } .pcb.haschain .duo, .pcb.haschain .facts { display: none; }
+ul.pcwho { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+body.pc .pcwho button { display: flex; align-items: center; gap: 9px; width: 100%; padding: 6px 8px; border-radius: 9px; background: var(--card); text-align: start; } .pcwho span { display: grid; flex: 1; } .pcwho small.ok { color: #62dba9; } .pcwho small.warn { color: #ffa247; } .pcwho small.bad { color: #ff7566; } .pcwho .ic { width: 18px; height: 18px; } .pcwho .more { color: var(--mute); font-size: 13px; }
+/* Sur fond nuit : les encadrés clairs du jeu deviennent des teintes sombres, le reste garde son encre foncée. */
+body.pc #panel :is(.why, .alert, .gfact.bad, .own, .tipt, .nt) { background: #213a62; color: var(--ink); }
+body.pc #panel :is(.why.warn, .alert, .gfact.bad, .own.no, .nt.no) { background: #4a3018; }
+body.pc #panel :is(.why.big, .alert.big, .btn.danger) { background: #4f2227; color: #ffd8d2; }
+body.pc #panel :is(.why.good, .own, .tech.faite, .steps .done) { background: #153f39; }
+body.pc #panel :is(.round, .iflow, .ilist li, .said, .tflow, .ttypes span) { background: var(--soft); color: var(--ink); }
+body.pc #panel .btn[aria-disabled="true"] { background: #223250; color: #8093b4; }
+body.pc #panel :is(.paper, .gains span, .fx.up, .fx.dn, .fx.risk, .dv, .odds, .hard, .recipes button[aria-pressed="true"], input[type="text"], input[type="search"], textarea, .gbtn, .fstates em, .rows.tap em.sell, .rows.tap em.buy, .meta button.neg, .alert .btn, .why .btn, .node > i) { --ink: #16294a; --mute: #56698a; color: #16294a; }
+.pcalerts { display: grid; gap: 6px; } .pcalerts details { border: 1px solid var(--line); border-radius: 12px; background: #fff; --tone: #b84a00; } .pcalerts details.bad { --tone: #c8321f; } .pcalerts details.info { --tone: #1c5fa8; }
+.pcalerts summary { display: flex; align-items: center; gap: 10px; padding: 8px 10px; list-style: none; cursor: pointer; } .pcalerts summary span { display: grid; flex: 1; } .pcalerts small { color: var(--tone); font-weight: 800; font-size: 11.5px; } .pcalerts em { font-style: normal; font-weight: 900; font-size: 18px; } .pcalerts summary .ic { width: 20px; height: 20px; }
+.pcalerts details[open] summary > .ic:last-child { transform: rotate(180deg); } .pcalerts ul { list-style: none; margin: 0; padding: 0 10px 8px 40px; } .pcalerts li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 3px 0; }
