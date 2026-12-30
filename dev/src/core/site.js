@@ -1,5 +1,5 @@
 // Choisir la place d'ITER, puis prévoir la ville avant de la bâtir : trois emplacements conseillés, et des plans fantômes sans effet.
-import { N, SITE, BUILDINGS, OFF } from './data.js';
+import { N, SITE, BUILDINGS, OFF, SITE_MOVES } from './data.js';
 import { key, inside, terrain, flatAt, levels, wild, siteOf, occupancy, network, connection, placeError, areaOf, roadError, railError, fixedRoad, mine, riverEdge, riverWide, wideOf, tallOf } from './world.js';
 import { openMap } from './ten.js';
 import { mapOf } from './maps.js';
@@ -10,6 +10,10 @@ import { plusSpots } from './lodes.js';
 const SIZE = SITE.size;
 /** Le chantier se déplace librement jusqu'au premier terrassement. */
 export const siteFreeToMove = (S) => !S.land && openMap(S) && !S.sitePlacement?.locked && S.prep != null && (S.prep < 1 || (S.prep === 1 && !S.paid));
+/** Après le premier terrassement, le chantier se déplace encore, mais il faut payer. Le démontage, lui, le fixe pour de bon. */
+export const sitePaidMove = (S) => !S.land && openMap(S) && !S.decom && !siteFreeToMove(S);
+/** Ce que coûte ce déplacement aujourd'hui : { cost, mats }, ou null s'il est gratuit ou impossible. */
+export const sitePrice = (S) => (sitePaidMove(S) ? SITE_MOVES.findLast((x) => x.from <= (S.prep != null ? 0 : S.stage)) : null);
 /** Tout ce que le chantier occupe à cet endroit : la plateforme et sa bande de travail. */
 export const siteCells = (c, r) => { const l = []; for (let y = r; y <= r + SIZE; y += 1) for (let x = c - 1; x <= c + SIZE; x += 1) l.push([x, y]); return l; };
 /** Matières dont la partie a besoin : il doit toujours en rester de quoi poser plusieurs mines. */
@@ -48,9 +52,9 @@ export function siteSpots(S) {
   if (memo.size > 8) memo.clear(); memo.set(id, out); return out;
 }
 /** Pose le plan du chantier ailleurs. Gratuit, autant de fois que l'on veut, avant le premier terrassement. */
-export function moveSite(S, c, r) {
-  if (!siteFreeToMove(S)) return { error: 'site_fixe' }; const x = siteCheck(S, c, r); if (x.why) return { error: 'place', why: `site_${x.why}` };
-  const lots = new Set(siteCells(c, r).map(([a, b]) => key(a, b))); S.sitePlacement = { c, r }; if (S.lots.some((k) => lots.has(k))) S.lots = S.lots.filter((k) => !lots.has(k)); S.undo = null; return { ok: true };
+export function moveSite(S, c, r, paid = false) {
+  if (!(paid ? sitePaidMove(S) : siteFreeToMove(S))) return { error: 'site_fixe' }; const x = siteCheck(S, c, r); if (x.why) return { error: 'place', why: `site_${x.why}` };
+  const lots = new Set(siteCells(c, r).map(([a, b]) => key(a, b))); S.sitePlacement = paid ? { c, r, locked: true } : { c, r }; if (S.lots.some((k) => lots.has(k))) S.lots = S.lots.filter((k) => !lots.has(k)); S.undo = null; return { ok: true };
 }
 /** Le premier terrassement fixe la place pour toute la partie. */
 export const lockSite = (S) => { if (!S.land) S.sitePlacement = { ...siteOf(S), size: undefined, locked: true }; delete S.sitePlacement?.size; };
