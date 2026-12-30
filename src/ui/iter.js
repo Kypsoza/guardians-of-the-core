@@ -6,7 +6,7 @@ import * as C from '../core/commands.js';
 import { t, num } from '../core/i18n.js';
 import { whoFace } from './life.js';
 import { ic } from './icons.js';
-import { btn, bar, sw, fmtTime } from './panels.js';
+import { btn, bar, sw, fmtTime, paidMove } from './panels.js';
 import { currentProject, perkText } from './after.js';
 import { prepOn, prepDone } from '../core/crews.js';
 import { costLine, prepCard, staffBox } from './crews.js';
@@ -48,7 +48,7 @@ function landBox(S) {
   const wait = parkLeft(S); const park = S.decom?.park; return `<div class="box"><b class="ih">${ic('tree')}<span>${t('tr_t')}</span></b><p>${t('tr_d')}</p>${park ? `<p class="lockt good">${ic('check')}${t('tr_on')}</p>` : wait > 0 ? `<p class="lockt">${ic('fast')}${t('tr_wait', { x: fmtTime(Math.max(60, wait)) })}</p>` : `<p class="perk">${ic('up')}<span>${perkText(PARK_PERK)}</span></p>${btn('openpark', `${t('tr_park')} · ${num(PARK_COST)}`, { cls: 'main', icon: 'tree', off: S.credits < PARK_COST })}`}</div>`;
 }
 export function iterPage(S, ui) {
-  if (!S.iter) return `<p class="lockt">${ic('cadenas')}${t('lk_tokamak')}</p>`; const visit = `${btn('goplace', t('it_go'), { v: 'iter', cls: 'soft wide', icon: 'eye' })}${btn('museum', t('mu_go'), { cls: 'soft wide', icon: 'musee' })}`; const over = S.done.includes('derniere'); const next = DECOM_KEYS.find((k) => !S.done.includes(k));
+  if (!S.iter) return `<p class="lockt">${ic('cadenas')}${t('lk_tokamak')}</p>`; const visit = `${paidMove(S)}${btn('goplace', t('it_go'), { v: 'iter', cls: 'soft wide', icon: 'eye' })}${btn('museum', t('mu_go'), { cls: 'soft wide', icon: 'musee' })}`; const over = S.done.includes('derniere'); const next = DECOM_KEYS.find((k) => !S.done.includes(k));
   const decom = () => `${S.project && PROJECTS[S.project].ch === 'demontage' ? currentProject(S) : over && next ? (prepOn(S) && !prepDone(S) ? prepCard(S) : stepCard(S, next, ui)) : ''}`;
   if (machineOn(S)) return `${batteries(S, ui.shot || 'allumage')}${machine(S)}${wallBox(S)}<h3>${t('sh_t')}</h3>${SHOT_KEYS.filter(program).map((k) => shotCard(S, k, ui)).join('')}<h3>${t('sh_opts')}</h3>${SHOT_KEYS.filter((k) => !program(k)).map((k) => shotCard(S, k, ui)).join('')}${fund(S)}${over ? `<h3>${t('dm_t')}</h3><p class="hintt">${t('dm_d')}</p>${decom()}` : ''}${visit}`;
   if (siteFree(S)) return `${landBox(S)}${S.decom.high >= 1 || S.decom.road || S.decom.low >= 1 ? wasteBox(S) : ''}${visit}`;

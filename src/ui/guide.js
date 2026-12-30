@@ -26,7 +26,7 @@ const q = (s) => document.querySelector(s);
 export const introPage = () => `<div class="ihead"><div class="face">${FACES.camille}</div><h2>${t('im_t')}</h2></div><p>${t('im_1')}</p><ul class="imore"><li>${ic('home')}<span><b>${t('im_2')}</b>${t('im_2d')}</span></li><li>${ic('horloge')}<span><b>${t('im_3')}</b>${t('im_3d')}</span></li></ul><button type="button" class="btn main wide" data-a="intro" data-v="guide">${t('im_go')}</button><button type="button" class="btn soft wide" data-a="intro" data-v="libre">${t('im_free')}</button>`;
 
 /** Leçons qui se présentent seules, à la première occasion. Le texte et le personnage viennent de core/help.js ; le moment est décidé plus bas. */
-export const LESSON_IDS = TOPIC_IDS.filter((k) => !['solde', 'reserve', 'fretligne', 'besoins', 'accords'].includes(k));
+export const LESSON_IDS = TOPIC_IDS.filter((k) => !['solde', 'reserve', 'fretligne', 'besoins', 'accords', 'pcecran', 'pccopie', 'pctouches'].includes(k));
 
 export function createGuide({ get, box, tour }) {
   const S = () => get().S; const ui = () => get().ui; const has = (type) => S().buildings.some((b) => b.type === type && !b.far);

@@ -2,7 +2,8 @@
 import { BUILDINGS, JOBS, N } from '../core/data.js';
 import * as C from '../core/commands.js';
 import * as E from '../core/economy.js';
-import { siteCheck, planCells, planClash } from '../core/site.js';
+import { siteCheck, sitePrice, planCells, planClash } from '../core/site.js';
+import { siteOf } from '../core/world.js';
 import { lodesIn } from '../core/lodes.js';
 import { genOf } from '../core/relief.js';
 import { terrain } from '../core/world.js';
@@ -13,7 +14,7 @@ import { LINES } from '../core/transit.js';
 import { t, num } from '../core/i18n.js';
 import { fold } from './flows.js';
 import { ic } from './icons.js';
-import { btn, fmtTime, whyText, iconOf } from './panels.js';
+import { btn, fmtTime, whyText, failText, priceTags, iconOf } from './panels.js';
 import { techNeed, laterText } from './after.js';
 
 const pct = (x) => num(Math.round(x * 1000) / 10);
@@ -26,7 +27,9 @@ function spotText(S, o) {
 export function siteBar(S, p) {
   const x = p.check; const state = x.why ? 'bad' : x.linked ? 'linked' : 'road'; const line = (o) => `<span class="${o.ok ? 'ok' : o.soft ? 'wait' : 'no'}">${ic(o.ok ? 'check' : o.soft ? 'route' : 'close')}${o.k === 'acces' && o.soft && !x.why && o.n ? t('si_acces_n', { n: num(o.n) }) : o.k === 'ressources' && !o.ok && o.lost?.length ? t('si_lost', { x: o.lost.map((k) => t(`z_${k}`)).join(', ') }) : t(`si_${o.k}`)}</span>`;
   const covers = (x.covers || []).filter((o) => o.n > 3); const spots = p.spots.map((o) => `<button type="button" data-a="sitespot" data-v="${o.id}" aria-pressed="${o.c === p.c && o.r === p.r}"><span>${t(`si_${o.id}`)}</span></button>`).join(''); const here = p.spots.find((o) => o.c === p.c && o.r === p.r);
-  return `<div class="pinfo"><b>${t('si_t')}</b><p class="sstate ${state}" role="status">${ic({ bad: 'close', linked: 'check', road: 'route' }[state])}<b>${x.why ? whyText(`site_${x.why}`) : t(`si_st_${state}`)}</b></p><p>${state === 'road' ? t(x.path ? 'si_far_d' : 'si_far_hard') : state === 'bad' ? t('si_free') : here ? spotText(S, here) : t('si_free')}${!x.why && covers.length ? ` ${t('si_covers', { x: covers.map((o) => `${t(`z_${o.k}`)} (${num(o.n)})`).join(', ') })}` : ''}</p><p class="crit">${x.list.map(line).join('')}</p></div><div class="seg pens spots">${spots}</div><button type="button" class="btn soft" data-a="sitelater">${ic('close')}<span>${t(p.first ? 'si_later' : 'cancel')}</span></button><button type="button" class="btn main" data-a="siteok" ${x.why ? 'aria-disabled="true"' : ''}>${ic('check')}<span>${t('si_ok')}</span></button>`;
+  const price = sitePrice(S); const pay = price ? C.canPay(S, price.cost, price.mats) : { ok: true }; const here0 = price && siteOf(S).c === p.c && siteOf(S).r === p.r; const off = x.why || here0 || pay.error;
+  const bill = price ? `<p class="meta mats">${priceTags(price)}</p>${pay.error ? `<p class="neg">${failText(pay)}</p>` : ''}` : '';
+  return `<div class="pinfo"><b>${t(price ? 'si_pay_t' : 'si_t')}</b><p class="sstate ${state}" role="status">${ic({ bad: 'close', linked: 'check', road: 'route' }[state])}<b>${x.why ? whyText(`site_${x.why}`) : t(`si_st_${state}`)}</b></p><p>${state === 'road' ? t(x.path ? 'si_far_d' : 'si_far_hard') : state === 'bad' ? t('si_free') : here ? spotText(S, here) : t('si_free')}${!x.why && covers.length ? ` ${t('si_covers', { x: covers.map((o) => `${t(`z_${o.k}`)} (${num(o.n)})`).join(', ') })}` : ''}</p><p class="crit">${x.list.map(line).join('')}</p>${bill}</div><div class="seg pens spots">${spots}</div><button type="button" class="btn soft" data-a="sitelater">${ic('close')}<span>${t(p.first ? 'si_later' : 'cancel')}</span></button><button type="button" class="btn main" data-a="siteok" ${off ? 'aria-disabled="true"' : ''}>${ic('check')}<span>${price ? `${t(p.sure ? 'si_pay_sure' : 'si_pay_ok')} · ${num(price.cost)}` : t('si_ok')}</span></button>`;
 }
 /** Ce que coûtera un plan le jour où on le bâtira. */
 export function planCost(S, p) {
@@ -34,15 +37,18 @@ export function planCost(S, p) {
 }
 export const planName = (p) => (p.k === 'b' ? t(p.type) : p.k === 'road' ? t(`rk_${p.kind || 'rue'}`) : p.k === 'lots' ? t('quarter_t') : t(`line_${p.k}`));
 export const planIcon = (p) => (p.k === 'b' ? iconOf({ type: p.type, act: 1, lvl: 1 }) : p.k === 'road' ? 'route' : p.k === 'lots' ? 'home' : LINES[p.k]?.stop || 'route');
+/** Tout ce qui manque pour payer un bâtiment, une phrase par manque : l'argent, puis chaque matière. */
+export const lacks = (S, { cost, mats = {} }) => [C.canPay(S, cost), ...Object.entries(mats).map(([r, q]) => C.canPay(S, 0, { [r]: q }))].filter((x) => x.error).map(failText);
 /** Fiche d'un plan : emprise, conflit, coût futur, emplois, services et condition de déblocage. */
 export function planPanel(S, id, ui) {
-  const p = (S.plans || []).find((x) => x.id === id); if (!p) return null; const cost = planCost(S, p); const clash = planClash(S, p); const d = p.k === 'b' && BUILDINGS[p.type]; const locked = d && !C.available(S, p.type); const n = planCells(S, p).length; const fact = (a, b) => `<div class="fact"><small>${a}</small><b>${b}</b></div>`;
-  let h = `<p class="hintt">${t('pn_note')}</p><div class="facts">${fact(t('pn_size'), p.k === 'b' ? t('size_cells', { a: p.w, b: p.h }) : t('pn_cells', { n: num(n) }))}${fact(t('pn_cost'), cost.cost ? num(cost.cost) : t('free'))}${d ? fact(t('pn_jobs'), num(Object.values(d.jobs || {}).reduce((a, b) => a + b, 0))) : ''}</div>`;
+  const p = (S.plans || []).find((x) => x.id === id); if (!p) return null; const cost = planCost(S, p); const clash = planClash(S, p); const d = p.k === 'b' && BUILDINGS[p.type]; const locked = d && !C.available(S, p.type); const n = planCells(S, p).length; const fact = (a, b) => `<div class="fact"><small>${a}</small><b>${b}</b></div>`; const miss = d && !locked ? lacks(S, cost) : [];
+  let h = miss.length ? `<div class="why warn" role="status"><p><b>${miss.join('<br>')}</b></p></div>` : ''; // ce qui manque se lit avant de toucher « Construire »
+  h += `<p class="hintt">${t('pn_note')}</p><div class="facts">${fact(t('pn_size'), p.k === 'b' ? t('size_cells', { a: p.w, b: p.h }) : t('pn_cells', { n: num(n) }))}${fact(t('pn_cost'), cost.cost ? num(cost.cost) : t('free'))}${d ? fact(t('pn_jobs'), num(Object.values(d.jobs || {}).reduce((a, b) => a + b, 0))) : ''}</div>`;
   if (Object.keys(cost.mats || {}).length) h += `<p class="meta mats">${Object.entries(cost.mats).map(([r, q]) => `<span>${ic(r)}${num(q)}</span>`).join('')}</p>`;
   if (d) { const l = [...JOBS.filter((k) => d.jobs?.[k]).map((k) => `${num(d.jobs[k])} ${t(`jobs_${k}`).toLowerCase()}`), ...Object.entries(d.serv || {}).map(([k, q]) => `${t(`v_${k}`)} +${num(q)}`), ...Object.keys(d.service || {}).map((k) => `${t(`n_${k}`)} +${num(d.service[k])}`), ...Object.keys(d.out || {}).map((k) => t(`r_${k}`))]; if (l.length) h += `<ul class="rows">${l.map((x) => `<li><span>${x}</span></li>`).join('')}</ul>`; }
   if (locked) h += `<div class="why"><p>${t('pn_lock', { x: laterText(S, p.type) })}</p>${techNeed(S, p.type) ? btn('tech', t('show'), { v: techNeed(S, p.type), cls: 'soft small' }) : ''}</div>`;
   h += clash ? `<div class="why warn"><p>${t('pn_clash', { x: whyText(clash) })}</p></div>` : `<div class="why good"><p>${t('pn_free')}</p></div>`;
-  h += `<div class="acts">${btn('planbuild', p.k === 'b' && cost.cost ? `${t('build')} · ${num(cost.cost)}` : t(p.k === 'b' ? 'build' : 'pn_draw'), { v: id, cls: locked || clash ? 'soft' : 'main', icon: 'check', off: locked || !!clash })}${p.k === 'b' ? btn('planmove', t('move'), { v: id, cls: 'soft', icon: 'move' }) : ''}${btn('plandrop', t('pn_drop'), { v: id, cls: 'danger', icon: 'trash' })}</div>`;
+  h += `<div class="acts">${btn('planbuild', p.k === 'b' && cost.cost ? `${t('build')} · ${num(cost.cost)}` : t(p.k === 'b' ? 'build' : 'pn_draw'), { v: id, cls: locked || clash || miss.length ? 'soft' : 'main', icon: 'check', off: locked || !!clash || miss.join(' ') })}${p.k === 'b' ? btn('planmove', t('move'), { v: id, cls: 'soft', icon: 'move' }) : ''}${btn('plandrop', t('pn_drop'), { v: id, cls: 'danger', icon: 'trash' })}</div>`;
   return { title: planName(p), icon: planIcon(p), sub: t('pn_sub'), body: h };
 }
 /** Forêt d'une cabane : parcelles par état, bois durable, prochain retour, et façon de couper. */

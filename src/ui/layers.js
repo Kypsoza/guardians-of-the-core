@@ -1,6 +1,6 @@
 // Barre des calques : choisir ce que la carte montre, avec sa légende et un conseil.
 import { t, num } from '../core/i18n.js';
-import { LAYERS, ORES, TONE, homeState, oresOf } from '../core/layers.js';
+import { LAYERS, ORES, TONE, WORK_LAYERS, homeState, oresOf } from '../core/layers.js';
 import { airOf, airAt } from '../core/economy.js';
 import { farLot } from '../core/town.js';
 import { ic } from './icons.js';
@@ -10,6 +10,7 @@ const hex = (n) => `#${n.toString(16).padStart(6, '0')}`;
 const dot = (color, text) => `<span><i style="background:${hex(color)}"></i>${text}</span>`;
 const scale = (cls, a, b) => `<span class="lscale">${a}<i class="${cls}"></i>${b}</span>`;
 function legend(S, k) {
+  if (WORK_LAYERS.includes(k)) return dot(TONE.good, t(`ly_${k}_good`)) + dot(TONE.warn, t(`ly_${k}_warn`)) + dot(TONE.bad, t(`ly_${k}_bad`));
   if (k === 'air') return scale('smog', t('ly_clean'), t('ly_dirty')); if (k === 'champ' || k === 'nappe') return scale('soil', t('ly_poor'), t('ly_rich'));
   if (k === 'mines') return [...new Set(oresOf(S).map(([, o]) => o))].map((o) => dot(ORES[o], t(`r_${o === 'foret' ? 'bois' : o}`))).join('');
   if (k === 'maisons') return dot(TONE.good, t('ly_h_good')) + dot(TONE.warn, t('ly_h_warn')) + dot(TONE.bad, t('ly_h_bad'));

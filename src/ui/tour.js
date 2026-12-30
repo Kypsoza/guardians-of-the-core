@@ -3,13 +3,18 @@ import { BUILDINGS, N, OFF, PEOPLE, SIZE } from '../core/data.js';
 import { terrain, connection, key, farms, plotError, shuts, occupancy, wideOf, tallOf, roadError, network } from '../core/world.js';
 import { access, farLot, cellsOf } from '../core/town.js';
 import * as M from '../core/start.js';
-import { t, num } from '../core/i18n.js';
+import { t, num, TEXTS } from '../core/i18n.js';
 import { FACES } from './faces.js';
 import { ic } from './icons.js';
 import { hands, byMouse } from './hands.js';
+import { pcCat } from './pc/data.js';
 
 const q = (s) => [...document.querySelectorAll(s)].find((e) => e.getBoundingClientRect().width > 0) || null;
-const tab = (k) => q(`#tabs [data-v=${k}]`); const card = (k) => q(`#pbody [data-a=build][data-v=${k}]`);
+// L'interface PC range les mêmes commandes ailleurs : on les cherche là où elles sont, et la phrase le dit (clés pcg_…).
+const onPc = () => document.body.classList.contains('pc');
+const tab = (k) => q(`#tabs [data-v=${k}]`) || q(`#pccol [data-a=tab][data-v=${k}]`); const card = (k) => q(`#pbody [data-a=build][data-v=${k}]`) || q(`#pcthumbs [data-k=${k}]`);
+const dockCat = (n) => q(`#pcdock [data-a=pc-cat][data-v="${n}"]`);
+export const forScreen = (k) => (onPc() && TEXTS[`pcg_${k}`] ? `pcg_${k}` : k);
 const HAND = '<svg viewBox="0 0 64 64" aria-hidden="true"><circle class="tap" cx="22" cy="12" r="10"/><g class="hand"><path d="M17 14a5 5 0 0 1 10 0v17l1-6a5 5 0 0 1 9 1l1 1a4.6 4.6 0 0 1 8 2l1 1a4.3 4.3 0 0 1 7 3v11c0 9-6 15-15 15h-5c-6 0-10-3-13-8L10 39c-2-4 3-8 6-4l1 2z" fill="#fff" stroke="#12284a" stroke-width="3" stroke-linejoin="round"/><path d="M27 31v6M37 28v8M46 31v6" stroke="#12284a" stroke-width="2.5" stroke-linecap="round" fill="none"/></g></svg>';
 const PENS = ['move', 'draw', 'erase']; // boutons présentés avant le premier tracé, puis Annuler et Terminer
 /** Partie visible d'un élément : une carte plus haute que la liste qui défile est coupée à ses bords. */
@@ -34,6 +39,7 @@ export function goodDistrict(S) {
 /** Bâtiment à construire : du bouton Construire jusqu'à la confirmation, selon ce qui est déjà ouvert. */
 const build = (type, shelf) => (S, ui) => {
   if (ui.place?.type === type) return { say: 'here', at: q('#placebar [data-a=place]') };
+  if (onPc()) return card(type) ? { say: 'pick', at: card(type) } : { say: 'open', at: dockCat(pcCat(type)) };
   if (ui.panel?.k !== 'build') return { say: 'open', at: tab('build') };
   if (card(type)) return { say: 'pick', at: card(type) };
   if (shelf.cat && ui.cat !== shelf.cat) return { say: 'pick', at: q(`#ptabs [data-v=${shelf.cat}]`) };
@@ -68,11 +74,12 @@ const HOW = {
       const n = S.flags.pens || 0; if (n <= PENS.length && !S.lots.length) return { say: `b${n}`, ok: true, at: q(PENS[n] ? `#placebar [data-v=${PENS[n]}]` : '#placebar [data-a=undo]') }; if (M.housed(S)) return { say: 'end', at: q('#placebar [data-a=endroad]') };
       if (ui.road.mode === 'draw') return { say: S.lots.length ? 'more' : 'draw', path: spot() }; return S.lots.length && farLot(S) ? { say: 'lost', at: q('#placebar [data-a=endroad]') } : { say: S.lots.length ? 'again' : 'pen', at: q('#placebar [data-a=pen][data-v=draw]') };
     }
+    if (onPc()) { const x = q('#pcthumbs [data-a=quarter]'); return x ? { say: 'pick', at: x } : { say: 'open', at: dockCat(1) }; }
     return ui.panel?.k === 'build' ? { say: 'pick', at: q('#pbody [data-a=quarter]') || q('#ptabs [data-v=rues]') } : { say: 'open', at: tab('build') };
   },
   maison: (S) => ({ say: 'wait', look: first(S, 'residence') }), lire: sheet('residence'),
   ferme: build('ferme', { prod: 'repas' }), champs: fields, recolte: sheet('ferme'), cuisine: build('cuisine', { prod: 'repas' }), plat: sheet('cuisine'), marche: build('marche', { cat: 'services' }),
-  bilan: (S, ui) => (ui.panel?.k === 'res' && (ui.panel.r ?? ui.panel.id) === 'repas' ? { say: 'in' } : ui.panel ? shut() : ui.drop === 'res' ? { say: 'open', at: q('#drop [data-a=res][data-v=repas]') } : { say: 'open', at: q('#res') }),
+  bilan: (S, ui) => (ui.panel?.k === 'res' && (ui.panel.r ?? ui.panel.id) === 'repas' ? { say: 'in' } : ui.panel ? shut() : onPc() ? { say: 'open', at: q('#pcres [data-a=res][data-v=repas]') || q('#pcres [data-a=pc-pick]') } : ui.drop === 'res' ? { say: 'open', at: q('#drop [data-a=res][data-v=repas]') } : { say: 'open', at: q('#res') }),
   carriere: build('carriere', { prod: 'pierre' }), pierre: sheet('carriere'), besoin: (S, ui) => (ui.panel?.k === 'site' ? { say: 'in' } : { say: 'open', at: tab('site') }),
 };
 /** Ce qui attend une route : un bâtiment, ou le premier quartier s'il ne touche rien. */
@@ -82,6 +89,7 @@ function road(S, ui) {
   const b = cut(S); const l = S.buildings.some((x) => x.far) ? '' : 'l'; if (ui.road && !b) return { say: `${l}end`, at: q('#placebar [data-a=endroad]') };
   if (ui.road && ui.road.mode !== 'draw') return { say: 'pen', at: q('#placebar [data-a=pen][data-v=draw]') };
   if (ui.road) { const way = connection(S, b.c, b.r); return { say: `${l}draw`, path: way?.length ? way.reverse().map((k) => [(k % N) + 0.5, Math.floor(k / N) + 0.5]) : null }; }
+  if (onPc()) return { say: `${l}open`, at: q('#pctools [data-a=roads]') };
   return ui.panel?.k === 'build' ? { say: 'pick', at: q('#pbody [data-a=roads]') || q('#ptabs [data-v=rues]') } : { say: `${l}open`, at: tab('build') };
 }
 /** Une suite d'images légendées, pour montrer une règle d'un coup d'œil. */
@@ -110,7 +118,7 @@ export function createTour({ get, view, say = () => {} }) {
   const dots = (S, m) => `<span class="gdots" aria-hidden="true">${M.MISSION_KEYS.map((x) => `<i class="${x === m ? 'on' : M.complete(S, x) ? 'done' : ''}"></i>`).join('')}</span>`;
   const frame = (S, m, text, extra, buttons, tools = true) => `<div class="face">${FACES[M.whoOf(m)]}</div><div class="say"><div class="gtop"><b>${t('gud_n', { a: M.MISSION_KEYS.indexOf(m) + 1, b: 6 })} · ${t(`gut_${m}`)}</b>${dots(S, m)}${tools ? `${icon('small', 'reduire', 'gud_small')}${icon('quit', 'close', 'gud_quit')}` : ''}</div>${text}${extra}<div class="row">${buttons}</div></div>`;
   /** Relecture : les objectifs défilent, la ville sert d'exemple et rien ne change. */
-  const review = (S, m) => frame(S, m, `<p>${hands(t(`gur_${m}`, facts(S)))}</p>`, M.complete(S, m) || S.prep != null ? `<p class="gfact">${ic(M.complete(S, m) ? 'check' : 'horloge')}${t(M.complete(S, m) ? `guf_${m}` : 'gud_todo', facts(S))}</p>` : '', b1('next', M.MISSION_KEYS.at(-1) === m ? 'gud_end' : 'in_next', 'main small'));
+  const review = (S, m) => frame(S, m, `<p>${hands(t(forScreen(`gur_${m}`), facts(S)))}</p>`, M.complete(S, m) || S.prep != null ? `<p class="gfact">${ic(M.complete(S, m) ? 'check' : 'horloge')}${t(M.complete(S, m) ? `guf_${m}` : 'gud_todo', facts(S))}</p>` : '', b1('next', M.MISSION_KEYS.at(-1) === m ? 'gud_end' : 'in_next', 'main small'));
   /** Après les six objectifs : trois directions, aucune obligatoire. */
   const finale = (S) => `<div class="face">${FACES.ines}</div><div class="say"><div class="gtop"><b>${t(M.allMet(S) ? 'gud_fin' : 'gud_fin0')}</b></div><p>${t(M.allMet(S) ? 'gud_fin_d' : 'gud_fin0_d')}</p><div class="gways">${[['quartier', 'home'], ['production', 'usine'], ['iter', 'site']].map(([k, i]) => `<button type="button" class="btn soft" data-a="guidego" data-v="way:${k}">${ic(i)}<span>${t(`guw_${k}`)}</span></button>`).join('')}</div><div class="row">${b1('quit', 'gud_end', 'main small')}</div></div>`;
   return {
@@ -141,8 +149,8 @@ export function createTour({ get, view, say = () => {} }) {
       const c = ui.road?.lots && !ui.road.shops ? { m: 'loger', k: 'quartier', wait: false } : ui.road?.field ? { m: 'cultiver', k: 'champs', wait: false } : M.current(S); if (!c) { now = { end: true }; return G.small ? pill('iter', t(M.allMet(S) ? 'gud_fin' : 'gud_fin0')) : finale(S); }
       const lost = !ui.place && !ui.road?.lots && !ui.road?.field && !!cut(S); const roads = lost || (ui.road && !ui.road.lots && !ui.road.field && !ui.road.line && !ui.road.keep && !ui.road.plan && now?.lane); const x = roads ? { ...road(S, ui), lane: true } : HOW[c.k](S, ui, spot); const why = c.wait ? M.stall(S, c.k) : null; now = { ...x, ...c };
       const T = M.TASKS[c.k]; const show = !!G.show && !c.wait; const rest = x.say === 'open' && !roads; if (!show && !/^b\d/.test(x.say)) { now.at = null; now.path = null; } const f = facts(S); const eye = (show || c.k === 'lire') && now.look ? `${c.k}${now.look.id}` : ''; if (eye && eye !== eyed) view.lookAt(now.look, 46); eyed = eye;
-      if (G.small) return pill(c.m, c.wait ? t(`gus_${why.k}`, { x: why.res ? t(`r_${why.res}`).toLowerCase() : '' }) : t(`guk_${c.k}`)); if (ui.panel && rest && !show) return pill(c.m, t(`guk_${c.k}`));
-      const key = roads ? `tu_route_${x.say}` : c.wait ? `guw_${c.k}` : x.say === 'shut' ? 'tu_haut_shut' : rest && !(show && now.at) ? `gum_${c.k}` : x.say === 'in' ? (c.k === 'bilan' && S.camp > 0 && S.flow.r.repas.demand < 0.05 ? 'gui_bilan0' : `gui_${c.k}`) : `tu_${c.k}_${x.say}`; const plain = !show && /draw$/.test(x.say) ? `${key}0` : c.k === 'geste' && byMouse() ? 'gum_geste_m' : key;
+      if (G.small) return pill(c.m, c.wait ? t(`gus_${why.k}`, { x: why.res ? t(`r_${why.res}`).toLowerCase() : '' }) : t(forScreen(`guk_${c.k}`))); if (ui.panel && rest && !show) return pill(c.m, t(forScreen(`guk_${c.k}`)));
+      const key = roads ? `tu_route_${x.say}` : c.wait ? `guw_${c.k}` : x.say === 'shut' ? 'tu_haut_shut' : rest && !(show && now.at) ? `gum_${c.k}` : x.say === 'in' ? (c.k === 'bilan' && S.camp > 0 && S.flow.r.repas.demand < 0.05 ? 'gui_bilan0' : `gui_${c.k}`) : `tu_${c.k}_${x.say}`; const plain = forScreen(!show && /draw$/.test(x.say) ? `${key}0` : c.k === 'geste' && byMouse() ? 'gum_geste_m' : key);
       const text = `<p>${hands(t(plain, { ...f, n: BUILDINGS[c.k]?.cost ?? f.n }))}</p>`; const glad = rest && cheer && performance.now() - cheer.at < 30000 ? `<p class="gfact">${ic('check')}${t(`guf_${cheer.m}`, f)}</p>` : '';
       const state = c.wait ? `<p class="gfact ${['temps', 'familles', 'pause'].includes(why.k) ? '' : 'bad'}">${ic(why.k === 'pause' ? 'pause' : ['temps', 'familles'].includes(why.k) ? 'horloge' : 'souci')}${t(`gus_${why.k}`, { x: why.res ? t(`r_${why.res}`).toLowerCase() : '' })}</p>` : c.k === 'quartier' && S.lots.length ? `<p class="gfact">${ic('home')}${t('gud_lots', f)}</p>` : c.k === 'champs' && ui.road?.field ? `<p class="gfact">${ic('ble')}${t('gud_field', f)}</p>` : '';
       const can = !!HOW[c.k] && c.k !== 'geste' && !c.wait; const okay = x.ok || (T.read && (x.say === 'in' || c.k === 'geste')); if (now.at && now.at !== last && now.at.closest('#pbody, #ptabs, #drop')) now.at.scrollIntoView({ block: 'nearest', inline: 'nearest' }); last = now.at; aim(ui);

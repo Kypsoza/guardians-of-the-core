@@ -1,7 +1,7 @@
 // Contenu des fiches, en HTML. Aucune décision de jeu ici : on lit l'état et on propose des actions (data-a).
 import { ON_DEV } from '../core/base.js';
 import * as Land from './land.js';
-import { siteFreeToMove } from '../core/site.js';
+import { siteFreeToMove, sitePrice } from '../core/site.js';
 import { openMap } from '../core/ten.js';
 import { BUILDINGS, CATS, RES, RES_KEYS, STAGES, stageAt, TECHS, BRANCHES, MODES, MONEY, NEEDS, AIR, PEOPLE, SERVICES, SERVICE_KEYS, VERSION, TAX, QUALITY, JOBS, LEVEL, BASE_STORE, MAX_LEVEL, SCIENTISTS, LANDS, LAND_KEYS, PROGRAMS, PROGRAMS_FROM, PREP, lookOf, EVENTS } from '../core/data.js';
 import { VIEW, REST, SHAPES } from './worldmap.js';
@@ -263,19 +263,22 @@ export const reqLists = (S, p) => `${p.jobs.length ? `<h3>${t('pr_jobs')}</h3><u
 /** Avant l'ouverture : acheter le terrain, puis quatre travaux, l'un après l'autre. */
 /** Le chantier coupé de la route ne reçoit rien : on le dit avant tout le reste. */
 const far = (S) => (S.siteFar && S.prep !== 0 ? `<div class="why warn todo"><p><b class="bl">${t('it_off')}</b>${t('si_road')}${siteFreeToMove(S) ? '' : ` ${t('si_cut')}`}</p><div class="acts">${btn('siteroad', t('road_go'), { cls: 'main', icon: 'route' })}${siteFreeToMove(S) ? btn('siteplace', t('si_move2'), { cls: 'soft', icon: 'move' }) : ''}</div></div>` : S.prep === 1 && !S.paid ? `<p class="lockt good">${ic('check')}${t('it_ready')}</p>` : '');
+/** Après le terrassement : déplacer ITER, avec son prix. */
+export const paidMove = (S) => { const p = sitePrice(S); return p ? `<div class="why"><p>${t('si_pay')}</p><p class="meta mats">${priceTags(p)}</p>${btn('siteplace', t('si_pay_go'), { cls: 'soft small', icon: 'move' })}</div>` : ''; };
+export const priceTags = (p) => `<span>${ic('credits')}${num(p.cost)}</span>${Object.entries(p.mats).map(([r, q]) => `<span>${ic(r)}${num(q)} ${t(`r_${r}`).toLowerCase()}</span>`).join('')}`;
 function prepPage(S, ui) {
   const p = PREP[S.prep]; const can = C.canPrep(S); const list = `<h3>${t('pp_plan')}</h3><ol class="steps">${PREP.map((x, i) => `<li class="${i < S.prep ? 'done' : i === S.prep ? 'now' : ''}">${i < S.prep ? ic('check') : `<i>${i + 1}</i>`}<span>${t(`pp_${x.id}`)}</span></li>`).join('')}</ol>`;
   const head = `<small>${t('pp_n', { n: S.prep + 1, m: PREP.length })}</small><h2>${t(`pp_${p.id}`)}</h2>`; const need = Object.entries(p.need);
-  if (S.paid) { const q = prereqs(S, p); return `<div class="stage">${head}${far(S)}<div class="hold">${bar(q.part)}<b>${num(Math.floor(q.part * 100))} %</b></div><h3>${t('pr_mats')}</h3><ul class="need">${q.mats.map((m) => matRow(S, m.r, m.q, m.got)).join('')}</ul>${reqLists(S, q)}${sw('feed', S.feedSite, t('feed'), t('feed_d'))}${list}</div>`; }
+  if (S.paid) { const q = prereqs(S, p); return `<div class="stage">${head}${far(S)}<div class="hold">${bar(q.part)}<b>${num(Math.floor(q.part * 100))} %</b></div><h3>${t('pr_mats')}</h3><ul class="need">${q.mats.map((m) => matRow(S, m.r, m.q, m.got)).join('')}</ul>${reqLists(S, q)}${sw('feed', S.feedSite, t('feed'), t('feed_d'))}${paidMove(S)}${list}</div>`; }
   const rows = [p.pop ? reqRow('pop', t('pop'), { ok: S.flow.pop >= p.pop, have: S.flow.pop, need: p.pop }) : '', reqRow('credits', t('credits'), { ok: S.credits >= p.cost, have: Math.floor(S.credits), need: p.cost })].join('');
-  return `<div class="stage">${head}${far(S)}<p>${t(`ppd_${p.id}`)}</p><h3>${t('pp_cond')}</h3><ul class="conds card2">${rows}</ul>${need.length ? `<h3>${t('pp_mats')}</h3><p class="meta">${need.map(([r, q]) => `<span>${ic(r)}${num(q)} ${t(`r_${r}`).toLowerCase()}</span>`).join('')}</p>` : ''}${siteFreeToMove(S) && !(S.siteFar && S.prep) ? `<div class="why"><p>${t('si_can')}</p>${btn('siteplace', t('si_move'), { cls: 'soft small', icon: 'move' })}</div>` : ''}<div class="acts">${btn('prep', ui.sure === 'prep' ? t('si_lock2') : `${t(S.prep ? 'pp_go' : 'pp_buy')} · ${num(p.cost)}`, { cls: 'main wide', icon: 'check', off: !!can.error })}</div>${list}</div>`;
+  return `<div class="stage">${head}${far(S)}<p>${t(`ppd_${p.id}`)}</p><h3>${t('pp_cond')}</h3><ul class="conds card2">${rows}</ul>${need.length ? `<h3>${t('pp_mats')}</h3><p class="meta">${need.map(([r, q]) => `<span>${ic(r)}${num(q)} ${t(`r_${r}`).toLowerCase()}</span>`).join('')}</p>` : ''}${siteFreeToMove(S) && !(S.siteFar && S.prep) ? `<div class="why"><p>${t('si_can')}</p>${btn('siteplace', t('si_move'), { cls: 'soft small', icon: 'move' })}</div>` : ''}<div class="acts">${btn('prep', ui.sure === 'prep' ? t('si_lock2') : `${t(S.prep ? 'pp_go' : 'pp_buy')} · ${num(p.cost)}`, { cls: 'main wide', icon: 'check', off: !!can.error })}</div>${paidMove(S)}${list}</div>`;
 }
 function stagePage(S, ui) {
   if (S.prep != null) return prepPage(S, ui);
   const st = E.stageOf(S); const p = prereqs(S, st);
   const cond = p.cond.map((c) => `<li class="${c.ok ? 'ok' : 'no'}">${ic(c.k)}<span>${c.k === 's' ? t('jobs_s') : t(c.ok ? `st_${c.k}_ok` : `st_${c.k}`)}</span>${c.need ? `<b>${t('pr_have', { a: num(c.have), b: num(c.need) })}</b>` : ''}${ic(c.ok ? 'check' : 'close')}</li>`).join('');
   const seg = horizonSeg(ui); if (ui.horizon === 'next') return `${seg}<div class="stage">${nextBox(S)}</div>`; if (ui.horizon === 'city') return `${seg}<div class="stage">${cityBox(S)}</div>`;
-  const v = siteView(S, ui); return `${seg}<div class="stage"><small>${t('stage_n', { n: S.stage + 1 })}</small><h2>${t(`s_${st.id}`)}</h2><div class="hold">${bar(p.part)}<b>${num(Math.floor(p.part * 100))} %</b></div>${far(S)}${v.top}${v.rows}${cond ? `<h3>${t('pr_cond')}</h3><ul class="conds card2">${cond}</ul>` : ''}${reqLists(S, p)}${Gap.wayBox(S)}${tips(S)}${sw('feed', S.feedSite, t('feed'), t('feed_d'))}<p class="fore">${t('reward', { a: num(st.credits), b: st.pr })}</p>${placeOpen(S, 'iter') ? btn('goplace', t('it_go'), { v: 'iter', cls: 'soft small', icon: 'eye' }) : ''}<p class="fun"><b>${t('fact')}</b>${t(`sf_${st.id}`)}</p></div>`;
+  const v = siteView(S, ui); return `${seg}<div class="stage"><small>${t('stage_n', { n: S.stage + 1 })}</small><h2>${t(`s_${st.id}`)}</h2><div class="hold">${bar(p.part)}<b>${num(Math.floor(p.part * 100))} %</b></div>${far(S)}${v.top}${v.rows}${cond ? `<h3>${t('pr_cond')}</h3><ul class="conds card2">${cond}</ul>` : ''}${reqLists(S, p)}${Gap.wayBox(S)}${tips(S)}${sw('feed', S.feedSite, t('feed'), t('feed_d'))}${paidMove(S)}<p class="fore">${t('reward', { a: num(st.credits), b: st.pr })}</p>${placeOpen(S, 'iter') ? btn('goplace', t('it_go'), { v: 'iter', cls: 'soft small', icon: 'eye' }) : ''}<p class="fun"><b>${t('fact')}</b>${t(`sf_${st.id}`)}</p></div>`;
 }
 const landDone = (S, id) => LANDS[id].lines.every((r) => E.awaited(S, r) - S.stock[r] <= 0.01);
 /** Carte d'un pays partenaire : ce qu'il fabrique, ce qu'il reçoit, qui le dirige. */

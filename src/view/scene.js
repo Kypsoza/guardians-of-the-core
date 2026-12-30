@@ -387,7 +387,7 @@ export function createScene(host, models, hooks = {}) {
     drawCities();
     const nat = S.land && S.root?.nat?.at[S.land] ? { step: S.root.nat.at[S.land].step, part: Math.floor(natPart(S) * STEPS + 1e-6) / STEPS } : null; if (S.land) { const k = nat ? `${S.land}|${nat.step}|${nat.part}` : S.land; if (siteKey === k) return false; siteKey = k; } const st = S.land ? null : S.prep != null ? (S.paid ? PREP[S.prep] : null) : stageAt(S); const part = st ? Object.keys(st.need).reduce((n, r) => n + Math.min(1, (S.site[r] || 0) / st.need[r]), 0) / Object.keys(st.need).length : 0; const q = Math.floor(part * STEPS + 1e-6) / STEPS; siteStep = q; if (!S.land) { const o = S.stage === 6 || S.stage === 7 ? ringOf(S) : null; const k = `${S.prep}|${S.paid}|${S.stage}|${q}|${o ? `${o.sect},${o.coils},${o.first ? Math.floor(o.screens / 8) : o.lots}` : ''}|${Object.values(S.sites || {})}|${undone() ?? giant()}|${S.decom?.park}|${`${SITE.c},${SITE.r}`}|${stripOf(S).filter((x) => S.roads.includes(x) || S.rails?.includes(x))}`; if (k === siteKey) return false; siteKey = k; } plasma.visible = aglow(); const up = S.prep === 4 ? (S.paid ? q : 0) : 1; const off = undone(); if (nat && plasma.visible) { plasma.position.y = 1.75 * PLANTS[S.land].tall; plasma.children.forEach((o) => { o.visible = false; }); } else { plasma.position.y = 0.25; plasma.children.forEach((o) => { o.visible = true; }); } crane.visible = nat ? nat.step < 5 : !S.land && (S.stage < 5 || off > 0.5 && off < 11.5) && !(S.prep < 4) && up > 0; crane.scale.y = 0.1 + 0.9 * up;
     if (siteMesh) { scene.remove(siteMesh); siteMesh.geometry.dispose(); }
-    siteMesh = new THREE.Mesh(lights((nat ? plantShape(S.land, nat.step, nat.part, SITE.size) : S.land ? dockShape(S.land) : vague() ? lotShape(S.prep, S.prep && S.paid ? q : 0) : S.prep != null ? siteShape(0, 0, S.paid ? q : 0) : off != null ? off < 1 ? ringShape(S.ways?.d_terrain === 'b', S.decom?.park, 1 - off) : off >= 12 ? siteShape(12, 0) : siteShape(Math.floor(off), off % 1) : siteShape(S.stage, q, 1, ringOf(S))).geometry()), solid); siteMesh.position.set(siteAt[0], siteY, siteAt[1]); siteMesh.castShadow = true; siteMesh.receiveShadow = true; scene.add(siteMesh); return true;
+    siteMesh = new THREE.Mesh(lights((nat ? plantShape(S.land, nat.step, nat.part, SITE.size) : S.land ? dockShape(S.land) : vague() ? lotShape(S.prep, S.prep && S.paid ? q : 0) : S.prep != null ? siteShape(0, 0, S.paid ? q : 0) : off != null ? off < 1 ? ringShape(S.ways?.d_terrain === 'b', S.decom?.park, 1 - off) : off >= 12 ? siteShape(12, 0) : siteShape(Math.floor(off), off % 1) : siteShape(S.stage, q, 1, ringOf(S))).geometry()), solid); siteMesh.position.set(siteAt[0], siteY, siteAt[1]); water.material.uniforms.pit.value.set(siteAt[0], siteAt[1], S.land ? 0 : SITE.size); /* la nappe d’eau passe sous toute la carte : jamais au fond de la fouille */ siteMesh.castShadow = true; siteMesh.receiveShadow = true; scene.add(siteMesh); return true;
   }
 
   // --- Véhicules, passants, fumée : purement décoratifs ---------------------------------------------------
@@ -530,6 +530,14 @@ export function createScene(host, models, hooks = {}) {
     tintMesh = new THREE.Mesh(drape(s.geometry()), over ? overMat : tintMat); tintMesh.renderOrder = over ? 5 : 0; scene.add(tintMesh);
   }
   const tile = new THREE.Mesh(new THREE.PlaneGeometry(4, 4).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x35c46a, transparent: true, opacity: 0.55, depthWrite: false })); tile.visible = false; tile.position.y = 0.16; scene.add(tile);
+  // Bâtiment tenu : un cadre épais autour de son emprise, visible à travers tout, pour le repérer d'un coup d'œil.
+  const holdMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthTest: false, depthWrite: false }); const holdEdge = new THREE.MeshBasicMaterial({ color: 0x12284a, transparent: true, depthTest: false, depthWrite: false });
+  const hold = new THREE.Group(); hold.visible = false; scene.add(hold); const bars = [holdEdge, holdMat].map((mat, i) => [0, 1, 2, 3].map(() => { const m = new THREE.Mesh(new THREE.BoxGeometry(1, 0.06, 1), mat); m.renderOrder = 8 + i; hold.add(m); return m; }));
+  /** Cadre autour de `ghost` : `pulse` écarte légèrement ses bords. */
+  function frameHold(pulse) {
+    const [x, z] = center(ghost); hold.position.set(x, 0.24 + liftOf(ghost), z); const W0 = ghost.w * T + pulse; const H0 = ghost.h * T + pulse;
+    bars.forEach((set, i) => { const e = i ? 0.2 : 0.38; set.forEach((m, j) => { const side = j % 2 ? 1 : -1; if (j < 2) { m.scale.set(W0 + e, 1, e); m.position.set(0, 0, (side * H0) / 2); } else { m.scale.set(e, 1, H0 + e); m.position.set((side * W0) / 2, 0, 0); } }); });
+  }
   // Tracé des routes : un doigt dessine, deux doigts déplacent la carte.
   let pen = false; let lay = false; let pathMesh = null; // `pen` : le doigt trace ; `lay` : ce que l'on est en train d'aménager (true : routes, 'lots' : quartier)
   const deepMat = new THREE.MeshBasicMaterial({ color: 0x2f7dea, transparent: true, opacity: 0.75, depthTest: false }); let deepMesh = null;
@@ -585,8 +593,9 @@ export function createScene(host, models, hooks = {}) {
     if (zoneMesh && !same) { scene.remove(zoneMesh); zoneMesh.geometry.dispose(); zoneMesh = null; } entities.delete('ghost');
     for (const e of entities.values()) if (e.id) e.hide = !!g?.id && e.id === g.id;
     if (g) {
-      const why = placeError(S, g.type, g.c, g.r, g.id, undefined, box); ghost.why = why; const { w, h } = ghost; const x = wx(g.c) + w; const z = wx(g.r) + h; tile.scale.set(w / 2, 1, h / 2); tile.position.x = x; tile.position.y = 0.16 + liftOf(g); tile.position.z = z; tile.material.color.set(why ? 0xf0503c : 0x35c46a);
+      const why = placeError(S, g.type, g.c, g.r, g.id, undefined, box); ghost.why = why; const { w, h } = ghost; const x = wx(g.c) + w; const z = wx(g.r) + h; tile.scale.set(w / 2, 1, h / 2); tile.position.x = x; tile.position.y = 0.16 + liftOf(g); tile.position.z = z; tile.material.color.set(why ? 0xf0503c : 0x35c46a); holdMat.color.set(why ? 0xff5a45 : 0x45ff8f);
       const src = { ...(g.id ? S.buildings.find((b) => b.id === g.id) : { id: S.nextId, type: g.type, lvl: 1, act: 1, ...(BUILDINGS[g.type].plots ? { plots: [] } : {}), ...(BUILDINGS[g.type].expo ? { raw: 1 } : {}) }), w, h, c: g.c, r: g.r }; const list = parts(facing(src)); for (const p of list) need(models, p[0]); entities.set('ghost', { x, z, list, lift: 0.18 + liftOf(g) });
+      ghost.top = Math.max(1, ...list.map(([name, , , o]) => { const s = models[name].s; return s[1] * (o.w ? o.w / s[0] : o.h ? o.h / s[1] : o.s || 1) + (o.y || 0); }));
       const kind = soilOf(g.type); if (kind && !zoneMesh) { // le sol dont ce bâtiment a besoin : orange (peu), jaune, puis vert (beaucoup) ; ailleurs rien
         const s = new Shape(); const from = new THREE.Color(0xff8a2c); const mid = new THREE.Color(0xffe14d); const to = new THREE.Color(0x1fae4b); const q = new THREE.Color(); const m = 0.05;
         field(S.seed, kind).forEach((v, i) => { const c = i % N; const r = (i - c) / N; if (!v || !mine(S, c, r)) return; const x = (v - FERTILE.low) / (FERTILE.high - FERTILE.low); if (x < 0.5) q.lerpColors(from, mid, x * 2); else q.lerpColors(mid, to, x * 2 - 1); const cx = wx(c); const cz = wx(r); s.quad([cx + m, 0.13, cz + T - m], [cx + T - m, 0.13, cz + T - m], [cx + T - m, 0.13, cz + m], [cx + m, 0.13, cz + m], q.getHex()); });
@@ -634,6 +643,7 @@ export function createScene(host, models, hooks = {}) {
     scene.fog.near = Math.max(70, cam.d); scene.fog.far = Math.max(150, cam.d + 90); // vue d'ensemble : la brume recule avec la caméra
     labels.classList.toggle('far', cam.d > 58);
     for (const t of tags.values()) t.on = false;
+    const held = ghost && !film && hooks.heldTag?.(); if (held) { const [x, z] = center(ghost); place(tag('held', held.cls, held.html).el, x, ghost.top + 0.5, z); } // l'écriteau « c'est ici », au-dessus du bâtiment tenu
     if (!ghost && hooks.tagOf) for (const b of S.buildings) { const h = hooks.tagOf(b); if (h) { const [x, z] = center(b); const t = tag(b.id, h.cls, h.html); place(t.el, x, BUILDINGS[b.type].monument ? 5.2 : wideOf(b) > 2 ? 4.2 : wideOf(b) < 2 ? 2.1 : 2.9, z); } }
     const bx = (bounds[0] + bounds[2]) / 2; const bz = (bounds[1] + bounds[3]) / 2; if (!ghost && !lay && hooks.zoneTag) for (let z = 0; z < ZONES; z += 1) if (zoneOpen(S, z)) { const h = hooks.zoneTag(z); if (!h) break; const [c, r] = zoneBox(z); const t = tag(`z${z}`, h.cls, h.html); const k = 0.76; /* étiquette rapprochée de la ville, pour rester à l'écran */ place(t.el, bx + (wx(c + ZONE / 2) - bx) * k, 1, bz + (wx(r + ZONE / 2) - bz) * k); }
     if (!ghost && !lay && (!layer || layer === 'mines') && hooks.lodeTag) for (const l of lodes) { const h = hooks.lodeTag(l.kind, l.own); if (h) place(tag(l.id, h.cls, h.html).el, l.x, 2.9, l.z); }
@@ -731,14 +741,14 @@ export function createScene(host, models, hooks = {}) {
   let floatClock = 0; let blinkClock = 0;
   /** Valeurs de la finition, une fois par image : vent, nuages, et trouée devant le bâtiment choisi. */
   function polish(now) {
-    const calm = hooks.calm?.(); const rich = quality.low ? 0 : 1; F.now.value = calm ? 0 : (now / 1000) % 7200; F.rich.value = rich; water.material.uniforms.rich.value = rich; F.cloud.value = rich && hooks.decor?.() !== false ? 1 - mood.night : 0; const b = !ghost && !film && S.buildings.find((x) => x.id === selected); if (!b) { F.hole.value.z = 0; return; }
+    const calm = hooks.calm?.(); const rich = quality.low ? 0 : 1; F.now.value = calm ? 0 : (now / 1000) % 7200; F.rich.value = rich; water.material.uniforms.rich.value = rich; F.cloud.value = rich && hooks.decor?.() !== false ? 1 - mood.night : 0; const b = !film && (ghost || S.buildings.find((x) => x.id === selected)); if (!b) { F.hole.value.z = 0; return; } // le bâtiment tenu, ou choisi, reste visible à travers ceux qui le cachent
     const [x, z] = center(b); const w = wideOf(b); const h = tallOf(b); V.set(x, liftOf(b) + 0.9, z).applyMatrix4(camera.matrixWorldInverse); const deep = -V.z; V.applyMatrix4(camera.projectionMatrix); const px = gl.getPixelRatio(); F.hole.value.set((V.x * 0.5 + 0.5) * size.w * px, (V.y * 0.5 + 0.5) * size.h * px, ((Math.max(w, h) * 0.9 + 1.1) / deep) * (size.h / (2 * Math.tan((camera.fov * Math.PI) / 360))) * px, deep - 0.2); F.keep.value.set(x - w, z - h, x + w, z + h);
   }
   function frame(dt, now, live) {
     if (!S || lost) return; aim(dt); water.material.uniforms.t.value = now / 1000; polish(now);
     for (const [id, a] of anims) { const e = entities.get(id); a.t += dt / 0.55; if (!e || !e.slots) { anims.delete(id); continue; } const k = Math.min(1, a.t); e.scale = a.kind === 'new' ? 1 - (1 - k) ** 3 * Math.cos(k * 9) : 1 + Math.sin(k * Math.PI * 3) * (1 - k) * 0.16; if (k >= 1) { e.scale = 1; anims.delete(id); gl.shadowMap.needsUpdate = true; } refresh(e); }
     animate(dt, now, live);
-    const sel = S.buildings.find((b) => b.id === selected); ring.visible = !!sel && !ghost; if (sel) { const [x, z] = center(sel); ring.position.set(x, liftOf(sel), z); const p = 1 + Math.sin(now * 0.006) * 0.012; ring.scale.set((p * wideOf(sel)) / 2, 1, (p * tallOf(sel)) / 2); }
+    const sel = S.buildings.find((b) => b.id === selected); ring.visible = !!sel && !ghost; hold.visible = !!ghost && !film; if (hold.visible) frameHold(hooks.calm?.() ? 0.2 : 0.2 + Math.sin(now * 0.005) * 0.16); if (sel) { const [x, z] = center(sel); ring.position.set(x, liftOf(sel), z); const p = 1 + Math.sin(now * 0.006) * 0.012; ring.scale.set((p * wideOf(sel)) / 2, 1, (p * tallOf(sel)) / 2); }
     if (live) { floatClock -= dt; if (floatClock <= 0) { floatClock = 1.4; if (!hooks.calm?.()) hooks.onPulse?.(); } }
     for (let i = pool.length - 1; i >= 0; i -= 1) { const f = pool[i]; f.t += dt / 1.5; f.el.style.opacity = String(Math.min(1, (1 - f.t) * 3)); if (f.t >= 1) { f.el.remove(); pool.splice(i, 1); } }
     blinkClock -= dt; if (blinkClock <= 0) { blinkClock = 0.5; blackout(); } if (poolMesh) poolMesh.visible = lit.value > 0.02 && street.value > 0;
@@ -767,6 +777,11 @@ export function createScene(host, models, hooks = {}) {
     slide(dx, dy) { const b = el.getBoundingClientRect(); const x = b.left + b.width / 2; const y = b.top + b.height / 2; const p = ground(x, y); const q = ground(x + dx * 90, y + dy * 90); cam.tx += q[0] - p[0]; cam.tz += q[1] - p[1]; cam.vx = 0; cam.vz = 0; },
     turn(k) { cam.tyaw += (k * Math.PI) / 2; }, zoom(f) { cam.td = Math.max(LIM.min, Math.min(LIM.max, cam.td * f)); },
     inset(right, bottom) { cam.tox = right / 2; cam.toy = bottom / 2; },
+    /** Ferme un panneau sans déplacer l'image : le point au milieu de la partie dégagée reste au même endroit de l'écran. */
+    release() {
+      if (!cam.ox && !cam.oy) { cam.tox = cam.toy = 0; return; } const box = gl.domElement.getBoundingClientRect(); const px = box.left + box.width / 2 - cam.ox; const py = box.top + box.height / 2 - cam.oy; const [ax, az] = ground(px, py, 0.6);
+      cam.ox = cam.oy = cam.tox = cam.toy = 0; cam.vx = cam.vz = 0; aim(0); const [bx, bz] = ground(px, py, 0.6); cam.tx = cam.x += ax - bx; cam.tz = cam.z += az - bz; aim(0);
+    },
     /** Position à l'écran d'une case (ou du centre d'un bâtiment). */
     screenOf(c, r, y = 0.2) { screen.set(wx(c), y + lift(wx(c) + 0.1, wx(r) + 0.1), wx(r)).project(camera); const o = el.getBoundingClientRect(); return [o.left + (screen.x * 0.5 + 0.5) * size.w, o.top + (0.5 - screen.y * 0.5) * size.h]; },
     /** Réglages de la scène de fin (heat, night, tilt, crowd, fire), ou null pour revenir au jeu. */
