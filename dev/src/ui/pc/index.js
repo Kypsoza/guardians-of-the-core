@@ -20,6 +20,7 @@ import * as Side from './side.js';
 import { createMap } from './map.js';
 import { createCopy } from './copy.js';
 import * as K from './keys.js';
+import { createVisit } from './visit.js';
 import * as P from '../panels.js';
 import { PAGES, isOpen } from '../../core/nav.js';
 import { PLACES, ABROAD, placeOpen } from '../../core/places.js';
@@ -51,6 +52,7 @@ export function createPc(g) {
     el.innerHTML = html; if (x && el.querySelector('.scroll')) el.querySelector('.scroll').scrollLeft = x; if (key) [...el.querySelectorAll('[data-a]')].find((n) => n.dataset.a === key[0] && n.dataset.v === key[1])?.focus({ preventScroll: true });
   };
   const copy = createCopy(g, root);
+  const visit = createVisit(root);
   const map = createMap(document.querySelector('#pcmap canvas'), g);
   // Le choix de la destination : la ville, le monde, et les lieux déjà ouverts.
   const dest = document.querySelector('#pcmap .dest');
@@ -122,7 +124,7 @@ export function createPc(g) {
   const tile = (a, icon, name, v = '', why = '') => `<div class="cardw"><button type="button" class="th tool" data-a="${a}" data-v="${v}" ${tip(name, why)}>${icon}<span class="n">${name}</span></button></div>`;
   function streets(S) {
     const land = !openMap(S) && Array.from({ length: ZONES }, (_, z) => z).some((z) => zoneOpen(S, z));
-    return [tile('roads', pi('t_route'), t('rd_t')), tile('quarter', pi('c_habitat'), t('pc_quarter')), !S.land && S.prep == null && S.stage >= 1 ? tile('shopzone', pi('c_commerce'), t('pc_shops')) : '', land ? tile('zones', ic('map'), t('pc_land')) : ''].join('');
+    return [tile('roads', pi('t_route'), t('road_t')), tile('quarter', pi('c_habitat'), t('pc_quarter')), !S.land && S.prep == null && S.stage >= 1 ? tile('shopzone', pi('c_commerce'), t('pc_shops')) : '', land ? tile('zones', ic('map'), t('pc_land')) : ''].join('');
   }
   /** Le nom sans accents ni majuscules. */
   const bare = (s) => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
@@ -151,7 +153,7 @@ export function createPc(g) {
   function tools(S) {
     const tool = (icon, name, a, v, active, off, why) => `<button type="button" class="ib ${active ? 'on' : ''}" data-a="${a}" data-v="${v}" aria-pressed="${!!active}" aria-label="${name}" ${off ? 'aria-disabled="true"' : ''} ${tip(name, why)}>${pi(icon)}</button>`;
     const none = !S.buildings.length;
-    return [tool('t_route', t('rd_t'), 'roads', '', !!g.ui.road, false, t('pc_tool_road')),
+    return [tool('t_route', t('road_t'), 'roads', '', !!g.ui.road, false, t('pc_tool_road')),
       tool('t_demolir', t('demolish'), 'pc-tool', 'demolish', state.tool === 'demolish', none, t('pc_tool_demolish')),
       tool('t_deplacer', t('move'), 'pc-tool', 'move', state.tool === 'move', none, t('pc_tool_move')),
       tool('t_copier', t('pc_copy'), 'pc-tool', 'copy', state.tool === 'copy', none, t('pc_tool_copy')),
@@ -231,7 +233,7 @@ export function createPc(g) {
     if (state.tool && (g.ui.place || g.ui.road) && state.tool !== 'copy') state.tool = '';
     put('pctop', top(S, R)); put('pcres', resources(S)); put('pccol', column(S, R)); put('pcdock', dock()); put('pctools', tools(S)); side(S, R);
     if (!dest.contains(document.activeElement)) { const html = places(R); if (memo.dest !== html) { memo.dest = html; dest.innerHTML = html; } }
-    map.draw(); second(S); restore(); keep();
+    visit.draw(); map.draw(); second(S); restore(); keep();
     $('pclayers').hidden = !state.layers; if (state.layers) put('pclayers', layers());
     const n = hidden().size; $('pcfiltered').hidden = !n; if (n) put('pcfiltered', `${pi('filter')}${t('pc_filtered', { n: num(n) })}`);
     const open = !!state.cat || state.find; $('pcthumbs').hidden = !open; document.body.classList.toggle('pcrow', open);
@@ -275,6 +277,7 @@ export function createPc(g) {
   const openSomething = () => !!(g.ui.place || g.ui.road || g.ui.siting || g.ui.panel || g.ui.layer || state.layers || state.cat || state.find || state.pick || state.tool);
   /** Échap : d'abord tout ce qui est ouvert, d'un coup ; puis, à l'appui suivant, le menu système. */
   api.escape = () => {
+    if (visit.on) { visit.stop(); return; }
     if (g.modalOpen()) return g.back();
     if (openSomething()) { let n = 0; while (n < 8 && (g.ui.place || g.ui.road || g.ui.siting || g.ui.panel || g.ui.layer)) { g.back(); n += 1; } closeAll(); api.draw(); return; }
     sysOpen(); api.draw();
@@ -315,6 +318,7 @@ export function createPc(g) {
       else if (copy.act(v) === 'paste') { const r = copy.paste(); if (!r.error && !shift) state.tool = ''; g.done(r); }
       api.draw();
     }
+    else if (a === 'visit') { if (v === 'next') visit.next(); else if (v === 'quit') visit.stop(); else { let n = 0; while (n < 8 && g.ui.panel) { g.back(); n += 1; } closeAll(); api.draw(); visit.start(); } }
     else if (a === 'two') { state.second = state.second ? '' : SECOND().find((k) => k !== g.ui.page) || ''; g.redraw(); api.draw(); }
     else if (a === 'profile') { g.prefs.set('pckeys', { profile: v, map: {} }); state.listen = ''; g.redraw(); }
     else if (a === 'bind') { state.listen = state.listen === v ? '' : v; g.redraw(); }

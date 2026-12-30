@@ -30,3 +30,7 @@ Un mot pour une chose, dans les menus, les messages, l'aide et la recherche. Le 
 | Chantier sans route vers la région | ITER inactif, route requise | ITER idle, road needed | Bloqué, en panne |
 | Conversion d'une partie à la carte en fer à cheval | Nouvelle région | New region | Migration (jamais dans le jeu) |
 | Nouvelle version du jeu à installer | Mise à jour | Update | Migration |
+| Garder une ressource ou un objectif sous les yeux (ordinateur) | Épingler | Pin | Suivre (réservé à ITER) |
+| Rectangle de ville recopié ailleurs | Bloc | Block | Modèle, plan |
+| Couleurs posées sur la carte | Calque | Map layer | Filtre, vue |
+| Outil qui agit au clic sur la ville | Outil | Tool | Mode |

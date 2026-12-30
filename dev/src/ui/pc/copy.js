@@ -30,7 +30,7 @@ export function createCopy(g, root) {
     svg.innerHTML = h; frame = requestAnimationFrame(overlay);
   }
   const group = (list, name) => { const m = new Map(); for (const x of list) { const k = `${name(x)}|${reason(x.why)}`; m.set(k, (m.get(k) || 0) + 1); } return [...m].map(([k, n]) => { const [a, b] = k.split('|'); return `<li>✕ <b>${a}${n > 1 ? ` ×${num(n)}` : ''}</b><small>${b}</small></li>`; }).join(''); };
-  const nameOf = (w) => (w === 'route' ? t('rd_t') : w === 'zone' ? t('pc_zone') : w === 'rails' || w === 'trams' ? t(`pc_${w}`) : w.startsWith('voie_') ? t(`rk_${w.slice(5)}`) : t(w));
+  const nameOf = (w) => (w === 'route' ? t('road_t') : w === 'zone' ? t('pc_zone') : w === 'rails' || w === 'trams' ? t(`pc_${w}`) : w.startsWith('voie_') ? t(`rk_${w.slice(5)}`) : t(w));
   function show() {
     card.hidden = !s; if (!s) return;
     let h = `<header><b>${t('pc_copy')}</b><button type="button" class="pcic" data-a="pc-copy" data-v="stop" aria-label="${t('close')}">${pi('x')}</button></header>`;

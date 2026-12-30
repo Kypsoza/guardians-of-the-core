@@ -6,6 +6,9 @@ Fichier produit par `node tools/couverture.mjs`. Ne pas le corriger à la main.
 
 | Identifiant | Décision du joueur | Écran du « ? » | Présentation | Public | Explication | Geste | Tests |
 |---|---|---|---|---|---|---|---|
+| `pcecran` | L’écran sur ordinateur | build | dans l’aide | toutes les villes | règle | pc-visit | start, help |
+| `pccopie` | Copier un bloc | build | dans l’aide | toutes les villes | règle | pc-tool copy | start, help |
+| `pctouches` | Raccourcis clavier | build | dans l’aide | toutes les villes | règle | sets reglages | start, help |
 | `habitants` | Faire venir des habitants | Gérer, Ville, Population et emplois | à la première occasion | toutes les villes | exemple de la ville | quarter | start, help |
 | `terrain` | Pas encore de chantier | Chantier, Étape en cours | à la première occasion | toutes les villes | règle | open etape | start, help |
 | `construire` | Construire par produit | build | à la première occasion | toutes les villes | règle | tab build | start, help |

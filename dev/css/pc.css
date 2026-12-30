@@ -236,3 +236,16 @@ body.pc .pctwob { display: flex; align-items: center; gap: 8px; justify-self: en
 #pcsecond .scroll2 { flex: 1; overflow: auto; padding: 0 12px 12px; display: grid; gap: 10px; align-content: start; }
 @media (max-width: 1100px) { #pcsecond { right: var(--m); top: calc(var(--top) + 44px); z-index: 7; } }
 body.pc .pckeys .seg button[aria-pressed="true"] { background: #ffb61b; color: #1c1200; }
+
+/* Visite de l'interface : elle entoure la vraie commande, le jeu reste derrière. */
+#pcvisit { position: fixed; inset: 0; z-index: 30; pointer-events: auto; } #pcvisit[hidden] { display: none; }
+#pcvisit .ring { position: absolute; border: 3px solid #ffb61b; border-radius: 12px; box-shadow: 0 0 0 9999px #05102488; }
+#pcvisit .vcard { position: absolute; width: 320px; background: #101f39; color: #eef4fc; border: 1px solid #2e4b78; border-radius: 14px; padding: 14px; display: grid; gap: 6px; font-weight: 600; font-size: 14px; }
+#pcvisit .vcard b { font-size: 17px; } #pcvisit .vcard p { margin: 0; } #pcvisit .vcard small { color: #9fb4d3; }
+#pcvisit .vcard div { display: flex; justify-content: space-between; gap: 8px; margin-top: 4px; } #pcvisit .vcard button { padding: 7px 14px; border-radius: 8px; background: #213a62; color: #eef4fc; font-weight: 800; } #pcvisit .vcard button.main { background: #ffb61b; color: #1c1200; }
+
+/* 4K à 100 % : toute l'interface une fois et demie, la ville garde sa finesse (K1). Info-bulles, visite et sélection restent en pixels réels. */
+@media (min-width: 3200px) and (min-height: 1700px) {
+  body.pc :is(#pctop, #pcres, #pccol, #pcthumbs, #pcdock, #pctools, #pcpop, #pchint, #pcobj, #pccard, #pcmap, #pclayers, #pcfiltered, #pccopy, #pcsecond, #panel, #placebar, #guide, #layerbar, #toasts, #modal > *) { zoom: 1.5; }
+  body.pc #pctip { font-size: 19px; } body.pc #pcvisit .vcard { width: 480px; font-size: 21px; } body.pc #pcvisit .vcard :is(b, small, button) { font-size: 1em; }
+}
