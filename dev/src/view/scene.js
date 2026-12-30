@@ -777,6 +777,11 @@ export function createScene(host, models, hooks = {}) {
     slide(dx, dy) { const b = el.getBoundingClientRect(); const x = b.left + b.width / 2; const y = b.top + b.height / 2; const p = ground(x, y); const q = ground(x + dx * 90, y + dy * 90); cam.tx += q[0] - p[0]; cam.tz += q[1] - p[1]; cam.vx = 0; cam.vz = 0; },
     turn(k) { cam.tyaw += (k * Math.PI) / 2; }, zoom(f) { cam.td = Math.max(LIM.min, Math.min(LIM.max, cam.td * f)); },
     inset(right, bottom) { cam.tox = right / 2; cam.toy = bottom / 2; },
+    /** Ferme un panneau sans déplacer l'image : le point au milieu de la partie dégagée reste au même endroit de l'écran. */
+    release() {
+      if (!cam.ox && !cam.oy) { cam.tox = cam.toy = 0; return; } const box = gl.domElement.getBoundingClientRect(); const px = box.left + box.width / 2 - cam.ox; const py = box.top + box.height / 2 - cam.oy; const [ax, az] = ground(px, py, 0.6);
+      cam.ox = cam.oy = cam.tox = cam.toy = 0; cam.vx = cam.vz = 0; aim(0); const [bx, bz] = ground(px, py, 0.6); cam.tx = cam.x += ax - bx; cam.tz = cam.z += az - bz; aim(0);
+    },
     /** Position à l'écran d'une case (ou du centre d'un bâtiment). */
     screenOf(c, r, y = 0.2) { screen.set(wx(c), y + lift(wx(c) + 0.1, wx(r) + 0.1), wx(r)).project(camera); const o = el.getBoundingClientRect(); return [o.left + (screen.x * 0.5 + 0.5) * size.w, o.top + (0.5 - screen.y * 0.5) * size.h]; },
     /** Réglages de la scène de fin (heat, night, tilt, crowd, fire), ou null pour revenir au jeu. */
