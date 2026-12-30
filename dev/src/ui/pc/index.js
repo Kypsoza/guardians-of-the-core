@@ -19,6 +19,7 @@ import * as A from '../after.js';
 import * as D from './data.js';
 import * as Side from './side.js';
 import { createMap } from './map.js';
+import { createCopy } from './copy.js';
 import { PLACES, ABROAD, placeOpen } from '../../core/places.js';
 import { placeName } from '../places.js';
 import { PROBLEMS, LAYER_GROUPS } from './data.js';
@@ -47,6 +48,7 @@ export function createPc(g) {
     if (memo[id] === html) return; memo[id] = html; const el = $(id); const at = document.activeElement; const key = at && el.contains(at) && at.dataset?.a ? [at.dataset.a, at.dataset.v] : null; const x = el.querySelector('.scroll')?.scrollLeft || 0;
     el.innerHTML = html; if (x && el.querySelector('.scroll')) el.querySelector('.scroll').scrollLeft = x; if (key) [...el.querySelectorAll('[data-a]')].find((n) => n.dataset.a === key[0] && n.dataset.v === key[1])?.focus({ preventScroll: true });
   };
+  const copy = createCopy(g, root);
   const map = createMap(document.querySelector('#pcmap canvas'), g);
   // Le choix de la destination : la ville, le monde, et les lieux déjà ouverts.
   const dest = document.querySelector('#pcmap .dest');
@@ -165,6 +167,7 @@ export function createPc(g) {
   // --- Affichage
   api.draw = () => {
     const S = g.S(); const R = g.R(); if (!S || !S.flow) return;
+    if (state.tool === 'copy' && !g.ui.place && !g.ui.road && !g.ui.panel && !g.modalOpen()) copy.start(); else { if (state.tool === 'copy' && (g.ui.place || g.ui.road || g.ui.panel)) state.tool = ''; copy.stop(); }
     // La pause du menu système : l'allure d'avant revient quand le menu et ses réglages sont refermés.
     if (state.hold != null && !g.modalOpen() && g.ui.panel?.k !== 'settings') { const v = state.hold; state.hold = null; state.sys = false; if (R.speed === 0 && v) g.act('speed', String(v)); }
     if (state.tool && (g.ui.place || g.ui.road) && state.tool !== 'copy') state.tool = '';
@@ -176,11 +179,11 @@ export function createPc(g) {
     const open = !!state.cat || state.find; $('pcthumbs').hidden = !open; document.body.classList.toggle('pcrow', open);
     if (open && !(state.find && document.activeElement?.id === 'pcq')) put('pcthumbs', thumbs(S));
     $('pcpop').hidden = !state.pick; if (state.pick) put('pcpop', picker(S));
-    const hint = state.tool ? t(`pc_hint_${state.tool}`) : ''; $('pchint').hidden = !hint || !!g.ui.place; if (hint) put('pchint', `<b>${hint}</b><button type="button" data-a="pc-tool" data-v="">${t('close')}</button>`);
+    const hint = state.tool && state.tool !== 'copy' ? t(`pc_hint_${state.tool}`) : ''; $('pchint').hidden = !hint || !!g.ui.place; if (hint) put('pchint', `<b>${hint}</b><button type="button" data-a="pc-tool" data-v="">${t('close')}</button>`);
   };
     /** Objectifs à droite quand aucune fiche n'est ouverte et qu'on ne pose rien ; petite carte épinglée à gauche. */
   function side(S, R) {
-    const show = !g.ui.panel && !g.ui.place && !g.ui.road && !g.ui.siting && !state.pick && S.slot !== 'libre'; $('pcobj').hidden = !show;
+    const show = !g.ui.panel && state.tool !== 'copy' && !g.ui.place && !g.ui.road && !g.ui.siting && !state.pick && S.slot !== 'libre'; $('pcobj').hidden = !show;
     if (show) {
       const list = Side.actions(S, R, { signs: g.signs(), rewards: S.land ? [] : g.rewards(R), research: !S.land && Object.keys(g.techs()).some((k) => C.techState(R, k) === 'prete') });
       $('pcobj').setAttribute('aria-label', t('pc_goals'));
@@ -247,6 +250,11 @@ export function createPc(g) {
     else if (a === 'card') { state.card = state.card === Number(v) ? 0 : Number(v); g.redraw(); api.draw(); }
     else if (a === 'layers') { state.layers = !state.layers; if (state.layers && g.ui.panel) g.back(); state.pick = false; api.draw(); }
     else if (a === 'problem') { g.prefs.set('pchide', D.toggleIn([...hidden()], v)); api.draw(); }
+    else if (a === 'copy') {
+      if (v === 'stop') state.tool = '';
+      else if (copy.act(v) === 'paste') { const r = copy.paste(); g.done(r); }
+      api.draw();
+    }
     else if (a === 'goto') { const b = C.find(S, Number(v)); if (b) { g.closeModal(); g.act('select', String(b.id)); } }
     else if (a === 'locate') { const b = C.find(S, Number(v)); if (b) { g.view().select(b.id); g.view().lookAt(b); } }
     else if (a === 'air') { if (g.ui.panel) g.back(); g.act('layer', g.ui.layer === 'air' ? '' : 'air'); }
