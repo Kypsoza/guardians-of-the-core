@@ -125,6 +125,8 @@ Le jeu reste en 0.x tant qu'il est en développement. Les anciens numéros (5.1 
 
 Le dernier chiffre monte à chaque correction (0.6.1, 0.6.2…).
 
+0.12.0 (30/12/2026) : interface pour ordinateur, à la souris et au clavier (`src/ui/pc/`, `css/pc.css`, copie de blocs dans `core/blocks.js`). Téléphone et tablette inchangés.
+
 À faire à la sortie : déplacer le jeu à son adresse finale, puis changer dans Google (Branding) la page d'accueil, les règles de confidentialité et les conditions d'utilisation, ainsi que les origines autorisées du client et `ORIGIN` du petit serveur si le domaine change.
 
 Quartiers (0.7.3) : le joueur trace un rectangle avec `drawDistrict()` (`town.js`), qui ne pose jamais de route. `access()` trie les parcelles : vertes si une route les touche, orange sinon. Une maison ne vient que sur une parcelle verte. Une maison démolie ou déplacée libère sa parcelle, pour laisser passer une rue. Toutes les routes sont tracées par le joueur.
