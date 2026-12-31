@@ -2,7 +2,7 @@
 // Pour ajouter une nouveauté : voir dev/CLAUDE.md, « Faire vivre l'aide à chaque version ».
 // Quatre choses restent séparées : la conversion de la partie (core/renew.js), son annonce, la lecture de l'explication, et le geste du joueur.
 
-export const RELEASES = ['0.9.1', '0.10.0', '0.10.1', '0.10.2', '0.10.3', '0.10.4', '0.10.5', '0.10.6', '0.11.0', '0.11.1', '0.11.2', '0.11.3', '0.11.4', '0.12.0'];
+export const RELEASES = ['0.9.1', '0.10.0', '0.10.1', '0.10.2', '0.10.3', '0.10.4', '0.10.5', '0.10.6', '0.11.0', '0.11.1', '0.11.2', '0.11.3', '0.11.4', '0.12.0', '0.12.1'];
 export const KINDS = ['ajout', 'regle', 'equilibre', 'deplace', 'renomme', 'retrait', 'remplace', 'corrige', 'migration'];
 /**
  * id : sujet stable · rev : change seulement si la règle expliquée change, l'entrée revient alors aux joueurs · kind : voir KINDS · go : ce qu'ouvre « Voir ».
@@ -37,6 +37,7 @@ export const NOVEL = [
   { id: 'pose.visible', rev: 1, release: '0.11.2', kind: 'corrige', icon: 'pin' },
   { id: 'plan.manque', rev: 1, release: '0.11.3', kind: 'corrige', icon: 'stock' },
   { id: 'camera.immobile', rev: 1, release: '0.11.4', kind: 'corrige', icon: 'eye' },
+  { id: 'guide.vue', rev: 1, release: '0.12.1', kind: 'corrige', icon: 'eye' },
   { id: 'pc.ecran', rev: 1, release: '0.12.0', kind: 'deplace', icon: 'map', go: ['pc-visit', ''], topic: 'pcecran', only: () => mouse() },
   { id: 'pc.copie', rev: 1, release: '0.12.0', kind: 'ajout', icon: 'build', topic: 'pccopie', only: () => mouse() },
   { id: 'pc.touches', rev: 1, release: '0.12.0', kind: 'regle', icon: 't', go: ['sets', 'reglages'], topic: 'pctouches', only: () => mouse() },
