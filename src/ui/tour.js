@@ -7,13 +7,14 @@ import { t, num, TEXTS } from '../core/i18n.js';
 import { FACES } from './faces.js';
 import { ic } from './icons.js';
 import { hands, byMouse } from './hands.js';
-import { pcCat } from './pc/data.js';
+import { tabOf } from './pc/data.js';
 
 const q = (s) => [...document.querySelectorAll(s)].find((e) => e.getBoundingClientRect().width > 0) || null;
 // L'interface PC range les mêmes commandes ailleurs : on les cherche là où elles sont, et la phrase le dit (clés pcg_…).
 const onPc = () => document.body.classList.contains('pc');
-const tab = (k) => q(`#tabs [data-v=${k}]`) || q(`#pccol [data-a=tab][data-v=${k}]`); const card = (k) => q(`#pbody [data-a=build][data-v=${k}]`) || q(`#pcthumbs [data-k=${k}]`);
-const dockCat = (n) => q(`#pcdock [data-a=pc-cat][data-v="${n}"]`);
+const tab = (k) => q(`#tabs [data-v=${k}]`) || q(`#pc [data-a=tab][data-v=${k}]`); const card = (k) => q(`#pbody [data-a=build][data-v=${k}]`) || q(`#pcthumbs [data-k=${k}]`);
+/** Sur ordinateur : le bouton Construire, puis l'onglet du catalogue, puis la sous-catégorie. */
+const shelfAt = (tab, sub) => q(`#pcthumbs [data-a=pc-sub][data-v=${sub}][data-w=${tab}]`) || q(`#pcthumbs [data-a=pc-tab][data-v=${tab}]`) || q('#pcdock [data-a=pc-cat]');
 export const forScreen = (k) => (onPc() && TEXTS[`pcg_${k}`] ? `pcg_${k}` : k);
 const HAND = '<svg viewBox="0 0 64 64" aria-hidden="true"><circle class="tap" cx="22" cy="12" r="10"/><g class="hand"><path d="M17 14a5 5 0 0 1 10 0v17l1-6a5 5 0 0 1 9 1l1 1a4.6 4.6 0 0 1 8 2l1 1a4.3 4.3 0 0 1 7 3v11c0 9-6 15-15 15h-5c-6 0-10-3-13-8L10 39c-2-4 3-8 6-4l1 2z" fill="#fff" stroke="#12284a" stroke-width="3" stroke-linejoin="round"/><path d="M27 31v6M37 28v8M46 31v6" stroke="#12284a" stroke-width="2.5" stroke-linecap="round" fill="none"/></g></svg>';
 const PENS = ['move', 'draw', 'erase']; // boutons présentés avant le premier tracé, puis Annuler et Terminer
@@ -39,7 +40,7 @@ export function goodDistrict(S) {
 /** Bâtiment à construire : du bouton Construire jusqu'à la confirmation, selon ce qui est déjà ouvert. */
 const build = (type, shelf) => (S, ui) => {
   if (ui.place?.type === type) return { say: 'here', at: q('#placebar [data-a=place]') };
-  if (onPc()) return card(type) ? { say: 'pick', at: card(type) } : { say: 'open', at: dockCat(pcCat(type)) };
+  if (onPc()) { const at = tabOf(type); return card(type) ? { say: 'pick', at: card(type) } : { say: 'open', at: shelfAt(at.tab, at.sub) }; }
   if (ui.panel?.k !== 'build') return { say: 'open', at: tab('build') };
   if (card(type)) return { say: 'pick', at: card(type) };
   if (shelf.cat && ui.cat !== shelf.cat) return { say: 'pick', at: q(`#ptabs [data-v=${shelf.cat}]`) };
@@ -74,7 +75,7 @@ const HOW = {
       const n = S.flags.pens || 0; if (n <= PENS.length && !S.lots.length) return { say: `b${n}`, ok: true, at: q(PENS[n] ? `#placebar [data-v=${PENS[n]}]` : '#placebar [data-a=undo]') }; if (M.housed(S)) return { say: 'end', at: q('#placebar [data-a=endroad]') };
       if (ui.road.mode === 'draw') return { say: S.lots.length ? 'more' : 'draw', path: spot() }; return S.lots.length && farLot(S) ? { say: 'lost', at: q('#placebar [data-a=endroad]') } : { say: S.lots.length ? 'again' : 'pen', at: q('#placebar [data-a=pen][data-v=draw]') };
     }
-    if (onPc()) { const x = q('#pcthumbs [data-a=quarter]'); return x ? { say: 'pick', at: x } : { say: 'open', at: dockCat(1) }; }
+    if (onPc()) { const x = q('#pcthumbs [data-a=quarter]'); return x ? { say: 'pick', at: x } : { say: 'open', at: shelfAt('habitat', '') }; }
     return ui.panel?.k === 'build' ? { say: 'pick', at: q('#pbody [data-a=quarter]') || q('#ptabs [data-v=rues]') } : { say: 'open', at: tab('build') };
   },
   maison: (S) => ({ say: 'wait', look: first(S, 'residence') }), lire: sheet('residence'),
@@ -89,7 +90,7 @@ function road(S, ui) {
   const b = cut(S); const l = S.buildings.some((x) => x.far) ? '' : 'l'; if (ui.road && !b) return { say: `${l}end`, at: q('#placebar [data-a=endroad]') };
   if (ui.road && ui.road.mode !== 'draw') return { say: 'pen', at: q('#placebar [data-a=pen][data-v=draw]') };
   if (ui.road) { const way = connection(S, b.c, b.r); return { say: `${l}draw`, path: way?.length ? way.reverse().map((k) => [(k % N) + 0.5, Math.floor(k / N) + 0.5]) : null }; }
-  if (onPc()) return { say: `${l}open`, at: q('#pctools [data-a=roads]') };
+  if (onPc()) return { say: `${l}open`, at: q('#pcdock [data-a=roads]') };
   return ui.panel?.k === 'build' ? { say: 'pick', at: q('#pbody [data-a=roads]') || q('#ptabs [data-v=rues]') } : { say: `${l}open`, at: tab('build') };
 }
 /** Une suite d'images légendées, pour montrer une règle d'un coup d'œil. */

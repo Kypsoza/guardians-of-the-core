@@ -1,7 +1,7 @@
 // Visite de l'interface PC : facultative, on la quitte quand on veut, elle ne touche à rien. Chaque étape entoure la vraie commande.
 import { t } from '../../core/i18n.js';
 
-export const STEPS = [['gear', '#pctop .gear'], ['top', '#pctop .grp:nth-of-type(1)'], ['res', '#pcres'], ['col', '#pccol'], ['obj', '#pcobj'], ['dock', '#pcdock'], ['tools', '#pctools'], ['map', '#pcmap']];
+export const STEPS = [['gear', '#pctop .gear'], ['top', '#pcstats'], ['res', '#pcres'], ['map', '#pccity'], ['obj', '#pctop [data-a=pc-goals]'], ['dock', '#pcdock [data-a=pc-cat]'], ['col', '#pcdock [data-a=pc-gest]'], ['tools', '#pcdock']];
 
 export function createVisit(root) {
   const el = document.createElement('div'); el.id = 'pcvisit'; el.hidden = true; el.innerHTML = '<div class="ring"></div><div class="vcard" role="dialog" aria-live="polite"></div>'; root.append(el);
