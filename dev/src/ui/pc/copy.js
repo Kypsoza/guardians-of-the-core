@@ -47,7 +47,7 @@ export function createCopy(g, root) {
       if (s.block.open) h += `<p class="warnx">${t('pc_cp_open', { n: num(s.block.open) })}</p>`;
       if (s.step === 'set') {
         const why = !p.count ? t('pc_cp_none') : p.pay.error ? t('pc_cp_poor') : '';
-        h += `${why ? `<p class="warnx">${why}</p>` : ''}<div class="acts"><button type="button" class="go" data-a="pc-copy" data-v="ok" ${why ? 'disabled' : ''}>${t('pc_cp_ok')}</button><button type="button" data-a="pc-copy" data-v="move">${t('pc_cp_again')}</button><button type="button" data-a="pc-copy" data-v="stop">${t('cancel')}</button></div>`;
+        h += `${why ? `<p class="warnx">${why}</p>` : ''}<div class="acts"><button type="button" class="go" data-a="pc-copy" data-v="ok" ${why ? 'disabled' : ''}>${t('pc_cp_ok')}</button><button type="button" data-a="pc-copy" data-v="move">${t('pc_cp_again')}</button><button type="button" data-a="pc-copy" data-v="pick">${t('pc_cp_pickagain')}</button><button type="button" data-a="pc-copy" data-v="stop">${t('cancel')}</button></div>`;
       }
     }
     if (h !== memo) { memo = h; card.innerHTML = h; }
@@ -74,6 +74,7 @@ export function createCopy(g, root) {
     act(v) {
       if (!s) return false;
       if (v === 'move') { s.step = 'move'; show(); }
+      else if (v === 'pick') { s = { step: 'pick' }; svg.innerHTML = ''; show(); } // budget insuffisant : reprendre un rectangle plus petit
       else if (v === 'ok') return 'paste';
       return false;
     },
