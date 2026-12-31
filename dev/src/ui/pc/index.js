@@ -6,7 +6,6 @@ import * as C from '../../core/commands.js';
 import * as E from '../../core/economy.js';
 import { t, num, short, signed } from '../../core/i18n.js';
 import { joyOf, moodOn } from '../../core/mood.js';
-import { hourOf } from '../../core/power.js';
 import { SEASONS, seasonOf } from '../../core/chapters.js';
 import { groundOf, hasLand } from '../../core/goals.js';
 import { openMap } from '../../core/ten.js';
@@ -45,7 +44,7 @@ export function createPc(g) {
   if (!on) return api;
   document.body.classList.add('pc');
   const root = document.createElement('div'); root.id = 'pc';
-  root.innerHTML = '<header id="pctop"><div id="pcstats" class="grp"></div><div id="pccity"></div><div id="pcright" class="grp"></div></header><div id="pcres"></div><div id="pcthumbs" hidden></div><nav id="pcdock"></nav><button type="button" id="pcundo" data-a="undo" hidden></button><aside id="pcobj" hidden></aside><div id="pccard" hidden></div><div id="pcsecond" hidden></div><div id="pcmap" hidden><div class="dest"></div><div class="mapc"><canvas></canvas></div></div><div id="pclayers" hidden></div><button type="button" id="pcfiltered" data-a="pc-layers" hidden></button><div id="pcpop" hidden></div><div id="pchint" hidden></div><div id="pctip" role="tooltip" hidden></div>';
+  root.innerHTML = '<header id="pctop"><div id="pcstats" class="grp"></div><div id="pcres"></div><div id="pcright" class="grp"></div><div id="pccity"></div><div id="pcsite" hidden></div></header><div id="pcthumbs" hidden></div><nav id="pcdock"></nav><button type="button" id="pcundo" data-a="undo" hidden></button><aside id="pcobj" hidden></aside><div id="pccard" hidden></div><div id="pcsecond" hidden></div><div id="pcmap" hidden><div class="dest"></div><div class="mapc"><canvas></canvas></div></div><div id="pclayers" hidden></div><button type="button" id="pcfiltered" data-a="pc-layers" hidden></button><div id="pcpop" hidden></div><div id="pchint" hidden></div><div id="pctip" role="tooltip" hidden></div>';
   document.getElementById('modal').before(root);
   const $ = (id) => document.getElementById(id);
   const memo = {};
@@ -79,7 +78,8 @@ export function createPc(g) {
   const get = (k, d) => g.prefs.get(k) ?? d; const set = (k, v) => g.prefs.set(k, v);
   const favs = () => get('pcfav', []).filter((k) => BUILDINGS[k]);
 
-  // --- Bandeau haut : cinq chiffres à gauche, la ville au centre, ITER et le temps à droite
+  // --- Bandeau haut : les chiffres à gauche, les ressources au centre, les commandes à droite ;
+  // en dessous, la ville à gauche et l’avancement d’ITER à droite.
   const stat = (cls, value, label, icon, attrs) => `<button type="button" class="st ${cls}" aria-label="${label}" ${attrs}>${ic(icon)}<b>${value}</b></button>`;
   function stats(S) {
     const F = S.flow; const m = D.money(F); const h = D.hands(F); const air = F.airHomes || 0;
@@ -96,14 +96,15 @@ export function createPc(g) {
       S.land ? '' : `<button type="button" class="ib" data-a="open" data-v="commerce" aria-label="${t('pc_trade')}" ${tip(t('pc_trade'), t('pc_open'))}>${ic('echange')}</button>`].join('');
   }
   const city = () => `<button type="button" class="name" data-a="pc-atlas" aria-expanded="${state.atlas}" ${tip(t('pc_dest'), t('pc_city_d'))}>${esc(placeName(g.ui.zone || 'cadarache'))}</button>`;
-  function right(S, R, goals) {
+  function site(S) {
     const G = g.goal(); const n = Math.min(STAGES.length, S.stage + 1); const part = Math.min(1, G?.part ?? (S.stage >= STAGES.length ? 1 : 0));
     const step = S.prep != null ? t('pc_prep') : `${S.stage >= STAGES.length ? '' : `${n}/${STAGES.length} · `}${G?.text?.replace(/^[^:·]*[:·]\s*/, '') || ''}`;
-    const iter = S.land ? '' : `<button type="button" class="iter" data-a="tab" data-v="site" ${tip('ITER', G?.text || '', G?.sub || '')}>${ic('site')}<span><b>ITER · ${esc(step)}</b><u><s style="width:${Math.round(part * 100)}%"></s></u></span><em>${Math.floor(part * 100)} %</em></button>`;
-    const hr = hourOf(S); const clock = `${String(Math.floor(hr)).padStart(2, '0')}:${String(Math.floor((hr % 1) * 60)).padStart(2, '0')}`;
-    const speed = [[0, 'pause', t('pause')], [1, 'play', t('pc_x1')], [3, 'fast', t('pc_x3')]].map(([v, i, label]) => `<button type="button" class="ib ${R.speed === v ? 'on' : ''}" data-a="speed" data-v="${v}" aria-pressed="${R.speed === v}" aria-label="${label}" ${tip(label)}>${ic(i)}</button>`).join('');
+    return S.land ? '' : `<button type="button" class="iter" data-a="tab" data-v="site" ${tip('ITER', G?.text || '', G?.sub || '')}>${ic('site')}<span><b>ITER · ${esc(step)}</b><u><s style="width:${Math.round(part * 100)}%"></s></u></span><em>${Math.floor(part * 100)} %</em></button>`;
+  }
+  function right(S, R, goals) {
+    const speed = [[0, 'pause', t('pause')], [1, 'play', t('pc_x1')], [3, 'fast', t('pc_x3')]].map(([v, i, label]) => `<button type="button" class="ib ${R.speed === v ? 'on' : ''}" data-a="speed" data-v="${v}" aria-pressed="${R.speed === v}" aria-label="${label}" ${tip(label, t(`sn_${SEASONS[seasonOf(S)]}`))}>${ic(i)}</button>`).join('');
     const b = g.bell.state(R); const c = g.cloud.state; const cloud = !c.on ? ['local', t('pc_local')] : c.paused || c.err ? ['warn', t('pc_cloud_no')] : ['ok', c.busy ? t('pc_cloud_busy') : t('pc_cloud_ok')];
-    return `${iter}<button type="button" class="ib" data-a="pc-home" aria-label="${t('pc_home_view')}" ${tip(t('pc_home_view'))}>◎</button><span class="clock" ${tip(t(`sn_${SEASONS[seasonOf(S)]}`))}>${ic('horloge')}<b>${clock}</b></span>${speed}<button type="button" class="ib" data-a="skip" aria-label="${t('skip')}" ${tip(t('skip'))}>${ic('skip')}</button><button type="button" class="ib" data-a="pc-goals" aria-expanded="${state.goals}" aria-label="${t('pc_goals')}" ${tip(t('pc_goals'))}>${ic('trophy')}${goals ? `<i class="badge">${goals}</i>` : ''}</button><button type="button" class="ib" data-a="bell" aria-label="${t('be_t')} : ${num(b.n)}" ${tip(t('be_t'))}>${ic('cloche')}${b.n ? `<i class="badge">${b.n > 9 ? '9+' : b.n}</i>` : ''}</button><button type="button" class="ib gear c-${cloud[0]}" data-a="pc-sys" data-v="open" aria-label="${t('pc_sys')}" ${tip(t('pc_sys'), cloud[1], g.ui.saveText)}>${pi('gear')}</button>`;
+    return `<button type="button" class="ib" data-a="pc-home" aria-label="${t('pc_home_view')}" ${tip(t('pc_home_view'))}>◎</button>${speed}<button type="button" class="ib" data-a="skip" aria-label="${t('skip')}" ${tip(t('skip'))}>${ic('skip')}</button><button type="button" class="ib" data-a="pc-goals" aria-expanded="${state.goals}" aria-label="${t('pc_goals')}" ${tip(t('pc_goals'))}>${ic('trophy')}${goals ? `<i class="badge">${goals}</i>` : ''}</button><button type="button" class="ib" data-a="bell" aria-label="${t('be_t')} : ${num(b.n)}" ${tip(t('be_t'))}>${ic('cloche')}${b.n ? `<i class="badge">${b.n > 9 ? '9+' : b.n}</i>` : ''}</button><button type="button" class="ib gear c-${cloud[0]}" data-a="pc-sys" data-v="open" aria-label="${t('pc_sys')}" ${tip(t('pc_sys'), cloud[1], g.ui.saveText)}>${pi('gear')}</button>`;
   }
 
   // --- Deuxième ligne : les ressources épinglées
@@ -270,7 +271,7 @@ export function createPc(g) {
     if (g.ui.place || g.ui.road || g.ui.panel || state.tool) { state.open = false; state.find = false; }
     if (!state.tool) erase.clear();
     const list = !S.land && S.slot !== 'libre' ? Side.actions(S, R, { signs: g.signs(), rewards: g.rewards(R), research: Object.keys(g.techs()).some((k) => C.techState(R, k) === 'prete') }) : [];
-    put('pcstats', stats(S)); put('pccity', city()); put('pcright', right(S, R, list.length)); put('pcres', resources(S)); put('pcdock', dock(S, R)); side(S, R, list);
+    put('pcstats', stats(S)); put('pccity', city()); put('pcright', right(S, R, list.length)); put('pcres', resources(S)); const iter = site(S); $('pcsite').hidden = !iter; put('pcsite', iter); put('pcdock', dock(S, R)); side(S, R, list);
     $('pcundo').hidden = !S.undo || !!g.ui.road; put('pcundo', `${pi('t_annuler')}<span>${t('pc_undo')}</span><kbd>Ctrl Z</kbd>`);
     $('pcmap').hidden = !state.atlas; if (state.atlas && !dest.contains(document.activeElement)) { const html = places(R); if (memo.dest !== html) { memo.dest = html; dest.innerHTML = html; } }
     visit.draw(); map.draw(); second(S); restore(); keep();
