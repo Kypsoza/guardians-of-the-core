@@ -177,7 +177,8 @@ body.pc .pcflow { display: flex; align-items: center; gap: 9px; padding: 7px 8px
 .pcflow span { display: grid; flex: 1; } .pcflow small { font-size: 11.5px; color: var(--mute); } .pcflow em { font-style: normal; font-weight: 900; white-space: nowrap; }
 body.pc .pcflow.miss { border-color: #ff7566; } .pcflow.miss small { color: #ff7566; }
 .pcarrow { display: grid; place-items: center; color: var(--mute); margin: -2px 0; }
-.pcb { display: contents; } .pcb.haschain .duo, .pcb.haschain .facts { display: none; }
+.pcb { display: contents; } .pcb.haschain .duo, .pcb.haschain .facts { display: none; } .pcb .health { display: none; }
+body.pc #ptabs [aria-pressed=true] { background: var(--pam); color: #101f39; } body.pc #ptabs [aria-pressed=true] .ic { color: #101f39; }
 ul.pcwho { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 body.pc .pcwho button { display: flex; align-items: center; gap: 9px; width: 100%; padding: 6px 8px; border-radius: 9px; background: var(--card); text-align: start; } .pcwho span { display: grid; flex: 1; } .pcwho small.ok { color: #62dba9; } .pcwho small.warn { color: #ffa247; } .pcwho small.bad { color: #ff7566; } .pcwho .ic { width: 18px; height: 18px; } .pcwho .more { color: var(--mute); font-size: 13px; }
 /* Sur fond nuit : les encadrés clairs du jeu deviennent des teintes sombres, le reste garde son encre foncée. */

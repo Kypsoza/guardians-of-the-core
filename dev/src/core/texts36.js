@@ -1,5 +1,7 @@
 // Textes de l'interface PC (0.12.0). Même forme que les autres dictionnaires : clé, français, anglais.
 export const MORE36 = {
+  sh_main: ['Essentiel', 'Essentials'], sh_more: ['Détails', 'Details'],
+  nw_fiche_allegee: ['Une fiche de bâtiment plus courte', 'A shorter building panel'], nw_fiche_allegee_d: ['La fiche montre l’essentiel et le choix à faire. Les spécialités déjà choisies et le reste sont dans l’onglet Détails.', 'The panel shows the essentials and the choice to make. Specialties already picked and the rest are in the Details tab.'],
   pc_cash: ['Trésorerie', 'Treasury'], pc_net: ['Solde /min', 'Balance /min'], pc_gain: ['Revenus /min', 'Income /min'], pc_cost: ['Dépenses /min', 'Spending /min'], pc_permin: ['Crédits par minute de jeu', 'Credits per game minute'],
   pc_net_d: ['Revenus moins dépenses, par minute de jeu', 'Income minus spending, per game minute'], pc_open: ['Clique pour ouvrir le détail', 'Click for details'], pc_trade: ['Échanges commerciaux', 'Trade'],
   pc_m_homes: ['Habitants', 'Residents'], pc_m_firms: ['Entreprises', 'Businesses'], pc_m_sales: ['Ventes', 'Sales'], pc_m_shops: ['Boutiques', 'Shops'], pc_m_ships: ['Navires', 'Ships'], pc_m_power: ['Courant vendu et acheté', 'Power sold and bought'],

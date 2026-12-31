@@ -9,10 +9,15 @@ import { ic } from './icons.js';
 import { btn, iconOf } from './panels.js';
 
 const about = (type, k) => t(`sq_${k}`, { x: EXTRA[type] ? t(`r_${EXTRA[type]}`).toLowerCase() : '' });
-/** Les deux choix des niveaux 3 et 6. Rien ne s'affiche tant que le niveau n'est pas atteint. */
-export function specBox(S, b, ui) {
+const wayBox = (S, b, at, ui) => {
+  const cur = b.spec?.[at]; return `<div class="box spec ${cur ? '' : 'new'}"><b>${t('sp_t', { n: at })}</b>${cur ? '' : `<p>${t('sp_pick')}</p>`}${choices(b.type, at).map((k) => { const f = !cur && ui.specs?.[k]; return `<div class="way ${cur === k ? 'on' : ''}"><b>${cur === k ? ic('check') : ''}${t(`sp_${k}`)}</b><p>${about(b.type, k)}</p>${markLine(`spec:${k}`, cur === k)}${f && Math.round(f.after) !== Math.round(S.flow.net) ? `<small>${t('sp_net', { a: signed(S.flow.net), b: signed(f.after) })}</small>` : ''}${cur === k ? '' : btn('spec', cur ? t('sp_swap', { n: num(C.respecPrice(b)) }) : t('sp_go'), { v: b.id, w: `${at}:${k}`, cls: `${cur ? 'soft' : 'main'} small`, icon: 'check', off: !!cur && S.credits < C.respecPrice(b) })}</div>`; }).join('')}</div>`;
+};
+/** Le choix à faire maintenant, sur la fiche. Rien ne s'affiche s'il n'y en a pas. */
+export const specPick = (S, b, ui) => pending(b).map((at) => wayBox(S, b, at, ui)).join('');
+/** Les choix déjà faits, à revoir ou changer dans l'onglet Détails. Au niveau 10, la liste complète. */
+export function specDone(S, b, ui) {
   if (b.lvl >= MAX_LEVEL) { const l = SPEC_AT.flatMap((at) => choices(b.type, at) || []); return l.length ? `<div class="box spec"><b>${t('sp_all')}</b><div class="nts">${l.map((k) => `<span class="nt ok">${ic('check')}<b>${t(`sp_${k}`)}</b></span>`).join('')}</div></div>` : ''; }
-  return SPEC_AT.filter((at) => b.lvl >= at && choices(b.type, at)).map((at) => { const cur = b.spec?.[at]; return `<div class="box spec ${cur ? '' : 'new'}"><b>${t('sp_t', { n: at })}</b>${cur ? '' : `<p>${t('sp_pick')}</p>`}${choices(b.type, at).map((k) => { const f = !cur && ui.specs?.[k]; return `<div class="way ${cur === k ? 'on' : ''}"><b>${cur === k ? ic('check') : ''}${t(`sp_${k}`)}</b><p>${about(b.type, k)}</p>${markLine(`spec:${k}`, cur === k)}${f && Math.round(f.after) !== Math.round(S.flow.net) ? `<small>${t('sp_net', { a: signed(S.flow.net), b: signed(f.after) })}</small>` : ''}${cur === k ? '' : btn('spec', cur ? t('sp_swap', { n: num(C.respecPrice(b)) }) : t('sp_go'), { v: b.id, w: `${at}:${k}`, cls: `${cur ? 'soft' : 'main'} small`, icon: 'check', off: !!cur && S.credits < C.respecPrice(b) })}</div>`; }).join('')}</div>`; }).join('');
+  return SPEC_AT.filter((at) => b.spec?.[at] && b.lvl >= at && choices(b.type, at)).map((at) => wayBox(S, b, at, ui)).join('');
 }
 /** Prix pour monter tout un type d'un niveau. */
 function groupLine(S, type) {
