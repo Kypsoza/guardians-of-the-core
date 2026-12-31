@@ -255,7 +255,7 @@ export function createPc(g) {
   /** Ce que la version PC ajoute aux fiches du jeu. */
   api.dress = (v, p) => {
     const S = g.S(); if (!v) return v;
-    if (p.k === 'building') { const b = C.find(S, p.id); if (!b || BUILDINGS[b.type].homes) return v; const top = Side.buildingTop(S, b, state.card); return { ...v, body: `${top.html}<div class="pcb ${top.chain ? 'haschain' : ''}">${v.body}</div>` }; }
+    if (p.k === 'building') { const b = C.find(S, p.id); if (!b || BUILDINGS[b.type].homes) return v; const top = Side.buildingTop(S, b, state.card); if (v.tab === 'more') return v; return { ...v, body: `${top.html}<div class="pcb ${top.chain ? 'haschain' : ''}">${v.body}</div>` }; }
     if (p.k === 'settings' && g.ui.set === 'reglages') return { ...v, body: `${v.body}${keyEditor()}` };
     if (p.k === 'manage' && g.ui.page) return { ...v, body: `<button type="button" class="pctwob" data-a="pc-two" aria-pressed="${!!state.second}">${pi('cols')}${t('pc_two')}</button>${v.body}` };
     if (p.k === 'res') return { ...v, body: `${v.body}<div class="pcb">${Side.resourceExtra(S, p.r)}</div>` };

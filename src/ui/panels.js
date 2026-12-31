@@ -24,7 +24,7 @@ import { iterPage } from './iter.js';
 import { desk, keyList } from './keys.js';
 import * as A from './after.js';
 import { powerPage, PLANT_ICON, fuelText } from './power.js';
-import { specBox, listPage } from './levels.js';
+import { specPick, specDone, listPage } from './levels.js';
 import { whereBox, novelPage } from './novel.js';
 import { runBox, shortBox, boostBox, chainList, healthLine, costPair, fold } from './flows.js';
 import { storageOf } from '../core/power.js';
@@ -133,9 +133,8 @@ function maxGain(S, b, r) {
 /** Amélioration : ce qu'elle apporte, ce qu'elle demande, et le remède s'il manque quelque chose. */
 function grow(S, b, ui, id, gain, word = 'upgrade') {
   const can = C.canUpgrade(S, b); if (can.error === 'max' || can.error === 'type') return { html: C.levelOf(b) >= MAX_LEVEL ? `<div class="lvl">${pips(b)}<small>${t('e_max')}</small></div>` : '', acts: [] };
-  const mats = Object.entries(C.upgradeMats(b)); const next = C.levelOf(b) + 1; const look = [3, 6, 10].find((n) => n >= next); const pick = choices(b.type, 3); const p = ui.upg;
+  const mats = Object.entries(C.upgradeMats(b)); const next = C.levelOf(b) + 1; const p = ui.upg;
   let html = `<div class="lvl">${pips(b)}<small>${gain || ''}</small></div>${costPair(S, C.upgradePrice(b), p)}`;
-  if (pick && look) html += `<p class="hintt">${t(look === 10 ? 'lv_ten' : 'lv_next', { n: look })}</p>`;
   if (mats.length) html += `<p class="meta mats"><span>${t('needs_mats')}</span>${mats.map(([r, q]) => `<button type="button" class="${S.stock[r] < q ? 'neg' : ''}" data-a="res" data-v="${r}">${ic(r)}${num(Math.min(q, Math.floor(S.stock[r])))} / ${q}</button>`).join('')}</p>`;
   const miss = mats.filter(([r, q]) => S.stock[r] < q); const held = miss.length && miss.every(([r, q]) => (S.aside?.[r] || 0) >= q); const acts = [];
   if (can.error === 'recherche') html += `<p class="lack">${failText(can)}</p>`; if (held) html += `<p class="hintt">${t('aside_on', { x: miss.map(([r]) => t(`r_${r}`).toLowerCase()).join(', ') })}. ${t('aside_ok')}.</p>`;
@@ -144,6 +143,8 @@ function grow(S, b, ui, id, gain, word = 'upgrade') {
 }
 const pips = (b) => `<span class="pips l${lookOf(C.levelOf(b))}" aria-hidden="true">${Array.from({ length: MAX_LEVEL }, (_, i) => `<i class="${i < C.levelOf(b) ? 'on' : ''}"></i>`).join('')}</span>`;
 
+/** Le prochain palier de spécialité, pour l'onglet Détails. */
+const nextSpec = (b) => { const next = C.levelOf(b) + 1; const at = [3, 6, 10].find((n) => n >= next); return C.levelOf(b) < MAX_LEVEL && at && choices(b.type, 3) ? `<p class="hintt">${t(at === 10 ? 'lv_ten' : 'lv_next', { n: at })}</p>` : ''; };
 /** Force et portée d'une pollution : « Pollution forte, 6 cases ». */
 export const smokeText = (type, p) => t(E.smokeOf(type) === 1 ? 'pl_soft1' : `pl_${E.dirtOf(p)}`, { n: E.smokeOf(type) });
 /** Ce que le bâtiment fait à l'air autour de lui : sa zone est en couleur sur la carte tant que la fiche est ouverte. */
@@ -152,7 +153,7 @@ function airRow(S, b) {
   if (p > 0 && n) return why(S, 'smoke', how + t(n > 1 ? 'pl_bad' : 'pl_bad1', { n: num(n) }), { text: 'h_smoke' }); return `<p class="hintt">${how}${t(p > 0 ? 'pl_ok' : n > 1 ? 'pl_park' : n ? 'pl_park1' : 'pl_park0', { n: num(n) })}</p>`;
 }
 export function buildingPanel(S, id, ui) {
-  const b = C.find(S, id); if (!b) return null; const d = E.def(b); const f = S.flow.b.get(id); const F = S.flow; let h = E.def(b).homes || d.shop || d.monument || d.expo || d.item || d.fixed || (d.poll < 0 && !d.out) ? '' : healthLine(S, b); const acts = [];
+  const b = C.find(S, id); if (!b) return null; const d = E.def(b); const f = S.flow.b.get(id); const F = S.flow; let more = ''; /* ce qui va dans l'onglet Détails */ let h = E.def(b).homes || d.shop || d.monument || d.expo || d.item || d.fixed || (d.poll < 0 && !d.out) ? '' : healthLine(S, b); const acts = [];
   if (b.trip) h += `<div class="why warn big"><p>${t('c_trip')}</p></div><div class="acts">${btn('repair', `${t('repair')} · ${num(REPAIR.cost)}`, { v: id, cls: 'main', icon: 'entretien', off: !!C.canPay(S, REPAIR.cost, REPAIR.mats).error })}</div><p class="meta">${Object.entries(REPAIR.mats).map(([r, q]) => `<span class="${S.stock[r] < q ? 'neg' : ''}">${ic(r)}${q}</span>`).join('')}</p>`;
   if (b.hurt) h += `<div class="why warn"><p>${t('c_hurt', { x: fmtTime(Math.max(60, b.hurt - S.time)) })}</p></div><div class="acts">${btn('natheal', t('jp_heal'), { cls: 'main', icon: 'entretien' })}</div>`; if (b.firm) h += `<p class="lockt good">${ic('check')}${t('firm_ok')}</p>`;
   if (b.old) h += `<div class="box spec new"><b>${t('old_t')}</b><p>${t('c_old', { n: num(Math.ceil((b.free || 0) / 60)) })}</p>${Object.entries(OLD_FUELS).map(([k, r]) => `<div class="way"><b>${ic(r)}${t(k)}</b><p>${t('old_have', { a: num(Math.floor(S.stock[r])), b: flowOf(F.r[r].made) })}</p>${btn('fuel', t('sp_go'), { v: id, w: k, cls: 'main small', icon: 'check' })}</div>`).join('')}</div>`;
@@ -160,26 +161,26 @@ export function buildingPanel(S, id, ui) {
   else if (d.homes) h += housePanel(S, b); else if (d.shop) h += shopPanel(S, b); else if (d.expo || d.item) h += sheet(S, b);
   else {
     if (!d.team) h += causeRows(S, b, f);
-    h += sheet(S, b) + Land.groveBox(S, b) + Land.haulBox(S, b);
+    h += sheet(S, b); more += specDone(S, b, ui) + nextSpec(b) + Land.groveBox(S, b); const haul = Land.haulBox(S, b); if (haul.includes('class="why')) h += haul; else more += haul;
     const jobs = f?.jobs || E.jobsOf(S, b); const k = Object.keys(jobs)[0]; const r = Object.keys(d.out || {})[0]; const cost = f ? f.cost : 0;
     if (d.monument) h += A.extras(S, b, ui);
     if (r) { const want = Math.min(RES[r].part ? F.r[r].want : F.r[r].ask, 9999); const all = F.r[r].made; const ok = all >= want * 0.98 || want < 0.05; h += `<div class="duo"><div><small>${t('h_made')}</small><b>${ic(r)}${flowOf(all)}</b></div><div class="${ok ? 'good' : 'bad'}"><small>${t('demand')}</small><b>${ic(ok ? 'check' : 'alert')}${flowOf(want)}</b></div></div>`; if (!RES[r].part) h += `<div class="facts">${fact(t('this_one'), flowOf(f?.rate || 0))}${fact(t('h_stock'), `${num(Math.floor(S.stock[r]))} / ${num(E.capFor(S, r))}`)}${soilOf(b.type) ? fact(t(SOIL[soilOf(b.type)] || 'so_mine'), `${num(E.richOf(S, b) * 100)} %`) : ''}</div>`; }
     else if (d.cell) { const c = storageOf(b); const all = F.power; h += `<div class="facts">${fact(t('b_held'), num(all.size ? (all.held * c.size) / all.size : 0))}${fact(t('b_full'), num(c.size))}${fact(t('b_rate'), num(c.rate))}</div>`; }
     else if (d.serv?.courant) { const s = E.servOf(S, b); h += `<div class="facts two">${fact(t('b_now'), num(f?.rate || 0))}${fact(t('b_max'), num(s.q))}</div>${fuelText(S, b) ? `<p class="hintt">${fuelText(S, b)}</p>` : ''}`; }
     else if (d.service || d.serv || d.pr || d.store || d.safe) { h += '<div class="facts">'; if (d.service) h += fact(t('serves'), num(f?.rate || 0), t('pop').toLowerCase()); else if (d.serv) { const o = E.servOf(S, b); const v = F.serv[o.k]; h += `${fact(t('v_gives'), num(f?.rate || 0))}<div class="fact ${v.need > v.cap + 0.05 ? 'warn' : ''}"><small>${t('v_town')}</small><b>${v.need > v.cap + 0.05 ? t('sv_lack', { n: num(Math.ceil(v.need - v.cap)) }) : t('sv_left', { n: num(v.cap - v.need) })}</b></div>`; } else if (d.pr) h += fact(t('research'), signed(f?.rate || 0), t('permin')); else h += fact(t('store_add'), `+${num(E.storeOf(b))}`) + fact(t('store_all'), num(d.safe ? E.safeCap(S) : E.storeCap(S))); h += '</div>'; }
-    if (d.team) h += crewBox(S, b); if (d.civil && needHint(S, b.type)) h += `<p class="hintt">${needHint(S, b.type)}</p>`; h += (d.team ? causeRows(S, b, f) : '') + airRow(S, b);
+    if (d.team) h += crewBox(S, b); if (d.civil && needHint(S, b.type)) h += `<p class="hintt">${needHint(S, b.type)}</p>`; h += d.team ? causeRows(S, b, f) : ''; const air = airRow(S, b); if (air.includes('class="why')) h += air; else more += air;
     if (r && !d.partner && S.tax.e > TAX.base) h += why(S, 'taxe', t('c_taxe', { n: num((1 - E.taxDrag(S)) * 100) }), { text: 'h_taxe' });
-    h += specBox(S, b, ui); const g = grow(S, b, ui, id, maxGain(S, b, r)); if (g.html) h += `<div class="box up">${g.html}${g.acts.length ? `<div class="acts">${g.acts.join('')}</div>` : ''}</div>`;
+    h += specPick(S, b, ui); const g = grow(S, b, ui, id, maxGain(S, b, r)); if (g.html) h += `<div class="box up">${g.html}${g.acts.length ? `<div class="acts">${g.acts.join('')}</div>` : ''}</div>`;
     if (!d.monument) {
       const lines = []; if (k) lines.push([t(`jobs_${k}`), `${num(f?.staff[k] || 0)} / ${num(Math.max(1, jobs[k]))}`]); for (const [x] of Object.entries(d.in || {})) lines.push([t('h_eats', { x: t(`r_${x}`).toLowerCase() }), flowOf((d.in[x] / Object.values(d.out)[0]) * (f?.rate || 0))]); if (cost >= 0.5) lines.push([t('upkeep'), `−${num(cost)} ${t('permin')}`]); for (const x of Object.keys(d.use || {})) if (x !== 'entretien') lines.push([t(`v_${x}`), num(Math.ceil(E.useOf(S, b, x) * (f?.x || 0)))]); if (d.use?.entretien) lines.push([t('state'), `${num((b.hp ?? 1) * 100)} %`]);
-      h += btn('more', t(ui.more ? 'less' : 'more'), { cls: 'soft', icon: ui.more ? 'up' : 'gear' }); if (ui.more) h += `<ul class="rows">${lines.map(([n, v]) => `<li><span>${n}</span><b>${v}</b></li>`).join('')}</ul>${d.poll ? `<p class="hintt">${d.poll > 0 ? t('poll_d', { n: E.smokeOf(b.type) }) : t('park_d', { n: num(Math.round(E.reachOf(b))) })}</p>` : ''}${A.extras(S, b, ui)}${r ? `<h3>${t('chain')}</h3><ul class="chainl">${chainList(S, r)}</ul>` : ''}`;
+      more += `${lines.length ? `<ul class="rows">${lines.map(([n, v]) => `<li><span>${n}</span><b>${v}</b></li>`).join('')}</ul>` : ''}${d.poll ? `<p class="hintt">${d.poll > 0 ? t('poll_d', { n: E.smokeOf(b.type) }) : t('park_d', { n: num(Math.round(E.reachOf(b))) })}</p>` : ''}${A.extras(S, b, ui)}${r ? `<h3>${t('chain')}</h3><ul class="chainl">${chainList(S, r)}</ul>` : ''}`;
     }
     if (!d.monument) acts.push(E.running(b) ? btn('pause', t('pauseb'), { v: id, cls: 'soft', icon: 'pause' }) : btn('pause', t('resume'), { v: id, cls: 'main', icon: 'play' }));
   }
-  h += terminalBox(S, b);
+  more += terminalBox(S, b);
   if (b.type === 'musee' && !S.land) acts.unshift(btn('museum', t('mu_go'), { cls: 'main', icon: 'musee' }));
   if (!d.fixed) acts.push(...(d.homes ? [] : [btn('move', t('move'), { v: id, cls: 'soft', icon: 'move' })]), btn('demolish', ui.sure === `d${id}` ? t('demolish2', { n: num(C.scrapOf(b)) }) : t('demolish'), { v: id, cls: 'danger', icon: 'trash' }));
-  return { title: b.type === 'residence' && b.size > 4 ? t(`home${b.size}`) : t(b.type), icon: iconOf(b), sub: d.fixed || b.type === 'residence' ? (b.type === 'residence' ? '' : S.land ? landName(S) : 'Cadarache') : d.poll < 0 || d.monument || d.expo || d.item ? '' : t('level10', { n: C.levelOf(b) }), body: `${h}<div class="acts">${acts.join('')}</div>` };
+  return { title: b.type === 'residence' && b.size > 4 ? t(`home${b.size}`) : t(b.type), icon: iconOf(b), sub: d.fixed || b.type === 'residence' ? (b.type === 'residence' ? '' : S.land ? landName(S) : 'Cadarache') : d.poll < 0 || d.monument || d.expo || d.item ? '' : t('level10', { n: C.levelOf(b) }), ...(more ? { tabs: ['main', 'more'].map((k) => ['bview', k, t(`sh_${k}`)]), tab: ui.bview === 'more' ? 'more' : 'main' } : {}), body: more && ui.bview === 'more' ? more : `${h}<div class="acts">${acts.join('')}</div>` };
 }
 
 export function resourcePanel(S, r, ui) {
