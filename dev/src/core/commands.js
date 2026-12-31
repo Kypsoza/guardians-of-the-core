@@ -127,7 +127,16 @@ export function build(S, type, c, r, turn = null, size = 0) {
   return { ok: true, b };
 }
 /** Annule la dernière pose : remboursement intégral, tant qu'aucune autre action ne l'a suivie. */
+/** Relève un bâtiment démoli : on rend les matériaux récupérés, et la place doit être restée libre. */
+function unraze(S) {
+  const u = S.undo.razed; const b = u.b; const occ = occupancy(S); const roads = new Set(S.roads);
+  if (footprint(b.c, b.r, wideOf(b), tallOf(b)).some(([x, y]) => occ.has(key(x, y)) || roads.has(key(x, y)))) return err('place', { why: 'occupe' });
+  if (S.credits < u.cash) return err('credits', { lack: Math.ceil(u.cash - S.credits) });
+  S.credits -= u.cash; S.buildings.splice(Math.min(u.at, S.buildings.length), 0, b); if (b.type === 'residence') { S.lots = u.lots; S.kinds = u.kinds; } S.undo = null; relink(S); S.flow = compute(S);
+  return { ok: true };
+}
 export function undo(S) {
+  if (S.undo?.razed) return unraze(S);
   if (S.undo?.block) return unpaste(S);
   if (S.undo?.line) { const u = S.undo; S.rails = u.rails; S.trams = u.trams; S.credits = Math.max(0, S.credits + u.cash); S.undo = null; relink(S); S.flow = compute(S); return { ok: true }; }
   if (S.undo?.shops) { const u = S.undo; S.commercialLots = u.shops; S.lots = u.homes; S.kinds = u.kinds; S.undo = null; return { ok: true }; }
@@ -196,8 +205,8 @@ export function move(S, id, c, r, turn = null) {
 /** La parcelle d'une maison que l'on démolit ou déplace se libère : sinon une autre maison y reviendrait aussitôt. */
 function unlot(S, b, to = null) { if (b.type !== 'residence') return; const old = new Set(footprint(b.c, b.r, wideOf(b), tallOf(b)).map(([x, y]) => key(x, y))); if (!S.lots.some((k) => old.has(k))) return; const lots = new Set(S.lots.filter((k) => !old.has(k))); const kinds = { ...S.kinds }; for (const k of old) delete kinds[k]; if (to) for (const [x, y] of footprint(...to, wideOf(b), tallOf(b))) { const k = key(x, y); lots.add(k); if ((b.to || b.lvl) > 1) kinds[k] = b.to || b.lvl; else delete kinds[k]; } S.kinds = kinds; S.lots = [...lots]; }
 export function demolish(S, id) {
-  const b = find(S, id); if (!b || def(b).fixed) return err('type'); unlot(S, b);
-  S.credits += scrapOf(b); S.buildings.splice(S.buildings.indexOf(b), 1); S.undo = null; relink(S); S.flow = compute(S);
+  const b = find(S, id); if (!b || def(b).fixed) return err('type'); const was = { b: structuredClone(b), at: S.buildings.indexOf(b), cash: scrapOf(b), lots: S.lots, kinds: S.kinds }; unlot(S, b);
+  S.credits += was.cash; S.buildings.splice(was.at, 1); S.undo = { razed: was }; relink(S); S.flow = compute(S);
   return { ok: true };
 }
 /** Un bâtiment apparaît dans le menu quand l'étape du chantier qui le demande est finie. */

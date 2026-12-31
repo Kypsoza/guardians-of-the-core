@@ -51,3 +51,35 @@ export const LAYER_GROUPS = [['pc_lg_net', ['courant', 'eau']], ['pc_lg_folk', [
 /** Les sortes de problèmes signalés sur la carte, que l'on peut masquer. */
 export const PROBLEMS = ['road', 'stop', 'need', 'staff', 'input', 'serv', 'info'];
 export const toggleIn = (list, key) => (list.includes(key) ? list.filter((x) => x !== key) : [...list, key]);
+
+// Catalogue B1 : cinq onglets (et les favoris), des sous-catégories là où une seule rangée ne suffirait pas.
+export const TABS = { habitat: [2, 3], industrie: [6, 5, 4, 13], services: [8, 9], reseaux: [1, 7, 12], loisirs: [10, 11] };
+const words = (s) => s.split(' ');
+export const SUBCATS = {
+  industrie: [
+    ['materiaux', words('scierie cimenterie acierie atelier cimenterie_v fonderie usine_alu vitrerie plasturgie')],
+    ['extraction', words('mine_fer carriere sabliere mine_cuivre mine_charbon puits_gaz mine_uranium mine_bauxite mine_lithium mine_niobium mine_tungstene mine_terres')],
+    ['alimentation', words('ferme serre laiterie verger pepiniere jardin_simples ferme_fibres suberaie champ_coton moulin boulangerie fromagerie pressoir cuisine')],
+    ['artisanat', words('menuiserie ebenisterie textile filature couture verrerie savonnerie fleuriste papeterie imprimerie atelier_art cycles')],
+    ['technologie', words('mecanique outillage electronique informatique electromenager impression')],
+    ['chimie', words('usine_he usine_d usine_t usine_comb electrolyseur biogaz elastomere recyclerie biotech')],
+    ['iter', words('assemblage centre_mission institut_ocean jardin_sols')],
+  ],
+  reseaux: [
+    ['transport', words('bus tramway gare port aeroport quai hangar piste')],
+    ['electricite', words('solaire eolienne hydrolienne barrage biomasse centrale gaz geothermie nucleaire fusion batterie bassin cuve')],
+    ['eau', words('pompe recyc_eau incinerateur tri maintenance')],
+    ['stockage', words('entrepot depot logistique')],
+  ],
+  loisirs: [
+    ['loisirs', words('parc promenade musee cinema plage stade maison_pays')],
+    ['expos', (k) => k.startsWith('e_')],
+    ['monuments', (k) => k.startsWith('m_')],
+    ['objets', (k) => k.startsWith('o_')],
+  ],
+};
+const inSub = (test, k) => (typeof test === 'function' ? test(k) : test.includes(k));
+/** Sous-catégorie d'un bâtiment dans son onglet : « autres » pour ce qu'aucune liste ne nomme. */
+export const subOf = (tab, k) => (SUBCATS[tab] ? SUBCATS[tab].find(([, test]) => inSub(test, k))?.[0] || 'autres' : '');
+export const tabOfCat = (c) => Object.keys(TABS).find((tab) => TABS[tab].includes(c));
+export const tabOf = (k) => { const tab = tabOfCat(pcCat(k)); return { tab, sub: subOf(tab, k) }; };

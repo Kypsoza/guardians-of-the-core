@@ -21,5 +21,9 @@ export function listenKeys(g) {
     if (k === 'r') { if (ui.road) go('endroad'); else if (!ui.place) go('roads'); } else if (k === 'm') { if (!ui.place && !ui.road) go('world'); } else if (k === 'c') { if (!ui.place && !ui.road) go('layers'); } else if (k === 'f' || k === '/') { if (!ui.place && !ui.road) go('find'); } else if (k === 't') { if (ui.place) go('turnplace'); } else if (k === '+' || k === '=') { if (k === '+' && ui.place && view?.plus.length) go('nextspot'); else view?.zoom(0.85); } else if (k === '-') view?.zoom(1.18); else if (k === 'q' || k === 'a') view?.turn(-1); else if (k === 'e') view?.turn(1);
   });
   // Le clic droit annule la pose ou le tracé, ou ferme le panneau, comme Échap.
-  document.addEventListener('contextmenu', (e) => { if (!desk() || !e.target.closest('#stage')) return; e.preventDefault(); if (!g.playing() && !g.modal() && !g.backOne?.()) g.back(); });
+  // Un clic droit bref seulement : en glissant, le bouton droit déplace la vue.
+  let right = null;
+  document.addEventListener('contextmenu', (e) => { if (desk() && e.target.closest('#stage, #pcsel')) e.preventDefault(); });
+  document.addEventListener('pointerdown', (e) => { right = desk() && e.button === 2 && e.target.closest('#stage') ? [e.clientX, e.clientY] : null; }, true);
+  document.addEventListener('pointerup', (e) => { if (e.button !== 2 || !right) return; const moved = Math.hypot(e.clientX - right[0], e.clientY - right[1]); right = null; if (moved < 8 && !g.playing() && !g.modal() && !g.backOne?.()) g.back(); }, true);
 }

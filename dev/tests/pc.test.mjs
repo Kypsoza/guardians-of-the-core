@@ -65,8 +65,24 @@ test('un bâtiment unique n’est jamais dupliqué', () => {
 test('raccourcis : deux profils sans conflit, réaffectation et conflit signalé, aucun chiffre pour bâtir', async () => {
   const K = await import('../src/ui/pc/keys.js');
   for (const p of Object.values(K.PROFILES)) { assert.equal(K.conflicts(p).size, 0); assert.deepEqual(Object.keys(p).sort(), [...K.ACTIONS].sort()); }
-  assert.equal(K.bindings(null, 'fr').up, 'z'); assert.equal(K.bindings(null, 'en').up, 'w');
-  const map = K.bindings({ profile: 'qwerty', map: { road: 'x', inconnu: 'y' } }); assert.equal(map.road, 'x'); assert.ok(!('inconnu' in map));
+  assert.equal(K.bindings(null, 'fr').turnb2, ';'); assert.equal(K.bindings(null, 'en').turnb2, '.');
+  const map = K.bindings({ v: 2, profile: 'qwerty', map: { road: 'd', inconnu: 'y' } }); assert.equal(map.road, 'd'); assert.ok(!('inconnu' in map));
   assert.deepEqual([...K.conflicts(map)].sort(), ['demolish', 'road']);
+  // Un réglage d'avant B1 qui heurte une nouvelle touche est laissé de côté ; les autres sont repris.
+  const old = K.bindings({ profile: 'azerty', map: { road: 'r', copy: 'd', up: 'z' } }); assert.equal(old.road, 'r'); assert.equal(old.copy, 'c'); assert.equal(K.conflicts(old).size, 0);
   assert.ok(!K.bindable({ key: 'w', ctrlKey: true }) && !K.bindable({ key: 'Tab' }) && K.bindable({ key: 'w' }));
+});
+
+test('catalogue à onglets : chaque bâtiment rangé a un onglet, et une sous-catégorie là où il en faut', async () => {
+  const D = await import('../src/ui/pc/data.js');
+  for (const k of Object.keys(BUILDINGS)) { if (!shelf(k)) continue; const { tab, sub } = D.tabOf(k); assert.ok(D.TABS[tab], k); assert.equal(!!sub, !!D.SUBCATS[tab], k); }
+});
+test('une démolition s’annule : le bâtiment revient et les matériaux récupérés sont rendus', () => {
+  const S = town(); const b = S.buildings.find((x) => x.type !== 'residence' && !BUILDINGS[x.type].fixed); assert.ok(b);
+  const before = JSON.stringify([S.credits, S.buildings, S.lots]);
+  assert.ok(C.demolish(S, b.id).ok); assert.ok(!C.find(S, b.id)); assert.ok(C.undo(S).ok); assert.equal(JSON.stringify([S.credits, S.buildings, S.lots]), before);
+});
+test('une démolition ne s’annule pas sans les crédits récupérés', () => {
+  const S = town(); const b = S.buildings.find((x) => x.type !== 'residence' && !BUILDINGS[x.type].fixed);
+  C.demolish(S, b.id); S.credits = 0; assert.equal(C.undo(S).error, 'credits'); assert.ok(!C.find(S, b.id));
 });
