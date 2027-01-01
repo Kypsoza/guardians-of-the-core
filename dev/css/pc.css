@@ -232,3 +232,6 @@ body.pc .pckeys .seg button[aria-pressed="true"] { background: #92522c; color: #
   body.pc :is(#guide, #modal > *) { zoom: 1.5; }
   body.pc #pctip { font-size: 19px; } body.pc #pcvisit .vcard { width: 480px; font-size: 21px; } body.pc #pcvisit .vcard :is(b, small, button) { font-size: 1em; }
 }
+/* La recherche prend la largeur : dix onglets sur une ligne, l'arbre à gauche, la découverte choisie à droite. */
+body.pc #panel:has(.rwrap) { width: min(1220px, calc(100vw / var(--pcs) - 32px)); top: 70px; max-height: calc(100vh / var(--pcs) - 150px) !important; }
+body.pc #panel:has(.rwrap) #ptabs { --n: 10; } body.pc #panel:has(.rwrap) #ptabs button { min-height: 50px; }
