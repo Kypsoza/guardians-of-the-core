@@ -132,9 +132,7 @@ function toast(text, cls = '', action = null) {
 /** Ouvre la recherche demandée : le bon onglet, la découverte choisie et visible. La flèche ramène au panneau d'avant. */
 function seeTech(id, toggle) {
   const here = ui.panel?.k === 'research'; ui.tech = here && toggle && ui.tech === id ? '' : id; ui.tree = TECHS[id].branch; if (here) draw(true); else openPanel({ k: 'research', from: ui.panel });
-  const n = ui.tech && document.querySelector(`.node[data-v=${id}]`); if (!n) return; const b = $('pbody'); const d = n.getBoundingClientRect().top - b.getBoundingClientRect().top - 8; const h = b.querySelector('.tcard')?.offsetHeight || 0;
-  if (d < 0 || d + n.offsetHeight > b.clientHeight - h) b.scrollBy({ top: d, behavior: here ? 'smooth' : 'instant' });
-  const card = b.querySelector('.tcard'); if (card && getComputedStyle(card).position !== 'sticky') card.scrollIntoView({ block: 'end', behavior: here ? 'smooth' : 'instant' }); // téléphone couché : la fiche est sous l'arbre
+  if (ui.tech) document.querySelector(`.rn[data-v=${id}]`)?.scrollIntoView({ block: 'nearest', behavior: here ? 'smooth' : 'instant' });
 }
 const fail = (r) => {
   play('error', 0.3); if (r.error === 'recherche' && TECHS[r.tech]) return toast(P.failText(r), 'bad', [t('show'), () => act('tech', r.tech)]); if (r.error !== 'matiere') return toast(r.error === 'place' ? P.whyText(r.why) : P.failText(r), 'bad');

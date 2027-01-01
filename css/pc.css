@@ -10,8 +10,8 @@ body.pc #hud { left: 16px; top: calc(150px * var(--pcs)); right: auto; width: 39
 #pc button, #pc input { font: inherit; color: inherit; }
 #pc .ic { width: 20px; height: 20px; flex: none; }
 #pc button:focus-visible, #pc [tabindex]:focus-visible { outline: 3px solid var(--cop); outline-offset: 1px; }
-#pcstats, #pcright, #pccity, #pcres, #pcdock, #pcundo, #pcthumbs, #pcobj, #pccard, #pcsecond, #pcmap, #pclayers, #pcfiltered, #pcpop, #pchint, #pccopy { zoom: var(--pcs); pointer-events: auto; }
-#pcstats, #pcright, #pccity, #pcres, #pcdock, #pcthumbs, #pcobj, #pccard, #pcmap, #pclayers, #pcpop, #pchint, #pccopy { background: var(--iv); border: 1px solid var(--sand2); border-radius: 16px; box-shadow: 0 6px 18px #1b2b3640; }
+#pcstats, #pcright, #pccity, #pcres, #pcsite, #pcdock, #pcundo, #pcthumbs, #pcobj, #pccard, #pcsecond, #pcmap, #pclayers, #pcfiltered, #pcpop, #pchint, #pccopy { zoom: var(--pcs); pointer-events: auto; }
+#pcstats, #pcright, #pccity, #pcres, #pcsite, #pcdock, #pcthumbs, #pcobj, #pccard, #pcmap, #pclayers, #pcpop, #pchint, #pccopy { background: var(--iv); border: 1px solid var(--sand2); border-radius: 16px; box-shadow: 0 6px 18px #1b2b3640; }
 .quiet #pc, .film #pc, .placing.siting #pc, .away #pc { display: none; }
 
 #pc .ib { position: relative; display: grid; place-items: center; min-width: 36px; height: 40px; padding: 0 6px; border-radius: 9px; flex: none; }
@@ -20,28 +20,28 @@ body.pc #hud { left: 16px; top: calc(150px * var(--pcs)); right: auto; width: 39
 #pc .ib:disabled { opacity: .38; }
 #pc .badge { position: absolute; top: -3px; right: -3px; min-width: 18px; height: 18px; border-radius: 9px; background: var(--pba); color: #fff; font-size: 11px; font-style: normal; display: grid; place-items: center; padding: 0 4px; }
 
-/* Bandeau haut : chiffres, nom de la ville, ITER et temps */
-#pctop { position: absolute; left: 0; right: 0; top: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: start; pointer-events: none; }
+/* Bandeau haut : chiffres, ressources, commandes ; la ville et ITER en dessous */
+#pctop { position: absolute; left: 0; right: 0; top: 0; display: grid; grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr); align-items: start; pointer-events: none; }
 #pcstats, #pcright { display: flex; align-items: center; gap: 1px; height: 58px; margin: 14px 8px 0; padding: 0 5px; white-space: nowrap; min-width: 0; max-width: calc(100% - 16px); }
 #pcstats { justify-self: start; } #pcright { justify-self: end; }
 #pc .st { display: flex; align-items: center; gap: 5px; height: 46px; padding: 0 6px; border-radius: 10px; font-size: 16px; }
 #pc #pcstats .st .ic { width: 23px; height: 23px; }
 #pc .st.ok b { color: var(--pok); } #pc .st.warn b { color: var(--pwa); } #pc .st.bad b { color: var(--pba); }
-#pccity { grid-column: 2; margin-top: 14px; width: 230px; height: 62px; display: grid; }
-#pc #pccity .name { border-radius: 15px; font: 700 26px Lora, Georgia, serif; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: 0 10px; }
-#pc .iter { display: flex; align-items: center; gap: 9px; height: 44px; width: 228px; padding: 0 12px; margin-right: 4px; border-radius: 10px; background: var(--cop); color: var(--iv); text-align: start; }
+#pccity { grid-column: 1; grid-row: 2; justify-self: start; margin: 8px 8px 0; height: 34px; display: grid; }
+#pc #pccity .name { border-radius: 11px; font: 700 16px Lora, Georgia, serif; max-width: 240px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: 0 12px; }
+#pcsite { grid-column: 3; grid-row: 2; justify-self: end; margin: 8px 8px 0; padding: 4px; }
+#pc .iter { display: flex; align-items: center; gap: 9px; height: 44px; width: 300px; padding: 0 12px; border-radius: 10px; background: var(--cop); color: var(--iv); text-align: start; }
 #pc .iter span { display: grid; gap: 4px; flex: 1; min-width: 0; }
 #pc .iter b { font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #pc .iter u { display: block; height: 5px; border-radius: 4px; background: #ffffff45; overflow: hidden; text-decoration: none; }
 #pc .iter s { display: block; height: 100%; background: #ffd27a; text-decoration: none; }
 #pc .iter em { font-style: normal; font-size: 13px; }
-#pc .clock { display: flex; align-items: center; justify-content: center; gap: 4px; min-width: 76px; }
 #pc .gear.c-ok::after, #pc .gear.c-warn::after { content: ''; position: absolute; right: 3px; bottom: 4px; width: 9px; height: 9px; border-radius: 50%; background: var(--pok); } #pc .gear.c-warn::after { background: #d98a1f; }
-/* Sous 1600 unités de large (fenêtre étroite), le nom de la ville se serre. */
-@media (max-aspect-ratio: 16/10) { #pccity { width: 170px; } #pc #pccity .name { font-size: 21px; } #pc .iter { width: 170px; } #pc .st { padding: 0 5px; font-size: 14.5px; } }
+/* Fenêtre étroite : ITER et les chiffres se serrent. */
+@media (max-aspect-ratio: 16/10) { #pc .iter { width: 240px; } #pc .st { padding: 0 5px; font-size: 14.5px; } }
 
-/* Ressources épinglées, sous le nom de la ville */
-#pcres { position: absolute; left: 0; right: 0; top: 84px; margin: 0 auto; width: max-content; max-width: 900px; height: 40px; display: flex; align-items: center; gap: 2px; padding: 0 6px; border-radius: 12px; }
+/* Ressources épinglées, au centre du bandeau */
+#pcres { grid-column: 2; grid-row: 1; justify-self: center; margin-top: 14px; min-width: 0; max-width: 100%; height: 58px; display: flex; align-items: center; gap: 2px; padding: 0 6px; border-radius: 12px; }
 #pcres .pcstar { display: grid; place-items: center; width: 26px; color: var(--cop); }
 #pcres > :not(.scroll) { flex: none; }
 #pcres .scroll { display: flex; flex: 0 1 auto; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
@@ -52,7 +52,7 @@ body.pc #hud { left: 16px; top: calc(150px * var(--pcs)); right: auto; width: 39
 #pcres .empty { color: var(--pmu); padding: 0 8px; }
 #pc #pcres > .ib { min-width: 26px; height: 30px; padding: 0 2px; }
 #pc #pcres .pcpin { height: 28px; padding: 0 9px; border-radius: 8px; background: var(--sand); font-size: 12.5px; white-space: nowrap; }
-#pcpop { position: absolute; left: 0; right: 0; margin: 0 auto; top: 132px; width: 360px; max-height: 520px; overflow: auto; padding: 12px; z-index: 3; display: grid; gap: 8px; }
+#pcpop { position: absolute; left: 0; right: 0; margin: 0 auto; top: 80px; width: 360px; max-height: 520px; overflow: auto; padding: 12px; z-index: 3; display: grid; gap: 8px; }
 #pcpop header { display: flex; justify-content: space-between; align-items: center; } #pcpop p { color: var(--pmu); font-size: 12.5px; margin: 0; } #pcpop ul { list-style: none; padding: 0; margin: 0; }
 #pcpop li { display: flex; align-items: center; gap: 8px; } #pcpop li span { flex: 1; } #pc #pcpop li .ib { min-width: 28px; height: 28px; }
 #pcpop .add { display: flex; flex-wrap: wrap; gap: 6px; } #pc #pcpop .add button { display: flex; align-items: center; gap: 5px; padding: 4px 9px; border-radius: 8px; border: 1px dashed var(--pln); font-size: 13px; }
@@ -127,7 +127,7 @@ body.pc #toasts { zoom: var(--pcs); top: 136px; bottom: auto; left: 0; right: 0;
 body.pc #lieubar { left: 16px; right: auto; bottom: calc(100px * var(--pcs)); }
 
 /* Objectifs, à la demande */
-#pcobj { position: absolute; right: 12px; top: 80px; width: 320px; max-height: calc(100vh / var(--pcs) - 190px); display: flex; flex-direction: column; z-index: 3; }
+#pcobj { position: absolute; right: 12px; top: 140px; width: 320px; max-height: calc(100vh / var(--pcs) - 250px); display: flex; flex-direction: column; z-index: 3; }
 #pcobj header { display: flex; align-items: center; justify-content: space-between; padding: 8px 8px 8px 14px; font-size: 16px; }
 #pcobj .body { display: grid; gap: 8px; padding: 0 10px 10px; overflow: auto; }
 #pc .pcic { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 7px; flex: none; } #pc .pcic:hover { background: var(--sand); }
@@ -178,7 +178,7 @@ body.pc .pcwho button { display: flex; align-items: center; gap: 9px; width: 100
 
 
 /* Le nom de la ville ouvre la destination et la mini-carte */
-#pcmap { position: absolute; left: 0; right: 0; margin: 0 auto; top: 80px; width: 260px; display: grid; gap: 6px; padding: 8px; z-index: 4; }
+#pcmap { position: absolute; left: 8px; top: 122px; width: 260px; display: grid; gap: 6px; padding: 8px; z-index: 4; }
 #pcmap .dest select { width: 100%; height: 32px; padding: 0 10px; border-radius: 9px; border: 1px solid var(--pln); background: #fff; color: var(--pink); font: 800 13px Nunito, system-ui, sans-serif; cursor: pointer; }
 #pcmap .mapc { border: 1px solid var(--pln); border-radius: 10px; overflow: hidden; height: 170px; cursor: crosshair; }
 #pcmap canvas { display: block; width: 100%; height: 100%; touch-action: none; }
@@ -190,7 +190,7 @@ body.pc .pcwho button { display: flex; align-items: center; gap: 9px; width: 100
 #pclayers header { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; } #pclayers h4 { margin: 0; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--pmu); }
 #pclayers .chips { display: flex; flex-wrap: wrap; gap: 5px; margin: 0; } #pc #pclayers .chips button { display: flex; flex: none; width: auto; height: auto; align-items: center; gap: 5px; padding: 5px 10px; border-radius: 8px; background: var(--sand); font-size: 13px; white-space: nowrap; }
 #pc #pclayers .chips button[aria-pressed="true"] { background: var(--cop); color: var(--iv); } #pc #pclayers .chips button.check[aria-pressed="false"] { opacity: .5; } #pc #pclayers .ic { width: 15px; height: 15px; } #pclayers .none { font-size: 12px; color: var(--pmu); }
-#pc #pcfiltered { position: absolute; left: 0; right: 0; margin: 0 auto; width: max-content; top: 132px; display: flex; align-items: center; gap: 8px; padding: 5px 12px; border-radius: 16px; background: #d98a1f; color: #1c1200; font-size: 13px; } #pc #pcfiltered .ic { width: 15px; height: 15px; }
+#pc #pcfiltered { position: absolute; left: 0; right: 0; margin: 0 auto; width: max-content; top: 80px; display: flex; align-items: center; gap: 8px; padding: 5px 12px; border-radius: 16px; background: #d98a1f; color: #1c1200; font-size: 13px; } #pc #pcfiltered .ic { width: 15px; height: 15px; }
 
 /* Copie de blocs, et routes visées par l'outil Démolir */
 #pc #pcsel, #pc #pcraze { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: -1; }
@@ -232,3 +232,6 @@ body.pc .pckeys .seg button[aria-pressed="true"] { background: #92522c; color: #
   body.pc :is(#guide, #modal > *) { zoom: 1.5; }
   body.pc #pctip { font-size: 19px; } body.pc #pcvisit .vcard { width: 480px; font-size: 21px; } body.pc #pcvisit .vcard :is(b, small, button) { font-size: 1em; }
 }
+/* La recherche prend la largeur : dix onglets sur une ligne, l'arbre à gauche, la découverte choisie à droite. */
+body.pc #panel:has(.rwrap) { width: min(1220px, calc(100vw / var(--pcs) - 32px)); top: 70px; max-height: calc(100vh / var(--pcs) - 150px) !important; }
+body.pc #panel:has(.rwrap) #ptabs { --n: 10; } body.pc #panel:has(.rwrap) #ptabs button { min-height: 50px; }
