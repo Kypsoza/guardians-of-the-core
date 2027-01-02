@@ -65,6 +65,13 @@ export const planted = (seed) => cache.has(seed);
 export const shoeOf = (seed) => { const id = baseOf(seed); if (!shoes.has(id)) { if (shoes.size > 12) shoes.clear(); shoes.set(id, draw(id, rng)); } return shoes.get(id); }; const shoes = new Map();
 /** Ce rectangle tient-il sur un seul palier ? */
 export function flatAt(seed, c, r, w = SIZE, h = w) { const l = levels(seed); if (l === FLAT) return true; const v = l[key(c, r)]; for (let y = r; y < r + h; y += 1) for (let x = c; x < c + w; x += 1) if (l[key(x, y)] !== v) return false; return true; }
+/** Forêt défrichée par la partie : le sol de sa graine, ces cases en herbe. Une copie est rangée à la place du sol d'origine, jamais modifié. */
+const origin = new WeakMap();
+export function applyClearing(S) {
+  const now = terrain(S.seed); const base = origin.get(now) || now; const list = (S.cleared || []).filter((k) => base[k] === 'foret');
+  if (!list.length) { if (base !== now) cache.set(S.seed, base); return; }
+  const t = [...base]; for (const k of list) t[k] = 'herbe'; origin.set(t, base); cache.set(S.seed, t);
+}
 /** Terrain calculé depuis la graine (jamais sauvegardé) : eau, roc, forêt, champ, un gisement ou de l'herbe. */
 export function terrain(seed) {
   if (cache.has(seed)) return cache.get(seed); if (genOf(seed) === 4) return terrain(oldOf(seed)); // région sur mesure pas encore lue dans sa partie

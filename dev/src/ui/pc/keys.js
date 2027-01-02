@@ -1,7 +1,7 @@
 // Raccourcis de l'interface PC : deux profils, réaffectables. Aucune construction n'est liée aux chiffres.
 // Échap, Entrée, Suppr, les flèches, Ctrl Z, Espace et le pavé numérique − + restent fixes.
-export const ACTIONS = ['catalog', 'road', 'home', 'store', 'move', 'demolish', 'copy', 'upgrade', 'plan', 'turnb', 'turnb2', 'prod', 'pause', 'turnl', 'turnr', 'zoomin', 'zoomout', 'slow', 'fast', 'layers', 'stocks', 'manage', 'world', 'site', 'journal', 'find'];
-const COMMON = { catalog: 'b', road: 's', home: 'h', store: 'w', move: 'm', demolish: 'd', copy: 'c', upgrade: 'u', plan: 'v', turnb: ',', prod: 'f', pause: 'p', turnl: 'z', turnr: 'x', zoomin: '+', zoomout: '-', slow: '', fast: '', layers: 'l', stocks: 'k', manage: 'g', world: 'n', site: 'i', journal: 'j', find: '/' };
+export const ACTIONS = ['catalog', 'road', 'home', 'store', 'move', 'demolish', 'copy', 'upgrade', 'clear', 'plan', 'turnb', 'turnb2', 'prod', 'pause', 'turnl', 'turnr', 'zoomin', 'zoomout', 'slow', 'fast', 'layers', 'stocks', 'manage', 'world', 'site', 'journal', 'find'];
+const COMMON = { catalog: 'b', road: 's', home: 'h', store: 'w', move: 'm', demolish: 'd', copy: 'c', upgrade: 'u', clear: 'o', plan: 'v', turnb: ',', prod: 'f', pause: 'p', turnl: 'z', turnr: 'x', zoomin: '+', zoomout: '-', slow: '', fast: '', layers: 'l', stocks: 'k', manage: 'g', world: 'n', site: 'i', journal: 'j', find: '/' };
 export const PROFILES = {
   azerty: { ...COMMON, turnb2: ';' },
   qwerty: { ...COMMON, turnb2: '.' },

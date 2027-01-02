@@ -9,6 +9,7 @@ const X = {
   c_recherche: `<path ${L} d="M3 12 16 6l13 6-13 6zM9 15v7c4 4 10 4 14 0v-7M29 12v8"/>`, c_culture: `<path ${L} d="m16 4 3.5 8 8.5 1-6.5 6 2 9-7.5-4.6L8.500 28l2-9L4 13l8.500-1z"/>`,
   c_amenagement: `<path ${L} d="M11 20a7 7 0 1 1 3-13 6 6 0 0 1 10 3 5 5 0 0 1-2 10zM16 20v9M7 29h18"/>`, c_transport: `<path ${L} d="M3 8h17v15H3zM20 13h5l4 5v5h-9"/><circle ${L} cx="9" cy="24" r="3"/><circle ${L} cx="24" cy="24" r="3"/>`,
   c_iter: `<ellipse ${L} cx="16" cy="16" rx="13" ry="7"/><ellipse ${L} cx="16" cy="16" rx="5" ry="2.200"/><path ${L} d="M3 16v5c0 4 6 7 13 7s13-3 13-7v-5M16 3v6"/>`,
+  t_defricher: `<path ${L} d="M5 28h22M9 28v-5M9 23c-4 0-6-3-4-6-1-4 3-6 5-5 2-1 6 1 5 5 2 3 0 6-6 6M20 24l8-16M22 6c4-2 8 1 7 6-3 1-6 0-8-2z"/>`,
   t_route: `<path ${L} d="M6 28C6 16 26 18 26 4M6 28h0M22 4h8M2 28h8"/>`, t_demolir: `<path ${L} d="m19 5 8 8-5 5-8-8zM18 14 5 27M22 28h7M24 22l4 2"/>`,
   t_deplacer: `<path ${L} d="M16 3v26M3 16h26M12 7l4-4 4 4M12 25l4 4 4-4M7 12l-4 4 4 4M25 12l4 4-4 4"/>`,
   t_copier: `<path ${L} d="M11 11h17v17H11zM21 11V4H4v17h7M16 19.500h7M19.500 16v7"/>`, t_ameliorer: `<path ${L} d="M16 27V7M7 16l9-9 9 9M9 29h14"/>`,

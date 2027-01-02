@@ -176,12 +176,13 @@ export function createPc(g) {
     const btn = (icon, name, a, v, k, active, off, why, dot) => `<button type="button" data-a="${a}" data-v="${v}" aria-pressed="${!!active}" ${off ? 'aria-disabled="true"' : ''} ${why ? tip(name, why) : ''}>${pi(icon)}<span>${name}</span><kbd>${key(k)}</kbd>${dot ? '<i class="dot"></i>' : ''}</button>`;
     const none = !S.buildings.length; const tool = (icon, name, v, k, why) => btn(icon, name, 'pc-tool', v, k, state.tool === v, none, why);
     const news = Object.keys(g.techs()).some((k) => C.techState(R, k) === 'prete') || g.ready(R);
-    return [btn('t_route', t('pc_d_road'), 'roads', '', 'road', !!g.ui.road && !g.ui.road.lots, false, t('pc_tool_road')),
+    return [btn('t_route', t('pc_d_road'), 'roads', '', 'road', !!g.ui.road && !g.ui.road.lots && !g.ui.road.clear, false, t('pc_tool_road')),
       btn('g_batiments', t('pc_d_build'), 'pc-cat', 'build', 'catalog', state.open, false),
       btn('g_admin', t('pc_d_manage'), 'pc-gest', 'home', 'manage', g.ui.panel && ['manage', 'research'].includes(g.ui.panel.k), false, '', news),
       btn('g_monde', t('world_t'), 'world', '', 'world', g.ui.panel?.k === 'world', R.slot !== 'campagne' && R.slot !== 'test'),
       tool('t_copier', t('pc_d_copy'), 'copy', 'copy', t('pc_tool_copy')), tool('t_deplacer', t('move'), 'move', 'move', t('pc_tool_move')),
-      tool('t_demolir', t('demolish'), 'demolish', 'demolish', t('pc_tool_demolish')), tool('t_ameliorer', t('upgrade'), 'upgrade', 'upgrade', t('pc_tool_upgrade')),
+      tool('t_demolir', t('demolish'), 'demolish', 'demolish', t('pc_tool_demolish')),
+      btn('t_defricher', t('cl_t'), 'clearland', '', 'clear', !!g.ui.road?.clear, false, t('pc_tool_clear')), tool('t_ameliorer', t('upgrade'), 'upgrade', 'upgrade', t('pc_tool_upgrade')),
       btn('t_calques', t('pc_d_layers'), 'pc-layers', '', 'layers', state.layers || !!g.ui.layer, false, t('pc_tool_layers'))].join('');
   }
 
@@ -203,7 +204,7 @@ export function createPc(g) {
     plan: () => { if (g.ui.place) g.act('planplace'); else if (g.ui.road) g.act('roadplan'); }, turnb: () => { if (g.ui.place) g.act('turnplace'); }, turnb2: () => RUN.turnb(),
     prod: () => { if (g.ui.panel?.k === 'building') g.act('pause', String(g.ui.panel.id)); }, pause: () => g.act('speed', g.R().speed ? 0 : 1), slow: () => g.act('speed', 1), fast: () => g.act('speed', 3),
     turnl: () => g.act('turn', -1), turnr: () => g.act('turn', 1), zoomin: () => g.view().zoom(0.85), zoomout: () => g.view().zoom(1.18),
-    layers: () => api.act('layers'), stocks: () => g.act('open', 'stocks'), manage: () => api.act('gest', 'home'), world: () => g.act('world'), site: () => g.act('tab', 'site'), journal: () => g.act('bell'), find: () => api.act('find'),
+    clear: () => g.act(g.ui.road?.clear ? 'endroad' : 'clearland'), layers: () => api.act('layers'), stocks: () => g.act('open', 'stocks'), manage: () => api.act('gest', 'home'), world: () => g.act('world'), site: () => g.act('tab', 'site'), journal: () => g.act('bell'), find: () => api.act('find'),
   };
   /** Vrai si la touche est à nous. Les anciennes lettres ne font plus rien sur PC : tout passe par ce tableau. */
   api.key = (e) => {

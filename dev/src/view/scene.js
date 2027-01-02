@@ -623,7 +623,7 @@ export function createScene(host, models, hooks = {}) {
   }
   /** Un rocher et un nom par filon encore vierge. Recalculé quand la carte ou la ville change, jamais pendant un simple mouvement. */
   let lodes = []; let lodeKey = '';
-  function findLodes() { const id = `${townKey(S)}|${S.flags?.vide ? 1 : 0}`; if (id === lodeKey) return; lodeKey = id; lodes = freeLodes(S).map((l) => ({ ...l, id: `g${l.id}`, x: wx(l.c) + T / 2, z: wx(l.r) + T / 2 })); }
+  function findLodes() { const id = `${townKey(S)}|${S.flags?.vide ? 1 : 0}|${S.cleared?.length || 0}`; if (id === lodeKey) return; lodeKey = id; lodes = freeLodes(S).map((l) => ({ ...l, id: `g${l.id}`, x: wx(l.c) + T / 2, z: wx(l.r) + T / 2 })); }
   // Pendant la pose d'une mine : un « + » et sa parcelle sur chaque filon de sa matière qui a vraiment une place, la raison sur les autres.
   let plus = []; let plusKey = ''; let plusMesh = null; const plusMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6, depthWrite: false });
   function findPlus() {
@@ -681,7 +681,7 @@ export function createScene(host, models, hooks = {}) {
   function moveSite() { const s = siteOf(S); if (s.c === SITE.c && s.r === SITE.r && siteY === relief.level(s.c, s.r) * STEP) return; SITE.c = s.c; SITE.r = s.r; siteY = relief.level(s.c, s.r) * STEP; siteAt[0] = wx(s.c + s.size / 2); siteAt[1] = wx(s.r + s.size / 2); crane.position.set(siteAt[0] + 5.0, 0.12 + siteY, siteAt[1] - 5.0); plasma.position.set(siteAt[0], 0.25 + siteY, siteAt[1]); siteKey = ''; landKey = ''; if (noMesh) { scene.remove(noMesh); noMesh.geometry.dispose(); noMesh = null; } }
   let groveSig = 0; const groveNow = () => { const F = S.forestState; if (!F?.cut || !living(S)) return 0; let n = 7; for (const k in F.cut) n = (n * 31 + +k * 3 + (treeState(S, +k) === 'coupe' ? 1 : 2)) % 1e9; return n; };
   function sync(force = false) {
-    if (!S) return; const slope = relief.update(S); moveSite(); const gs = groveNow(); if (gs !== groveSig) { groveSig = gs; force = true; } const lk = `${S.seed}|${S.zones.length}|${seasonNow()}|${vague()}|${slope}|${SITE.c},${SITE.r}`; const grown = lk !== landKey; if (grown) { landKey = lk; frameZones(); drawLand(); } const st = drawSite(); const rails = drawTracks(); const r = drawRoads() || rails || grown || (st && vague()); if (r) roadSet = new Set(S.roads); upgrades.update(S);
+    if (!S) return; const slope = relief.update(S); moveSite(); const gs = groveNow(); if (gs !== groveSig) { groveSig = gs; force = true; } const lk = `${S.seed}|${S.zones.length}|${S.cleared?.length || 0}|${seasonNow()}|${vague()}|${slope}|${SITE.c},${SITE.r}`; const grown = lk !== landKey; if (grown) { landKey = lk; frameZones(); drawLand(); } const st = drawSite(); const rails = drawTracks(); const r = drawRoads() || rails || grown || (st && vague()); if (r) roadSet = new Set(S.roads); upgrades.update(S);
     const s = S.buildings.map((b) => `${b.id}${b.type}${b.c},${b.r},${lookKey(b)}`).join('|'); if (!force && !r && s === sig) { if (st) gl.shadowMap.needsUpdate = true; drawPlans(); return; }
     if (sig) for (const b of S.buildings) { const o = entities.get(b.id); if (!o) pop(b.id, 'new'); else if (o.look !== lookKey(b)) pop(b.id); }
     sig = s; for (const [id, e] of [...entities]) if (e.id && !S.buildings.some((b) => b.id === id)) entities.delete(id);

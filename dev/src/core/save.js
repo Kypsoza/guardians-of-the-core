@@ -11,6 +11,7 @@ import { remap } from './remap.js';
 import { openIter } from './shots.js';
 import { ten, SCHEMA } from './ten.js';
 import { settle } from './region.js';
+import { applyClearing } from './world.js';
 import { PROJECTS } from './chapters.js';
 
 import { HOME, MAIN, ON_DEV, adoptPrefs, readAll } from './base.js';
@@ -31,7 +32,7 @@ export function open(env) {
 /** Enveloppe écrite par un jeu plus récent : rien ne doit l'écraser. */
 export const newer = (env) => !!env && env.format === FORMAT && (env.version > VERSION || (env.schema || 0) > SCHEMA);
 export function migrate(S) { if ((S.schema || 0) > SCHEMA) throw new Error('version'); // ajoute ici chaque évolution de format, sans jamais effacer une partie
-  settle(S); // région sur mesure : son sol d'abord, tout le reste le lit
+  settle(S); applyClearing(S); // région sur mesure : son sol d'abord (moins la forêt défrichée), tout le reste le lit
   for (const r of RES_KEYS) { S.stock[r] ??= 0; S.reserve[r] ??= RES[r].reserve; } S.stage = Math.min(S.stage, STAGES.length); S.flags ??= {}; S.hist ??= [];
   // V2 : arrivée des services. Une ville déjà bâtie reçoit un réseau provisoire, le temps de construire les siens.
   // 0.7.5 : le didacticiel a de nouvelles étapes. Une visite commencée reprend à la même leçon.
