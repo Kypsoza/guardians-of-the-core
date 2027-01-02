@@ -1,4 +1,5 @@
 // Lot A du GDD R3 : continuité des parties, catalogue, simulation.
+import { unmade, REFUND } from '../src/core/family.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -14,10 +15,12 @@ const DIR = '../reference/sauvegardes/'; const NINE = fs.readdirSync(new URL(DIR
 const saves = [...NINE.map((f) => [f, json(DIR + f)]), ...PAST.map((f) => [f, json(`./parties/088-${f}.json`)])];
 /** Ce qu'une reprise ne doit jamais changer. */
 const same = (S, was) => {
-  for (const k of ['id', 'slot', 'seed', 'mode', 'time', 'stage', 'credits', 'pr', 'advance', 'nextId']) assert.equal(S[k], was[k], k);
+  const mine = (l) => l.map(({ kept, got, ...b }) => b); const paid = was.fam ? 0 : was.buildings.reduce((n, b) => n + unmade(b), 0) * REFUND; assert.equal(S.pr, was.pr + paid, 'pr'); // les choix jamais faits sont rendus une seule fois
+  for (const k of ['id', 'slot', 'seed', 'mode', 'time', 'stage', 'credits', 'advance', 'nextId']) assert.equal(S[k], was[k], k);
   const kept = (now, old, k) => { for (const [r, q] of Object.entries(now)) assert.equal(q, old[r] ?? 0, `${k} ${r}`); for (const r of Object.keys(old)) assert.ok(r in now, `${k} ${r}`); }; kept(S.stock, was.stock, 'stock'); // les matières nouvelles arrivent à zéro
-  for (const k of ['site', 'buildings', 'roads', 'rails', 'trams', 'lots', 'kinds', 'zones', 'partners', 'done', 'sites', 'ways', 'crew', 'techs', 'deals', 'items', 'orders', 'ships', 'prog', 'chal', 'mis', 'iter', 'decom', 'nat', 'boon', 'laws', 'chiefs', 'folk', 'starts']) assert.deepEqual(S[k], was[k], k);
-  assert.deepEqual(Object.keys(S.lands), Object.keys(was.lands)); for (const [k, L] of Object.entries(was.lands)) { kept(S.lands[k].stock, L.stock, k); for (const f of ['buildings', 'roads', 'lots', 'zones']) assert.deepEqual(S.lands[k][f], L[f], `${k} ${f}`); }
+  for (const k of ['site', 'roads', 'rails', 'trams', 'lots', 'kinds', 'zones', 'partners', 'done', 'sites', 'ways', 'crew', 'techs', 'deals', 'items', 'orders', 'ships', 'prog', 'chal', 'mis', 'iter', 'decom', 'nat', 'boon', 'laws', 'chiefs', 'folk', 'starts']) assert.deepEqual(S[k], was[k], k);
+  assert.deepEqual(mine(S.buildings), mine(was.buildings), 'buildings');
+  assert.deepEqual(Object.keys(S.lands), Object.keys(was.lands)); for (const [k, L] of Object.entries(was.lands)) { kept(S.lands[k].stock, L.stock, k); for (const f of ['buildings', 'roads', 'lots', 'zones']) assert.deepEqual(f === 'buildings' ? mine(S.lands[k][f]) : S.lands[k][f], f === 'buildings' ? mine(L[f]) : L[f], `${k} ${f}`); }
 };
 for (const [name, env] of saves) test(`A01 : ${name} s'ouvre, s'exporte et se rouvre deux fois sans rien perdre`, () => {
   const was = JSON.parse(env.state); const raw = JSON.stringify(env); const S = open(env); same(S, was); assert.equal(S.schema, SCHEMA); assert.equal(S.terrainVersion, 1); assert.equal(S.tradeVersion, 1); for (const k of TEN_FIELDS) assert.notEqual(S[k], undefined, k);

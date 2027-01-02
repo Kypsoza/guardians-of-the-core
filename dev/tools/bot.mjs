@@ -8,7 +8,6 @@ import * as C from '../src/core/commands.js';
 import * as E from '../src/core/economy.js';
 import { BUILDINGS, RES, RES_KEYS, TECHS, JOBS, STAGES, LAND_KEYS, PROGRAMS, SERVICES, SERVICE_KEYS } from '../src/core/data.js';
 import { suggest, walled, terrain, footprint, key, zoneOpen, zoneContent, ZONES } from '../src/core/world.js';
-import { pending, choices } from '../src/core/levels.js';
 import { SHOT_KEYS, machineOn, shotOpen, toolOk, shotBlock, repairNeed } from '../src/core/shots.js';
 import { HIGH_MAX } from '../src/core/decom.js';
 import { prepOn, prepDone, prepState, PREP_KEYS, staffLeft, TRADE_KEYS } from '../src/core/crews.js';
@@ -137,7 +136,7 @@ function decide(S) {
   // 1. ce qui manque aux habitants et aux services
   if (F.r.repas.made < F.r.repas.demand - 0.05 || S.sat.repas < 0.9) { const f = bottleneck(S, 'repas'); const r = f.build ? grow(S, f.build) : { error: 'x' }; if (r.ok) return r; }
   for (const k of ['mobilier', 'vetements', 'electronique']) if (F.r[k].demand > 0.05 && (S.sat[k] < 0.97 || (S.stock[k] < 4 && F.r[k].cap < F.r[k].demand))) { const f = bottleneck(S, k); const r = f.build ? grow(S, f.build) : f.zone ? buyLand(S, f.zone) : { error: 'x' }; if (r.ok) return r; }
-  for (const b of S.buildings) { if (b.trip) C.repair(S, b.id); for (const at of pending(b)) C.setSpec(S, b.id, at, choices(b.type, at)[b.id % 2]); }
+  for (const b of S.buildings) { if (b.trip) C.repair(S, b.id); }
   for (const r0 of Object.keys(F.power.dry)) { const f = bottleneck(S, r0); const r = f.build ? grow(S, f.build) : { error: 'x' }; if (r.ok) return r; }
   if (S.stage >= 6 && !alive(S, 'usine_comb').length && F.net > 300) { const r = !hasLand(S, 'uranium') ? buyLand(S, 'uranium') : !alive(S, 'mine_uranium').length ? place(S, 'mine_uranium') : place(S, 'usine_comb'); if (r.ok) return r; }
   if (S.stage >= 7 && F.net > 300 && !alive(S, 'depot').length) { const r = place(S, 'depot'); if (r.ok) return r; } if (alive(S, 'depot').length && S.stock.usee > E.safeCap(S) * 0.8) { const r = grow(S, 'depot'); if (r.ok) return r; }

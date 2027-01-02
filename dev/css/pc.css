@@ -235,3 +235,4 @@ body.pc .pckeys .seg button[aria-pressed="true"] { background: #92522c; color: #
 /* La recherche prend la largeur : dix onglets sur une ligne, l'arbre à gauche, la découverte choisie à droite. */
 body.pc #panel:has(.rwrap) { width: min(1220px, calc(100vw / var(--pcs) - 32px)); top: 70px; max-height: calc(100vh / var(--pcs) - 150px) !important; }
 body.pc #panel:has(.rwrap) #ptabs { --n: 10; } body.pc #panel:has(.rwrap) #ptabs button { min-height: 50px; }
+body.pc #panel:has(.rwrap.jobs) #ptabs { --n: 12; } body.pc #panel:has(.rwrap.jobs) #ptabs button { padding-inline: 2px; }

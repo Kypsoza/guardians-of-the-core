@@ -1,5 +1,5 @@
-// Niveaux et spécialités. Un niveau ajoute un quart de production et coûte un peu moins cher qu'un nouveau bâtiment
-// à production égale. Aux niveaux 3 et 6, le joueur choisit entre deux spécialités ; au niveau 10, il a les quatre.
+// Niveaux et effets. Un niveau ajoute un quart de production et coûte un peu moins cher qu'un nouveau bâtiment
+// à production égale. Les effets des anciennes spécialités viennent des technologies de métier (core/family.js).
 import { BUILDINGS, RES, LEVEL, MAX_LEVEL, storeOut } from './data.js';
 
 export const SPEC_AT = [3, 6];
@@ -21,22 +21,22 @@ export function choices(type, at) {
   if (PLANT[type]) return PLANT[type]; if (d.out) return EXTRA[type] ? ['qualite', 'sous'] : ['qualite', 'econome'];
   return d.serv || d.service || d.pr ? ['econome', d.poll > 0 ? 'propre' : 'solide'] : null;
 }
-/** Le bâtiment a-t-il cette spécialité ? */
-export const spec = (b, k) => { const s = b.spec; if (s && (s[3] === k || s[6] === k)) return true; return b.lvl >= MAX_LEVEL && SPEC_AT.some((at) => choices(b.type, at)?.includes(k)); };
-/** Paliers atteints où le choix attend encore. */
-export const pending = (b) => (b.lvl >= MAX_LEVEL ? [] : SPEC_AT.filter((at) => b.lvl >= at && !b.spec?.[at] && choices(b.type, at)));
+/** Le bâtiment a-t-il cet effet ? Gardé d'une ancienne partie (`kept`) ou donné par une technologie de métier (`got`). */
+export const spec = (b, k) => !!(b.kept?.includes(k) || b.got?.includes(k));
 
 const NONE = { out: 1, jobs: 1, upkeep: 1, use: 1, poll: 1, fuel: 1 };
 const memo = new WeakMap(); // le même calcul revient des centaines de fois par seconde
-/** Coefficients tirés des spécialités. À lire seulement : l’objet est partagé. */
+/** Coefficients tirés de ces effets. À lire seulement : l’objet est partagé. */
 export function gains(b) {
-  if (!b.spec && b.lvl < MAX_LEVEL) return NONE; const old = memo.get(b); const s3 = b.spec?.[3]; const s6 = b.spec?.[6];
-  if (old && old.lvl === b.lvl && old.type === b.type && old.s3 === s3 && old.s6 === s6) return old.g;
-  const g = gainsOf(b); memo.set(b, { lvl: b.lvl, type: b.type, s3, s6, g }); return g;
+  if (!b.kept && !b.got) return NONE; const old = memo.get(b);
+  if (old && old.kept === b.kept && old.got === b.got) return old.g;
+  const g = gainsOf(b); memo.set(b, { kept: b.kept, got: b.got, g }); return g;
 }
 function gainsOf(b) {
   const g = { ...NONE }; const on = (k) => spec(b, k);
-  if (on('equipe')) g.jobs *= 0.7; if (on('cadence')) g.out *= 1.15; if (on('solide')) { g.upkeep *= 0.5; } if (on('econome')) { g.use *= 0.65; g.upkeep *= 0.75; }
+  // « Équipe réduite » : un bâtiment qui l'avait garde −30 %, la technologie de métier donne −20 %.
+  if (b.kept?.includes('equipe')) g.jobs *= 0.7; else if (on('equipe')) g.jobs *= 0.8;
+  if (on('cadence')) g.out *= 1.15; if (on('solide')) { g.upkeep *= 0.5; } if (on('econome')) { g.use *= 0.65; g.upkeep *= 0.75; }
   if (on('filtre') || on('propre')) g.poll *= 0.4; if (on('foyer')) g.out *= 1.2; if (on('pales') || on('suiveur') || on('chute')) g.out *= 1.25; if (on('longue')) g.fuel *= 0.6; if (on('fleurs')) g.poll *= 1.4;
   return g;
 }

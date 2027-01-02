@@ -13,7 +13,7 @@ import * as Cy from './cycles.js';
 import { natOf, natDone } from './nations.js';
 import { BUILDINGS, BUY_FACTOR, RES, RES_KEYS, MODES, MONEY, newTax, SHIP, TECHS, ORDERS, EMPTY, MAX_LEVEL, homeMats, LEVEL_CAP, SCRAP, SIZE, OFF, N, LANDS, LAND_KEYS, PROGRAMS, PROGRAMS_FROM, CHALLENGES, CHALLENGE_PAY, PREP, levelPrice, levelMats, branchOf, programPrice, zonePrice } from './data.js';
 import { rng, startRoads, placeError, connection, suggest, network, linked, fixedRoad, roadError, occupancy, footprint, key, zoneOpen, sizeOf, deepOf, wideOf, tallOf, areaOf, fitTurn, gapOf, farms, plotError, shuts, bestPlots, treesAt, woodRich, PLOTS } from './world.js';
-import { levelCost, choices, worthOf, GROUP, SPEC_AT } from './levels.js';
+import { levelCost, GROUP } from './levels.js';
 import { newGrid, linePrice, LINE, GROUPS } from './power.js';
 import { GEN, SHOE } from './relief.js';
 import { sectors } from './goals.js';
@@ -50,6 +50,7 @@ export const openSeed = (seed) => (seed < GEN ? seed + (mapOf(seed) === 'provenc
 export function newGame({ village = false, mode = 'normal', map = 'provence', boon = '', seed = seedFor(map), slot = 'campagne', id = uid(), open = false } = {}) {
   if (open) seed = openSeed(seed);
   const S = {
+    fam: 1,
     v: 2, yard: 1, types: 1, regions: 1, smoke: 1, life: 1, gaps: 1, seven: 1, id, slot, seed, mode, time: 0, credits: MODES[mode].start + (village ? 0 : EMPTY.credits), pr: 0, advance: 0, redress: 0, stage: 0, site: {}, feedSite: true,
     stock: { ...zero(), pierre: village ? 20 : 0, bois: village ? 10 : 0, repas: village ? 40 : 0 }, reserve: Object.fromEntries(RES_KEYS.map((r) => [r, RES[r].reserve])), autosell: {},
     buildings: [], nextId: 1, roads: startRoads(village), sat: { repas: 1, commerce: 1, eau: 1, courant: 1, mobilier: 1, dechets: 1, entretien: 1, vetements: 1, electronique: 1, sante: 1, savoirs: 1 }, relief: 0, gv: 2, occ: 1, hunger: 0, restore: 0, promo: 0,
@@ -236,12 +237,6 @@ export const GROUP_TECH = 'aut2';
 export function upgradeAll(S, type) { const can = canUpgradeAll(S, type); if (can.error) return can; const { list, cost, mats } = can.plan; pay(S, cost, mats); list.forEach(raise); S.undo = null; S.flow = compute(S); return { ok: true, n: list.length }; }
 // --- Spécialités
 /** Prix pour changer d'avis : le premier choix est offert. */
-export const respecPrice = (b) => Math.round((worthOf(b.type) * 0.4) / 10) * 10;
-export function setSpec(S, id, at, k) {
-  const b = find(S, id); if (!b || !SPEC_AT.includes(+at) || b.lvl < at || !choices(b.type, +at)?.includes(k)) return err('type'); const was = b.spec?.[at]; if (was === k) return { ok: true, b };
-  if (was) { const can = canPay(S, respecPrice(b)); if (can.error) return can; S.credits -= respecPrice(b); } b.spec = { ...b.spec, [at]: k }; S.undo = null; S.flow = compute(S); return { ok: true, b };
-}
-export const forecastSpec = (S, id, at, k) => forecast(S, (T) => { const b = find(T, id); b.spec = { ...b.spec, [at]: k }; return id; });
 // --- Courant
 export function setGrid(S, k, on) { S.grid ??= newGrid(); if (k !== 'buy' && k !== 'sell') return err('type'); S.grid[k] = !!on; S.flow = compute(S); return { ok: true }; }
 export function growLine(S) { S.grid ??= newGrid(); if (S.grid.lvl >= LINE.max) return err('max'); const can = canPay(S, linePrice(S)); if (can.error) return can; S.credits -= linePrice(S); S.grid.lvl += 1; S.flow = compute(S); return { ok: true }; }
@@ -249,7 +244,7 @@ export function growLine(S) { S.grid ??= newGrid(); if (S.grid.lvl >= LINE.max) 
 export function serveFirst(S, g) { const o = [...(S.order || GROUPS)]; const i = o.indexOf(g); if (i < 1) return err('type'); [o[i - 1], o[i]] = [o[i], o[i - 1]]; S.order = o; S.flow = compute(S); return { ok: true }; }
 /** Une centrale d'avant la 0.6.6 choisit ce qu'elle brûle. Une réserve de départ est offerte. */
 export const OLD_FUELS = { centrale: 'charbon', biomasse: 'bois', gaz: 'gaz' };
-export function chooseFuel(S, id, type) { const b = find(S, id); const r = OLD_FUELS[type]; if (!b?.old || !r) return err('type'); b.type = type; delete b.old; delete b.free; delete b.spec; S.stock[r] += Math.max(0, Math.min(60, roomFor(S, r))); S.undo = null; relink(S); S.flow = compute(S); return { ok: true, b }; }
+export function chooseFuel(S, id, type) { const b = find(S, id); const r = OLD_FUELS[type]; if (!b?.old || !r) return err('type'); b.type = type; delete b.old; delete b.free; delete b.spec; delete b.kept; delete b.got; S.stock[r] += Math.max(0, Math.min(60, roomFor(S, r))); S.undo = null; relink(S); S.flow = compute(S); return { ok: true, b }; }
 export const REPAIR = { cost: 1500, mats: { pieces: 5 } };
 export function repair(S, id) { const b = find(S, id); if (!b?.trip) return err('type'); const can = canPay(S, REPAIR.cost, REPAIR.mats); if (can.error) return can; pay(S, REPAIR.cost, REPAIR.mats); delete b.trip; b.hp = 1; S.flow = compute(S); return { ok: true, b }; }
 export function setPaused(S, id, on) { const b = find(S, id); b.paused = !!on; if (!on) b.susp = false; settleHaul(S); if (b.trees != null && living(S)) settleGroves(S); T.settleLines(S); S.flow = compute(S); return { ok: true }; }

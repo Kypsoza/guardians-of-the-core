@@ -1,5 +1,6 @@
 // Recherche en arbres : chaque découverte prend du temps, une à la fois. Certaines ferment une autre voie, d'autres peuvent rater.
 import { TECHS, BUILDINGS, LEVEL } from './data.js';
+import './family.js';
 
 export const TREES = ['industrie', 'energie', 'environnement', 'habitants', 'sciences', 'commerce', 'transports', 'culture', 'sante', 'batiment'];
 export const REOPEN = 4; // changer de voie coûte quatre fois le prix

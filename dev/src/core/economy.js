@@ -2,6 +2,7 @@
 // 1. compute() remonte la demande dans les recettes, partage les équipes, puis calcule les débits réels.
 // 2. step() applique le résultat : une quantité produite est créditée une seule fois, dans le même pas.
 //    Les camions affichés ne font qu'illustrer ce transfert et ne peuvent donc jamais le bloquer.
+import { equip } from './family.js';
 import { turn, took } from './calm.js';
 import {
   RES, RES_KEYS, BUILDINGS, BASE_STORE, LEVEL, storeOut, PEOPLE, NEEDS, MODES, MONEY, TAX, QUALITY, LEAVE, STAGES, PREP, CAMP, SERVICES, SERVICE_KEYS, WASTE_LOSS, WEAR, AIR, N, SITE_RATE, ORDER_RATE, TECHS, BUY_FACTOR,
@@ -193,6 +194,7 @@ export const reserveOf = (S, r) => Math.min(S.reserve[r], capFor(S, r) * 0.9);
 function setApart(S) { const set = { ...S.aside }; for (const [r, q] of Object.entries(S.grow?.mats || {})) set[r] = (set[r] || 0) + q; return set; }
 
 export function compute(S, dt = 1, opts = {}) {
+  equip(S);
   const outer = memo; memo = null; if (!S.land) S.perk = perksOf(S); memo = new Map(); try { return computeNow(S, dt, opts); } finally { memo = outer; }
 }
 function computeNow(S, dt, opts) {
@@ -513,7 +515,7 @@ export function step(S, dt = 1, opts = {}) {
     const before = S.broke || 0; S.broke = S.credits <= 0 && F.net < 0 ? before + dt : Math.max(0, before - dt * 3);
     for (const at of [MONEY.broke * 0.3, MONEY.broke * 0.7]) if (before < at && S.broke >= at) push(ev, 'alerte_faillite', { min: Math.ceil((MONEY.broke - S.broke) / 60) }); if (before < MONEY.broke && S.broke >= MONEY.broke) push(ev, 'faillite');
   }
-  if (!S.study) for (const id of Object.keys(TECHS)) if (!S.seenTech.includes(id) && !has(S, id) && TECHS[id].if(S) && !(TECHS[id].x && has(S, TECHS[id].x)) && [TECHS[id].after].flat().every((a) => !a || has(S, a)) && S.pr >= TECHS[id].pr) { S.seenTech.push(id); push(ev, 'recherche', { id }); }
+  if (!S.study) for (const id of Object.keys(TECHS)) if (!TECHS[id].fam && !S.seenTech.includes(id) && !has(S, id) && TECHS[id].if(S) && !(TECHS[id].x && has(S, TECHS[id].x)) && [TECHS[id].after].flat().every((a) => !a || has(S, a)) && S.pr >= TECHS[id].pr) { S.seenTech.push(id); push(ev, 'recherche', { id }); }
   if (S.time - (S.lastHist ?? -60) >= 30) { S.lastHist = S.time; S.hist.push([Math.round(S.time), Math.round(S.credits), Math.round(F.net), F.pop]); if (S.hist.length > 120) S.hist.shift(); }
   S.flow = F;
   return ev;

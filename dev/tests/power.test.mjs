@@ -5,7 +5,7 @@ import * as C from '../src/core/commands.js';
 import * as E from '../src/core/economy.js';
 import { BUILDINGS, MAX_LEVEL } from '../src/core/data.js';
 import { suggest } from '../src/core/world.js';
-import { choices, levelCost, worthOf, outOf, pending, spec } from '../src/core/levels.js';
+import { choices, levelCost, worthOf, outOf, spec } from '../src/core/levels.js';
 import { DAY, GROUPS, LINE, dispatch, homeCurve, hourOf, lineCap, newGrid, powerPrice, sourceMean, sourceNow, storageOf, sunAt } from '../src/core/power.js';
 import { migrate } from '../src/core/save.js';
 
@@ -65,19 +65,12 @@ test('Niveaux : à production égale, améliorer coûte toujours moins cher que 
     for (let l = 2; l <= MAX_LEVEL; l += 1) { const { cost, mats } = levelCost(type, l); assert.ok(cost > 0 && Object.values(mats).every((q) => q > 0), `${type} ${l}`); paid += worthOf(type) * (outOf({ type, lvl: l }) - outOf({ type, lvl: l - 1 })) * 0.8; const same = worthOf(type) * outOf({ type, lvl: l }); assert.ok(paid < same || l === MAX_LEVEL && paid < same * 1.02, `${type} ${l} ${paid} ${same}`); }
   }
 });
-test('Spécialités : premier choix offert, changer se paie, et le niveau 10 donne les deux refusées', () => {
-  const S = rich(); const b = add(S, 'mine_fer'); assert.equal(C.setSpec(S, b.id, 3, 'cadence').error, 'type'); b.lvl = 3; assert.deepEqual(pending(b), [3]); const [x, y] = choices('mine_fer', 3);
-  let c = S.credits; assert.ok(C.setSpec(S, b.id, 3, x).ok); assert.equal(S.credits, c); assert.deepEqual(pending(b), []); assert.ok(C.setSpec(S, b.id, 3, y).ok); assert.equal(S.credits, c - C.respecPrice(b)); assert.ok(spec(b, y) && !spec(b, x)); b.lvl = MAX_LEVEL; assert.ok(spec(b, x) && spec(b, y));
-});
 test('Spécialités : chaque bâtiment qui en a propose deux choix différents, qui changent quelque chose', () => {
   for (const type of Object.keys(BUILDINGS)) for (const at of [3, 6]) { const l = choices(type, at); if (l) { assert.equal(l.length, 2, type); assert.notEqual(l[0], l[1]); } }
 });
 test('Tout un type d’un coup : il faut la recherche, un quart plus cher, un niveau chacun', () => {
   const S = rich(); for (let i = 0; i < 3; i += 1) add(S, 'mine_fer'); const l = S.buildings.filter((b) => b.type === 'mine_fer'); S.techs = S.techs.filter((k) => k !== 'aut2'); assert.equal(C.upgradeAll(S, 'mine_fer').error, 'recherche'); S.techs.push('aut2');
   const before = l.map((b) => b.lvl); const one = l.reduce((n, b) => n + C.upgradePrice(b), 0); const c = S.credits; const x = C.upgradeAll(S, 'mine_fer'); assert.ok(x.ok); assert.ok(Math.abs(c - S.credits - one * 1.25) <= 5); assert.deepEqual(l.map((b) => b.lvl), before.map((n) => n + 1));
-});
-test('Prévision : ne rien changer annonce zéro, même avec des produits de qualité', () => {
-  const S = rich(); const b = add(S, 'mine_fer'); b.lvl = 6; b.spec = { 3: 'cadence', 6: 'qualite' }; for (const r in S.autosell) S.autosell[r] = true; S.autosell.fer = true; E.step(S); E.step(S); S.flow = E.compute(S); const p = C.forecastSpec(S, b.id, 6, 'qualite'); near(p.net ?? 0, 0, 0.01);
 });
 
 for (const f of readdirSync(dir)) test(`Partie 0.6.5 « ${f.slice(0, -5)} » : rien n’est perdu, et la ville tient dix minutes`, () => {

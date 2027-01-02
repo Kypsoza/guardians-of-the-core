@@ -34,6 +34,6 @@ export const seen = (why) => BY.get(why) || null;
 const live = (S, why) => (why.startsWith('loi:') ? !!S.laws?.includes(why.slice(4)) : !!S.techs?.includes(why));
 /** Les lignes actives pour cette ville. */
 export const active = (S) => MARKS.filter((m) => live(S, m[0]));
-export const specMarks = (b) => (b.spec || b.lvl >= 10 ? Object.keys(SPEC_MARKS).filter((k) => spec(b, k)).map((k) => [`spec:${k}`, SPEC_MARKS[k][0], null, SPEC_MARKS[k][1]]) : []);
+export const specMarks = (b) => (b.kept || b.got ? Object.keys(SPEC_MARKS).filter((k) => spec(b, k)).map((k) => [`spec:${k}`, SPEC_MARKS[k][0], null, SPEC_MARKS[k][1]]) : []);
 /** Moins de fumée visible quand la ville ou le bâtiment a des filtres. */
 export const smokeKept = (S, b) => (S.techs?.includes('filtres') ? 0.65 : 1) * (S.techs?.includes('env3') ? 0.55 : 1) * (spec(b, 'filtre') || spec(b, 'propre') ? 0.4 : 1);

@@ -5,6 +5,7 @@ import * as C from '../core/commands.js';
 import { t, num } from '../core/i18n.js';
 import { ic } from './icons.js';
 import { btn, bar, fmtTime } from './panels.js';
+import { FAMILIES } from '../core/family.js';
 import { effects } from './life.js';
 import { markLine } from './marks.js';
 
@@ -33,15 +34,17 @@ function tag(S, k, st) {
 }
 /** Page de recherche : un onglet par branche, trois paliers de gauche à droite (de haut en bas sur un écran étroit). */
 export function researchPanel(S, ui = {}) {
-  const L = rootOf(S); const lab = L.buildings.some((b) => b.type === 'labo'); const br = BRANCHES.includes(ui.tree) ? ui.tree : L.study && !ui.tree ? TECHS[L.study.id].branch : BRANCHES[0]; const cols = tiers(br); const keys = cols.flat();
+  const L = rootOf(S); const lab = L.buildings.some((b) => b.type === 'labo'); const known = (x) => BRANCHES.includes(x) || FAMILIES.some((f) => f.branch === x); const br = known(ui.tree) ? ui.tree : L.study && !ui.tree ? TECHS[L.study.id].branch : BRANCHES[0]; const jobs = !BRANCHES.includes(br); const cols = tiers(br); const keys = cols.flat();
   const ready = keys.filter((k) => R.techState(S, k) === 'prete'); const pick = keys.includes(ui.tech) ? ui.tech : keys.includes(L.study?.id) ? L.study.id : ready[0] || keys.find((k) => !S.techs.includes(k)) || keys[0];
   // Place de chaque carte en affichage large : une colonne par palier, centrée en hauteur.
   const STEP = 68; const HIGH = 58; const most = Math.max(...cols.map((c) => c.length), 3); const H = 30 + most * STEP; const at = {};
   cols.forEach((c, i) => c.forEach((k, j) => { at[k] = { c: i, y: Math.round(30 + ((most - c.length) * STEP) / 2 + j * STEP) }; }));
   const lines = keys.flatMap((k) => parents(k).map((p) => { const a = at[p]; const b = at[k]; const x1 = a.c * 100 + 91.5; const x2 = b.c * 100 + 9; const y1 = a.y + HIGH / 2; const y2 = b.y + HIGH / 2; const m = (x1 + x2) / 2; return `<path class="${S.techs.includes(p) ? 'on' : ''}" d="M${x1} ${y1}C${m} ${y1} ${m} ${y2} ${x2} ${y2}"/>`; })).join('');
-  const node = (k) => { const st = R.techState(S, k); return `<button type="button" class="rn ${st}" style="--c:${at[k].c};--y:${at[k].y}px" data-a="tech" data-v="${k}" aria-pressed="${k === pick}">${ic(ICON[k] || 'research')}<span><b>${t(k)}</b><small>${tag(S, k, st)}</small></span>${TECHS[k].risk && st !== 'faite' ? '<em>?</em>' : ''}</button>`; };
+  const node = (k) => { const st = R.techState(S, k); return `<button type="button" class="rn ${st}" style="--c:${at[k].c};--y:${at[k].y}px" data-a="tech" data-v="${k}" aria-pressed="${k === pick}">${ic(ICON[k] || (TECHS[k].fam ? 'up' : 'research'))}<span><b>${t(k)}</b><small>${tag(S, k, st)}</small></span>${TECHS[k].risk && st !== 'faite' ? '<em>?</em>' : ''}</button>`; };
   const open = S.stage >= PROGRAMS_FROM && ui.tree === 'programmes';
   const progs = !open ? '' : `<h3>${t('progs')}</h3><p class="hintt">${t('progs_d')}</p>${Object.keys(PROGRAMS).map((k) => { const n = L.prog[k] || 0; const c = C.programCost(L, k); const g = (x) => num(x * PROGRAMS[k] * 100); return `<div class="tech ${S.pr >= c ? 'prete' : 'points'}"><div><b>${t(`g_${k}`, { n: g(n) })}</b><small>${t('prog_next', { n: n + 1, g: g(n + 1) })}</small></div>${btn('program', num(c), { v: k, cls: S.pr >= c ? 'main' : 'soft', off: S.pr < c, icon: 'pr' })}</div>`; }).join('')}`;
-  const tabs = BRANCHES.map((b) => ['tree', b, t(`b_${b}`), CAT[b], tiers(b).flat().some((k) => R.techState(S, k) === 'prete')]);
-  return { tall: true, title: t('research'), tabs, cols: 5, tab: open ? '' : br, body: `<div class="rwrap"><div class="lead"><span class="big">${ic('pr')}${num(Math.floor(S.pr))}</span><span>${t('rp_rate', { n: num(L.flow.pr + (S.land ? S.flow.pr : 0)) })}${L.study ? '' : ` · ${t('rt_none')}`}</span></div>${lab ? '' : `<div class="why"><p>${t('rp_none')}</p></div>`}${open ? progs : `<div class="rmain"><div class="rtree" style="--h:${H}px"><svg viewBox="0 0 300 ${H}" preserveAspectRatio="none" aria-hidden="true">${lines}</svg>${cols.map((c, i) => `<div class="tier"><h4 style="--c:${i}">${t('rn_tier', { n: ['I', 'II', 'III', 'IV'][i] })}</h4>${c.map(node).join('')}</div>`).join('')}</div><div class="rside">${now(S)}${L.study?.id === pick ? '' : card(S, pick, ui)}</div></div>`}${S.stage < PROGRAMS_FROM ? '' : btn('tree', t(open ? 'rn_back' : 'progs'), { v: open ? br : 'programmes', cls: 'soft small' })}</div>` };
+  const dot = (b) => tiers(b).flat().some((k) => R.techState(S, k) === 'prete');
+  const tabs = jobs ? FAMILIES.map((f) => ['tree', f.branch, t(`b_${f.branch}`), f.icon, dot(f.branch)]) : BRANCHES.map((b) => ['tree', b, t(`b_${b}`), CAT[b], dot(b)]);
+  const views = `<div class="seg rviews">${[[BRANCHES[0], 'rn_town', !jobs], [FAMILIES[0].branch, 'rn_jobs', jobs]].map(([v, name, on]) => `<button type="button" data-a="tree" data-v="${v}" aria-pressed="${on}">${t(name)}</button>`).join('')}</div>`;
+  return { tall: true, title: t('research'), tabs, cols: jobs ? 4 : 5, tab: open ? '' : br, body: `<div class="rwrap${jobs ? ' jobs' : ''}">${views}<div class="lead"><span class="big">${ic('pr')}${num(Math.floor(S.pr))}</span><span>${t('rp_rate', { n: num(L.flow.pr + (S.land ? S.flow.pr : 0)) })}${L.study ? '' : ` · ${t('rt_none')}`}</span></div>${lab ? '' : `<div class="why"><p>${t('rp_none')}</p></div>`}${open ? progs : `<div class="rmain"><div class="rtree" style="--h:${H}px"><svg viewBox="0 0 300 ${H}" preserveAspectRatio="none" aria-hidden="true">${lines}</svg>${cols.map((c, i) => `<div class="tier"><h4 style="--c:${i}">${t('rn_tier', { n: ['I', 'II', 'III', 'IV'][i] })}</h4>${c.map(node).join('')}</div>`).join('')}</div><div class="rside">${now(S)}${L.study?.id === pick ? '' : card(S, pick, ui)}</div></div>`}${S.stage < PROGRAMS_FROM ? '' : btn('tree', t(open ? 'rn_back' : 'progs'), { v: open ? br : 'programmes', cls: 'soft small' })}</div>` };
 }
