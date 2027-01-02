@@ -23,6 +23,7 @@ export const TOPICS = {
   habitants: { who: 'camille', in: 'debut', icon: 'pop', pages: ['habitants'], go: ['quarter', ''], words: 'famille maison parcelle population', fact: (S) => ['hf_habitants', { n: access(S).n, p: S.flow.pop }] },
   terrain: { who: 'marcel', in: 'debut', icon: 'map', pages: ['etape'], go: ['open', 'etape'], words: 'acheter terrain iter debut' },
   construire: { who: 'marcel', in: 'debut', icon: 'build', pages: ['build'], go: ['tab', 'build'], words: 'chaine batiment poser' },
+  defricher: { who: 'marcel', in: 'debut', icon: 'tree', pages: ['build'], go: ['shelf', 'rues'], words: 'foret bois arbre terrain libre defricher raser' },
   routes: { who: 'marcel', in: 'debut', icon: 'route', pages: ['build'], go: ['shelf', 'rues'], words: 'rue relier acces' },
   quartier: { who: 'camille', in: 'debut', icon: 'home', pages: ['build'], go: ['shelf', 'rues'], words: 'zone logement tracer' },
   alerte: { who: 'camille', in: 'debut', icon: 'alert', pages: ['alertes'], go: ['open', 'alertes'], words: 'probleme icone rouge orange' },

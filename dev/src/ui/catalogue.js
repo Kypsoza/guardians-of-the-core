@@ -56,7 +56,7 @@ const note = (S, sub, n) => (sub === 'expos' ? `<p class="hintt">${X.expoLeft(S)
 const tool = (S, k) => { const x = TOOLS[k]; return `<button type="button" class="card row" data-a="${x.act}">${ic(x.icon)}<span class="ct"><b>${t(x.name)}</b><small>${t(x.d)}</small></span>${ic('chevron')}</button>`; };
 function streets(S) {
   const land = !openMap(S) && Array.from({ length: ZONES }, (_, z) => z).some((z) => zoneOpen(S, z));
-  return `<div class="cards toolsx">${tool(S, 'quarter')}${tool(S, 'roads')}${!S.land && S.prep == null && S.stage >= 1 ? tool(S, 'shopzone') : ''}${tool(S, 'layers')}${land ? `<button type="button" class="card row" data-a="zones">${ic('map')}<span class="ct"><b>${t('zones')}</b><small>${t('tl_zones_d')} ${num(C.nextZonePrice(S))}</small></span>${ic('chevron')}</button>` : ''}</div>`;
+  return `<div class="cards toolsx">${tool(S, 'quarter')}${tool(S, 'roads')}${!S.land ? tool(S, 'clear') : ''}${!S.land && S.prep == null && S.stage >= 1 ? tool(S, 'shopzone') : ''}${tool(S, 'layers')}${land ? `<button type="button" class="card row" data-a="zones">${ic('map')}<span class="ct"><b>${t('zones')}</b><small>${t('tl_zones_d')} ${num(C.nextZonePrice(S))}</small></span>${ic('chevron')}</button>` : ''}</div>`;
 }
 /** Un rayon : ce que l'on peut bâtir, rangé par usage, puis les conditions à remplir, puis les bâtiments uniques déjà posés. */
 function shelfPage(S, ui, thumb, cat) {

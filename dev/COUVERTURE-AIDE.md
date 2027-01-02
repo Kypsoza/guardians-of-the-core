@@ -12,6 +12,7 @@ Fichier produit par `node tools/couverture.mjs`. Ne pas le corriger à la main.
 | `habitants` | Faire venir des habitants | Gérer, Ville, Population et emplois | à la première occasion | toutes les villes | exemple de la ville | quarter | start, help |
 | `terrain` | Pas encore de chantier | Chantier, Étape en cours | à la première occasion | toutes les villes | règle | open etape | start, help |
 | `construire` | Construire par produit | build | à la première occasion | toutes les villes | règle | tab build | start, help |
+| `defricher` | Défricher la forêt | build | à la première occasion | toutes les villes | règle | shelf rues | start, help |
 | `routes` | Les routes | build | à la première occasion | toutes les villes | règle | shelf rues | start, help |
 | `quartier` | Les quartiers | build | à la première occasion | toutes les villes | règle | shelf rues | start, help |
 | `alerte` | Les alertes | Gérer, Journal, Alertes | à la première occasion | toutes les villes | règle | open alertes | start, help |

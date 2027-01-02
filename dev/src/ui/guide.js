@@ -41,6 +41,7 @@ export function createGuide({ get, box, tour }) {
     terrain: { when: () => panel('site') && ui().site === 'etape' && S().prep != null }, chantier: { when: () => panel('site') && ui().site === 'etape' && !S().land && S().prep == null }, construire: { when: () => panel('build') }, quartier: { when: () => !!ui().road?.lots && ui().road.mode === 'move' },
     usine: { when: () => panel('building') && !!def(S().buildings.find((b) => b.id === ui().panel.id) || S().buildings[0]).out, spot: () => q('#pbody .duo') },
     routes: { when: () => free() && S().buildings.some((b) => b.far) }, alerte: { when: () => free() && !!q('#signs button'), spot: () => q('#signs') },
+    defricher: { when: () => free() && !S().land && panel('build') && S().slot === 'campagne' && S().stage >= 2 },
     tech: { when: () => free() && S().flow.jobs.t.need > S().flow.jobs.t.have + 0.05 }, labo: { when: () => free() && has('labo') },
     ...Object.fromEntries(SERVICE_KEYS.map((k) => [k, { when: () => { const v = S().flow.serv[k]; return free() && !(S().relief > 0) && v.need > v.cap * 0.85 && !S().buildings.some((b) => BUILDINGS[b.type].serv?.[k]); }, spot: () => q('#serv') }])),
     fumee: { when: () => free() && S().buildings.some((b) => !b.far && BUILDINGS[b.type].poll > 0) }, air: { when: () => free() && alerts(S()).some((a) => a.id === 'air') }, net: { when: () => free() && S().flow.net < -1, spot: () => q('#stats') }, vente: { when: () => free() && S().stage >= 3 }, store: { when: () => free() && fullOf(S()).length > 0 },

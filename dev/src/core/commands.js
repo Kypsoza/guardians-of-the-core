@@ -32,6 +32,7 @@ import * as R from './roads.js';
 import { lockSite, tidyPlans, moveSite, sitePrice } from './site.js';
 import { siteOf } from './world.js';
 import { living, settleGroves } from './forest.js';
+import { unclear } from './clear.js';
 import { settleHaul } from './depots.js';
 import * as Civ from './civil.js';
 import * as D from './dense.js';
@@ -136,6 +137,7 @@ function unraze(S) {
   return { ok: true };
 }
 export function undo(S) {
+  if (S.undo?.cleared) return unclear(S);
   if (S.undo?.razed) return unraze(S);
   if (S.undo?.block) return unpaste(S);
   if (S.undo?.line) { const u = S.undo; S.rails = u.rails; S.trams = u.trams; S.credits = Math.max(0, S.credits + u.cash); S.undo = null; relink(S); S.flow = compute(S); return { ok: true }; }
