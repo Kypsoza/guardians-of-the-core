@@ -1,4 +1,5 @@
 // Vie de la ville : bonheur, lois, décisions, recherche à étudier, et reprise des anciennes parties.
+import { FAMILIES } from '../src/core/family.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -14,8 +15,8 @@ import { migrate } from '../src/core/save.js';
 
 const town = () => { const S = migrate(JSON.parse(fs.readFileSync(new URL('../assets/tests/villes.json', import.meta.url)))); S.credits = 1e5; S.flow = E.compute(S); return S; }; const never = () => 0.999;
 test('Arbres : chaque découverte a sa case, ses parents existent et sont dans le même arbre', () => {
-  for (const [k, T] of Object.entries(TECHS)) { assert.ok(BRANCHES.includes(T.branch), k); for (const a of [T.after].flat().filter(Boolean)) assert.equal(TECHS[a]?.branch, T.branch, `${k} après ${a}`); if (T.x) assert.equal(TECHS[T.x].x, k); }
-  for (const b of BRANCHES) { const cols = tiers(b); const all = cols.flat(); assert.deepEqual([...all].sort(), Object.keys(TECHS).filter((k) => TECHS[k].branch === b).sort(), b); assert.ok(cols.length <= 3, `${b} : trois paliers au plus`); cols.forEach((c, i) => { for (const k of c) for (const a of [TECHS[k].after].flat().filter(Boolean)) assert.ok(cols.slice(0, i).some((x) => x.includes(a)), `${k} après ${a}`); }); }
+  for (const [k, T] of Object.entries(TECHS)) { assert.ok(BRANCHES.includes(T.branch) || FAMILIES.some((f) => f.branch === T.branch && f.id === T.fam), k); for (const a of [T.after].flat().filter(Boolean)) assert.equal(TECHS[a]?.branch, T.branch, `${k} après ${a}`); if (T.x) assert.equal(TECHS[T.x].x, k); }
+  for (const b of [...BRANCHES, ...FAMILIES.map((f) => f.branch)]) { const cols = tiers(b); const all = cols.flat(); assert.deepEqual([...all].sort(), Object.keys(TECHS).filter((k) => TECHS[k].branch === b).sort(), b); assert.ok(cols.length <= 3, `${b} : trois paliers au plus`); cols.forEach((c, i) => { for (const k of c) for (const a of [TECHS[k].after].flat().filter(Boolean)) assert.ok(cols.slice(0, i).some((x) => x.includes(a)), `${k} après ${a}`); }); }
 });
 test('Recherche : payée, étudiée, une seule à la fois, et un échec aide l’essai suivant', () => {
   const S = town(); S.techs = ['ind1', 'ind2']; S.stage = 8; S.pr = 5000; S.study = null; S.know = {}; const k = 'alliages'; assert.ok(TECHS[k].risk); const p0 = S.pr; assert.ok(C.research(S, k).ok); assert.equal(S.pr, p0 - TECHS[k].pr); assert.equal(C.techState(S, k), 'cours'); assert.equal(C.techState(S, 'en1'), 'occupe'); assert.ok(!S.techs.includes(k));

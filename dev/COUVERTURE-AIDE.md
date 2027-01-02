@@ -33,7 +33,7 @@ Fichier produit par `node tools/couverture.mjs`. Ne pas le corriger à la main.
 | `solde` | Stock et solde par minute | res ; Gérer, Économie, Stocks et flux | dans l’aide | toutes les villes | exemple de la ville | res repas | economy, boost, regions |
 | `store` | Le surplus et l’entrepôt | Gérer, Économie, Stocks et flux | à la première occasion | toutes les villes | règle | open stocks | economy, boost, regions |
 | `reserve` | La réserve | Gérer, Économie, Acheter et vendre ; res ; Gérer, Économie, Stocks et flux | dans l’aide | toutes les villes | règle | open commerce | economy, boost, regions |
-| `spec` | Les spécialités | building | à la première occasion | toutes les villes | règle | open batiments | economy, boost, regions |
+| `spec` | Les métiers | building | à la première occasion | toutes les villes | règle | open batiments | economy, boost, regions |
 | `directeur` | Confier une filière | Gérer, Bâtiments, Directeurs de filière ; Gérer, Bâtiments, Responsables | à la première occasion | toutes les villes | règle | open equipe | economy, boost, regions |
 | `labo` | La recherche | research | à la première occasion | toutes les villes | règle | tab research | economy, boost, regions |
 | `arbre` | Les arbres de recherche | research | à la première occasion | toutes les villes | règle | tab research | economy, boost, regions |

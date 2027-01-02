@@ -13,7 +13,7 @@ const one = (n) => num(n, Math.abs(n) < 10 ? 1 : 0);
 /** État d'un bâtiment en un mot, et sa part de la capacité. */
 export function health(S, b) {
   const d = E.def(b); const f = S.flow.b.get(b.id); const r = Object.keys(d.out || {})[0];
-  const cap = r ? E.capOf(S, b) : 0; const part = f && cap > 0 ? Math.min(1, f.rate / cap) : null;
+  const cap = r ? f?.cap || E.capOf(S, b) : 0; const part = f && cap > 0 ? Math.min(1, f.rate / cap) : null;
   const demand = !!f && f.causes.length > 0 && f.causes.every((c) => c.k === 'demande');
   if (b.paused) return { cls: 'off', icon: 'pause', label: t('pc_h_pause'), part, cap, r };
   if (b.far) return { cls: 'bad', icon: 'route', label: t('pc_h_road'), part, cap, r };
@@ -37,8 +37,7 @@ export function buildingTop(S, b, pinnedId) {
   };
   const ins = Object.entries(d.in || {}).map(([r, q]) => flow(r, (q / out) * rate, (q / out) * h.cap, 'in'));
   const outs = Object.keys(d.out).map((r) => flow(r, (d.out[r] / out) * rate, (d.out[r] / out) * h.cap, 'out'));
-  const facts = `<div class="pcfacts"><div><small>${t('pc_yield')}</small><b class="${h.cls}">${num(Math.round((h.part || 0) * 100))} %</b></div><div><small>${t('h_made')}</small><b>${one(rate)} <i>${t('permin')}</i></b></div><div><small>${t('pc_stock')}</small><b>${num(Math.floor(S.stock[h.r] || 0))}</b></div></div>`;
-  return { chain: true, html: `${head}${facts}<div class="pcchain">${ins.join('')}${ins.length ? `<div class="pcarrow">${pi('chevd')}</div>` : ''}${outs.join('')}</div>` };
+  return { chain: true, html: `${head}<div class="pcchain">${ins.join('')}${ins.length ? `<div class="pcarrow">${pi('chevd')}</div>` : ''}${outs.join('')}</div>` };
 }
 
 /** Sur la fiche d'une ressource : qui la produit et qui l'emploie, chacun à localiser. */

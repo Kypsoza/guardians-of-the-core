@@ -11,6 +11,7 @@ import { remap } from './remap.js';
 import { openIter } from './shots.js';
 import { ten, SCHEMA } from './ten.js';
 import { settle } from './region.js';
+import { keptOf, unmade, REFUND } from './family.js';
 import { applyClearing } from './world.js';
 import { PROJECTS } from './chapters.js';
 
@@ -89,6 +90,8 @@ export function migrate(S) { if ((S.schema || 0) > SCHEMA) throw new Error('vers
   if (!S.regions) { S.regions = 1; const sum = { n: 0, credits: 0, lost: [] }; for (const T of [S, ...Object.values(S.lands || {})]) { const x = remap(T); sum.n += x.n; sum.credits += x.credits; if (T === S) Object.assign(sum, { lost: x.lost, zones: x.zones }); } if (S.time > 60) { S.credits += sum.credits; S.flags.carte = sum; } attachAll(S); }
   // 1.0 : voies, implantation, fret, programmes. Une ancienne partie garde sa carte, son chantier et ses échanges tels quels.
   const past = !S.schema; ten(S); if (past && S.time > 60) S.flags.dix = 1;
+  // 0.16.0 : les spécialités deviennent des technologies de métier. Chaque bâtiment garde ce qu'il avait ; les choix jamais faits sont rendus en points.
+  if (!S.fam) { S.fam = 1; let n = 0; for (const T of [S, ...Object.values(S.lands || {})]) for (const b of T.buildings) { const k = keptOf(b); if (k.length) b.kept = k; n += unmade(b); } S.pr = (S.pr || 0) + n * REFUND; if (S.time > 60) S.flags.metiers = { points: n * REFUND }; }
   return S;
 }
 /** Compare deux révisions : 'same', 'left', 'right' (la plus récente contient l'autre) ou 'conflict' (les deux ont évolué). */

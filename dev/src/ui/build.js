@@ -44,11 +44,12 @@ function expoBox(S, b) {
   return `<div class="box expo1"><b>${t('ex_part', { n: b.raw })}</b>${steps}${need ? `<small>${t('ex_need')}</small>${mats(S, need)}${btn('feedexpo', t('ex_feed'), { v: b.id, cls: can ? 'main wide' : 'soft wide', icon: 'check', off: !can })}` : `${bar(1 - left / d.time)}<p>${t('ex_work', { x: left < 60 ? `${Math.ceil(left)} s` : fmtTime(left) })}</p>`}<small>${t('ex_plan')}</small></div>${gain}`;
 }
 /** Encadrés propres à certains bâtiments, en haut de leur fiche. */
-export function sheet(S, b) {
+export function sheet(S, b, part = '') {
+  const dig = digs(b.type) ? digOf(S, b) : 1; const digBox = dig < 0.985 ? `<div class="box dig"><b class="ih">${ic(Object.keys(E.def(b).out)[0])}<span>${t('dig_line', { p: pct(dig) })}</span></b>${bar(dig, dig < 0.6 ? 'warn' : '')}<small>${t('dig_help')}</small></div>` : '';
+  if (part === 'more') return digBox; // le gisement informe, il ne demande rien : il vit dans Détails
   const d = E.def(b); let h = ''; if (d.expo) return expoBox(S, b); if (d.item) return `<p>${t(`d_${b.type}`)}</p>`;
   if (farms(b)) h += `${b.plots.length ? `<p class="lockt good">${ic('ble')}${t('fields_line', { n: b.plots.length, p: pct(plotRich(S, b)) })}</p>` : `<div class="why warn"><p>${t('fields_none')}</p></div>`}${btn('fields', t('fields_btn'), { v: b.id, cls: `${b.far || b.plots.length >= PLOTS.full ? 'soft' : 'main'} wide`, icon: 'ble' })}`;
-  if (b.trees != null) h += `<p class="lockt good">${ic('tree')}${t('trees_line', { p: pct(b.trees) })}</p>`; const dig = digs(b.type) ? digOf(S, b) : 1;
-  if (dig < 0.985) h += `<div class="box dig"><b class="ih">${ic(Object.keys(d.out)[0])}<span>${t('dig_line', { p: pct(dig) })}</span></b>${bar(dig, dig < 0.6 ? 'warn' : '')}<small>${t('dig_help')}</small></div>`;
+  if (b.trees != null) h += `<p class="lockt good">${ic('tree')}${t('trees_line', { p: pct(b.trees) })}</p>`; if (part !== 'main') h += digBox;
   if (b.dry) { const n = C.drillPrice(b); h += `<div class="box ask1"><b>${t('drill_dry')}</b><p>${t('drill_odds', { p: pct(C.drillOdds(S)) })}</p>${btn('drillagain', t('drill_again', { n: num(n) }), { v: b.id, cls: 'main', icon: 'credits', off: S.credits < n })}</div>`; }
   if (d.tank) { const top = E.capFor(S, 'gaz'); h += `<div class="box"><b class="ih">${ic('gaz')}<span>${t('tank_line', { n: num(Math.floor(S.stock.gaz)), m: num(top) })}</span></b>${bar(S.stock.gaz / Math.max(1, top))}</div>`; }
   return h;

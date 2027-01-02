@@ -17,5 +17,5 @@ test('chaque amélioration visible existe, a une pièce dessinée, un texte et d
 test('seules les améliorations faites se voient, et les filtres font moins de fumée', () => {
   const S = { techs: [], laws: [] }; const b = { type: 'cimenterie', lvl: 1 }; assert.equal(active(S).length, 0); assert.equal(smokeKept(S, b), 1); assert.equal(specMarks(b).length, 0);
   S.techs.push('filtres'); S.laws.push('marche_nuit'); assert.deepEqual(active(S).map((m) => m[0]), ['filtres', 'loi:marche_nuit']); assert.ok(smokeKept(S, b) < 1); assert.ok(seen('toits_sol')); assert.equal(seen('bat3'), null);
-  assert.deepEqual(specMarks({ type: 'solaire', lvl: 6, spec: { 6: 'accu' } }).map((m) => m[1]), ['accu']);
+  assert.deepEqual(specMarks({ type: 'solaire', lvl: 6, kept: ['accu'] }).map((m) => m[1]), ['accu']);
 });

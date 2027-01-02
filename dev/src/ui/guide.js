@@ -4,7 +4,7 @@ import { t } from '../core/i18n.js';
 import { fullOf, alerts } from '../core/goals.js';
 import { def, tradeOpen } from '../core/economy.js';
 import { hourOf } from '../core/power.js';
-import { pending } from '../core/levels.js';
+import { familyOf } from '../core/family.js';
 import { moodOn } from '../core/mood.js';
 import { lawsOpen } from '../core/laws.js';
 import { ic } from './icons.js';
@@ -52,7 +52,7 @@ emplois: { when: () => free() && !S().land && jobless(S()) > 0 && S().stage >= 1
     bonheur: { when: () => free() && !S().land && moodOn(S()), spot: () => q('#folk') }, conseil: { when: () => free() && !S().land && lawsOpen(S()) }, arbre: { when: () => panel('research'), spot: () => q('.rtree') },
     transport: { when: () => free() && !S().land && S().stage >= 3 && S().time > 600 }, ligne: { when: () => panel('manage') && ui().page === 'transports' && S().stage >= 5 }, voisins: { when: () => panel('manage') && ui().page === 'voisins' }, directeur: { when: () => panel('manage') && ui().page === 'equipe' && S().stage >= 4 },
     prix: { when: () => panel('manage') && ui().page === 'commerce' && tradeOpen(S()) }, contrat: { when: () => free() && !S().land && S().stage >= 2 && tradeOpen(S()) && !S().deals?.run },
-    soir: { when: () => free() && S().time > 300 && S().flow.power.need > 20 && hourOf(S()) > 19 && hourOf(S()) < 22 }, vent: { when: () => free() && has('eolienne'), spot: () => q('#sky') }, coupure: { when: () => free() && S().flow.power.short > 1 && S().time > 300 && !(S().relief > 0) }, spec: { when: () => panel('building') && S().buildings.some((b) => b.id === ui().panel.id && pending(b).length), spot: () => q('#pbody .spec.new') },
+    soir: { when: () => free() && S().time > 300 && S().flow.power.need > 20 && hourOf(S()) > 19 && hourOf(S()) < 22 }, vent: { when: () => free() && has('eolienne'), spot: () => q('#sky') }, coupure: { when: () => free() && S().flow.power.short > 1 && S().time > 300 && !(S().relief > 0) }, spec: { when: () => free() && S().buildings.some((b) => b.lvl >= 3 && familyOf(b.type)), spot: () => q('[data-tab="research"]') },
   };
   const spot = document.createElement('div'); spot.id = 'spot'; spot.hidden = true; document.body.append(spot);
   let lesson = ''; let html = ''; let foot = ''; let quiet = 0;

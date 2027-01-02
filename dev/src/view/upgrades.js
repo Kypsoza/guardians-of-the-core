@@ -158,7 +158,7 @@ export function createUpgrades(models, bare) {
     for (const [m, x, z, o] of p.list) out.list.push(turn ? [m, q.x + z, q.z - x, { ...o, y: q.y, rot: (o.rot || 0) + Math.PI / 2 }] : [m, q.x + x, q.z + z, { ...o, y: q.y }]); out.why.push(why); return true;
   };
   function gridOf(b) { const list = bare(b); const w = wideOf(b); const h = tallOf(b); const id = list.map((p) => `${p[0]}${p[1].toFixed(2)},${p[2].toFixed(2)},${p[3].rot || 0}`).join('|'); if (!grids.has(id)) { if (grids.size > 160) grids.clear(); grids.set(id, relief(models, list, w, h)); } const g = grids.get(id); return { ...g, at: g.at.slice() }; }
-  const lookId = (b) => `${b.id}${b.type}${b.lvl}.${b.act || ''}.${b.size || ''}.${b.w || ''}x${b.h || ''}.${b.spec ? Object.values(b.spec).join() : ''}`; let cache = new Map();
+  const lookId = (b) => `${b.id}${b.type}${b.lvl}.${b.act || ''}.${b.size || ''}.${b.w || ''}x${b.h || ''}.${b.kept || ''}.${b.got || ''}`; let cache = new Map();
   /** Refait le choix des pièces quand une découverte, une loi ou un bâtiment change. */
   function update(S) {
     const cause = `${S.techs?.join()}|${S.laws?.join() || ''}`; const next = `${S.seed}|${cause}|${S.buildings.map(lookId).join('|')}`; if (next === key) return; const same = key.startsWith(`${S.seed}|${cause}|`); key = next;
